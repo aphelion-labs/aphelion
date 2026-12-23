@@ -88,7 +88,12 @@ func readRegistry(claude fs.FS, last []registryEntry) ([]registryEntry, error) {
 			continue // removed between listing and reading: the session exited
 		}
 		var e registryEntry
-		if err != nil || json.Unmarshal(b, &e) != nil || e.SessionID == "" {
+		if err == nil {
+			err = json.Unmarshal(b, &e)
+		}
+		// A field that changed its type reads as missing; the others are set.
+		var typeErr *json.UnmarshalTypeError
+		if err != nil && !errors.As(err, &typeErr) || e.SessionID == "" {
 			i := slices.IndexFunc(last, func(l registryEntry) bool { return l.File == p })
 			if i < 0 {
 				continue // never parsed: half-written, or a shape we do not know

@@ -369,6 +369,19 @@ func TestSnapshotExitAfterRetention(t *testing.T) {
 	}
 }
 
+// TestSnapshotUnusedFieldChangesType: a registry field that no rule uses can
+// change its type without hiding the session.
+func TestSnapshotUnusedFieldChangesType(t *testing.T) {
+	s, m := recordedSource(t, testHookDir)
+	setRegistry(t, m, "sessions/4266.json", map[string]any{"tmux": map[string]any{"pane": "%5"}})
+	got := snapshot(t, s, testWithin)[idPerm]
+	// waitingFor comes after tmux in the file, so it shows the rest was read.
+	fact := `registry: status "waiting", waitingFor "permission prompt" since 2026-10-17T18:11:24Z`
+	if !slices.Contains(got.StatusFacts, fact) || got.PID != 4266 || got.Name != "perm-demo" {
+		t.Errorf("session %+v", got)
+	}
+}
+
 func TestSnapshotUnregisteredEndedOnce(t *testing.T) {
 	s, m := recordedSource(t, testHookDir)
 	d := feed.Differ{Machine: "test"}
