@@ -18,7 +18,7 @@ Log lines and errors go to stderr. If another process already listens on the hoo
 
 ## Hooks
 
-The daemon listens on `127.0.0.1:8787` with no authentication and receives Claude Code `http` hooks at `POST /hooks/claude-code` (ADR 0014). It answers every hook with an empty 200, which Claude Code reads as no decision, so a hook never changes what a session does. Each record keeps only the time, event, session id, tool name and notification type; tool input and prompt text are never stored.
+The daemon listens on `127.0.0.1:8787` with no authentication and receives Claude Code `http` hooks at `POST /hooks/claude-code` (ADR 0014). It answers every hook with an empty 200, which Claude Code reads as no decision, so a hook never changes what a session does. A request whose `Content-Type` is not `application/json`, which Claude Code always sends, gets a 415 and is not recorded, so a web page cannot post hooks without a CORS preflight. Each record keeps only the time, event, session id, tool name and notification type; tool input and prompt text are never stored.
 
 Without hooks the daemon shows what the registry and transcripts support, and a pending `AskUserQuestion` may not show as `waiting: question` (ADR 0008). aphelion does not install hooks yet; to send them, add this to `~/.claude/settings.json`:
 

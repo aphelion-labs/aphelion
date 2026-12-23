@@ -11,9 +11,39 @@ import (
 
 func postHook(t *testing.T, h http.Handler, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return postHookAs(t, h, "application/json", body)
+}
+
+func postHookAs(t *testing.T, h http.Handler, contentType, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/hooks/claude-code", strings.NewReader(body)))
+	r := httptest.NewRequest(http.MethodPost, "/hooks/claude-code", strings.NewReader(body))
+	r.Header.Set("Content-Type", contentType)
+	h.ServeHTTP(w, r)
 	return w
+}
+
+// TestHookHandlerRequiresJSON: only application/json is accepted, because a
+// web page can post every other type here without a CORS preflight.
+func TestHookHandlerRequiresJSON(t *testing.T) {
+	const body = `{"session_id":"s1","hook_event_name":"Stop"}`
+	for contentType, want := range map[string]int{
+		"application/json":                  http.StatusOK,
+		"application/json; charset=utf-8":   http.StatusOK,
+		"":                                  http.StatusUnsupportedMediaType,
+		"text/plain":                        http.StatusUnsupportedMediaType,
+		"text/plain;charset=UTF-8":          http.StatusUnsupportedMediaType,
+		"application/x-www-form-urlencoded": http.StatusUnsupportedMediaType,
+		"multipart/form-data; boundary=x":   http.StatusUnsupportedMediaType,
+	} {
+		dir := t.TempDir()
+		if w := postHookAs(t, hookHandler{dir: dir}, contentType, body); w.Code != want {
+			t.Errorf("Content-Type %q: answer %d, want %d", contentType, w.Code, want)
+		}
+		if n := len(readHookLog(os.DirFS(dir), "s1")); (n == 1) != (want == http.StatusOK) {
+			t.Errorf("Content-Type %q: %d records", contentType, n)
+		}
+	}
 }
 
 // TestHookHandlerStoresNoInputOrPrompt is AC8: the stored records hold the
