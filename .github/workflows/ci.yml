@@ -82,6 +82,7 @@ jobs:
         run: |
           git ls-files -z -- '*.sh' '*.bash' '.githooks/*' \
             | xargs -0 -r pipx run --spec "shellcheck-py==${SHELLCHECK_PY_VERSION}" shellcheck
+      - run: make test-scripts
 
   specs:
     runs-on: ubuntu-24.04

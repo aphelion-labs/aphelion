@@ -18,7 +18,7 @@ GOLANGCI_LINT = $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 # OpenSpec sends telemetry by default; OPENSPEC_TELEMETRY=0 turns it off (ADR 0004).
 OPENSPEC = OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@$(OPENSPEC_VERSION)
 
-.PHONY: all build test lint fmt fmt-check vet check-file-length check-specs validate-specs check clean
+.PHONY: all build test test-scripts lint fmt fmt-check vet check-file-length check-specs validate-specs check clean
 
 all: build
 
@@ -29,6 +29,9 @@ build:
 # The race detector needs cgo, so tests do not set CGO_ENABLED=0.
 test:
 	$(GO) test -race -coverprofile=coverage.out ./...
+
+test-scripts:
+	scripts/pickup-run_test.sh
 
 lint:
 	$(GOLANGCI_LINT) run ./...
@@ -61,7 +64,7 @@ validate-specs:
 	$(OPENSPEC) validate --all --strict --no-interactive
 
 # Everything CI runs. Run it before pushing.
-check: fmt-check vet lint test check-file-length check-specs validate-specs
+check: fmt-check vet lint test test-scripts check-file-length check-specs validate-specs
 
 clean:
 	rm -rf bin coverage.out
