@@ -1,0 +1,100 @@
+package session
+
+import (
+	"net/http"
+	"time"
+)
+
+// Status values, in the order the status rules test them (spec requirement
+// "Status rules apply in a fixed order", ADR 0008). Every status comes from an
+// observed fact, never from a timeout or a guess; adapters record which fact
+// in Session.StatusFacts.
+const (
+	// StatusWaitingPrefix starts every waiting status; an adapter appends an
+	// observed wait reason verbatim (requirement "Other registry waits pass
+	// through").
+	StatusWaitingPrefix = "waiting: "
+	// StatusWaitingQuestion: the agent asked the human a question and has no
+	// answer yet (requirement "Waiting on a question").
+	StatusWaitingQuestion = StatusWaitingPrefix + "question"
+	// StatusWaitingPermission: the agent asked the human to approve a tool
+	// call (requirement "Waiting on a permission").
+	StatusWaitingPermission = StatusWaitingPrefix + "permission"
+	// StatusWorking: the agent is in a turn (requirement "Working").
+	StatusWorking = "working"
+	// StatusIdleLong: idle, and the agent itself reported it has been idle
+	// for about a minute (requirement "Idle and idle 60s+").
+	StatusIdleLong = "idle 60s+"
+	// StatusIdle: the turn ended and the agent waits for the next prompt
+	// (requirement "Idle and idle 60s+").
+	StatusIdle = "idle"
+	// StatusExited: no live process backs the session (requirement "Exited
+	// sessions stay listed for a retention window").
+	StatusExited = "exited"
+)
+
+// Kind values (requirement "Session kind is derived from entrypoint then
+// registry kind"). An adapter may pass another observed kind through verbatim.
+const (
+	// KindInteractive is a human-driven terminal or IDE session.
+	KindInteractive = "interactive"
+	// KindHeadless is a scripted, non-interactive run.
+	KindHeadless = "headless"
+)
+
+// Session is one agent session as the daemon sees it.
+type Session struct {
+	ID          string   // stable session id
+	Agent       string   // the adapter that produced it, e.g. "claude-code" (ADR 0009)
+	Name        string   // human-readable name
+	Kind        string   // a Kind value, or an observed kind passed through
+	Status      string   // a Status value, or an observed wait passed through
+	StatusFacts []string // the observed facts behind Status, each naming its source
+	Live        bool     // a live process backs this session
+	PID         int
+
+	CWD    string
+	Branch string
+
+	StartedAt      time.Time
+	LastActivityAt time.Time
+
+	Activity  Activity // the most recent, or still running, action
+	Subagents int      // subagents this session has started
+
+	// Raw holds adapter-specific details that do not fit the neutral fields
+	// (ADR 0009).
+	Raw map[string]any
+}
+
+// Activity is the agent's most recent action, e.g. {Action: "Read", Target:
+// "main.go"} (requirement "Activity reports the latest action").
+type Activity struct {
+	Action  string    `json:"action"`
+	Target  string    `json:"target,omitempty"`
+	At      time.Time `json:"at"`
+	Running bool      `json:"running"` // started, and no result recorded yet
+}
+
+// IsZero reports whether no activity has been seen.
+func (a Activity) IsZero() bool { return a.Action == "" }
+
+// Source produces snapshots of the sessions of one agent product; each
+// adapter implements it (ADR 0013).
+type Source interface {
+	// Snapshot returns every session the source lists at now.
+	Snapshot(now time.Time) ([]Session, error)
+	// WatchPaths returns the paths whose changes should trigger a new
+	// snapshot. The daemon reads it again after every snapshot, so it may grow.
+	WatchPaths() []string
+}
+
+// HookReceiver is implemented by a Source that receives its agent's hooks.
+// The daemon checks each source for it and mounts HookHandler at
+// POST /hooks/<Agent()> on its hook listener (ADR 0014).
+type HookReceiver interface {
+	// Agent names the adapter, as in Session.Agent, e.g. "claude-code".
+	Agent() string
+	// HookHandler handles one hook request. It never answers with a decision.
+	HookHandler() http.Handler
+}
