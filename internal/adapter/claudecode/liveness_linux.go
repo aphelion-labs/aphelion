@@ -3,10 +3,12 @@
 package claudecode
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // Fields of /proc/<pid>/stat, numbered from 1 as proc(5) numbers them. These
@@ -32,24 +34,28 @@ func ProcFS() fs.FS { return os.DirFS(procRoot) }
 // procStart is recorded, its starttime field equals procStart (requirement
 // "Liveness is checked against the recorded process start"). A crash can leave
 // a stale entry, and PIDs get reused. A stat line that cannot be parsed cannot
-// confirm procStart, so the entry is not live.
-func processLive(proc fs.FS, pid int, procStart string) bool {
+// confirm procStart, so the entry is not live. A stat file that is there but
+// cannot be read says nothing, so that is an error.
+func processLive(proc fs.FS, pid int, procStart string) (bool, error) {
 	if pid <= 0 {
-		return false
+		return false, nil
 	}
 	b, err := fs.ReadFile(proc, strconv.Itoa(pid)+"/stat")
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
+		return false, nil // ESRCH: it ended between open and read
+	}
 	if err != nil {
-		return false
+		return false, err
 	}
 	if procStart == "" {
-		return true
+		return true, nil
 	}
 	s := string(b)
 	i := strings.LastIndexByte(s, ')')
 	if i < 0 {
-		return false
+		return false, nil
 	}
 	fields := strings.Fields(s[i+1:])
 	idx := statStartTimeField - statStateField
-	return idx < len(fields) && fields[idx] == procStart
+	return idx < len(fields) && fields[idx] == procStart, nil
 }

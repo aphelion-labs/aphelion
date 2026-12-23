@@ -14,7 +14,7 @@ const testDir = "/claude"
 
 func registryEntryOf(t *testing.T, pid int) *registryEntry {
 	t.Helper()
-	e, ok := registryByPID(readRegistry(loadMapFS(t, testClaudeDir)))[pid]
+	e, ok := registryByPID(firstRead(t, loadMapFS(t, testClaudeDir)))[pid]
 	if !ok {
 		t.Fatalf("no registry entry for pid %d", pid)
 	}

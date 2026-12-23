@@ -1,6 +1,8 @@
 package claudecode
 
 import (
+	"errors"
+	"io/fs"
 	"maps"
 	"net/http"
 	"path/filepath"
@@ -154,6 +156,96 @@ func TestSnapshotProcessExits(t *testing.T) {
 	}
 	if _, ok := s.seenLive[idPerm]; ok {
 		t.Error("seenLive still holds the dropped session")
+	}
+}
+
+// TestSnapshotReadErrorIsNoExit: whatever cannot be read for a moment, no
+// session looks ended meanwhile or afterwards. A failed snapshot is skipped,
+// as the daemon does.
+func TestSnapshotReadErrorIsNoExit(t *testing.T) {
+	for _, c := range []struct{ name, claude, proc string }{
+		{name: "every open", claude: "*", proc: "*"},
+		{name: "registry", claude: "sessions"},
+		{name: "one entry", claude: "sessions/4266.json"},
+		{name: "projects", claude: "projects"},
+		{name: "one project", claude: "projects/-home-dev-work-crashed"},
+		{name: "process", proc: "4266/stat"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			err := errors.New("too many open files")
+			claude := &failFS{FS: loadMapFS(t, testClaudeDir), err: err}
+			for _, f := range claude.FS.(fstest.MapFS) {
+				f.ModTime = at(t, testWritten)
+			}
+			proc := &failFS{FS: loadMapFS(t, "testdata/proc"), err: err}
+			s := NewSource(claude, testDir, proc, testHookDir)
+			d := feed.Differ{Machine: "test"}
+			d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin))
+
+			claude.broken, proc.broken = c.claude, c.proc
+			if list, err := s.Snapshot(at(t, testWithin)); err == nil {
+				if evs := d.Next(list, at(t, testWithin)); len(evs) != 0 {
+					t.Errorf("while unreadable: %d events, first %s %s %q", len(evs), evs[0].Type, evs[0].Name, evs[0].StatusFacts)
+				}
+			}
+			claude.broken, proc.broken = "", ""
+			if evs := d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin)); len(evs) != 0 {
+				t.Errorf("readable again: %d events, first %s %s %q", len(evs), evs[0].Type, evs[0].Name, evs[0].StatusFacts)
+			}
+		})
+	}
+}
+
+// TestSnapshotSkipsForbiddenProject: a project folder of another user hides
+// only its own sessions.
+func TestSnapshotSkipsForbiddenProject(t *testing.T) {
+	claude := &failFS{FS: loadMapFS(t, testClaudeDir), broken: "projects/-home-dev-work-crashed", err: fs.ErrPermission}
+	s := NewSource(claude, testDir, loadMapFS(t, "testdata/proc"), testHookDir)
+	if got := statuses(snapshot(t, s, testAfter)); !maps.Equal(got, liveStatuses) {
+		t.Errorf("statuses\n got %v\nwant %v", got, liveStatuses)
+	}
+}
+
+// TestSnapshotHalfWrittenRegistryEntry: Claude Code rewrites registry files in
+// place, so an entry can be empty or cut for a moment. The session keeps its
+// last good entry until the file is gone or its process is.
+func TestSnapshotHalfWrittenRegistryEntry(t *testing.T) {
+	s, m := recordedSource(t, testHookDir)
+	d := feed.Differ{Machine: "test"}
+	next := func() []feed.Event {
+		return d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin))
+	}
+	next()
+
+	f := m["sessions/4266.json"]
+	whole := f.Data
+	half := whole[:len(whole)/2]
+	for _, data := range [][]byte{nil, half, half, whole} {
+		f.Data = data
+		if evs := next(); len(evs) != 0 {
+			t.Errorf("entry %q: %s %q", data, evs[0].Type, evs[0].StatusFacts)
+		}
+	}
+
+	f.Data = half
+	delete(s.proc.(fstest.MapFS), "4266/stat")
+	if evs := next(); len(evs) != 1 || evs[0].Type != feed.TypeEnded || evs[0].SessionID != idPerm {
+		t.Errorf("process gone with a half-written entry: events %+v", evs)
+	}
+}
+
+// TestSnapshotForgetsRemovedEntry: once the file is gone, a half-written file
+// at the same path does not bring its last good entry back.
+func TestSnapshotForgetsRemovedEntry(t *testing.T) {
+	s, m := recordedSource(t, testHookDir)
+	snapshot(t, s, testWithin)
+	f := m["sessions/4266.json"]
+	delete(m, "sessions/4266.json")
+	snapshot(t, s, testWithin)
+	f.Data = f.Data[:len(f.Data)/2]
+	m["sessions/4266.json"] = f
+	if got := snapshot(t, s, testWithin)[idPerm].Status; got != session.StatusExited {
+		t.Errorf("status %q, want exited", got)
 	}
 }
 

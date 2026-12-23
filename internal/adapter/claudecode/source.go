@@ -1,6 +1,7 @@
 package claudecode
 
 import (
+	"errors"
 	"io/fs"
 	"net/http"
 	"os"
@@ -55,6 +56,7 @@ type Source struct {
 	hookDir string // aphelion's hook log directory
 
 	mu          sync.Mutex
+	registry    []registryEntry          // as of the last snapshot
 	transcripts map[string]*transcript   // by path in claude, kept between snapshots
 	seenLive    map[string]registryEntry // last live entry of each listed session, by id
 	watch       []string
@@ -103,7 +105,10 @@ func (s *Source) baseWatch() []string {
 // Snapshot lists every session with a live registry entry, and every session
 // whose transcript was written within the retention window as exited. Only
 // the retention check compares times with now; the status rules take no
-// clock (requirement "No state depends on elapsed time").
+// clock (requirement "No state depends on elapsed time"). It fails if the
+// registry, the projects or a process cannot be read, because the sessions
+// behind them would look ended (requirement "Claude Code sessions are
+// discovered from the registry").
 func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -115,11 +120,20 @@ func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 	var out []session.Session
 
 	// Live sessions: the registry decides liveness.
-	for _, e := range readRegistry(s.claude) {
+	registry, err := readRegistry(s.claude, s.registry)
+	if err != nil {
+		return nil, err
+	}
+	s.registry = registry
+	for _, e := range registry {
 		if listed[e.SessionID] {
 			continue
 		}
-		if !processLive(s.proc, e.PID, e.ProcStart) {
+		live, err := processLive(s.proc, e.PID, e.ProcStart)
+		if err != nil {
+			return nil, err
+		}
+		if !live {
 			notLive[e.SessionID] = e
 			continue
 		}
@@ -137,19 +151,28 @@ func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 
 	// Transcripts written within the retention window with no live entry:
 	// sessions that exited, or that never registered.
-	projects, _ := fs.ReadDir(s.claude, projectsDir)
+	projects, err := readDir(s.claude, projectsDir)
+	if err != nil {
+		return nil, err
+	}
 	for _, d := range projects {
 		if !d.IsDir() {
 			continue
 		}
 		dir := path.Join(projectsDir, d.Name())
 		watch = append(watch, s.osPath(dir))
-		paths, _ := fs.Glob(s.claude, path.Join(dir, "*"+transcriptExt))
-		for _, p := range paths {
-			id := strings.TrimSuffix(path.Base(p), transcriptExt)
-			if listed[id] {
+		// A folder this user may not read stays unreadable, so it hides only
+		// its own sessions.
+		files, err := readDir(s.claude, dir)
+		if err != nil && !errors.Is(err, fs.ErrPermission) {
+			return nil, err
+		}
+		for _, f := range files {
+			id, ok := strings.CutSuffix(f.Name(), transcriptExt)
+			if !ok || listed[id] {
 				continue
 			}
+			p := path.Join(dir, f.Name())
 			st, err := fs.Stat(s.claude, p)
 			if err != nil || now.Sub(st.ModTime()) > exitedRetention {
 				continue

@@ -2,8 +2,10 @@ package claudecode
 
 import (
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -59,30 +61,51 @@ type registryEntry struct {
 	File string `json:"-"`
 }
 
-// readRegistry returns every parseable entry in the registry of the Claude
-// Code directory claude. It opens only *.json files: listing the directory
-// names the *.key secrets beside them, but they are never opened, read or
-// statted (requirement "Registry secret files are never opened"). Entries
-// without a session id cannot be matched to anything and are skipped.
-func readRegistry(claude fs.FS) []registryEntry {
-	paths, err := fs.Glob(claude, path.Join(sessionsDir, registryGlob))
+// readRegistry returns every entry in the registry of the Claude Code
+// directory claude. It opens only *.json files: listing the directory names
+// the *.key secrets beside them, but they are never opened, read or statted
+// (requirement "Registry secret files are never opened"). Claude Code rewrites
+// entries in place, so a file that is there but cannot be read or parsed keeps
+// its entry in last, the previous result (requirement "Claude Code sessions
+// are discovered from the registry"). Entries without a session id cannot be
+// matched to anything and count as unparseable.
+func readRegistry(claude fs.FS, last []registryEntry) ([]registryEntry, error) {
+	files, err := readDir(claude, sessionsDir)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var out []registryEntry
-	for _, p := range paths {
+	for _, f := range files {
+		if ok, _ := path.Match(registryGlob, f.Name()); !ok {
+			continue
+		}
+		p := path.Join(sessionsDir, f.Name())
 		b, err := fs.ReadFile(claude, p)
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
 			continue // removed between listing and reading: the session exited
 		}
 		var e registryEntry
-		if json.Unmarshal(b, &e) != nil || e.SessionID == "" {
-			continue // half-written, or a shape we do not know
+		if err != nil || json.Unmarshal(b, &e) != nil || e.SessionID == "" {
+			i := slices.IndexFunc(last, func(l registryEntry) bool { return l.File == p })
+			if i < 0 {
+				continue // never parsed: half-written, or a shape we do not know
+			}
+			e = last[i]
 		}
 		e.File = p
 		out = append(out, e)
 	}
-	return out
+	return out, nil
+}
+
+// readDir lists dir, which has no entries if it does not exist. Any other
+// error is returned, so that a failed read is not taken for a missing file.
+func readDir(claude fs.FS, dir string) ([]fs.DirEntry, error) {
+	entries, err := fs.ReadDir(claude, dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return entries, err
 }
 
 // kindOf derives the session kind (requirement "Session kind is derived from

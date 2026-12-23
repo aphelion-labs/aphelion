@@ -33,6 +33,21 @@ func loadMapFS(t *testing.T, dir string) fstest.MapFS {
 	return m
 }
 
+// failFS fails every Open of the path broken, or of every path when broken is
+// "*", with err. It implements only Open, so every fs helper falls back to it.
+type failFS struct {
+	fs.FS
+	broken string
+	err    error
+}
+
+func (f *failFS) Open(name string) (fs.File, error) {
+	if f.broken == "*" || f.broken == name {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: f.err}
+	}
+	return f.FS.Open(name)
+}
+
 // keyGuardFS fails the test if anything opens, reads or stats a *.key file,
 // including through fs.Stat, fs.ReadFile or DirEntry.Info on a directory
 // listing (requirement "Registry secret files are never opened"). It

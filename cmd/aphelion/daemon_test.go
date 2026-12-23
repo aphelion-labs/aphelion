@@ -10,7 +10,9 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,32 +67,52 @@ func copyRecorded(t *testing.T) (claudeDir, hookDir string) {
 	return claudeDir, hookDir
 }
 
-// runRecorded runs aphelion daemon over a copy of the recorded inputs until
-// it has written the snapshot lines, interrupts it as a terminal's Ctrl-C
-// would, and returns everything it wrote.
-func runRecorded(t *testing.T, claudeDir, hookDir string) string {
-	t.Helper()
+// startRecorded starts aphelion daemon over a copy of the recorded inputs,
+// writing to out, and returns the channel its result arrives on.
+func startRecorded(claudeDir, hookDir string, out io.Writer) <-chan error {
 	env := daemonEnv{
 		claudeDir: claudeDir, proc: os.DirFS(filepath.Join(recorded, "proc")), hookDir: hookDir,
 		machine: "test", now: time.Now,
 		hookAddr: "127.0.0.1:0", coalesce: daemon.Coalesce, rescan: daemon.Rescan,
 	}
-	var out syncBuffer
 	done := make(chan error, 1)
-	go func() { done <- runDaemon(context.Background(), nil, &out, env) }()
+	go func() { done <- runDaemon(context.Background(), nil, out, env) }()
+	return done
+}
 
+// waitLines waits until out holds n lines.
+func waitLines(t *testing.T, out *syncBuffer, n int, done <-chan error) {
+	t.Helper()
 	deadline := time.Now().Add(waitFor)
-	for strings.Count(out.String(), "\n") < recordedSessions {
+	for strings.Count(out.String(), "\n") < n {
 		select {
 		case err := <-done:
-			t.Fatalf("daemon stopped before its snapshot: %v", err)
+			t.Fatalf("daemon stopped before writing %d lines: %v", n, err)
 		default:
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("no %d snapshot lines within %s; got %q", recordedSessions, waitFor, out.String())
+			t.Fatalf("no %d lines within %s; got %q", n, waitFor, out.String())
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+// runRecorded runs aphelion daemon over a copy of the recorded inputs until
+// it has written the snapshot lines, interrupts it, and returns everything it
+// wrote.
+func runRecorded(t *testing.T, claudeDir, hookDir string) string {
+	t.Helper()
+	var out syncBuffer
+	done := startRecorded(claudeDir, hookDir, &out)
+	waitLines(t, &out, recordedSessions, done)
+	interrupt(t, done)
+	return out.String()
+}
+
+// interrupt interrupts the daemon as a terminal's Ctrl-C would and waits for
+// it to stop.
+func interrupt(t *testing.T, done <-chan error) {
+	t.Helper()
 	self, err := os.FindProcess(os.Getpid())
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +128,6 @@ func runRecorded(t *testing.T, claudeDir, hookDir string) string {
 	case <-time.After(waitFor):
 		t.Fatalf("daemon still running %s after interrupt", waitFor)
 	}
-	return out.String()
 }
 
 // events parses every line of out, failing on a partial or malformed line.
@@ -144,6 +165,46 @@ func TestDaemonSnapshotThenInterrupt(t *testing.T) {
 	}
 	if len(seen) != recordedSessions {
 		t.Errorf("snapshot names %d sessions, want %d", len(seen), recordedSessions)
+	}
+}
+
+// While the registry cannot be read the daemon logs it and writes nothing, and
+// a session that exits once it can be read again is the only one to end.
+func TestDaemonReadErrorIsNoExit(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read a directory without permissions")
+	}
+	var logs syncBuffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	claudeDir, hookDir := copyRecorded(t)
+	sessions := filepath.Join(claudeDir, "sessions")
+	var out syncBuffer
+	done := startRecorded(claudeDir, hookDir, &out)
+	waitLines(t, &out, recordedSessions, done)
+
+	if err := os.Chmod(sessions, 0); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(waitFor); !strings.Contains(logs.String(), "snapshot: ") && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := os.Chmod(sessions, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(sessions, "4266.json")); err != nil {
+		t.Fatal(err)
+	}
+	waitLines(t, &out, recordedSessions+1, done)
+	interrupt(t, done)
+
+	if !strings.Contains(logs.String(), "snapshot: ") {
+		t.Errorf("the read error was not logged; log %q", logs.String())
+	}
+	for i, ev := range events(t, out.String())[recordedSessions:] {
+		if i > 0 || ev.Type != feed.TypeEnded || ev.Name != "perm-demo" {
+			t.Errorf("line %d after the snapshot: %s %s %q", i+1, ev.Type, ev.Name, ev.StatusFacts)
+		}
 	}
 }
 

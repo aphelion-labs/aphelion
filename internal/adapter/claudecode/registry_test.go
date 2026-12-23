@@ -10,6 +10,16 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/session"
 )
 
+// firstRead reads the registry of claude with no earlier result.
+func firstRead(t *testing.T, claude fs.FS) []registryEntry {
+	t.Helper()
+	entries, err := readRegistry(claude, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}
+
 func registryByPID(entries []registryEntry) map[int]registryEntry {
 	m := map[int]registryEntry{}
 	for _, e := range entries {
@@ -22,7 +32,7 @@ func registryByPID(entries []registryEntry) map[int]registryEntry {
 // every .json, and none of them is opened, read or statted.
 func TestReadRegistryNeverTouchesKeys(t *testing.T) {
 	guard := &keyGuardFS{fail: t.Errorf, fs: loadMapFS(t, testClaudeDir)}
-	entries := readRegistry(guard)
+	entries := firstRead(t, guard)
 	if len(entries) == 0 {
 		t.Fatal("no entries read")
 	}
@@ -55,7 +65,7 @@ func TestKeyGuardCatchesKeyAccess(t *testing.T) {
 }
 
 func TestReadRegistryEntries(t *testing.T) {
-	got := registryByPID(readRegistry(loadMapFS(t, testClaudeDir)))
+	got := registryByPID(firstRead(t, loadMapFS(t, testClaudeDir)))
 
 	if _, ok := got[4499]; ok {
 		t.Error("half-written 4499.json was returned")
@@ -80,7 +90,7 @@ func TestReadRegistryEntries(t *testing.T) {
 // still returned, with those fields empty (requirement "Parsers tolerate
 // unknown and malformed input").
 func TestReadRegistryMissingFields(t *testing.T) {
-	e, ok := registryByPID(readRegistry(loadMapFS(t, testClaudeDir)))[4455]
+	e, ok := registryByPID(firstRead(t, loadMapFS(t, testClaudeDir)))[4455]
 	if !ok {
 		t.Fatal("4455.json missing")
 	}
@@ -91,13 +101,13 @@ func TestReadRegistryMissingFields(t *testing.T) {
 
 func TestReadRegistrySkipsEntryWithoutSessionID(t *testing.T) {
 	m := fstest.MapFS{"sessions/1.json": {Data: []byte(`{"pid":1}`)}}
-	if got := readRegistry(m); len(got) != 0 {
+	if got := firstRead(t, m); len(got) != 0 {
 		t.Errorf("got %+v", got)
 	}
 }
 
 func TestReadRegistryWithoutSessionsDir(t *testing.T) {
-	if got := readRegistry(fstest.MapFS{}); len(got) != 0 {
+	if got := firstRead(t, fstest.MapFS{}); len(got) != 0 {
 		t.Errorf("got %+v", got)
 	}
 }
