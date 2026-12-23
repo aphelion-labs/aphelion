@@ -41,6 +41,7 @@ Chosen option: 1, because a classifier that reads the PR's intent picks the most
 - Models: Sonnet 5.5 reviews and Haiku 5.5 classifies, on Anthropic API credits. The reviewer's model family differs from the implementer's, as a partial mitigation of self-preference bias: Panickssery et al. (NeurIPS 2024) found LLM evaluators favour their own outputs, with the effect tracking self-recognition. Partial, because both are Anthropic models and that paper tested summarisation, not code. Anthropic only for now; OpenAI may be added later. Open decision: which model implementers run; no source records it, and it must be recorded so the difference can be checked.
 - Posting identity: a GitHub App token or a PAT, so that a bot review starts the responder workflow. Open decision: App or PAT.
 - Open decision: the review round cap, deduplication of findings across rounds, and fork PR handling.
+- Amended by ADR 0016 (2026-12-23): the first version has one reviewer on Sonnet 5.6, written in Go, and its check blocks the merge. Personas, the classifier, forced rules, label overrides, rounds and deduplication are postponed.
 
 ### Consequences
 
