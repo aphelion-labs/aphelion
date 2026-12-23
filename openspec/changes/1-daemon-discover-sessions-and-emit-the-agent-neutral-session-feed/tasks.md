@@ -5,7 +5,7 @@ Acceptance criteria (AC) are numbered in the order issue #1 lists them: AC1 kind
 ## 1. Open decisions and scaffolding
 
 - [x] 1.1 Record the owner's answer to each of the 13 open decisions in design.md, in this change's spec delta or in an ADR; verify that every value a constant in the code uses comes from a recorded answer, and that "Open decision" remains only where the owner deferred it
-- [ ] 1.2 Add `github.com/fsnotify/fsnotify` pinned to an exact version in go.mod; verify `make build` succeeds with `CGO_ENABLED=0` (ADR 0002)
+- [x] 1.2 Add `github.com/fsnotify/fsnotify` pinned to an exact version in go.mod; verify `make build` succeeds with `CGO_ENABLED=0` (ADR 0002)
 - [x] 1.3 Create `internal/session`, `internal/feed`, `internal/daemon` and `internal/adapter/claudecode` with package doc comments (ADR 0013), and an import-boundary test that fails if any package other than `cmd/aphelion` imports `internal/adapter/...`; verify the test passes, and fails when a temporary import is added
 
 ## 2. Agent-neutral model and feed

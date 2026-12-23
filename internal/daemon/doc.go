@@ -4,3 +4,7 @@
 // that mounts each source's hook handler (ADR 0013, ADR 0014). It imports no
 // agent adapter.
 package daemon
+
+// The watcher (task 5.1) uses fsnotify; this import keeps the pinned
+// dependency in go.mod until then, and goes when the watcher lands.
+import _ "github.com/fsnotify/fsnotify"
