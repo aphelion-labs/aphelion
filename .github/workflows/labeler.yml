@@ -1,18 +1,18 @@
 # Path labels on PRs (Blueprint label taxonomy: area: from path globs; cap: per
 # capability). Rules: .github/labeler.yml.
-# pull_request_target so fork PRs can be labelled too. Safe here: the job
-# checks out nothing and runs no PR code; the labeler reads its config from the
-# base branch through the API.
+# pull_request, because GitHub blocks pull_request_target on public repositories
+# by default. Its token is read-only for fork PRs, so the job skips them.
 name: labeler
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions: {}
 
 jobs:
   labeler:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     permissions:
       contents: read
