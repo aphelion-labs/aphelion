@@ -17,7 +17,7 @@ Acceptance criteria (AC) are numbered in the order issue #1 lists them: AC1 kind
 
 ## 3. Claude Code adapter: discovery and parsing
 
-- [ ] 3.1 Add recorded inputs to `internal/adapter/claudecode/testdata/`: registry entries for interactive, `claude -p`, background and stale-PID sessions, each with a `.key` neighbour; transcripts including an unknown record type and a truncated last line; hook logs for every state; verify no personal path or secret remains (`grep` for the home directory, and gitleaks in CI)
+- [x] 3.1 Add recorded inputs to `internal/adapter/claudecode/testdata/`: registry entries for interactive, `claude -p`, background and stale-PID sessions, each with a `.key` neighbour; transcripts including an unknown record type and a truncated last line; hook logs for every state; verify no personal path or secret remains (`grep` for the home directory, and gitleaks in CI)
 - [ ] 3.2 Port the registry reader over an injectable file system, reading only `*.json`; verify a recording file-system test fails if any `*.key` path is opened, read or statted (AC7)
 - [ ] 3.3 Port Linux liveness (`pid` running and `/proc/<pid>/stat` field 22 equal to `procStart`) behind a Linux build tag; verify tests against a fake `/proc` root for a live, a dead and a reused PID, and that `GOOS=darwin go build ./...` still compiles
 - [ ] 3.4 Port kind derivation; verify a table test gives `interactive` for `cli`/`interactive`, `headless` for `sdk-cli`/`interactive` and `bg` for `cli`/`bg` (AC1)
