@@ -110,7 +110,8 @@ The program checks that each quote really appears in the file or tool result it 
 | No serious finding, but the pull request needs the owner (list below) | `action_required`, review posted | owner only |
 | No verdict: refusal, cut-off answer, answer that does not match the schema, API error, spend ceiling reached | `action_required`, no review | waits |
 | No verdict: a lookup the program makes itself (diff, advisories, version tags) fails, is rate-limited or is refused | `action_required`, no review | waits |
-| No verdict: more than one open pull request has this head commit | `action_required`, no review | waits |
+| No verdict: a request of the model's GitHub tool is rate-limited, times out or gets a server error, also after retries | `action_required`, no review | waits |
+| No verdict: more than one open pull request from this repository has this head commit | `action_required`, no review | waits |
 | Run skipped, crashed, or never started | none | waits |
 
 - `neutral` and `skipped` are never used. GitHub counts both as passing, so the neutral check on a refusal that the original brief asked for would have let the pull request through.
@@ -118,8 +119,8 @@ The program checks that each quote really appears in the file or tool result it 
 - The Actions job is not the required check. A skipped job reports success, and jobs started by `workflow_run` do not count towards required checks at all.
 - The check belongs to one commit. A new push needs a new review.
 - One verdict per commit. A re-run on a commit that already has `success` or `failure` makes no model call, so nobody can repeat a review until it passes. A commit with no verdict can be re-run.
-- Only pull requests into main are reviewed. A pass earned against another base branch would otherwise count for main too, because checks attach to the commit. For the same reason, two open pull requests with one head get no verdict: a pass for one would count for the other.
-- A lookup that does not apply is not a failure. A Go module that is not hosted on GitHub has no upstream repository to ask, so only the global database is asked.
+- Only pull requests into main are reviewed. A pass earned against another base branch would otherwise count for main too, because checks attach to the commit. For the same reason, two open pull requests from this repository with one head get no verdict: a pass for one would count for the other. Fork pull requests are not counted, or an outsider could block a verdict by opening one at the same commit.
+- A lookup that does not apply is not a failure. A Go module that is not hosted on GitHub has no upstream repository to ask, so only the global database is asked. A "not found" answer to the model's GitHub tool is not a failure either, because the model may guess a path.
 - The review starts only after `ci` succeeds. A red pull request is blocked anyway, and this saves the call.
 
 ### Trigger
@@ -161,11 +162,12 @@ The program decides this by path and text, not by the model's judgement. Rename 
 | Files | Why |
 |---|---|
 | `.github/`, with the exception below | The workflows define the required checks, and `ci.yml` and `pr-title.yml` run from the pull request's own copy. Any workflow on main can name the environment `review` and read both keys |
-| `.claude/`, `CLAUDE.md`, `docs/decisions/` | `.claude/` holds the guard hook, and a `.claude/settings.local.json` in it can switch all hooks off. CLAUDE.md and the ADRs are the rules the bot applies |
+| `.claude/`, `docs/decisions/` | `.claude/` holds the guard hook, and a `.claude/settings.local.json` in it can switch all hooks off. The ADRs are rules the bot applies |
+| Every file in the repository root except `README.md`, `go.mod` and `go.sum` | CLAUDE.md holds rules the bot applies. Most other root files configure what the required checks test: the Makefile, the linter, the secret scanner. The rule names the exceptions and not the files, because tools also obey files that do not exist here yet, such as `GNUmakefile`, `.gitleaks.toml` or `go.work` |
+| `scripts/check-*.sh`, and `.shellcheckrc` or `shellcheckrc` in any folder | They decide what the required checks test |
 | `scripts/github-setup.sh` | It writes the ruleset that makes the checks required |
-| `Makefile`, `.golangci.yml`, `scripts/check-*.sh` | They decide what the required checks test |
 
-The exception is a new version of an action already used: a `uses:` line, in a workflow other than `review.yml`, where only the commit and the version in the comment change. Dependabot's bumps of other actions therefore pass without the owner. A bump of the bot itself is in `review.yml` and needs the owner, because it replaces the program that judges. Dependabot gets a separate group for that pin, so that a new bot release does not make the whole weekly pull request wait.
+The exception is a higher version of an action already used: a `uses:` line, in a workflow other than `review.yml`, where only the commit and the version in the comment change. Dependabot's bumps of other actions therefore pass without the owner. A bump of the bot itself is in `review.yml` and needs the owner, because it replaces the program that judges. Dependabot gets a separate group for that pin, so that a new bot release does not make the whole weekly pull request wait.
 
 ### Merging
 
