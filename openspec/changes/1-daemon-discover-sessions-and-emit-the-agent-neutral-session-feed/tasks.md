@@ -36,8 +36,8 @@ Acceptance criteria (AC) are numbered in the order issue #1 lists them: AC1 kind
 
 ## 5. Daemon loop and command
 
-- [ ] 5.1 Port the watcher into `internal/daemon` with coalescing and rescan using the recorded open-decision values; verify tests with a fake source that a burst of writes gives one snapshot and that a killed process with its registry file left behind is `ended` within one rescan
-- [ ] 5.2 Add the hook listener that mounts each source's handler at `POST /hooks/<agent>` on the recorded address (ADR 0014); verify an `httptest` test reaches `/hooks/claude-code` and gets an empty 2xx
+- [x] 5.1 Port the watcher into `internal/daemon` with coalescing and rescan using the recorded open-decision values; verify tests with a fake source that a burst of writes gives one snapshot and that a killed process with its registry file left behind is `ended` within one rescan
+- [x] 5.2 Add the hook listener that mounts each source's handler at `POST /hooks/<agent>` on the recorded address (ADR 0014); verify an `httptest` test reaches `/hooks/claude-code` and gets an empty 2xx
 - [ ] 5.3 Add subcommand dispatch and `aphelion daemon` to `cmd/aphelion`, keeping `--version`; verify a test runs the daemon against a copy of the recorded inputs, reads the snapshot lines, sends an interrupt and sees a clean exit with no partial line
 - [ ] 5.4 Verify the daemon writes nothing under the Claude Code directory: a test hashes the copied directory tree before and after a run and compares
 - [ ] 5.5 Verify every event the daemon writes from the recorded inputs has a non-empty `status_facts` (AC4)
