@@ -17,6 +17,15 @@
 # On failure the issue is labelled status:blocked with the run's result and the
 # worktree stays for inspection.
 #
+# How a run ends (state file status; exit 0 only for succeeded):
+#   succeeded  propose: a PR is open. apply: the PR has left draft and has more
+#              commits than before the run.
+#   blocked    the agent labelled the issue status:blocked (its own comment says
+#              why, so the driver adds none), or an apply left its PR a draft or
+#              without a new commit.
+#   failed     anything else, such as a claude error or a rebase conflict.
+# Each end leaves exactly one status:* label on the issue.
+#
 # Environment:
 #   APHELION_REPO           default aphelion-labs/aphelion (ADR 0012)
 #   APHELION_RUN_ID         run id and Claude session id; default a new UUID
@@ -68,22 +77,36 @@ set_state() {
   mv "$tmp" "$state"
 }
 
-# Hands the issue to the owner: label blocked, comment, record the failure.
-# Never retries (Blueprint, "Failure").
+# Makes $1 the issue's only status:* label. The agent's skills add status labels
+# and never remove any, so read which others the issue has now.
+set_status_label() {
+  local others
+  others=$(gh issue view "$issue" --repo "$repo" --json labels \
+    --jq "[.labels[].name | select(startswith(\"status:\") and . != \"$1\")] | join(\",\")")
+  gh issue edit "$issue" --repo "$repo" --add-label "$1" \
+    ${others:+--remove-label "$others"} >/dev/null
+}
+
+# Hands the issue to the owner: record state $1 (failed or blocked) with reason
+# $2, label blocked. Never retries (Blueprint, "Failure").
 finished=0
-block() {
-  local reason=$1 detail=${2:-}
+hand_over() {
   finished=1
-  log "blocked: $reason"
-  set_state "$(jq -n --arg r "$reason" --arg t "$(date -u +%FT%TZ)" \
-    '{status: "failed", reason: $r, finished_at: $t}')" || true
-  gh issue edit "$issue" --repo "$repo" --add-label status:blocked \
-    --remove-label status:in-progress >/dev/null || true
+  log "blocked: $2"
+  set_state "$(jq -n --arg s "$1" --arg r "$2" --arg t "$(date -u +%FT%TZ)" \
+    '{status: $s, reason: $r, finished_at: $t}')" || true
+  set_status_label status:blocked || true
+}
+
+# Hands over, comments and exits: block <reason> [<result>] [<state>].
+block() {
+  local reason=$1 detail=${2:-} outcome=${3:-failed}
+  hand_over "$outcome" "$reason"
   local body
   # Backticks below are Markdown code spans, not command substitution.
   # shellcheck disable=SC2016
-  body=$(printf '%s run `%s` on `%s` failed: %s\n\nWorktree left for inspection: `%s`\n' \
-    "${mode^^}" "$run_id" "$machine" "$reason" "${worktree:-none}")
+  body=$(printf '%s run `%s` on `%s` %s: %s\n\nWorktree left for inspection: `%s`\n' \
+    "${mode^^}" "$run_id" "$machine" "$outcome" "$reason" "${worktree:-none}")
   if [ -n "$detail" ]; then
     # shellcheck disable=SC2016
     body=$(printf '%s\n\nFinal result of the run:\n\n```text\n%s\n```\n' "$body" "$detail")
@@ -92,7 +115,7 @@ block() {
   # local run directory rather than cutting the result at a chosen length.
   gh issue comment "$issue" --repo "$repo" --body "$body" >/dev/null \
     || gh issue comment "$issue" --repo "$repo" --body \
-      "${mode^^} run \`$run_id\` on \`$machine\` failed: $reason. The result is too long for a comment; see \`$run_dir\`." >/dev/null \
+      "${mode^^} run \`$run_id\` on \`$machine\` $outcome: $reason. The result is too long for a comment; see \`$run_dir\`." >/dev/null \
     || true
   exit 1
 }
@@ -206,6 +229,12 @@ if [ -n "${APHELION_MAX_TURNS:-}" ]; then
 fi
 
 # --- run ---------------------------------------------------------------------
+# Commits on the PR before an apply, to tell afterwards whether it added any. A
+# count, not SHAs: the run may rebase and force-push (ADR 0005). 0 without a PR.
+if [ "$mode" = apply ]; then
+  commits_before=$(gh pr list --repo "$repo" --head "$branch" --state open --json commits --jq 'first | .commits | length')
+fi
+
 # Never --bare: it skips the subscription login, hooks, skills and CLAUDE.md
 # (local/headless.md).
 log "running claude ($model) in $worktree"
@@ -222,12 +251,29 @@ set_state "$(jq -n --argjson rc "$rc" --arg c "$cost" '{exit_code: $rc, cost_usd
 [ "$rc" -eq 0 ] && [ "$is_error" = false ] \
   || block "claude exited with status $rc (is_error $is_error)" "$result"
 
-pr=$(gh pr list --repo "$repo" --head "$branch" --state open --json number,url,isDraft --jq 'first // empty')
+# An agent that blocks labels the issue itself and comments on what is missing,
+# so the driver adds no comment. Checked before the PR: a blocked propose has none.
+agent_blocked=$(gh issue view "$issue" --repo "$repo" --json labels --jq 'any(.labels[]; .name == "status:blocked")')
+if [ "$agent_blocked" = true ]; then
+  hand_over blocked "the agent labelled the issue status:blocked"
+  exit 1
+fi
+
+pr=$(gh pr list --repo "$repo" --head "$branch" --state open --json number,url,isDraft,commits --jq 'first // empty | .commits |= length')
 [ -n "$pr" ] || block "the run finished but no open PR has head $branch" "$result"
+
+# The draft PR from the propose run is still open, so for an apply an open PR
+# alone does not mean the work was done.
+if [ "$mode" = apply ]; then
+  [ "$(jq .isDraft <<<"$pr")" = false ] \
+    || block "the run finished but its PR is still a draft" "$result" blocked
+  [ "$(jq .commits <<<"$pr")" -gt "$commits_before" ] \
+    || block "the run finished but added no commit to its PR" "$result" blocked
+fi
 
 # The driver owns the status labels after ready (Blueprint, label taxonomy).
 if [ "$mode" = propose ]; then next=status:spec-review; else next=status:in-review; fi
-gh issue edit "$issue" --repo "$repo" --add-label "$next" --remove-label status:in-progress >/dev/null
+set_status_label "$next"
 set_state "$(jq -n --argjson pr "$pr" --arg t "$(date -u +%FT%TZ)" \
   '{status: "succeeded", pr: $pr.url, pr_number: $pr.number, finished_at: $t}')"
 finished=1
