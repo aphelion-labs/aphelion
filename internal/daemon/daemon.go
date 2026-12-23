@@ -44,6 +44,7 @@ func Run(ctx context.Context, c Config) error {
 	if err != nil {
 		return fmt.Errorf("hook listener: %w", err)
 	}
+	c.Logf("hook listener on %s", ln.Addr())
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	srv := &http.Server{Handler: hookMux(c.Sources)}
