@@ -154,10 +154,11 @@ dispatch() {
       fi
       wts=$(worktrees_for "$issue")
       if [ -n "$wts" ]; then
-        # The only worktree a run may reuse is the one a successful PROPOSE
-        # left for the APPLY of the same issue (one issue, one branch, one PR).
+        # Only an APPLY may reuse a worktree, and only one that a successful
+        # PROPOSE or a blocked APPLY of the same issue left (one issue, one
+        # branch, one PR). Only the owner moves a blocked issue back to ready.
         if [ "$run_mode" = apply ] && [ -f "$file" ] \
-          && [ "$(jq -r '.mode + ":" + .status' "$file")" = "propose:succeeded" ]; then
+          && jq -e '.mode + ":" + .status | IN("propose:succeeded", "apply:blocked")' "$file" >/dev/null; then
           :
         else
           log "#$issue: worktree exists ($wts); skipped"

@@ -32,6 +32,7 @@ test:
 
 test-scripts:
 	scripts/pickup-run_test.sh
+	scripts/pickup_test.sh
 
 lint:
 	$(GOLANGCI_LINT) run ./...
