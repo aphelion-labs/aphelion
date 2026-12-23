@@ -57,7 +57,7 @@ Chosen option: 1, because it is the only option that puts every Claude Code deta
 
 ### Confirmation
 
-- A Go test lists the imports of every package (`go list -deps`) and fails if any package other than `cmd/aphelion` and the adapter itself imports `internal/adapter/...`.
+- A Go test parses the imports of every Go file, tests included, and fails if any package other than `cmd/aphelion` and the adapter itself imports `internal/adapter/...`. It reads the files instead of running `go list -deps`, because `go test` caches that result and misses a new import.
 - The schema test in `internal/feed` fails if a top-level field name refers to a specific agent (ADR 0009).
 - Review checks that no Claude Code file path, field name or hook name appears outside `internal/adapter/claudecode`.
 
@@ -88,4 +88,4 @@ Chosen option: 1, because it is the only option that puts every Claude Code deta
 
 - Issue #1, "Details" and "Acceptance criteria" (2026-10-30).
 - PoC 01 code map: `~/DEV/aphelion-poc/01-session-board/README.md`, section "Code map" (2026-10-17).
-- Change folder: `openspec/changes/1-daemon-discover-sessions-and-emit-the-agent-neutral-session-feed/design.md`.
+- Change folder: `openspec/changes/archive/2026-12-23-1-daemon-discover-sessions-and-emit-the-agent-neutral-session-feed/design.md`.

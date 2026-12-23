@@ -34,11 +34,11 @@ PoC 01 ran the receiver as its own mode (`sessionboard hookserver`) that appende
 Chosen option: 1, because it keeps one process to run while keeping PoC 01's file-based path, which survives restarts and gives the replayable hook logs the tests need.
 
 - The daemon owns one local HTTP listener. Each source that handles hooks offers a handler, and the daemon mounts it at `POST /hooks/<agent>`; for Claude Code that is `POST /hooks/claude-code`. The path carries the agent name so a second adapter (ADR 0009) adds its own route on the same listener.
-- The handler answers every valid hook with an empty 2xx body, which Claude Code reads as "no decision", and rejects a body without a session id or event name with a client error.
+- The handler answers every valid hook with an empty 2xx body, which Claude Code reads as "no decision", and rejects a body that is not `application/json`, or has no session id or event name, with a client error. The content type keeps a web page from posting hooks without a CORS preflight.
 - Each record is appended to the session's hook log, and the hook log directory is watched like the transcripts, so a new record triggers a snapshot.
 - If the daemon is not running, Claude Code's connection is refused and the session carries on (observed in PoC 01). Hooks sent while the daemon is down are lost.
-- Open decision: the listener's address, port and authentication. PoC 01 used `127.0.0.1:8787`, an arbitrary port, with no authentication.
-- Open decision: the hook log's location and pruning. PoC 01 used `$XDG_RUNTIME_DIR`, never pruned while the machine is up.
+- Owner decision (2026-11-18, issue #1): the listener's address is `127.0.0.1:8787`, with no authentication, as in PoC 01.
+- Owner decision (2026-11-18, issue #1): the hook log lives under `$XDG_RUNTIME_DIR` and is never pruned by the daemon, as in PoC 01.
 - Installing the hooks into Claude Code's settings is not part of this decision; it belongs to the `hooks` and `install` capabilities.
 
 ### Consequences
@@ -84,4 +84,4 @@ Chosen option: 1, because it keeps one process to run while keeping PoC 01's fil
 - Issue #1, "Details" (2026-10-30).
 - PoC 01 hook path and constants: `~/DEV/aphelion-poc/01-session-board/README.md`, sections "Hook path" and "Constants and decisions" (2026-10-17).
 - Hook events and `http` hooks: https://code.claude.com/docs/en/hooks (checked 2026-10-14, per ADR 0008).
-- Change folder: `openspec/changes/1-daemon-discover-sessions-and-emit-the-agent-neutral-session-feed/design.md`.
+- Change folder: `openspec/changes/archive/2026-12-23-1-daemon-discover-sessions-and-emit-the-agent-neutral-session-feed/design.md`.
