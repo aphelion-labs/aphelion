@@ -1,0 +1,94 @@
+package feed
+
+import (
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/aphelion-labs/aphelion/internal/session"
+)
+
+// factNotListed is the status fact of a session that ended because its
+// source stopped listing it (requirement "Every status carries its facts").
+const factNotListed = "source: no longer listed"
+
+// Differ remembers the last emitted state of each session and turns each new
+// snapshot into the events to write. The zero value plus Machine is ready to
+// use; it is not safe for concurrent use.
+type Differ struct {
+	Machine string // the host name written into every event
+	prev    map[string]session.Session
+	started bool
+}
+
+// Next compares a snapshot with the previous one and returns the events to
+// write, ordered by session id. The first call returns one snapshot event per
+// session (requirement "Event types describe the session lifecycle").
+func (d *Differ) Next(sessions []session.Session, now time.Time) []Event {
+	var out []Event
+	next := make(map[string]session.Session, len(sessions))
+	for _, s := range sessions {
+		next[s.ID] = s
+	}
+	for _, id := range slices.Sorted(maps.Keys(next)) {
+		s := next[id]
+		old, existed := d.prev[id]
+		switch {
+		case !d.started:
+			out = append(out, FromSession(d.Machine, TypeSnapshot, s, now))
+		case !existed && s.Status == session.StatusExited:
+			// A session never seen alive is reported once as ended.
+			out = append(out, FromSession(d.Machine, TypeEnded, s, now))
+		case !existed:
+			out = append(out, FromSession(d.Machine, TypeStarted, s, now))
+		default:
+			if changed := changedFields(old, s); len(changed) > 0 {
+				typ := TypeUpdated
+				if s.Status == session.StatusExited && old.Status != session.StatusExited {
+					typ = TypeEnded
+				}
+				ev := FromSession(d.Machine, typ, s, now)
+				ev.Changed = changed
+				out = append(out, ev)
+			}
+		}
+	}
+	// Sessions the source stopped listing before they were seen as exited.
+	// An exited session that drops off has passed its retention window and
+	// gets no further event.
+	for _, id := range slices.Sorted(maps.Keys(d.prev)) {
+		old := d.prev[id]
+		if _, ok := next[id]; ok || old.Status == session.StatusExited {
+			continue
+		}
+		gone := old
+		gone.Status, gone.StatusFacts, gone.Live = session.StatusExited, []string{factNotListed}, false
+		ev := FromSession(d.Machine, TypeEnded, gone, now)
+		ev.Changed = changedFields(old, gone)
+		out = append(out, ev)
+	}
+	d.prev, d.started = next, true
+	return out
+}
+
+// changedFields lists the meaningful fields that differ between a and b
+// (requirement "Events only on meaningful change"). last_activity_at and raw
+// do not count, or every streamed token would be an event.
+func changedFields(a, b session.Session) []string {
+	var c []string
+	add := func(name string, differs bool) {
+		if differs {
+			c = append(c, name)
+		}
+	}
+	add("name", a.Name != b.Name)
+	add("kind", a.Kind != b.Kind)
+	add("status", a.Status != b.Status)
+	add("status_facts", !slices.Equal(a.StatusFacts, b.StatusFacts))
+	add("cwd", a.CWD != b.CWD)
+	add("branch", a.Branch != b.Branch)
+	add("activity", a.Activity.Action != b.Activity.Action || a.Activity.Target != b.Activity.Target ||
+		a.Activity.Running != b.Activity.Running || !a.Activity.At.Equal(b.Activity.At))
+	add("subagents", a.Subagents != b.Subagents)
+	return c
+}

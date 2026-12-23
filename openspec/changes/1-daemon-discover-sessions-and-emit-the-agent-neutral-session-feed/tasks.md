@@ -12,7 +12,7 @@ Acceptance criteria (AC) are numbered in the order issue #1 lists them: AC1 kind
 
 - [x] 2.1 Port the `Session` and `Activity` types, status and kind values, the `Source` interface and the optional hook-handler interface into `internal/session`, without `LastMessage` or `History`; verify `go vet ./...` and `make lint` pass
 - [x] 2.2 Port the v0 event type into `internal/feed` with exactly the ADR 0009 fields and UTC times; add the schema test (AC5) that fails when a top-level JSON field name contains an agent name; verify it passes, and fails against a test-only event type with a field such as `claude_version`
-- [ ] 2.3 Port the differ: `snapshot` on the first call, `started`, `updated` with `changed`, `ended` on exit or when a session is no longer listed; verify with unit tests for each type, including that a change to only `last_activity_at` or only `raw` emits nothing (AC6)
+- [x] 2.3 Port the differ: `snapshot` on the first call, `started`, `updated` with `changed`, `ended` on exit or when a session is no longer listed; verify with unit tests for each type, including that a change to only `last_activity_at` or only `raw` emits nothing (AC6)
 - [ ] 2.4 Port the NDJSON writer; verify a test writes events from several goroutines under `go test -race` and every line parses as one JSON object
 
 ## 3. Claude Code adapter: discovery and parsing
