@@ -1,0 +1,137 @@
+package claudecode
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/aphelion-labs/aphelion/internal/session"
+)
+
+// Registry status values and the waitingFor value the status rules test
+// (ADR 0008).
+const (
+	registryBusy    = "busy"
+	registryIdle    = "idle"
+	registryWaiting = "waiting"
+	// waitingForPermission is the waitingFor of a permission prompt
+	// (requirement "Waiting on a permission").
+	waitingForPermission = "permission prompt"
+)
+
+// statusUnknown is the status of a live session whose registry entry has no
+// status field. Open decision (ADR 0001): no requirement names a status for
+// this case; PoC 01 showed "unknown", which this keeps until the owner
+// decides.
+const statusUnknown = "unknown"
+
+// unknownTime stands in for an unrecorded time in a status fact.
+const unknownTime = "unknown time"
+
+// statusOf applies the ADR 0008 status rules to a live session, first match
+// wins (requirement "Status rules apply in a fixed order"), and returns the
+// status with the facts that produced it, each naming its source (requirement
+// "Every status carries its facts"). question is the transcript's newest
+// AskUserQuestion with no tool_result, or nil. The rules take no clock and
+// read no message text (requirement "No state depends on elapsed time").
+func statusOf(e registryEntry, question *toolCall, h hookFacts) (string, []string) {
+	changed := msTime(e.StatusUpdatedAt)
+	waiting := e.Status == registryWaiting
+	reg := registryFact(e)
+	// A hook fact stands until a clearing hook, which hookFactsOf applies,
+	// or a newer registry status that is not waiting: approving a prompt
+	// flips the registry to busy long before the tool's PostToolUse
+	// (requirement "Waiting facts are cleared by later observations").
+	open := func(at time.Time) bool {
+		return !at.IsZero() && (waiting || !changed.After(at))
+	}
+
+	// 1. waiting: question (requirement "Waiting on a question").
+	var facts []string
+	if question != nil {
+		facts = append(facts, fmt.Sprintf("transcript: %s at %s has no tool_result", askUserQuestionTool, factTime(question.At)))
+	}
+	if open(h.questionAt) {
+		facts = append(facts, fmt.Sprintf("hook: %s for %s at %s", h.questionVia, askUserQuestionTool, factTime(h.questionAt)))
+	}
+	if len(facts) > 0 {
+		if waiting {
+			facts = append(facts, reg)
+		}
+		return session.StatusWaitingQuestion, facts
+	}
+
+	// 2. waiting: permission (requirement "Waiting on a permission").
+	if open(h.permissionAt) {
+		what := h.permissionVia
+		if h.permissionTool != "" {
+			what += " for " + h.permissionTool
+		}
+		facts = append(facts, fmt.Sprintf("hook: %s at %s", what, factTime(h.permissionAt)))
+	}
+	if waiting && e.WaitingFor == waitingForPermission {
+		facts = append(facts, reg)
+	}
+	if len(facts) > 0 {
+		return session.StatusWaitingPermission, facts
+	}
+
+	switch {
+	case waiting && e.WaitingFor != "":
+		// 3. waiting: <value> (requirement "Other registry waits pass through").
+		return session.StatusWaitingPrefix + e.WaitingFor, []string{reg}
+	case e.Status == registryBusy:
+		// 4. working, with no timeout (requirement "Working").
+		return session.StatusWorking, []string{reg}
+	case e.Status == registryIdle && h.idlePromptAt.After(changed):
+		// 5. idle 60s+: Claude Code sends idle_prompt after about 60 s idle
+		// (requirement "Idle and idle 60s+").
+		return session.StatusIdleLong, []string{reg, "hook: Notification " + noteIdlePrompt + " at " + factTime(h.idlePromptAt)}
+	case e.Status == registryIdle:
+		// 6. idle (requirement "Idle and idle 60s+").
+		return session.StatusIdle, []string{reg}
+	case e.Status == "":
+		return statusUnknown, []string{"registry: no status field"}
+	default:
+		// A registry status the rules do not know, or waiting with no
+		// waitingFor, is passed through verbatim as PoC 01 did (Open
+		// decision, ADR 0001, like statusUnknown).
+		return e.Status, []string{reg}
+	}
+}
+
+// exitedStatus is the status of a session with no live registry entry
+// (requirement "Exited sessions stay listed for a retention window"), with a
+// registry and a transcript fact (requirement "Every status carries its
+// facts", scenario "Exited event"). e is the session's registry entry, still
+// on disk when present is true, or the last one seen live, or nil if none was
+// seen; written is when the transcript was last written.
+func exitedStatus(e *registryEntry, present bool, written time.Time) (string, []string) {
+	var reg string
+	switch {
+	case e == nil:
+		reg = "registry: no entry names this session"
+	case present:
+		reg = fmt.Sprintf("registry: entry for pid %d has no live process", e.PID)
+	default:
+		reg = fmt.Sprintf("registry: entry for pid %d removed", e.PID)
+	}
+	return session.StatusExited, []string{reg, "transcript: last written " + factTime(written)}
+}
+
+// registryFact describes the registry's status of a session.
+func registryFact(e registryEntry) string {
+	since := factTime(msTime(e.StatusUpdatedAt))
+	if e.WaitingFor != "" {
+		return fmt.Sprintf("registry: status %q, waitingFor %q since %s", e.Status, e.WaitingFor, since)
+	}
+	return fmt.Sprintf("registry: status %q since %s", e.Status, since)
+}
+
+// factTime writes a time in a status fact, in UTC so a fact does not depend
+// on the machine's time zone.
+func factTime(t time.Time) string {
+	if t.IsZero() {
+		return unknownTime
+	}
+	return t.UTC().Format(time.RFC3339)
+}
