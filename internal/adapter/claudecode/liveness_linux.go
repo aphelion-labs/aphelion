@@ -1,0 +1,54 @@
+//go:build linux
+
+package claudecode
+
+import (
+	"io/fs"
+	"os"
+	"strconv"
+	"strings"
+)
+
+// Fields of /proc/<pid>/stat, numbered from 1 as proc(5) numbers them. These
+// are format facts, not choices (requirement "Liveness is checked against the
+// recorded process start").
+const (
+	// statStateField is the first field after the parenthesised command name,
+	// which may itself contain spaces and parentheses.
+	statStateField = 3
+	// statStartTimeField is starttime, which the registry records as procStart.
+	statStartTimeField = 22
+)
+
+// procRoot is where Linux exposes /proc.
+const procRoot = "/proc"
+
+// procFS returns the /proc file system that processLive reads.
+func procFS() fs.FS { return os.DirFS(procRoot) }
+
+// processLive reports whether a registry entry's process is running and is
+// still the process that wrote the entry: proc/<pid>/stat exists and, when
+// procStart is recorded, its starttime field equals procStart (requirement
+// "Liveness is checked against the recorded process start"). A crash can leave
+// a stale entry, and PIDs get reused. A stat line that cannot be parsed cannot
+// confirm procStart, so the entry is not live.
+func processLive(proc fs.FS, pid int, procStart string) bool {
+	if pid <= 0 {
+		return false
+	}
+	b, err := fs.ReadFile(proc, strconv.Itoa(pid)+"/stat")
+	if err != nil {
+		return false
+	}
+	if procStart == "" {
+		return true
+	}
+	s := string(b)
+	i := strings.LastIndexByte(s, ')')
+	if i < 0 {
+		return false
+	}
+	fields := strings.Fields(s[i+1:])
+	idx := statStartTimeField - statStateField
+	return idx < len(fields) && fields[idx] == procStart
+}

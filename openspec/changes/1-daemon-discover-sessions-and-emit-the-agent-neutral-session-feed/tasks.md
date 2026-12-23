@@ -18,9 +18,9 @@ Acceptance criteria (AC) are numbered in the order issue #1 lists them: AC1 kind
 ## 3. Claude Code adapter: discovery and parsing
 
 - [x] 3.1 Add recorded inputs to `internal/adapter/claudecode/testdata/`: registry entries for interactive, `claude -p`, background and stale-PID sessions, each with a `.key` neighbour; transcripts including an unknown record type and a truncated last line; hook logs for every state; verify no personal path or secret remains (`grep` for the home directory, and gitleaks in CI)
-- [ ] 3.2 Port the registry reader over an injectable file system, reading only `*.json`; verify a recording file-system test fails if any `*.key` path is opened, read or statted (AC7)
-- [ ] 3.3 Port Linux liveness (`pid` running and `/proc/<pid>/stat` field 22 equal to `procStart`) behind a Linux build tag; verify tests against a fake `/proc` root for a live, a dead and a reused PID, and that `GOOS=darwin go build ./...` still compiles
-- [ ] 3.4 Port kind derivation; verify a table test gives `interactive` for `cli`/`interactive`, `headless` for `sdk-cli`/`interactive` and `bg` for `cli`/`bg` (AC1)
+- [x] 3.2 Port the registry reader over an injectable file system, reading only `*.json`; verify a recording file-system test fails if any `*.key` path is opened, read or statted (AC7)
+- [x] 3.3 Port Linux liveness (`pid` running and `/proc/<pid>/stat` field 22 equal to `procStart`) behind a Linux build tag; verify tests against a fake `/proc` root for a live, a dead and a reused PID, and that `GOOS=darwin go build ./...` still compiles
+- [x] 3.4 Port kind derivation; verify a table test gives `interactive` for `cli`/`interactive`, `headless` for `sdk-cli`/`interactive` and `bg` for `cli`/`bg` (AC1)
 - [ ] 3.5 Port the transcript parser (whole once, then appended bytes) and the slug lookup with its session-id fallback; verify replay tests for appended records, an unknown record type, a truncated last line that is applied once completed, missing fields, and a slug mismatch (AC3)
 - [ ] 3.6 Port the subagent transcript count; verify a test with two `agent-*.jsonl` files gives `subagents` 2
 - [ ] 3.7 Port identity and context fields (`session_id`, `name` with its `claude-<first group>` fallback, `cwd`, `branch`, `pid`) and keep `entrypoint`, `version`, file paths and `tmux` under `raw`; verify unit tests per field
