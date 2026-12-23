@@ -42,7 +42,7 @@ func TestProcessLive(t *testing.T) {
 
 // TestProcessLiveRealProc reads the real /proc for this test process.
 func TestProcessLiveRealProc(t *testing.T) {
-	if !processLive(procFS(), os.Getpid(), "") {
+	if !processLive(ProcFS(), os.Getpid(), "") {
 		t.Error("this process is not live in /proc")
 	}
 }

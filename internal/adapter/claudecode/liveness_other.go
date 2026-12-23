@@ -4,9 +4,9 @@ package claudecode
 
 import "io/fs"
 
-// procFS returns nil: liveness is implemented for Linux only (owner decision
+// ProcFS returns nil: liveness is implemented for Linux only (owner decision
 // 13, requirement "Liveness is checked against the recorded process start").
-func procFS() fs.FS { return nil }
+func ProcFS() fs.FS { return nil }
 
 // processLive reports no entry as live outside Linux (owner decision 13,
 // requirement "Liveness is checked against the recorded process start").

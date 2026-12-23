@@ -23,8 +23,8 @@ const (
 // procRoot is where Linux exposes /proc.
 const procRoot = "/proc"
 
-// procFS returns the /proc file system that processLive reads.
-func procFS() fs.FS { return os.DirFS(procRoot) }
+// ProcFS returns the /proc file system that processLive reads.
+func ProcFS() fs.FS { return os.DirFS(procRoot) }
 
 // processLive reports whether a registry entry's process is running and is
 // still the process that wrote the entry: proc/<pid>/stat exists and, when

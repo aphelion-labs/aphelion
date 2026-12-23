@@ -1,0 +1,243 @@
+package claudecode
+
+import (
+	"io/fs"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/aphelion-labs/aphelion/internal/session"
+)
+
+// exitedRetention is how long a session with no live registry entry stays
+// listed as exited after its transcript was last written; it also bounds the
+// discovery of sessions that never registered (owner decision 2, requirement
+// "Exited sessions stay listed for a retention window").
+const exitedRetention = 2 * time.Minute
+
+// Locating the Claude Code directory, as PoC 01 did.
+const (
+	// configDirEnv is Claude Code's variable for a non-default directory.
+	configDirEnv = "CLAUDE_CONFIG_DIR"
+	// defaultDirName is the Claude Code directory under the home directory.
+	defaultDirName = ".claude"
+)
+
+// rawNeedsInputAt is the raw key of the last agent_needs_input Notification,
+// which maps to no state (owner decision 8, requirement "Agent needs input
+// maps to no state").
+const rawNeedsInputAt = "hook_agent_needs_input_at"
+
+// DefaultDir is the Claude Code directory: $CLAUDE_CONFIG_DIR, or else
+// ~/.claude.
+func DefaultDir() (string, error) {
+	if d := os.Getenv(configDirEnv); d != "" {
+		return d, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, defaultDirName), nil
+}
+
+// Source lists the Claude Code sessions of this machine. It implements
+// session.Source and session.HookReceiver.
+type Source struct {
+	claude  fs.FS  // the Claude Code directory, read only
+	dir     string // the same directory on disk, for raw paths and WatchPaths
+	proc    fs.FS  // /proc, for liveness
+	hookDir string // aphelion's hook log directory
+
+	mu          sync.Mutex
+	transcripts map[string]*transcript   // by path in claude, kept between snapshots
+	seenLive    map[string]registryEntry // last live entry of each listed session, by id
+	watch       []string
+}
+
+var (
+	_ session.Source       = (*Source)(nil)
+	_ session.HookReceiver = (*Source)(nil)
+)
+
+// NewSource returns a Source that reads the Claude Code directory through
+// claude, which is dir on disk (normally os.DirFS(DefaultDir())), checks
+// liveness through proc (normally ProcFS()) and keeps hook logs in hookDir
+// (normally DefaultHookDir()). It never writes under dir.
+func NewSource(claude fs.FS, dir string, proc fs.FS, hookDir string) *Source {
+	return &Source{
+		claude: claude, dir: dir, proc: proc, hookDir: hookDir,
+		transcripts: map[string]*transcript{}, seenLive: map[string]registryEntry{},
+	}
+}
+
+// Agent names this adapter (ADR 0009, ADR 0014).
+func (s *Source) Agent() string { return agentName }
+
+// HookHandler receives Claude Code http hooks into the hook log (ADR 0014).
+func (s *Source) HookHandler() http.Handler { return hookHandler{dir: s.hookDir} }
+
+// WatchPaths returns the directories whose changes call for a new snapshot,
+// as of the last snapshot: the registry, the projects folder and each project
+// folder, the subagent folders of live sessions, and the hook log directory.
+// Some may not exist yet.
+func (s *Source) WatchPaths() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.watch == nil {
+		return s.baseWatch()
+	}
+	return append([]string(nil), s.watch...)
+}
+
+// baseWatch lists the directories watched whatever the sessions are.
+func (s *Source) baseWatch() []string {
+	return []string{s.osPath(sessionsDir), s.osPath(projectsDir), s.hookDir}
+}
+
+// Snapshot lists every session with a live registry entry, and every session
+// whose transcript was written within the retention window as exited. Only
+// the retention check compares times with now; the status rules take no
+// clock (requirement "No state depends on elapsed time").
+func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	hooks := os.DirFS(s.hookDir)
+	used := map[string]bool{}   // transcript paths read in this snapshot
+	listed := map[string]bool{} // session ids listed in this snapshot
+	notLive := map[string]registryEntry{}
+	watch := s.baseWatch()
+	var out []session.Session
+
+	// Live sessions: the registry decides liveness.
+	for _, e := range readRegistry(s.claude) {
+		if listed[e.SessionID] {
+			continue
+		}
+		if !processLive(s.proc, e.PID, e.ProcStart) {
+			notLive[e.SessionID] = e
+			continue
+		}
+		listed[e.SessionID] = true
+		s.seenLive[e.SessionID] = e
+		var t *transcript
+		if p, ok := findTranscript(s.claude, e.SessionID, e.CWD); ok {
+			if t = s.transcript(p); t != nil {
+				used[p] = true
+				watch = append(watch, s.osPath(subagentDir(p)))
+			}
+		}
+		out = append(out, s.live(e, t, hooks))
+	}
+
+	// Transcripts written within the retention window with no live entry:
+	// sessions that exited, or that never registered.
+	projects, _ := fs.ReadDir(s.claude, projectsDir)
+	for _, d := range projects {
+		if !d.IsDir() {
+			continue
+		}
+		dir := path.Join(projectsDir, d.Name())
+		watch = append(watch, s.osPath(dir))
+		paths, _ := fs.Glob(s.claude, path.Join(dir, "*"+transcriptExt))
+		for _, p := range paths {
+			id := strings.TrimSuffix(path.Base(p), transcriptExt)
+			if listed[id] {
+				continue
+			}
+			st, err := fs.Stat(s.claude, p)
+			if err != nil || now.Sub(st.ModTime()) > exitedRetention {
+				continue
+			}
+			t := s.transcript(p)
+			if t == nil {
+				continue
+			}
+			used[p], listed[id] = true, true
+			out = append(out, s.exited(id, t, notLive))
+		}
+	}
+
+	for p := range s.transcripts {
+		if !used[p] {
+			delete(s.transcripts, p)
+		}
+	}
+	for id := range s.seenLive {
+		if !listed[id] {
+			delete(s.seenLive, id)
+		}
+	}
+	s.watch = watch
+	return out, nil
+}
+
+// live is a session with a live registry entry e and transcript t, which is
+// nil until the transcript is written.
+func (s *Source) live(e registryEntry, t *transcript, hooks fs.FS) session.Session {
+	sess := identity(s.dir, &e, t)
+	sess.Live = true
+	h := hookFactsOf(readHookLog(hooks, e.SessionID))
+	if !h.needsInputAt.IsZero() {
+		sess.Raw[rawNeedsInputAt] = h.needsInputAt.UTC()
+	}
+	var question *toolCall
+	if t != nil {
+		if q, ok := t.pendingQuestion(); ok {
+			question = &q
+		}
+	}
+	sess.Status, sess.StatusFacts = statusOf(e, question, h)
+	s.addTranscriptFields(&sess, t)
+	return sess
+}
+
+// exited is session id with no live registry entry. Its registry entry is
+// the one still on disk without a live process, else the one last seen live
+// in this run, else none.
+func (s *Source) exited(id string, t *transcript, notLive map[string]registryEntry) session.Session {
+	var e *registryEntry
+	present := false
+	if v, ok := notLive[id]; ok {
+		e, present = &v, true
+	} else if v, ok := s.seenLive[id]; ok {
+		e = &v
+	}
+	sess := identity(s.dir, e, t)
+	sess.Status, sess.StatusFacts = exitedStatus(e, present, t.modTime)
+	s.addTranscriptFields(&sess, t)
+	return sess
+}
+
+// addTranscriptFields sets the activity and subagent count of a session.
+func (s *Source) addTranscriptFields(sess *session.Session, t *transcript) {
+	sess.Activity = activityOf(t)
+	if t != nil {
+		sess.Subagents = countSubagents(s.claude, t.path)
+	}
+}
+
+// transcript returns the cached transcript at p brought up to date, reading
+// only what was appended since the last snapshot. It is nil if p cannot be
+// read the first time; a cached transcript that fails to update keeps what
+// it had.
+func (s *Source) transcript(p string) *transcript {
+	t, cached := s.transcripts[p]
+	if !cached {
+		t = newTranscript(p)
+	}
+	if err := t.update(s.claude); err != nil && !cached {
+		return nil
+	}
+	s.transcripts[p] = t
+	return t
+}
+
+// osPath is the on-disk path of p, a path inside the Claude Code directory.
+func (s *Source) osPath(p string) string {
+	return filepath.Join(s.dir, filepath.FromSlash(p))
+}
