@@ -7,7 +7,7 @@ make build
 ./bin/aphelion daemon
 ```
 
-Log lines and errors go to stderr. If another process already listens on the hook address, the daemon exits at once with status 1 and `aphelion: hook listener: listen tcp 127.0.0.1:8787: bind: address already in use`.
+Log lines and errors go to stderr. If another process already listens on the hook address, the daemon exits at once with status 1 and `aphelion: hook listener: listen tcp 127.0.0.1:18787: bind: address already in use`.
 
 ## What it reads
 
@@ -18,20 +18,20 @@ Log lines and errors go to stderr. If another process already listens on the hoo
 
 ## Hooks
 
-The daemon listens on `127.0.0.1:8787` with no authentication and receives Claude Code `http` hooks at `POST /hooks/claude-code` (ADR 0014). It answers every hook with an empty 200, which Claude Code reads as no decision, so a hook never changes what a session does. A request whose `Content-Type` is not `application/json`, which Claude Code always sends, gets a 415 and is not recorded, so a web page cannot post hooks without a CORS preflight. Each record keeps only the time, event, session id, tool name and notification type; tool input and prompt text are never stored.
+The daemon listens on `127.0.0.1:18787` with no authentication and receives Claude Code `http` hooks at `POST /hooks/claude-code` (ADR 0014). It answers every hook with an empty 200, which Claude Code reads as no decision, so a hook never changes what a session does. A request whose `Content-Type` is not `application/json`, which Claude Code always sends, gets a 415 and is not recorded, so a web page cannot post hooks without a CORS preflight. Each record keeps only the time, event, session id, tool name and notification type; tool input and prompt text are never stored.
 
 Without hooks the daemon shows what the registry and transcripts support, and a pending `AskUserQuestion` may not show as `waiting: question` (ADR 0008). aphelion does not install hooks yet; to send them, add this to `~/.claude/settings.json`:
 
 ```json
 {
   "hooks": {
-    "PreToolUse": [{ "matcher": "*", "hooks": [{ "type": "http", "url": "http://127.0.0.1:8787/hooks/claude-code" }] }],
-    "PermissionRequest": [{ "matcher": "*", "hooks": [{ "type": "http", "url": "http://127.0.0.1:8787/hooks/claude-code" }] }],
-    "Notification": [{ "matcher": "permission_prompt|idle_prompt|agent_needs_input", "hooks": [{ "type": "http", "url": "http://127.0.0.1:8787/hooks/claude-code" }] }],
-    "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "http", "url": "http://127.0.0.1:8787/hooks/claude-code" }] }],
-    "PostToolUseFailure": [{ "matcher": "*", "hooks": [{ "type": "http", "url": "http://127.0.0.1:8787/hooks/claude-code" }] }],
-    "Stop": [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8787/hooks/claude-code" }] }],
-    "UserPromptSubmit": [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:8787/hooks/claude-code" }] }]
+    "PreToolUse": [{ "matcher": "*", "hooks": [{ "type": "http", "url": "http://127.0.0.1:18787/hooks/claude-code" }] }],
+    "PermissionRequest": [{ "matcher": "*", "hooks": [{ "type": "http", "url": "http://127.0.0.1:18787/hooks/claude-code" }] }],
+    "Notification": [{ "matcher": "permission_prompt|idle_prompt|agent_needs_input", "hooks": [{ "type": "http", "url": "http://127.0.0.1:18787/hooks/claude-code" }] }],
+    "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "http", "url": "http://127.0.0.1:18787/hooks/claude-code" }] }],
+    "PostToolUseFailure": [{ "matcher": "*", "hooks": [{ "type": "http", "url": "http://127.0.0.1:18787/hooks/claude-code" }] }],
+    "Stop": [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:18787/hooks/claude-code" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:18787/hooks/claude-code" }] }]
   }
 }
 ```
@@ -71,7 +71,7 @@ These are the owner's answers to issue #1's open decisions; the daemon has no fl
 | Event coalescing window | 500 ms |
 | Rescan interval | 2 s |
 | How long exited sessions stay listed | 2 min |
-| Hook address | `127.0.0.1:8787`, no authentication |
+| Hook address | `127.0.0.1:18787`, no authentication |
 | Hook log | under `$XDG_RUNTIME_DIR`, never pruned |
 | `activity.target` excerpt | 60 runes, for every input that is not a file path |
 | Last-message excerpt, ticket number | not in the feed |

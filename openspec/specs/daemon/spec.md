@@ -149,7 +149,7 @@ The Claude Code adapter SHALL report in `subagents` the number of subagent trans
 
 ### Requirement: Hook receiver never makes a decision
 
-The daemon SHALL receive Claude Code `http` hooks and answer each with an empty success response that carries no decision, so a hook can never change what a session does. A request without a session id or event name SHALL be rejected and not recorded. Owner decision (2026-11-18, issue #1): the receiver listens on `127.0.0.1:8787` with no authentication.
+The daemon SHALL receive Claude Code `http` hooks and answer each with an empty success response that carries no decision, so a hook can never change what a session does. A request without a session id or event name SHALL be rejected and not recorded. Owner decision (2026-12-23, issue #1): the receiver listens on `127.0.0.1:18787` with no authentication.
 
 #### Scenario: PermissionRequest hook
 

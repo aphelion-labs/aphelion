@@ -14,9 +14,9 @@ import (
 )
 
 // HookAddr is the hook listener's address: loopback only and no
-// authentication (owner decision 3, requirement "Hook receiver never makes a
-// decision").
-const HookAddr = "127.0.0.1:8787"
+// authentication (owner decision of 2026-12-23, ADR 0014, requirement "Hook
+// receiver never makes a decision").
+const HookAddr = "127.0.0.1:18787"
 
 // hookRoute is the pattern each hook receiver is mounted at, with its agent
 // name appended (ADR 0014).
