@@ -216,6 +216,12 @@ func TestStatusRules(t *testing.T) {
 			reg:  reg(t, "waiting", "", "10:00:00"),
 			want: "waiting",
 		},
+		{
+			name:      "unrecognised registry status passes through",
+			reg:       reg(t, "compacting", "", "10:00:00"),
+			want:      "compacting",
+			wantFacts: []string{`registry: status "compacting" since 2026-10-17T10:00:00Z`},
+		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got, facts := statusOf(c.reg, c.question, hookFactsOf(c.hooks))

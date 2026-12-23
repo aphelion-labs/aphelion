@@ -223,6 +223,25 @@ A session SHALL read `waiting: <value>`, with the registry's `waitingFor` passed
 - **WHEN** the registry says `status` `waiting`, `waitingFor` `input needed`, and no hook or transcript fact is open
 - **THEN** the status is `waiting: input needed`
 
+### Requirement: Registry statuses without a rule pass through
+
+When no rule above matches a live session, its `status` SHALL be the registry's `status` passed through verbatim, or `unknown` when the registry entry has no `status`, as PoC 01 did. This states only what the registry says and infers nothing (ADR 0008).
+
+#### Scenario: Unrecognised registry status
+
+- **WHEN** the registry says `status` `compacting` and no question or permission fact is open
+- **THEN** the status is `compacting`, with a registry fact
+
+#### Scenario: Waiting without a reason
+
+- **WHEN** the registry says `status` `waiting` with no `waitingFor`, and no question or permission fact is open
+- **THEN** the status is `waiting`
+
+#### Scenario: No status field
+
+- **WHEN** a live registry entry has no `status`
+- **THEN** the status is `unknown`, with the fact `registry: no status field`
+
 ### Requirement: Working
 
 A session SHALL read `working` when the registry says `status` `busy` and no waiting fact applies. `working` SHALL have no timeout.

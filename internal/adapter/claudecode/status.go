@@ -19,9 +19,7 @@ const (
 )
 
 // statusUnknown is the status of a live session whose registry entry has no
-// status field. Open decision (ADR 0001): no requirement names a status for
-// this case; PoC 01 showed "unknown", which this keeps until the owner
-// decides.
+// status field (requirement "Registry statuses without a rule pass through").
 const statusUnknown = "unknown"
 
 // unknownTime stands in for an unrecorded time in a status fact.
@@ -93,8 +91,8 @@ func statusOf(e registryEntry, question *toolCall, h hookFacts) (string, []strin
 		return statusUnknown, []string{"registry: no status field"}
 	default:
 		// A registry status the rules do not know, or waiting with no
-		// waitingFor, is passed through verbatim as PoC 01 did (Open
-		// decision, ADR 0001, like statusUnknown).
+		// waitingFor, is passed through verbatim (requirement "Registry
+		// statuses without a rule pass through").
 		return e.Status, []string{reg}
 	}
 }
