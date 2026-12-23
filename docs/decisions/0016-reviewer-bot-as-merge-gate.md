@@ -10,7 +10,7 @@ consulted: Claude research 2026-12-23
 
 ## Context and problem statement
 
-ADR 0010 makes the owner the only merger, and ADR 0011 describes a reviewer bot with eight personas that only comments. Neither is built. In December 2026 the owner asked for routine pull requests to be reviewed by a fresh reviewer and merged without waiting for the owner, and for the reviewer bot to be built first. Until the bot exists, one-off Claude subagents do the reviews.
+ADR 0010 makes the owner the only merger, and ADR 0011 describes a reviewer bot with eight personas that only comments. Of ADR 0010, the local pickup and the responder workflow are on main, but the responder has not run a real round yet (issue #43). The bot of ADR 0011 is not built. In December 2026 the owner asked for routine pull requests to be reviewed by a fresh reviewer and merged without waiting for the owner, and for the reviewer bot to be built first. Until the bot exists, one-off Claude subagents do the reviews.
 
 One of those reviews sets the quality bar. Dependabot's pull request #35 moved `anthropics/claude-code-action` from 1.0.271 to 1.0.296 and every required check was green. The reviewer looked at the upstream repository and found that 1.0.296 was still inside the range of a high-severity advisory (GHSA-3p87-cmgv-85j2, below 1.0.298), and that an earlier release had changed the default permission mode our workflow relied on.
 
@@ -76,9 +76,12 @@ A small Go program calls Claude Sonnet 5.6 through the official Go SDK and its t
 | `github_get` | A GET on `api.github.com`, limited to paths under `/repos/` and `/advisories` |
 
 - The program looks up the advisories itself, so the model cannot forget to. It asks the upstream repository as well as the global database, because the advisory on #35 is only in the upstream repository.
+- The program compares the commit on every changed `uses:` line with the commit that the version tag in its comment points to, in the action's own repository. GitHub warns that a commit can come from a fork of the action instead.
+- The program makes the diff itself, with `git diff --no-renames --text --no-ext-diff --no-textconv`. A `.gitattributes` file in the pull request then cannot hide a file's content, and a moved file appears in full.
 - The model returns findings in a fixed JSON schema. It does not return a verdict. The program computes the verdict from the findings.
 - The rules the bot applies (CLAUDE.md, the ADRs) are read from main, never from the pull request.
 - Pull request code is only read. It is never built or run.
+- The review job restores no caches. A cache holds files that other runs wrote, and this job holds the keys. `actions/setup-go` restores one unless told not to.
 - Language: Go, not the TypeScript that research proposed before Go was chosen (ADR 0002). It is the language of the product, `mnd` already enforces ADR 0001 for it, and the SDK has the tool runner and structured outputs.
 
 ### What blocks a merge
@@ -92,6 +95,8 @@ A finding is serious when merging the pull request as it stands would do at leas
 | Breakage | A named input or event leads to a wrong result, crash, data loss, race or broken workflow, including through changed behaviour in an updated dependency | The line and the scenario |
 | Broken requirement | It contradicts an acceptance criterion of the linked issue, a spec requirement, an ADR or a rule in CLAUDE.md | Both texts, quoted |
 
+The program adds one serious finding of its own, without the model: a changed `uses:` line whose commit is not the one its version tag points to, or whose tag does not exist.
+
 Everything else is minor and never blocks: style, optional refactors, problems already on main, and anything the reviewer is unsure about.
 
 The program checks that each quote really appears in the file or tool result it cites. A minor finding that fails this is dropped and counted. A serious one is kept, still blocks, and is marked "evidence not confirmed", because dropping it would turn a doubt into a pass.
@@ -102,8 +107,10 @@ The program checks that each quote really appears in the file or tool result it 
 |---|---|---|
 | Review finished, no serious finding | `success` | allowed |
 | At least one serious finding | `failure` | blocked |
-| No serious finding, but the pull request changes the gate itself | `action_required`, review posted | owner only |
-| Refusal, cut-off answer, answer that does not match the schema, API error, spend ceiling reached | `action_required`, no review | waits |
+| No serious finding, but the pull request needs the owner (list below) | `action_required`, review posted | owner only |
+| No verdict: refusal, cut-off answer, answer that does not match the schema, API error, spend ceiling reached | `action_required`, no review | waits |
+| No verdict: a lookup the program makes itself (diff, advisories, version tags) fails, is rate-limited or is refused | `action_required`, no review | waits |
+| No verdict: more than one open pull request has this head commit | `action_required`, no review | waits |
 | Run skipped, crashed, or never started | none | waits |
 
 - `neutral` and `skipped` are never used. GitHub counts both as passing, so the neutral check on a refusal that the original brief asked for would have let the pull request through.
@@ -111,7 +118,8 @@ The program checks that each quote really appears in the file or tool result it 
 - The Actions job is not the required check. A skipped job reports success, and jobs started by `workflow_run` do not count towards required checks at all.
 - The check belongs to one commit. A new push needs a new review.
 - One verdict per commit. A re-run on a commit that already has `success` or `failure` makes no model call, so nobody can repeat a review until it passes. A commit with no verdict can be re-run.
-- Only pull requests into main are reviewed. A pass earned against another base branch would otherwise count for main too, because checks attach to the commit.
+- Only pull requests into main are reviewed. A pass earned against another base branch would otherwise count for main too, because checks attach to the commit. For the same reason, two open pull requests with one head get no verdict: a pass for one would count for the other.
+- A lookup that does not apply is not a failure. A Go module that is not hosted on GitHub has no upstream repository to ask, so only the global database is asked.
 - The review starts only after `ci` succeeds. A red pull request is blocked anyway, and this saves the call.
 
 ### Trigger
@@ -130,7 +138,7 @@ What this protects against:
 
 What it does not protect against:
 
-- The environment is limited to a branch, not to a workflow. Any workflow that reaches main and names the environment can read both keys. So a pull request also counts as changing the gate when it adds, changes or removes a line containing `environment` or `secrets` in any file under `.github/workflows/`. Dependabot's version bumps change only `uses:` lines, so they still pass without the owner. The rule catches mistakes and plain attempts, not a careful disguise.
+- The environment is limited to a branch, not to a workflow. Any workflow that reaches main and names the environment can read both keys. That is one reason why workflow changes need the owner (next section).
 - The keys are long-lived. A copy keeps working until someone revokes it, and the App key never expires.
 
 What a stolen key can do:
@@ -144,23 +152,40 @@ Option 3 is better on both counts: nothing to steal, and trust bound to one work
 
 - App permissions: Checks write, Pull requests write, Commit statuses write, Metadata read; installed on `aphelion` only. GitHub's ruleset page says an App needs Commit statuses write to be chosen as the source of a required check. The short-lived tokens made from the key are requested with Checks and Pull requests only.
 - The model's tools use the job's read-only `GITHUB_TOKEN`. The posting token is never passed to a tool.
+- The job sets `deployment: false` on the environment. The branch limit still applies, and reviews add no entries to the repository's deployment list.
+
+### Changes that need the owner
+
+The program decides this by path and text, not by the model's judgement. Rename detection is off, so a moved file counts at its old and its new path.
+
+| Files | Why |
+|---|---|
+| `.github/`, with the exception below | The workflows define the required checks, and `ci.yml` and `pr-title.yml` run from the pull request's own copy. Any workflow on main can name the environment `review` and read both keys |
+| `.claude/`, `CLAUDE.md`, `docs/decisions/` | `.claude/` holds the guard hook, and a `.claude/settings.local.json` in it can switch all hooks off. CLAUDE.md and the ADRs are the rules the bot applies |
+| `scripts/github-setup.sh` | It writes the ruleset that makes the checks required |
+| `Makefile`, `.golangci.yml`, `scripts/check-*.sh` | They decide what the required checks test |
+
+The exception is a new version of an action already used: a `uses:` line, in a workflow other than `review.yml`, where only the commit and the version in the comment change. Dependabot's bumps of other actions therefore pass without the owner. A bump of the bot itself is in `review.yml` and needs the owner, because it replaces the program that judges. Dependabot gets a separate group for that pin, so that a new bot release does not make the whole weekly pull request wait.
 
 ### Merging
 
-- After `aphelion-review` and the other required checks pass, the owner's Claude session may squash-merge without asking, naming the reviewed commit with `gh pr merge --squash --match-head-commit <sha>`.
+- After `aphelion-review` and the other required checks pass, the owner's Claude session may squash-merge without asking. It names the reviewed commit and asks for no bypass: `gh api -X PUT repos/aphelion-labs/aphelion/pulls/<number>/merge-async -f sha=<sha> -f merge_method=squash -F bypass_rules=false`.
+- GitHub accepts this request before it evaluates the rules. The session then reads the result from `merge-async/<uuid>`, and only the status `merged` means merged.
+- `gh pr merge` is not used. It sends the same request with and without `--admin`, and only the client stops a blocked merge. If GitHub has not worked out the state yet (`UNKNOWN`), the client lets it through, and the owner's account can bypass the rules.
 - When the bot is down or wrong, only the owner merges, in the browser, through the bypass that main's ruleset already gives the owner.
-- The Bash guard hook denies the bypass to Claude sessions: `gh pr merge --admin` and merge calls through `gh api`.
-- Pull requests that change the gate always need the owner. The bot decides this by path and text, not by judgement: `.github/workflows/review.yml`, `scripts/github-setup.sh`, `.claude/hooks/guard-bash.sh`, `.claude/settings.json`, and the workflow lines named under Credentials.
+- The Bash guard hook allows Claude sessions only this form. It denies `gh pr merge` and every other merge call through `gh api`, including `merge-async` without `sha` or without `bypass_rules=false`.
 
 ### Limits
 
 | Limit | Value | Source |
 |---|---|---|
-| Spend per review | 2 USD, checked before each request, so the last request can end slightly above it | Owner decision, 2026-12-23 |
+| Spend per review | 2 USD, checked before each request | Owner decision, 2026-12-23 |
 | Workspace spend | 200 USD a month | Owner decision, 2026-12-23 |
 | Effort | `medium` | The default for Sonnet 5.6 and the starting point its documentation recommends |
-| Maximum output | 128,000 tokens | The model's documented maximum |
+| Maximum output of a request | 128,000 tokens, or what is left of the 2 USD at the output price if that is less | The model's documented maximum; the spend ceiling |
 | Retries and timeouts | not set | Defaults of the SDK and of GitHub |
+
+Without the second cap, one full answer of 128,000 tokens could add 1.28 USD to a review that is almost at the ceiling. With it, the last request can pass the ceiling only by the cost of its own input. Late in a review as large as #27 that is about 0.05 USD, or 0.90 USD if the prompt cache has expired (359,000 tokens, see the cost calculation below).
 
 ### What this amends
 
@@ -171,6 +196,7 @@ Option 3 is better on both counts: nothing to steal, and trust bound to one work
 
 - Largest tool result. Recommended: 50,000 characters, about 20,000 tokens or 0.05 USD. Above that the tool returns the size and asks for a narrower request. The purpose is to stop one oversized answer from using up the review's budget: GitHub's comparison of `claude-code-action` 1.0.271 with 1.0.296 is 942 kB, about 377,000 tokens or 0.94 USD, most of it generated code. The number is the point at which Claude Code itself stops putting an MCP tool's result straight into the conversation. The pull request's own diff is exempt.
 - Expiry of the Anthropic key, which must be chosen when it is created. Recommended: never. An expiry would stop all merges on the day it passes, and the spend limit already bounds a leak.
+- Whether `docs/decisions/` can be narrowed: the bot treats only ADRs with status `accepted` as rules, and only a change to one of those, or setting that status, needs the owner. The strict version above applies until the owner answers. Its cost: most feature pull requests add an ADR (CLAUDE.md rule 3; #27 adds two), so they would wait for the owner. Every ADR is still `proposed` today, so the narrow version would apply none of them until the owner accepts some.
 
 ### Consequences
 
@@ -181,12 +207,12 @@ Option 3 is better on both counts: nothing to steal, and trust bound to one work
 - Bad, because a public repository now holds two long-lived keys. A stolen App key can forge the gate, although a merge still needs an account with write access.
 - Bad, because a model now decides what merges. It can miss a problem, or be talked into a pass by hostile text in upstream release notes or issues. Read-only tools limit the damage to a wrong verdict.
 - Bad, because the Claude session uses the owner's GitHub account, which can bypass or edit the ruleset and change the environment's branch limit. The hook is a guard, not a wall. A separate agent account would close this and remains a later option.
-- Bad, because Sonnet 5.6 runs safety classifiers that 5.5 did not. A pull request about security or cryptography is more likely to be refused, and then it waits for the owner.
-- Bad, because a pull request as large as #27 is estimated at 1.88 USD, so it may reach the ceiling and wait for the owner.
+- Bad, because Sonnet 5.6 can refuse a review, and then the pull request waits for the owner. Sonnet 5.5 has the same refusal categories except `cryptanalysis`, so the added risk is mainly in changes about cryptography.
+- Bad, because a pull request as large as #27 is estimated at 2.01 USD, so it probably reaches the ceiling and waits for the owner.
+- Bad, because pull requests that touch the owner-only files still wait for the owner, and for now that includes every new ADR.
 - Bad, because a pass is not withdrawn when main moves on or a new advisory appears before the merge.
 - Bad, because a new commit gets a new review, so a doubtful change can be tried more than once. The history shows it.
 - Bad, because we maintain the loop and tools ourselves, an estimated 600 lines of Go before tests.
-- Neutral, because each review adds an entry to the repository's deployment list. GitHub records one for every job that uses an environment.
 
 ### Confirmation
 
@@ -194,7 +220,8 @@ Option 3 is better on both counts: nothing to steal, and trust bound to one work
 - A test shows that every review is submitted with event COMMENT.
 - A throwaway pull request that moves `claude-code-action` to 1.0.296 gets `failure` and names GHSA-3p87-cmgv-85j2, and an ordinary pull request gets `success`. Only then does main's ruleset list `aphelion-review` with the App's ID.
 - The environment `review` lists `main` as its only branch, with administrator bypass off, and neither key exists as a repository or organization secret.
-- A hook test shows that a Claude session cannot use the bypass.
+- A hook test shows that the guard allows only the merge form named under Merging.
+- Once the check is required, that form does not merge a pull request with no verdict.
 
 ## Pros and cons of the engine options
 
@@ -203,13 +230,13 @@ Cost uses Sonnet 5.6 prices per million tokens: input 2.00, cache write 2.50, ca
 | | One call | Own loop | Claude Code action |
 |---|---|---|---|
 | Small pull request | 0.09 USD | 0.45 USD | about 0.53 USD |
-| Very large (#27, 287 kB diff) | 0.34 USD | 1.88 USD | about 1.99 USD |
-| Reviews for 200 USD | 590 to 2,200 | 107 to 440 | 100 to 380 |
+| Very large (#27 at `8ae1368`, 348 kB diff) | 0.39 USD | 2.01 USD | about 2.12 USD |
+| Reviews for 200 USD | 510 to 2,200 | 100 to 440 | 94 to 380 |
 | Could reach the #35 evidence | no | yes | yes |
 
-Own loop, small: 20,000 tokens to start, then 12 rounds of 5,000 tokens of tool results and 1,000 of output, then a 4,000-token answer. Cache writes 92,000 (0.230) + cache reads 636,000 (0.064) + output 16,000 (0.160) = 0.45 USD. Large: 125,000 to start, 30 rounds of 6,000 and 1,000, a 6,000-token answer: 0.838 + 0.680 + 0.360 = 1.88 USD. One call: 20,000 in and 5,000 out, or 125,000 in and 9,000 out. The Claude Code column adds an assumed 20,000 tokens for its own prompt and tools.
+Own loop, small: 20,000 tokens to start, then 12 rounds of 5,000 tokens of tool results and 1,000 of output, then a 4,000-token answer. Cache writes 92,000 (0.230) + cache reads 636,000 (0.064) + output 16,000 (0.160) = 0.45 USD. Large: 149,000 to start (139,000 for the diff, 10,000 for the rest), 30 rounds of 6,000 and 1,000, a 6,000-token answer. Cache writes 359,000 (0.898) + cache reads 7,515,000 (0.752) + output 36,000 (0.360) = 2.01 USD. One call: 20,000 in and 5,000 out, or 149,000 in and 9,000 out. The Claude Code column adds an assumed 20,000 tokens for its own prompt and tools.
 
-December had 19 `ci` runs on pull requests by the 23rd. At 0.45 USD each that is about 9 USD.
+December had 23 `ci` runs on pull requests by 23:30 UTC on the 23rd, about 10 USD at 0.45 USD each. A busy day costs much more than this monthly figure suggests: 22 of the 23 runs were on the 23rd, so nearly all of the 10 USD would fall on one day. Drafts and failed runs are not reviewed, which lowers the figure. Pull requests as large as #27 raise it, at up to about 2 USD a review.
 
 ### One call over the diff
 
@@ -245,13 +272,16 @@ Checked on 2026-12-23.
 - App as the source of a required check: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets
 - `workflow_run`: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 - `pull_request_target` blocked by default: https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/
-- Environments, branch limits and deployment records: https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments and https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments
+- Environments and branch limits: https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments and https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments. `deployment: false`: https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#using-environments-without-deployments
+- Merging with `merge-async`, `sha` and `bypass_rules`: https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously. What `gh pr merge` checks and sends: `blockedReason` and `mergePullRequest` in https://github.com/cli/cli/tree/v2.46.0/pkg/cmd/pr/merge
+- Pinned commits and forks: https://docs.github.com/en/actions/reference/security/secure-use. Caches: https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching. Order of Dependabot groups: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
+- Local Claude Code settings and switching hooks off: https://code.claude.com/docs/en/settings and https://code.claude.com/docs/en/hooks
 - Environment secrets in reusable workflows, passed by name: https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows
 - App private keys (no expiry, a new key before the old one is deleted): https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps
 - App permissions per endpoint (merging needs Contents write): https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps
 - GitHub App federation: https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/workload-federation-in-github-apps
 - Anthropic keys and spend limits: https://platform.claude.com/docs/en/manage-claude/api-keys and https://platform.claude.com/docs/en/manage-claude/workspaces
-- Sonnet 5.6, model ID `claude-sonnet-5-6`, released 21 December 2026: https://platform.claude.com/docs/en/models/sonnet-5-6/overview. Effort: https://platform.claude.com/docs/en/build-with-claude/effort. Changes from 5.5: https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide. Prices: https://platform.claude.com/docs/en/about-claude/pricing
+- Sonnet 5.6, model ID `claude-sonnet-5-6`, released 21 December 2026: https://platform.claude.com/docs/en/models/sonnet-5-6/overview. Effort: https://platform.claude.com/docs/en/build-with-claude/effort. Changes from 5.5: https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide. Refusal categories by model: https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories. Prices: https://platform.claude.com/docs/en/about-claude/pricing
 - Structured outputs and stop reasons: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting and https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
 - Prompt injection guidance: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
 - Claude Code's MCP output limits: https://code.claude.com/docs/en/mcp
@@ -268,4 +298,4 @@ Not verified:
 - That `environment: review` in the bot repository's reusable workflow uses the product repository's environment. The documentation implies it but does not say it for a workflow in another repository. The first run shows it.
 - That the job's `GITHUB_TOKEN` can read another public repository's advisories. If not, the read is made without credentials.
 - That Commit statuses write is really needed when the ruleset is set through the API.
-- Whether a merge through the REST API uses the owner's bypass without asking. The hook denies it either way.
+- That `merge-async` with `bypass_rules` false really refuses when a required check is missing. The documentation implies it. A pull request with no verdict shows it once the check is required.
