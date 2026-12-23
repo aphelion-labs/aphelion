@@ -93,12 +93,14 @@ func TestAppendHookRecordRoundTrip(t *testing.T) {
 	if got := readHookLog(os.DirFS(dir), "s1"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
-	st, err := os.Stat(filepath.Join(dir, "s1.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st.Mode().Perm() != hookLogPerm {
-		t.Errorf("mode %v", st.Mode().Perm())
+	for p, want := range map[string]os.FileMode{dir: 0o700, filepath.Join(dir, "s1.jsonl"): 0o600} {
+		st, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := st.Mode().Perm(); got != want {
+			t.Errorf("%s: mode %v, want %v", p, got, want)
+		}
 	}
 }
 
