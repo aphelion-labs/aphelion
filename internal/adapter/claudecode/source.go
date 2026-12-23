@@ -19,7 +19,8 @@ import (
 // "Exited sessions stay listed for a retention window").
 const exitedRetention = 2 * time.Minute
 
-// Locating the Claude Code directory, as PoC 01 did.
+// Locating the Claude Code directory, as PoC 01 did (requirement "Claude Code
+// sessions are discovered from the registry", which names ~/.claude).
 const (
 	// configDirEnv is Claude Code's variable for a non-default directory.
 	configDirEnv = "CLAUDE_CONFIG_DIR"

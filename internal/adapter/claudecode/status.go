@@ -22,7 +22,8 @@ const (
 // status field (requirement "Registry statuses without a rule pass through").
 const statusUnknown = "unknown"
 
-// unknownTime stands in for an unrecorded time in a status fact.
+// unknownTime stands in for an unrecorded time in a status fact (requirement
+// "Every status carries its facts").
 const unknownTime = "unknown time"
 
 // statusOf applies the ADR 0008 status rules to a live session, first match

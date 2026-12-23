@@ -20,7 +20,8 @@ const (
 	statStartTimeField = 22
 )
 
-// procRoot is where Linux exposes /proc.
+// procRoot is where Linux exposes /proc (requirement "Liveness is checked
+// against the recorded process start").
 const procRoot = "/proc"
 
 // ProcFS returns the /proc file system that processLive reads.

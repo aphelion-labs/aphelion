@@ -14,7 +14,8 @@ import (
 // reports the latest action").
 const targetExcerptRunes = 60
 
-// excerptEllipsis ends a target that was cut.
+// excerptEllipsis ends a target that was cut, within the cap (owner decision
+// 6, requirement "Activity reports the latest action").
 const excerptEllipsis = "…"
 
 // targetKeys lists tool input fields from most to least informative (PoC 01).

@@ -49,8 +49,8 @@ Acceptance criteria (AC) are numbered in the order issue #1 lists them: AC1 kind
 
 ## 7. Integration checks
 
-- [ ] 7.1 Run `make check` (fmt, vet, golangci-lint with `mnd`, `go test -race`, file length, specs); verify it passes and CI shows the coverage line
-- [ ] 7.2 Review every named constant for a doc comment citing a spec requirement, an ADR or an owner-answered open decision (ADR 0001); verify by listing `const` declarations under `internal/` and `cmd/`
+- [x] 7.1 Run `make check` (fmt, vet, golangci-lint with `mnd`, `go test -race`, file length, specs); verify it passes and CI shows the coverage line
+- [x] 7.2 Review every named constant for a doc comment citing a spec requirement, an ADR or an owner-answered open decision (ADR 0001); verify by listing `const` declarations under `internal/` and `cmd/`
 - [ ] 7.3 On megatron, with hooks configured for the receiver, run `aphelion daemon` beside an interactive session, a `claude -p` run and a background session, then trigger an `AskUserQuestion` and a tool approval; verify `kind`, `waiting: question`, `waiting: permission` and `ended` lines appear with their facts, and note the Claude Code version in the PR
 
 ## Workflow follow-up

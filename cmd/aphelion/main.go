@@ -27,6 +27,8 @@ import (
 // that flag report "dev".
 var version = "dev"
 
+// usage is the help text; daemon is the one command (requirement "Daemon
+// command writes the feed to stdout").
 const usage = `usage: aphelion [--version] <command>
 
 commands:
