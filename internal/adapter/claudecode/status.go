@@ -110,7 +110,8 @@ func clearedAt(prev, e registryEntry) int64 {
 // registry and a transcript fact (requirement "Every status carries its
 // facts", scenario "Exited event"). e is the session's registry entry, still
 // on disk when present is true, or the last one seen live, or nil if none was
-// seen; written is when the transcript was last written.
+// seen; written is when the transcript was last written, or zero if there is
+// none.
 func exitedStatus(e *registryEntry, present bool, written time.Time) (string, []string) {
 	var reg string
 	switch {
@@ -121,7 +122,11 @@ func exitedStatus(e *registryEntry, present bool, written time.Time) (string, []
 	default:
 		reg = fmt.Sprintf("registry: entry for pid %d removed", e.PID)
 	}
-	return session.StatusExited, []string{reg, "transcript: last written " + factTime(written)}
+	transcript := "transcript: none found"
+	if !written.IsZero() {
+		transcript = "transcript: last written " + factTime(written)
+	}
+	return session.StatusExited, []string{reg, transcript}
 }
 
 // registryFact describes the registry's status of a session.

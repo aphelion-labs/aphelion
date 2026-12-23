@@ -309,6 +309,66 @@ func TestSnapshotClearedFactStaysCleared(t *testing.T) {
 	}
 }
 
+// TestSnapshotExitAfterRetention: a session that exits when its transcript was
+// last written before the retention window, or never, is listed once as exited
+// with its registry and transcript facts, and then dropped.
+func TestSnapshotExitAfterRetention(t *testing.T) {
+	const entry = "sessions/4266.json"
+	written := "transcript: last written " + testWritten
+	for _, c := range []struct {
+		name         string
+		noTranscript bool
+		exit         func(s *Source, m fstest.MapFS)
+		want         []string
+	}{
+		{
+			name: "entry removed",
+			exit: func(_ *Source, m fstest.MapFS) { delete(m, entry) },
+			want: []string{"registry: entry for pid 4266 removed", written},
+		},
+		{
+			name: "process killed",
+			exit: func(s *Source, _ fstest.MapFS) { delete(s.proc.(fstest.MapFS), "4266/stat") },
+			want: []string{"registry: entry for pid 4266 has no live process", written},
+		},
+		{
+			name:         "no transcript",
+			noTranscript: true,
+			exit:         func(_ *Source, m fstest.MapFS) { delete(m, entry) },
+			want:         []string{"registry: entry for pid 4266 removed", "transcript: none found"},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, m := recordedSource(t, testHookDir)
+			if c.noTranscript {
+				delete(m, permTranscript)
+			}
+			d := feed.Differ{Machine: "test"}
+			d.Next(s.mustSnapshot(t, testAfter), at(t, testAfter))
+
+			c.exit(s, m)
+			evs := d.Next(s.mustSnapshot(t, testAfter), at(t, testAfter))
+			if len(evs) != 1 || evs[0].Type != feed.TypeEnded || evs[0].SessionID != idPerm || evs[0].Status != session.StatusExited {
+				t.Fatalf("events %+v", evs)
+			}
+			if !slices.Equal(evs[0].StatusFacts, c.want) {
+				t.Errorf("facts\n got %q\nwant %q", evs[0].StatusFacts, c.want)
+			}
+			if evs[0].Name != "perm-demo" || evs[0].PID != 4266 {
+				t.Errorf("exited session lost its registry identity: %+v", evs[0])
+			}
+
+			list := s.mustSnapshot(t, testAfter)
+			if evs := d.Next(list, at(t, testAfter)); len(evs) != 0 {
+				t.Errorf("next snapshot: events %+v", evs)
+			}
+			if slices.ContainsFunc(list, func(s session.Session) bool { return s.ID == idPerm }) {
+				t.Error("still listed after the ended event")
+			}
+		})
+	}
+}
+
 func TestSnapshotUnregisteredEndedOnce(t *testing.T) {
 	s, m := recordedSource(t, testHookDir)
 	d := feed.Differ{Machine: "test"}

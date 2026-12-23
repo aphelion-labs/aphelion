@@ -3,6 +3,7 @@ package claudecode
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path"
@@ -59,6 +60,7 @@ type Source struct {
 	registry    []registryEntry          // as of the last snapshot
 	transcripts map[string]*transcript   // by path in claude, kept between snapshots
 	seenLive    map[string]registryEntry // last live entry of each listed session, by id
+	wasLive     map[string]bool          // ids of the sessions live at the last snapshot
 	watch       []string
 }
 
@@ -102,13 +104,13 @@ func (s *Source) baseWatch() []string {
 	return []string{s.osPath(sessionsDir), s.osPath(projectsDir), s.hookDir}
 }
 
-// Snapshot lists every session with a live registry entry, and every session
-// whose transcript was written within the retention window as exited. Only
-// the retention check compares times with now; the status rules take no
-// clock (requirement "No state depends on elapsed time"). It fails if the
-// registry, the projects or a process cannot be read, because the sessions
-// behind them would look ended (requirement "Claude Code sessions are
-// discovered from the registry").
+// Snapshot lists every session with a live registry entry, and as exited every
+// session whose transcript was written within the retention window or that was
+// live at the last snapshot. Only the retention check compares times with now;
+// the status rules take no clock (requirement "No state depends on elapsed
+// time"). It fails if the registry, the projects or a process cannot be read,
+// because the sessions behind them would look ended (requirement "Claude Code
+// sessions are discovered from the registry").
 func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -149,6 +151,7 @@ func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 		}
 		out = append(out, s.live(e, t, hooks))
 	}
+	live := maps.Clone(listed)
 
 	// Transcripts written within the retention window with no live entry:
 	// sessions that exited, or that never registered.
@@ -187,17 +190,29 @@ func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 		}
 	}
 
+	// A session that was live until now, with a transcript last written before
+	// the window or never, is listed once, so that its end is reported with its
+	// facts (requirement "Every status carries its facts").
+	for id, e := range s.seenLive {
+		if listed[id] {
+			continue
+		}
+		if s.wasLive[id] {
+			var t *transcript
+			if p, ok := findTranscript(s.claude, id, e.CWD); ok {
+				t = s.transcript(p)
+			}
+			out = append(out, s.exited(id, t, notLive))
+		}
+		delete(s.seenLive, id)
+	}
+
 	for p := range s.transcripts {
 		if !used[p] {
 			delete(s.transcripts, p)
 		}
 	}
-	for id := range s.seenLive {
-		if !listed[id] {
-			delete(s.seenLive, id)
-		}
-	}
-	s.watch = watch
+	s.wasLive, s.watch = live, watch
 	return out, nil
 }
 
@@ -223,7 +238,7 @@ func (s *Source) live(e registryEntry, t *transcript, hooks fs.FS) session.Sessi
 
 // exited is session id with no live registry entry. Its registry entry is
 // the one still on disk without a live process, else the one last seen live
-// in this run, else none.
+// in this run, else none. t is nil if it has no transcript.
 func (s *Source) exited(id string, t *transcript, notLive map[string]registryEntry) session.Session {
 	var e *registryEntry
 	present := false
@@ -232,8 +247,12 @@ func (s *Source) exited(id string, t *transcript, notLive map[string]registryEnt
 	} else if v, ok := s.seenLive[id]; ok {
 		e = &v
 	}
+	var written time.Time
+	if t != nil {
+		written = t.modTime
+	}
 	sess := identity(s.dir, e, t)
-	sess.Status, sess.StatusFacts = exitedStatus(e, present, t.modTime)
+	sess.Status, sess.StatusFacts = exitedStatus(e, present, written)
 	s.addTranscriptFields(&sess, t)
 	return sess
 }
