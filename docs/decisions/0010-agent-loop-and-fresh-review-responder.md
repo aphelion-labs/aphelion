@@ -44,6 +44,7 @@ Chosen option: 1, because it has the fewest moving parts, runs while the worksta
 - A concurrency group per PR, such as `responder-<PR number>`, keeps rounds on one PR from overlapping.
 - Fallback if option A fails: local polling of each open PR's reviews with conditional requests (`If-None-Match` with the stored ETag); a 304 does not count against the primary rate limit. Open decision: the polling interval (the research used 60 s).
 - Out of scope: megatron's nightly suspend; the loop is not designed around it.
+- Amended by ADR 0016 (2026-12-23): once the reviewer bot's check is required, the owner's Claude session may also merge a pull request that has passed it. The bot starts with one reviewer, and the responder is not part of its first version.
 
 ### Consequences
 
