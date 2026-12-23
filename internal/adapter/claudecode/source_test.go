@@ -1,6 +1,7 @@
 package claudecode
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"maps"
@@ -246,6 +247,65 @@ func TestSnapshotForgetsRemovedEntry(t *testing.T) {
 	m["sessions/4266.json"] = f
 	if got := snapshot(t, s, testWithin)[idPerm].Status; got != session.StatusExited {
 		t.Errorf("status %q, want exited", got)
+	}
+}
+
+// setRegistry rewrites the fields kv of the registry entry at p.
+func setRegistry(t *testing.T, m fstest.MapFS, p string, kv map[string]any) {
+	t.Helper()
+	e := map[string]any{}
+	if err := json.Unmarshal(m[p].Data, &e); err != nil {
+		t.Fatal(err)
+	}
+	maps.Copy(e, kv)
+	b, err := json.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m[p].Data = b
+}
+
+// TestSnapshotClearedFactStaysCleared: a registry status that is not waiting
+// clears an older permission or question fact for good, also once the registry
+// says waiting for another reason; a newer hook opens a new fact.
+func TestSnapshotClearedFactStaysCleared(t *testing.T) {
+	for _, c := range []struct{ event, tool, want string }{
+		{"PermissionRequest", "Bash", session.StatusWaitingPermission},
+		{"PreToolUse", askUserQuestionTool, session.StatusWaitingQuestion},
+	} {
+		t.Run(c.want, func(t *testing.T) {
+			hookDir := t.TempDir()
+			s, m := recordedSource(t, hookDir)
+			step := func(what, want string) {
+				t.Helper()
+				if got := snapshot(t, s, testWithin)[idWorker]; got.Status != want {
+					t.Errorf("%s: %q, want %q (facts %q)", what, got.Status, want, got.StatusFacts)
+				}
+			}
+			hook := func(hms string) {
+				t.Helper()
+				r := hook(t, hms, c.event, c.tool, "")
+				r.SessionID = idWorker
+				if err := appendHookRecord(hookDir, r); err != nil {
+					t.Fatal(err)
+				}
+			}
+			registry := func(status, waitingFor, hms string) {
+				t.Helper()
+				setRegistry(t, m, "sessions/4301.json", map[string]any{
+					"status": status, "waitingFor": waitingFor, "statusUpdatedAt": at(t, "2026-10-17T"+hms+"Z").UnixMilli(),
+				})
+			}
+
+			hook("18:11:30")
+			step("hook", c.want)
+			registry("busy", "", "18:11:31")
+			step("newer busy", session.StatusWorking)
+			registry("waiting", "input needed", "18:11:40")
+			step("waiting for another reason", "waiting: input needed")
+			hook("18:11:50")
+			step("new hook", c.want)
+		})
 	}
 }
 

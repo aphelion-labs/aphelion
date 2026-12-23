@@ -137,14 +137,23 @@ type hookFacts struct {
 
 // hookFactsOf folds a session's hook records, oldest first. A PostToolUse,
 // PostToolUseFailure, Stop or UserPromptSubmit hook clears every fact before
-// it (requirement "Waiting facts are cleared by later observations").
-func hookFactsOf(records []hookRecord) hookFacts {
+// it, and so does cleared, the start of the newest registry status that was
+// not waiting, for question and permission facts: approving a prompt flips the
+// registry to busy long before the tool's PostToolUse (requirement "Waiting
+// facts are cleared by later observations").
+func hookFactsOf(records []hookRecord, cleared time.Time) hookFacts {
 	var f hookFacts
 	for _, r := range records {
 		switch {
 		case r.Event == hookPostToolUse || r.Event == hookPostToolUseFailure ||
 			r.Event == hookStop || r.Event == hookUserPromptSubmit:
 			f = hookFacts{}
+		case r.Event == hookNotification && r.NotificationType == noteIdlePrompt:
+			f.idlePromptAt = r.ReceivedAt
+		case r.Event == hookNotification && r.NotificationType == noteAgentNeedsInput:
+			f.needsInputAt = r.ReceivedAt
+		case cleared.After(r.ReceivedAt):
+			// A question or permission the registry has since cleared.
 		case (r.Event == hookPreToolUse || r.Event == hookPermissionRequest) && r.ToolName == askUserQuestionTool:
 			// Claude Code fires PermissionRequest, and later a
 			// permission_prompt Notification, for AskUserQuestion too; the
@@ -160,10 +169,6 @@ func hookFactsOf(records []hookRecord) hookFacts {
 			if f.questionAt.IsZero() && f.permissionAt.IsZero() {
 				f.permissionAt, f.permissionVia = r.ReceivedAt, r.Event+" "+r.NotificationType
 			}
-		case r.Event == hookNotification && r.NotificationType == noteIdlePrompt:
-			f.idlePromptAt = r.ReceivedAt
-		case r.Event == hookNotification && r.NotificationType == noteAgentNeedsInput:
-			f.needsInputAt = r.ReceivedAt
 		}
 	}
 	return f

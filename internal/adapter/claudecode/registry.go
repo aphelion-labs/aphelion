@@ -59,6 +59,9 @@ type registryEntry struct {
 	// File is the entry's path inside the Claude Code directory, e.g.
 	// "sessions/4266.json".
 	File string `json:"-"`
+	// ClearedAt is when the newest status that is not "waiting" began, as far
+	// as Source has seen (clearedAt), in unix ms.
+	ClearedAt int64 `json:"-"`
 }
 
 // readRegistry returns every entry in the registry of the Claude Code

@@ -138,6 +138,7 @@ func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 			continue
 		}
 		listed[e.SessionID] = true
+		e.ClearedAt = clearedAt(s.seenLive[e.SessionID], e)
 		s.seenLive[e.SessionID] = e
 		var t *transcript
 		if p, ok := findTranscript(s.claude, e.SessionID, e.CWD); ok {
@@ -205,7 +206,7 @@ func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 func (s *Source) live(e registryEntry, t *transcript, hooks fs.FS) session.Session {
 	sess := identity(s.dir, &e, t)
 	sess.Live = true
-	h := hookFactsOf(readHookLog(hooks, e.SessionID))
+	h := hookFactsOf(readHookLog(hooks, e.SessionID), msTime(e.ClearedAt))
 	if !h.needsInputAt.IsZero() {
 		sess.Raw[rawNeedsInputAt] = h.needsInputAt.UTC()
 	}

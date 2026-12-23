@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strconv"
 	"testing"
+	"time"
 )
 
 // testHookDir is the recorded hook log directory (testdata/README.md).
@@ -70,7 +71,7 @@ func TestHookFactsReplay(t *testing.T) {
 			idlePromptAt: at(t, "2026-10-17T18:12:40.02Z"), needsInputAt: at(t, "2026-10-17T18:12:45.03Z"),
 		},
 	} {
-		if got := hookFactsOf(readHookLog(hooks, id)); got != want {
+		if got := hookFactsOf(readHookLog(hooks, id), time.Time{}); got != want {
 			t.Errorf("%s:\n got %+v\nwant %+v", id, got, want)
 		}
 	}

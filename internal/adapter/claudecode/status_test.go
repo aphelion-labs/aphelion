@@ -224,7 +224,7 @@ func TestStatusRules(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			got, facts := statusOf(c.reg, c.question, hookFactsOf(c.hooks))
+			got, facts := statusOf(c.reg, c.question, hookFactsOf(c.hooks, msTime(clearedAt(registryEntry{}, c.reg))))
 			if got != c.want {
 				t.Errorf("status %q, want %q (facts %q)", got, c.want, facts)
 			}
@@ -259,8 +259,8 @@ func TestAgentNeedsInputChangesNothing(t *testing.T) {
 		reg(t, "idle", "", "10:00:00"), reg(t, "busy", "", "10:00:00"),
 		reg(t, "waiting", "input needed", "10:00:00"), reg(t, "waiting", "permission prompt", "10:00:00"),
 	} {
-		s1, f1 := statusOf(r, nil, hookFactsOf(nil))
-		s2, f2 := statusOf(r, nil, hookFactsOf([]hookRecord{needs}))
+		s1, f1 := statusOf(r, nil, hookFactsOf(nil, time.Time{}))
+		s2, f2 := statusOf(r, nil, hookFactsOf([]hookRecord{needs}, time.Time{}))
 		if s1 != s2 || !slices.Equal(f1, f2) {
 			t.Errorf("%s: %q %q became %q %q", r.Status, s1, f1, s2, f2)
 		}

@@ -30,26 +30,20 @@ const unknownTime = "unknown time"
 // wins (requirement "Status rules apply in a fixed order"), and returns the
 // status with the facts that produced it, each naming its source (requirement
 // "Every status carries its facts"). question is the transcript's newest
-// AskUserQuestion with no tool_result, or nil. The rules take no clock and
-// read no message text (requirement "No state depends on elapsed time").
+// AskUserQuestion with no tool_result, or nil; h holds the facts still open
+// (hookFactsOf). The rules take no clock and read no message text (requirement
+// "No state depends on elapsed time").
 func statusOf(e registryEntry, question *toolCall, h hookFacts) (string, []string) {
 	changed := msTime(e.StatusUpdatedAt)
 	waiting := e.Status == registryWaiting
 	reg := registryFact(e)
-	// A hook fact stands until a clearing hook, which hookFactsOf applies,
-	// or a newer registry status that is not waiting: approving a prompt
-	// flips the registry to busy long before the tool's PostToolUse
-	// (requirement "Waiting facts are cleared by later observations").
-	open := func(at time.Time) bool {
-		return !at.IsZero() && (waiting || !changed.After(at))
-	}
 
 	// 1. waiting: question (requirement "Waiting on a question").
 	var facts []string
 	if question != nil {
 		facts = append(facts, fmt.Sprintf("transcript: %s at %s has no tool_result", askUserQuestionTool, factTime(question.At)))
 	}
-	if open(h.questionAt) {
+	if !h.questionAt.IsZero() {
 		facts = append(facts, fmt.Sprintf("hook: %s for %s at %s", h.questionVia, askUserQuestionTool, factTime(h.questionAt)))
 	}
 	if len(facts) > 0 {
@@ -60,7 +54,7 @@ func statusOf(e registryEntry, question *toolCall, h hookFacts) (string, []strin
 	}
 
 	// 2. waiting: permission (requirement "Waiting on a permission").
-	if open(h.permissionAt) {
+	if !h.permissionAt.IsZero() {
 		what := h.permissionVia
 		if h.permissionTool != "" {
 			what += " for " + h.permissionTool
@@ -96,6 +90,19 @@ func statusOf(e registryEntry, question *toolCall, h hookFacts) (string, []strin
 		// statuses without a rule pass through").
 		return e.Status, []string{reg}
 	}
+}
+
+// clearedAt is when the newest registry status seen that is not waiting
+// began, in unix ms: the one in e, or else the one remembered in prev, the
+// session's entry at the last snapshot. Facts older than it stay cleared when
+// the registry says waiting again (requirement "Waiting facts are cleared by
+// later observations"). A status that came and went between two snapshots was
+// never seen, so it clears nothing.
+func clearedAt(prev, e registryEntry) int64 {
+	if e.Status == registryWaiting {
+		return prev.ClearedAt
+	}
+	return max(prev.ClearedAt, e.StatusUpdatedAt)
 }
 
 // exitedStatus is the status of a session with no live registry entry
