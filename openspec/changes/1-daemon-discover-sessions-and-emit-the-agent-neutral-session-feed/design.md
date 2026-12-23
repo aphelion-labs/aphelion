@@ -7,7 +7,7 @@ See proposal.md for why. The repository has no runtime code yet: `cmd/aphelion/m
 Constraints that shape the approach:
 
 - Claude Code's registry and transcript formats are internal and change between releases (ADR 0008).
-- Every value the issue lists under "Open decisions" stays open until the owner answers (ADR 0001). The spec delta names each one in place.
+- Every value the issue listed under "Open decisions" is used only once the owner has answered it (ADR 0001); the answers are under "Owner decisions" below.
 - The feed is a contract that the hub and the TUI tests consume through golden fixtures (ADR 0009).
 
 ## Goals / Non-Goals
@@ -23,7 +23,7 @@ Constraints that shape the approach:
 - Sending the feed to a hub (`hub-store-ingest`), the TUI (`tui-executive-view`), the history pane and its memory model.
 - Installing hooks into Claude Code settings (`hooks`, `install`).
 - Any adapter other than Claude Code.
-- Liveness on operating systems other than Linux until the owner answers that open decision.
+- Liveness on operating systems other than Linux (owner decision 13).
 
 ## Decisions
 
@@ -53,11 +53,11 @@ These follow from the issue, the ADRs or PoC 01 and need no new decision.
 | PoC 01 | Goes to | Changes on the way |
 |---|---|---|
 | `internal/board/session.go` | `internal/session` | `LastMessage` and `History` dropped: ADR 0009's field list has no last message, and the history pane is the TUI's ticket |
-| `internal/board/watch.go` | `internal/daemon` | coalescing window and rescan interval become open-decision constants |
+| `internal/board/watch.go` | `internal/daemon` | coalescing window and rescan interval become named constants citing the owner decisions |
 | `internal/feed/feed.go` | `internal/feed` | `last_message` dropped from the event; `last_message` dropped from the meaningful-change list |
 | `internal/claude/registry.go` | `internal/adapter/claudecode` | file access through an injectable file system (below) |
 | `internal/claude/transcript.go` | `internal/adapter/claudecode` | split so no file nears 1,500 lines; history building removed |
-| `internal/claude/hooks.go` | `internal/adapter/claudecode` | log directory becomes an open-decision constant |
+| `internal/claude/hooks.go` | `internal/adapter/claudecode` | log directory moves under `aphelion/hooks/claude-code` (owner decision 4) |
 | `internal/claude/source.go` | `internal/adapter/claudecode` | status rules moved to their own file with table tests |
 | `internal/hookserver/server.go` | listener to `internal/daemon`, decoding to `internal/adapter/claudecode` | route `/hooks/claude-code` (ADR 0014) |
 | `main.go` feed mode | `cmd/aphelion` `daemon` subcommand | the `watch`, `snapshot` and `hookserver` modes are not ported |
@@ -70,31 +70,31 @@ These follow from the issue, the ADRs or PoC 01 and need no new decision.
 
 **Golden fixtures.** A golden test runs the adapter and the differ over the recorded inputs with a fixed clock, a fixed machine name and a fixed time zone, and compares the NDJSON with `testdata/feed/claude-code/*.ndjson`. An `-update` flag regenerates them, so a change to the feed shows in the PR diff.
 
-**Liveness.** Linux reads `/proc/<pid>/stat` field 22, a format fact rather than a choice (PoC 01 constants table). The build stays `CGO_ENABLED=0`. Until the owner answers the non-Linux open decision, the liveness code sits behind a Linux build tag so other targets still compile.
+**Liveness.** Linux reads `/proc/<pid>/stat` field 22, a format fact rather than a choice (PoC 01 constants table). The build stays `CGO_ENABLED=0`. The owner chose Linux only for now (owner decision 13), so the liveness code sits behind a Linux build tag and other targets still compile, treating no entry as live.
 
 **Dependency.** `github.com/fsnotify/fsnotify`, pure Go, as the issue's "fsnotify watcher" port requires. PoC 01 pinned v1.10.1; the implementation pins the release current at implementation time in its own commit.
 
-## Open decisions
+## Owner decisions
 
-Each is labelled "Open decision" where it appears in the spec delta and in code (ADR 0001). None is chosen here. The owner answers each before the implementation uses its value, and the answer is recorded in the spec delta of this change or in an ADR.
+The issue listed 13 open decisions (ADR 0001). The owner answered rows 1 to 6 on 2026-11-18 ([issue #1 comment](https://github.com/aphelion-labs/aphelion/issues/1#issuecomment-6994691947)) and rows 7 to 13 on 2026-12-23 ([issue #1 comment](https://github.com/aphelion-labs/aphelion/issues/1#issuecomment-8006136754)). Each answer is recorded in the spec delta requirement named in the last column, and code constants cite that requirement.
 
-| # | Open decision | PoC 01 value | Where it lands |
+| # | Decision | Owner's answer | Recorded in |
 |---|---|---|---|
-| 1 | Rescan interval | 2 s | requirement "Changes are noticed from file events and a rescan" |
-| 2 | Exited retention, also the discovery window for unregistered sessions | 2 min | requirement "Exited sessions stay listed for a retention window" |
-| 3 | Hook receiver address, port and authentication | `127.0.0.1:8787`, no auth | requirement "Hook receiver never makes a decision"; ADR 0014 |
-| 4 | Hook log location and pruning | `$XDG_RUNTIME_DIR`, never pruned | requirement "Hook log stores no tool input and no prompt text"; ADR 0014 |
-| 5 | Event coalescing window | 500 ms, from the brief | requirement "Changes are noticed from file events and a rescan" |
-| 6 | Tool-input excerpt cap, and whether it applies to every input or only shell commands | 60 runes, applied to every non-path input | requirement "Activity reports the latest action" |
-| 7 | Last-message excerpt: whether the feed carries one at all and its length | 80 runes, top-level `last_message` | not emitted: ADR 0009's field list has no such field |
-| 8 | Whether `agent_needs_input` maps to a state | recorded, maps to nothing | requirement "Agent needs input maps to no state" |
-| 9 | Running subagents: transcript count, or `SubagentStart`/`SubagentStop` hooks | transcript count | requirement "Subagent count comes from subagent transcripts" |
-| 10 | Ticket number: a new feed field derived in the daemon, or derived in the hub | none | not emitted: ADR 0009's field list has no ticket |
-| 11 | What may leave the machine (excerpts, paths) | everything in the feed | affects `activity.target`, `cwd` and `raw`; the feed goes only to stdout in this change |
-| 12 | Schema versioning after `v0` | none | no effect on this change; `schema` is `aphelion.session.v0` |
-| 13 | Liveness on non-Linux operating systems | Linux only | requirement "Liveness is checked against the recorded process start" |
+| 1 | Rescan interval | 2 s (PoC 01 value) | requirement "Changes are noticed from file events and a rescan" |
+| 2 | Exited retention, also the discovery window for unregistered sessions | 2 min (PoC 01 value) | requirement "Exited sessions stay listed for a retention window" |
+| 3 | Hook receiver address, port and authentication | `127.0.0.1:8787`, no authentication | requirement "Hook receiver never makes a decision" |
+| 4 | Hook log location and pruning | under `$XDG_RUNTIME_DIR`, never pruned | requirement "Hook log stores no tool input and no prompt text" |
+| 5 | Event coalescing window | 500 ms (PoC 01 value) | requirement "Changes are noticed from file events and a rescan" |
+| 6 | Tool-input excerpt cap and scope | 60 runes, applied to every non-path input | requirement "Activity reports the latest action" |
+| 7 | Last-message excerpt | not emitted | requirement "No message excerpt and no ticket number in the feed" |
+| 8 | Whether `agent_needs_input` maps to a state | maps to no state | requirement "Agent needs input maps to no state" |
+| 9 | Running subagents | transcript count | requirement "Subagent count comes from subagent transcripts" |
+| 10 | Ticket number | not emitted in the feed | requirement "No message excerpt and no ticket number in the feed" |
+| 11 | What may leave the machine (excerpts, paths, `raw`) | no restriction in this change, because the feed goes only to stdout; decided in #2 before the feed is sent to a hub | requirement "Daemon command writes the feed to stdout" |
+| 12 | Schema versioning after `v0` | deferred; this change emits `aphelion.session.v0` | requirement "Feed events follow the aphelion.session.v0 schema" |
+| 13 | Liveness on non-Linux operating systems | Linux only for now, behind a build tag | requirement "Liveness is checked against the recorded process start" |
 
-Rows 7, 8, 9 and 10 follow the ADRs as written. If the owner chooses otherwise, the spec delta gets the matching requirement before implementation starts.
+The hook log directory is `$XDG_RUNTIME_DIR/aphelion/hooks/claude-code/`, one `<sessionId>.jsonl` per session; without `XDG_RUNTIME_DIR` it falls back to `aphelion-<uid>/hooks/claude-code/` under the system temp directory, as PoC 01 did. The sub-path names the product and the adapter, and is not a tunable value.
 
 ## Risks / Trade-offs
 

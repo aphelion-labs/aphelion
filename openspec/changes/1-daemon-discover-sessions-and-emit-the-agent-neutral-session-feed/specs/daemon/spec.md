@@ -8,7 +8,7 @@ The daemon is the per-machine process that observes every local coding-agent ses
 
 ### Requirement: Daemon command writes the feed to stdout
 
-The `aphelion daemon` subcommand SHALL run until it is interrupted and SHALL write the session feed to standard output as NDJSON, one event per line. It SHALL first write one `snapshot` event per listed session, then one event per meaningful change.
+The `aphelion daemon` subcommand SHALL run until it is interrupted and SHALL write the session feed to standard output as NDJSON, one event per line. It SHALL first write one `snapshot` event per listed session, then one event per meaningful change. Owner decision (2026-12-23, issue #1): no field is withheld from the feed in this change, because it goes only to stdout; what may leave the machine is decided in issue #2 before the feed is sent to a hub.
 
 #### Scenario: Start with two live sessions
 
@@ -83,7 +83,7 @@ The Claude Code adapter SHALL read only `*.json` files in the registry directory
 
 ### Requirement: Liveness is checked against the recorded process start
 
-On Linux the Claude Code adapter SHALL treat a registry entry as live only when its `pid` is running and, when the entry records `procStart`, field 22 of `/proc/<pid>/stat` equals `procStart`. Open decision: liveness on other operating systems (ADR 0002 leaves the OS matrix open).
+On Linux the Claude Code adapter SHALL treat a registry entry as live only when its `pid` is running and, when the entry records `procStart`, field 22 of `/proc/<pid>/stat` equals `procStart`. Owner decision (2026-12-23, issue #1): liveness is implemented for Linux only for now, behind a build tag; on other operating systems no registry entry is live.
 
 #### Scenario: Stale file after a crash
 
@@ -131,7 +131,7 @@ Every parser of agent files (registry entries, transcripts, hook logs) SHALL tre
 
 ### Requirement: Subagent count comes from subagent transcripts
 
-The Claude Code adapter SHALL report in `subagents` the number of subagent transcripts (`<sessionId>/subagents/agent-*.jsonl`) the session has written, finished ones included. Open decision: whether running subagents are reported instead, which needs the `SubagentStart` and `SubagentStop` hooks (ADR 0008).
+The Claude Code adapter SHALL report in `subagents` the number of subagent transcripts (`<sessionId>/subagents/agent-*.jsonl`) the session has written, finished ones included. Owner decision (2026-12-23, issue #1): the transcript count is used; the `SubagentStart` and `SubagentStop` hooks are not.
 
 #### Scenario: Two subagent transcripts
 
@@ -140,7 +140,7 @@ The Claude Code adapter SHALL report in `subagents` the number of subagent trans
 
 ### Requirement: Hook receiver never makes a decision
 
-The daemon SHALL receive Claude Code `http` hooks and answer each with an empty success response that carries no decision, so a hook can never change what a session does. A request without a session id or event name SHALL be rejected and not recorded. Open decision: the receiver's address, port and authentication.
+The daemon SHALL receive Claude Code `http` hooks and answer each with an empty success response that carries no decision, so a hook can never change what a session does. A request without a session id or event name SHALL be rejected and not recorded. Owner decision (2026-11-18, issue #1): the receiver listens on `127.0.0.1:8787` with no authentication.
 
 #### Scenario: PermissionRequest hook
 
@@ -155,7 +155,7 @@ The daemon SHALL receive Claude Code `http` hooks and answer each with an empty 
 
 ### Requirement: Hook log stores no tool input and no prompt text
 
-Each hook log record SHALL hold only the time received (UTC), the hook event name, the session id, the tool name and the notification type. It SHALL NOT hold tool input, tool output, prompt text or any other field of the hook body. Open decision: the hook log's location and pruning.
+Each hook log record SHALL hold only the time received (UTC), the hook event name, the session id, the tool name and the notification type. It SHALL NOT hold tool input, tool output, prompt text or any other field of the hook body. Owner decision (2026-11-18, issue #1): the hook log lives under `$XDG_RUNTIME_DIR` (`$XDG_RUNTIME_DIR/aphelion/hooks/claude-code/<sessionId>.jsonl`) and is never pruned by the daemon.
 
 #### Scenario: PreToolUse with tool input
 
@@ -267,7 +267,7 @@ An open question or permission fact SHALL be cleared by a later `PostToolUse`, `
 
 ### Requirement: Agent needs input maps to no state
 
-An `agent_needs_input` Notification SHALL be recorded under `raw` and SHALL NOT change `status`. Open decision: whether it maps to a state (ADR 0008).
+An `agent_needs_input` Notification SHALL be recorded under `raw` and SHALL NOT change `status`. Owner decision (2026-12-23, issue #1): it maps to no state.
 
 #### Scenario: agent_needs_input arrives
 
@@ -290,7 +290,7 @@ No status rule SHALL depend on elapsed time or on the text of a message, apart f
 
 ### Requirement: Exited sessions stay listed for a retention window
 
-A session with no live registry entry whose transcript was written within the retention window SHALL be listed with status `exited`. When the window has passed it SHALL be dropped with no further event. The same window bounds discovery of sessions that never registered. Open decision: the window's length.
+A session with no live registry entry whose transcript was written within the retention window SHALL be listed with status `exited`. When the window has passed it SHALL be dropped with no further event. The same window bounds discovery of sessions that never registered. Owner decision (2026-11-18, issue #1): the retention window is 2 minutes.
 
 #### Scenario: Process exits
 
@@ -319,7 +319,7 @@ Every feed event SHALL carry a non-empty `status_facts` list of human-readable s
 
 ### Requirement: Feed events follow the aphelion.session.v0 schema
 
-Each feed line SHALL be one JSON object with `schema` `aphelion.session.v0` and the ADR 0009 fields: `schema`, `ts`, `machine`, `type`, `agent`, `session_id`, `name`, `kind`, `status`, `status_facts`, `pid`, `cwd`, `branch`, `activity`, `started_at`, `last_activity_at`, `subagents`, `changed`, `raw`. Machine-readable times SHALL be UTC RFC 3339.
+Each feed line SHALL be one JSON object with `schema` `aphelion.session.v0` and the ADR 0009 fields: `schema`, `ts`, `machine`, `type`, `agent`, `session_id`, `name`, `kind`, `status`, `status_facts`, `pid`, `cwd`, `branch`, `activity`, `started_at`, `last_activity_at`, `subagents`, `changed`, `raw`. Machine-readable times SHALL be UTC RFC 3339. How the schema is versioned after `v0` is deferred (owner decision, 2026-12-23, issue #1).
 
 #### Scenario: Line shape
 
@@ -331,6 +331,15 @@ Each feed line SHALL be one JSON object with `schema` `aphelion.session.v0` and 
 
 - **WHEN** the machine's local time zone is not UTC
 - **THEN** `ts`, `started_at`, `last_activity_at` and `activity.at` are written in UTC
+
+### Requirement: No message excerpt and no ticket number in the feed
+
+The feed SHALL NOT carry a last-message excerpt or a ticket number, in any field or under `raw` (owner decisions, 2026-12-23, issue #1).
+
+#### Scenario: Session with assistant text on a ticket branch
+
+- **WHEN** a session's transcript ends with assistant text and its branch is `12-show-blocked-reason`
+- **THEN** its event has no field holding that text and no ticket field
 
 ### Requirement: Field names are agent-neutral
 
@@ -357,7 +366,7 @@ For Claude Code, `session_id` SHALL be the registry or transcript session id; `n
 
 ### Requirement: Activity reports the latest action
 
-`activity` SHALL hold the session's most recent action: `action` (the tool name), `target` (an excerpt of the tool's main input), `at` (UTC) and `running` (true until a result is recorded). Open decision: the excerpt cap, and whether it applies to every input or only to shell commands.
+`activity` SHALL hold the session's most recent action: `action` (the tool name), `target` (an excerpt of the tool's main input), `at` (UTC) and `running` (true until a result is recorded). Owner decision (2026-11-18, issue #1): `target` is capped at 60 runes, and the cap applies to every input that is not a file path.
 
 #### Scenario: Running tool
 
@@ -394,7 +403,7 @@ The daemon SHALL write an event for a listed session only when one of `name`, `k
 
 ### Requirement: Changes are noticed from file events and a rescan
 
-The daemon SHALL take a new snapshot when a watched file changes, coalescing events that arrive within the coalescing window, and on a fixed rescan interval so that a process that died without removing its registry file is noticed. Open decision: the coalescing window and the rescan interval.
+The daemon SHALL take a new snapshot when a watched file changes, coalescing events that arrive within the coalescing window, and on a fixed rescan interval so that a process that died without removing its registry file is noticed. Owner decision (2026-11-18, issue #1): the coalescing window is 500 ms and the rescan interval is 2 s.
 
 #### Scenario: Crash without file removal
 
