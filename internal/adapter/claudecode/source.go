@@ -109,8 +109,8 @@ func (s *Source) baseWatch() []string {
 // live at the last snapshot. Only the retention check compares times with now;
 // the status rules take no clock (requirement "No state depends on elapsed
 // time"). It fails if the registry, the projects or a process cannot be read,
-// because the sessions behind them would look ended (requirement "Claude Code
-// sessions are discovered from the registry").
+// because the sessions behind them would look ended (requirement "Read errors
+// do not end a session").
 func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

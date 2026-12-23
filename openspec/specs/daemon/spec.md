@@ -35,7 +35,7 @@ The daemon SHALL observe sessions only by reading files the agent already writes
 
 ### Requirement: Claude Code sessions are discovered from the registry
 
-The Claude Code adapter SHALL list every session that has a parseable `*.json` entry in `~/.claude/sessions/` backed by a live process, whatever started it: an interactive terminal session, a `claude -p` run or a background session. Claude Code rewrites entries in place, so while an entry's file exists but cannot be read or parsed, the adapter SHALL keep the entry it last parsed from that file. When the registry directory, the projects directory, a project folder or a process's `/proc/<pid>/stat` cannot be read for another reason than not existing, the daemon SHALL skip that snapshot and log the error, so that a read error never reports a session as ended; a project folder the user has no permission to read SHALL hide only its own sessions.
+The Claude Code adapter SHALL list every session that has a parseable `*.json` entry in `~/.claude/sessions/` backed by a live process, whatever started it: an interactive terminal session, a `claude -p` run or a background session. Claude Code rewrites entries in place, so while an entry's file exists but cannot be read or parsed, the adapter SHALL keep the entry it last parsed from that file.
 
 #### Scenario: Interactive session
 
@@ -149,7 +149,7 @@ The Claude Code adapter SHALL report in `subagents` the number of subagent trans
 
 ### Requirement: Hook receiver never makes a decision
 
-The daemon SHALL receive Claude Code `http` hooks and answer each with an empty success response that carries no decision, so a hook can never change what a session does. A request without a session id or event name SHALL be rejected and not recorded. A request whose `Content-Type` is not `application/json`, parameters such as `charset` aside, SHALL be answered with 415 and not recorded, so that a web page cannot post a hook without a CORS preflight. Owner decision (2026-11-18, issue #1): the receiver listens on `127.0.0.1:8787` with no authentication.
+The daemon SHALL receive Claude Code `http` hooks and answer each with an empty success response that carries no decision, so a hook can never change what a session does. A request without a session id or event name SHALL be rejected and not recorded. Owner decision (2026-11-18, issue #1): the receiver listens on `127.0.0.1:8787` with no authentication.
 
 #### Scenario: PermissionRequest hook
 
@@ -456,3 +456,26 @@ The repository SHALL hold golden NDJSON fixtures produced by the Claude Code ada
 
 - **WHEN** a code change alters the feed produced from the recorded inputs
 - **THEN** the golden test fails until the fixtures are deliberately regenerated and committed
+
+### Requirement: Read errors do not end a session
+
+When the registry directory, the projects directory, a project folder or a process's `/proc/<pid>/stat` exists but cannot be read, the daemon SHALL log the error and skip that snapshot, so that no session is reported as ended because of it. A project folder the user has no permission to read SHALL hide only its own sessions.
+
+#### Scenario: Unreadable process
+
+- **WHEN** a live session's `/proc/<pid>/stat` exists but cannot be read
+- **THEN** no event is written for that snapshot
+
+#### Scenario: Project folder of another user
+
+- **WHEN** the user has no permission to read a project folder
+- **THEN** the sessions of every other folder are still reported
+
+### Requirement: Hooks are accepted only as JSON
+
+The hook receiver SHALL answer a request whose `Content-Type` is not `application/json`, parameters such as `charset` aside, with 415 and record nothing, so that a web page cannot post a hook without a CORS preflight.
+
+#### Scenario: JSON with a charset
+
+- **WHEN** the receiver gets a hook with `Content-Type` `application/json; charset=utf-8`
+- **THEN** it answers with a success status and records it

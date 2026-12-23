@@ -29,7 +29,8 @@ type hookHandler struct{ dir string }
 // decision"). If the record cannot be written the answer is a server error,
 // which Claude Code treats as a non-blocking hook error.
 func (h hookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// A web page can post any other type here without a CORS preflight.
+	// A web page can post other types here without a CORS preflight
+	// (requirement "Hooks are accepted only as JSON").
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
 		http.Error(w, "expected Content-Type application/json", http.StatusUnsupportedMediaType)
 		return
