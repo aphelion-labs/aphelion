@@ -45,7 +45,7 @@ Acceptance criteria (AC) are numbered in the order issue #1 lists them: AC1 kind
 
 ## 6. Golden feed fixtures
 
-- [ ] 6.1 Add the golden test with an `-update` flag, a fixed clock, machine name and time zone, and commit `testdata/feed/claude-code/*.ndjson` covering every status (AC9); verify the test passes, and fails after a fixture line is edited
+- [x] 6.1 Add the golden test with an `-update` flag, a fixed clock, machine name and time zone, and commit `testdata/feed/claude-code/*.ndjson` covering every status (AC9); verify the test passes, and fails after a fixture line is edited
 
 ## 7. Integration checks
 
