@@ -41,7 +41,7 @@ Acceptance criteria (AC) are numbered in the order issue #1 lists them: AC1 kind
 - [x] 5.3 Add subcommand dispatch and `aphelion daemon` to `cmd/aphelion`, keeping `--version`; verify a test runs the daemon against a copy of the recorded inputs, reads the snapshot lines, sends an interrupt and sees a clean exit with no partial line
 - [x] 5.4 Verify the daemon writes nothing under the Claude Code directory: a test hashes the copied directory tree before and after a run and compares
 - [x] 5.5 Verify every event the daemon writes from the recorded inputs has a non-empty `status_facts` (AC4)
-- [ ] 5.6 Document `aphelion daemon` (what it reads, the hook route, the feed fields, the open-decision values) in README.md or `docs/`, and update CLAUDE.md's "nothing runs yet" status line; verify the documented command runs as written
+- [x] 5.6 Document `aphelion daemon` (what it reads, the hook route, the feed fields, the open-decision values) in README.md or `docs/`, and update CLAUDE.md's "nothing runs yet" status line; verify the documented command runs as written
 
 ## 6. Golden feed fixtures
 

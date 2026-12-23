@@ -1,6 +1,6 @@
 # aphelion product overview
 
-This page explains aphelion to someone new to the project. Every statement here comes from an architecture decision record in [docs/decisions/](../decisions/README.md); the ADR numbers in brackets say which one. aphelion is pre-alpha and nothing runs yet, so this describes what is being built, not what exists.
+This page explains aphelion to someone new to the project. Every statement here comes from an architecture decision record in [docs/decisions/](../decisions/README.md); the ADR numbers in brackets say which one. aphelion is pre-alpha and only the daemon's local session feed runs, so this describes what is being built, not what exists.
 
 ## Purpose
 
