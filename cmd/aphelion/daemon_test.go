@@ -168,6 +168,20 @@ func TestDaemonSnapshotThenInterrupt(t *testing.T) {
 	}
 }
 
+// An interrupt stops the daemon while a write is blocked on a reader of its
+// stdout that has stalled.
+func TestDaemonInterruptWhileStdoutStalls(t *testing.T) {
+	claudeDir, hookDir := copyRecorded(t)
+	out, stdout := io.Pipe()
+	t.Cleanup(func() { _ = out.Close() })
+	done := startRecorded(claudeDir, hookDir, stdout)
+	// One byte read: the write of the first line has begun and cannot end.
+	if _, err := io.ReadFull(out, make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	interrupt(t, done)
+}
+
 // While the registry cannot be read the daemon logs it and writes nothing, and
 // a session that exits once it can be read again is the only one to end.
 func TestDaemonReadErrorIsNoExit(t *testing.T) {

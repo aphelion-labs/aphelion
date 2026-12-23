@@ -36,9 +36,10 @@ type Config struct {
 }
 
 // Run serves the hook listener and writes the feed of every source to
-// c.Out until ctx is done; it then returns nil. It fails at once if the hook
-// address cannot be listened on, for example because another daemon holds
-// it, and stops with an error if the feed cannot be written.
+// c.Out until ctx is done; it then returns nil, even if a write to c.Out is
+// blocked. It fails at once if the hook address cannot be listened on, for
+// example because another daemon holds it, and stops with an error if the
+// feed cannot be written.
 func Run(ctx context.Context, c Config) error {
 	ln, err := net.Listen("tcp", c.HookAddr)
 	if err != nil {
@@ -61,9 +62,19 @@ func Run(ctx context.Context, c Config) error {
 	differ := feed.Differ{Machine: c.Machine}
 	out := feed.NewWriter(c.Out)
 	w := watcher{sources: c.Sources, coalesce: c.Coalesce, rescan: c.Rescan, now: c.Now, logf: c.Logf}
-	err = w.run(ctx, func(ss []session.Session, now time.Time) error {
-		return out.Write(differ.Next(ss, now)...)
-	})
+	ran := make(chan error, 1)
+	go func() {
+		ran <- w.run(ctx, func(ss []session.Session, now time.Time) error {
+			return out.Write(differ.Next(ss, now)...)
+		})
+	}()
+	select {
+	case err = <-ran:
+	case <-ctx.Done():
+		// run is not waited for: a write to a reader that has stalled never
+		// returns. A pipe takes a line of up to PIPE_BUF bytes whole or not at
+		// all, so the abandoned write leaves no partial line there.
+	}
 	_ = srv.Close()
 	if serr := <-served; serr != nil && err == nil {
 		err = fmt.Errorf("hook listener: %w", serr)
