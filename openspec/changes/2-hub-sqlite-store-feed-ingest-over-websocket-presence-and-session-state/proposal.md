@@ -14,7 +14,7 @@ The daemon's session feed goes only to stdout, so no other program can ask what 
 - Sessions are served as the daemon's `aphelion.session.v0` events, unchanged (ADR 0009).
 - The feed on stdout stays as it is.
 
-Five decisions are open. design.md lists each with its options and a recommendation. The spec is written as recommended and marks each such place "Open decision"; nothing is built on one before the owner has answered it (ADR 0001).
+Five decisions were open. design.md lists each with its options; on 2026-12-24 the owner answered all five as recommended (owner decision, issue #2, 2026-12-24), and the spec cites that answer at each place.
 
 ## Capabilities
 

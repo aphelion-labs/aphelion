@@ -1,10 +1,10 @@
 # Tasks
 
-Acceptance criteria (AC) are numbered in the order issue #2 lists them after the split: AC1 golden fixtures served unchanged, AC2 every listed session with nothing configured, AC3 no network socket, AC4 socket modes and a leftover socket file, AC5 fetch and follow, AC6 a client that stops reading, AC7 sessions leave with the daemon's list and across a restart, AC8 `CGO_ENABLED=0` and `-race`. "OD n" is open decision n in design.md.
+Acceptance criteria (AC) are numbered in the order issue #2 lists them after the split: AC1 golden fixtures served unchanged, AC2 every listed session with nothing configured, AC3 no network socket, AC4 socket modes and a leftover socket file, AC5 fetch and follow, AC6 a client that stops reading, AC7 sessions leave with the daemon's list and across a restart, AC8 `CGO_ENABLED=0` and `-race`. "OD n" is decision n in design.md, "Recorded decisions", answered by the owner on issue #2 on 2026-12-24.
 
-## 1. Open decisions
+## 1. Owner decisions
 
-- [ ] 1.1 Record the owner's answer to each of the five open decisions in the spec delta, design.md and ADRs 0017 and 0018; verify that no "Open decision" label is left on an answered one, and change the tasks below first if an answer differs from the recommendation
+- [x] 1.1 Record the owner's answer to each of the five open decisions in the spec delta, design.md and ADRs 0017 and 0018; verify that no "Open decision" label is left on an answered one, and change the tasks below first if an answer differs from the recommendation
 
 ## 2. Hub
 

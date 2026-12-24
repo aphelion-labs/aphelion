@@ -86,11 +86,11 @@ Taken on 2026-12-24 on the owner's machine with a build of main (c6c8df8) in a s
 
 The full list is therefore sent at most about twice a second. With ten sessions that is about 20 KB a second for each following client, on a local socket. The quiet run says little about a normal working day; the limit of two a second holds on any day.
 
-## Open decisions
+## Recorded decisions
 
-The spec is written as recommended. Nothing is built on an answer before the owner gives it (ADR 0001).
+The owner answered all five decisions on issue #2 on 2026-12-24, each with option (a) (owner decision, issue #2, 2026-12-24).
 
-| # | Decision | Options | Recommendation |
+| # | Decision | Options | Owner's answer and reason |
 |---|---|---|---|
 | 1 | Where state is kept | (a) in memory, with SQLite arriving with the first feature that must keep data; (b) SQLite now, current state only; (c) SQLite now, with an event log | (a). Nothing in this version has to survive a restart, and (b) and (c) save later tickets only the setup |
 | 2 | How local clients connect | (a) a Unix socket only the user's account can open; (b) the hook listener with `Origin` and `Host` checks; (c) the same with a token in a private file; (d) a file that clients poll | (a). It is the only one that keeps out other users and web pages without a secret to manage |

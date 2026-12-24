@@ -31,7 +31,7 @@ Chosen option: 1, because nothing in this version has to outlive the daemon. Aft
 - The hub holds one list: the last feed event of every session the daemon lists now. The daemon replaces the list after each change.
 - There is no event log. No open issue reads past session events; the TUI's history pane reads the transcript (ADR 0007).
 - ADR 0006 is unchanged: when the database arrives it is one SQLite database owned by the hub. It arrives with whichever of #3 (knowledge), #5 (stored questions and answers) and #8 (GitHub cache that survives a restart) is built first.
-- Open decision: the owner confirms this (issue #2, open decision 1).
+- Owner decision, issue #2, 2026-12-24: the owner confirmed this (the issue's decision 1).
 
 What the choice costs the tickets that follow:
 

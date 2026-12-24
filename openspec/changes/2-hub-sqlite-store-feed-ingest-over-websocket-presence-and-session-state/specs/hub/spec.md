@@ -22,9 +22,9 @@ The hub SHALL run inside the `aphelion daemon` process with nothing to configure
 
 ### Requirement: Only the user's own account can reach the hub
 
-The hub SHALL listen on a Unix socket at `$XDG_RUNTIME_DIR/aphelion/hub.sock`. The socket SHALL have mode 0600 and its directory mode 0700, so that no other account except root can connect (draft ADR 0017). Open decision 2: that clients connect this way; written as recommended.
+The hub SHALL listen on a Unix socket at `$XDG_RUNTIME_DIR/aphelion/hub.sock`. The socket SHALL have mode 0600 and its directory mode 0700, so that no other account except root can connect (draft ADR 0017; owner decision, issue #2, 2026-12-24).
 
-When `XDG_RUNTIME_DIR` is not set, the daemon SHALL log that the hub is off, SHALL open no socket elsewhere, and SHALL keep writing the feed to stdout. Open decision 3: the location and this rule; written as recommended.
+When `XDG_RUNTIME_DIR` is not set, the daemon SHALL log that the hub is off, SHALL open no socket elsewhere, and SHALL keep writing the feed to stdout (owner decision, issue #2, 2026-12-24).
 
 #### Scenario: Private socket
 
@@ -59,7 +59,7 @@ For every session the daemon lists, the hub SHALL hold the last feed event the d
 
 ### Requirement: Hub keeps its state in memory only
 
-The hub SHALL keep session state in memory and SHALL write none of it to disk (draft ADR 0018). Open decision 1: that SQLite waits for the first feature that must keep data; written as recommended.
+The hub SHALL keep session state in memory and SHALL write none of it to disk (draft ADR 0018). Owner decision, issue #2, 2026-12-24: state stays in memory, and SQLite arrives with the first feature that must keep data.
 
 #### Scenario: Daemon restarts
 
@@ -73,7 +73,7 @@ The hub SHALL keep session state in memory and SHALL write none of it to disk (d
 
 ### Requirement: Sessions are served as unchanged feed events
 
-The hub SHALL serve each session as the `aphelion.session.v0` event the daemon wrote for it, with every field and value unchanged (ADR 0009). It SHALL NOT read or change anything under `raw`, and no hub package SHALL import an adapter package (ADR 0013). Open decision 5: that no field is shortened or left out on the same machine; written as recommended.
+The hub SHALL serve each session as the `aphelion.session.v0` event the daemon wrote for it, with every field and value unchanged (ADR 0009). It SHALL NOT read or change anything under `raw`, and no hub package SHALL import an adapter package (ADR 0013). Owner decision, issue #2, 2026-12-24: every field of the feed is served unchanged on the same machine.
 
 #### Scenario: Golden fixtures
 
@@ -111,7 +111,7 @@ The hub SHALL answer `GET /sessions` with one JSON object whose `sessions` list 
 
 ### Requirement: Clients can follow changes
 
-The hub SHALL answer `GET /sessions/watch` with a response that stays open and carries one JSON object per line, in the same form as a fetch. The first line SHALL be the current list. After every change the hub SHALL send the full list again, and SHALL send nothing while nothing changes (draft ADR 0017). Open decision 4: that each message is the full list, over plain HTTP; written as recommended.
+The hub SHALL answer `GET /sessions/watch` with a response that stays open and carries one JSON object per line, in the same form as a fetch. The first line SHALL be the current list. After every change the hub SHALL send the full list again, and SHALL send nothing while nothing changes (draft ADR 0017). Owner decision, issue #2, 2026-12-24: the full list after every change, over plain HTTP.
 
 #### Scenario: A change
 

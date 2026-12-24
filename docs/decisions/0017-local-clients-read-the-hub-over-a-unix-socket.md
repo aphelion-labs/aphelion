@@ -45,7 +45,7 @@ Connection option 1 and message option 1.
 - A client that is slow to read gets the newest list when it is ready and skips the ones in between. Nothing is queued, so there is no queue length to choose, and a slow client cannot hold up the daemon.
 - The hook address is taken first. Only one daemon on a machine can hold it, so a socket file already at the path was left by a daemon that was killed, and it is removed.
 - Without `XDG_RUNTIME_DIR` the daemon opens no socket and logs that the hub is off. It does not fall back to the system temp directory, where another user can create the folder first (issue #45, item 1).
-- Open decision: the owner confirms the connection, the location and the message (issue #2, open decisions 2 to 4).
+- Owner decision, issue #2, 2026-12-24: the owner confirmed the connection, the location and the message (the issue's decisions 2 to 4), and that every field of the feed is served unchanged on the same machine (decision 5).
 
 ### Consequences
 
