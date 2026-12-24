@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
@@ -98,7 +99,9 @@ func Run(ctx context.Context, c Config) error {
 		// returns. A pipe takes a line of up to PIPE_BUF bytes whole or not at
 		// all, so the abandoned write leaves no partial line there.
 	}
-	for _, srv := range servers {
+	// The hook address is freed last: closing the hub removes its socket file,
+	// which a daemon that already holds the address could have replaced.
+	for _, srv := range slices.Backward(servers) {
 		_ = srv.Close()
 	}
 	for range servers {
