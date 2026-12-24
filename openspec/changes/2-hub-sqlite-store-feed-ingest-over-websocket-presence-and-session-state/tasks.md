@@ -15,8 +15,8 @@ Acceptance criteria (AC) are numbered in the order issue #2 lists them after the
 ## 3. Daemon
 
 - [x] 3.1 Let the feed differ return the last event of every session the daemon lists now (AC7); verify tests that an exited session is in it until the retention window passes, and that a session its source stopped listing is not
-- [ ] 3.2 Publish that list to the hub after each snapshot that wrote an event or dropped a session, before writing to stdout; verify a test that a rescan without changes publishes nothing
-- [ ] 3.3 Listen on `$XDG_RUNTIME_DIR/aphelion/hub.sock` after taking the hook address, with mode 0600 in a directory with mode 0700, replacing a leftover file (OD 2, OD 3) (AC4); verify tests for the modes, for a leftover file, and for an unset `XDG_RUNTIME_DIR`, where the daemon logs that the hub is off and still writes the feed
+- [x] 3.2 Publish that list to the hub after each snapshot that wrote an event or dropped a session, before writing to stdout; verify a test that a rescan without changes publishes nothing
+- [x] 3.3 Listen on `$XDG_RUNTIME_DIR/aphelion/hub.sock` after taking the hook address, with mode 0600 in a directory with mode 0700, replacing a leftover file (OD 2, OD 3) (AC4); verify tests for the modes, for a leftover file, and for an unset `XDG_RUNTIME_DIR`, where the daemon logs that the hub is off and still writes the feed
 - [ ] 3.4 Wire the socket path into `aphelion daemon` (AC2); verify a test over the recorded inputs that a client on the socket gets every session with the same values as the feed on stdout
 - [ ] 3.5 Verify a Linux test that lists the process's TCP and UDP sockets from `/proc` and finds only the hook address (AC3)
 - [ ] 3.6 Verify a test that restarts the daemon with one session gone and does not get that session from the hub, and that the daemon wrote no file other than the socket and the hook log (OD 1) (AC7)

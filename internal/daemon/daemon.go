@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
+	"github.com/aphelion-labs/aphelion/internal/hub"
 	"github.com/aphelion-labs/aphelion/internal/session"
 )
 
@@ -25,39 +26,53 @@ const hookRoute = "POST /hooks/"
 // Config is what Run needs. Production callers set Coalesce, Rescan and
 // HookAddr to the constants of this package; tests shorten them.
 type Config struct {
-	Sources  []session.Source
-	Out      io.Writer // the feed, one NDJSON event per line
-	Machine  string    // the host name written into every event
-	Now      func() time.Time
-	Logf     func(format string, args ...any) // non-fatal errors
-	HookAddr string
-	Coalesce time.Duration
-	Rescan   time.Duration
+	Sources   []session.Source
+	Out       io.Writer // the feed, one NDJSON event per line
+	Machine   string    // the host name written into every event
+	Now       func() time.Time
+	Logf      func(format string, args ...any) // non-fatal errors
+	HookAddr  string
+	HubSocket string // the hub's Unix socket, from HubSocket; "" turns the hub off
+	Coalesce  time.Duration
+	Rescan    time.Duration
 }
 
-// Run serves the hook listener and writes the feed of every source to
-// c.Out until ctx is done; it then returns nil, even if a write to c.Out is
-// blocked. It fails at once if the hook address cannot be listened on, for
-// example because another daemon holds it, and stops with an error if the
-// feed cannot be written.
+// Run serves the hook listener and the hub, and writes the feed of every
+// source to c.Out until ctx is done; it then returns nil, even if a write to
+// c.Out is blocked. It fails at once if the hook address or the hub's socket
+// cannot be listened on, for example because another daemon holds the hook
+// address, and stops with an error if the feed cannot be written.
 func Run(ctx context.Context, c Config) error {
 	ln, err := net.Listen("tcp", c.HookAddr)
 	if err != nil {
 		return fmt.Errorf("hook listener: %w", err)
 	}
 	c.Logf("hook listener on %s", ln.Addr())
+	// The hook address is taken first: only then is a socket file at the
+	// hub's path known to be left over (ADR 0017).
+	var hb *hub.Hub
+	var hubLn net.Listener
+	if c.HubSocket == "" {
+		c.Logf("hub is off: XDG_RUNTIME_DIR is not set")
+	} else {
+		if hubLn, err = listenHub(c.HubSocket); err != nil {
+			_ = ln.Close()
+			return fmt.Errorf("hub: %w", err)
+		}
+		c.Logf("hub on %s", c.HubSocket)
+		hb = hub.New()
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	srv := &http.Server{Handler: hookMux(c.Sources)}
-	served := make(chan error, 1)
-	go func() {
-		err := srv.Serve(ln)
-		if errors.Is(err, http.ErrServerClosed) {
-			err = nil
-		}
-		served <- err
-		cancel()
-	}()
+	servers := []*http.Server{{Handler: hookMux(c.Sources)}}
+	if hb != nil {
+		servers = append(servers, &http.Server{Handler: hb.Handler()})
+	}
+	served := make(chan error, len(servers))
+	go serve(servers[0], ln, "hook listener", served, cancel)
+	if hb != nil {
+		go serve(servers[1], hubLn, "hub", served, cancel)
+	}
 
 	differ := feed.Differ{Machine: c.Machine}
 	out := feed.NewWriter(c.Out)
@@ -65,7 +80,15 @@ func Run(ctx context.Context, c Config) error {
 	ran := make(chan error, 1)
 	go func() {
 		ran <- w.run(ctx, func(ss []session.Session, now time.Time) error {
-			return out.Write(differ.Next(ss, now)...)
+			evs := differ.Next(ss, now)
+			// The hub is updated first, so a reader of c.Out that has
+			// stalled does not hold it back (design.md, "Risks").
+			if listed, changed := differ.Listed(); hb != nil && changed {
+				if err := hb.Publish(listed); err != nil {
+					return fmt.Errorf("hub: %w", err)
+				}
+			}
+			return out.Write(evs...)
 		})
 	}()
 	select {
@@ -75,11 +98,28 @@ func Run(ctx context.Context, c Config) error {
 		// returns. A pipe takes a line of up to PIPE_BUF bytes whole or not at
 		// all, so the abandoned write leaves no partial line there.
 	}
-	_ = srv.Close()
-	if serr := <-served; serr != nil && err == nil {
-		err = fmt.Errorf("hook listener: %w", serr)
+	for _, srv := range servers {
+		_ = srv.Close()
+	}
+	for range servers {
+		if serr := <-served; serr != nil && err == nil {
+			err = serr
+		}
 	}
 	return err
+}
+
+// serve runs srv on ln, sends the result, named after what, to served, and
+// then calls cancel, so the daemon stops when a listener fails.
+func serve(srv *http.Server, ln net.Listener, what string, served chan<- error, cancel func()) {
+	err := srv.Serve(ln)
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	} else if err != nil {
+		err = fmt.Errorf("%s: %w", what, err)
+	}
+	served <- err
+	cancel()
 }
 
 // hookMux mounts the hook handler of each source that receives hooks at

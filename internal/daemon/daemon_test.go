@@ -151,17 +151,22 @@ func TestSyncWatches(t *testing.T) {
 	}
 }
 
-// runDaemon runs Run over src on a free port and returns the feed lines.
-func runDaemon(t *testing.T, src session.Source) (<-chan feed.Event, context.CancelFunc) {
+// runDaemon runs Run over src on a free port, with each of set applied to
+// its Config, and returns the feed lines.
+func runDaemon(t *testing.T, src session.Source, set ...func(*Config)) (<-chan feed.Event, context.CancelFunc) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	pr, pw := io.Pipe()
+	c := Config{
+		Sources: []session.Source{src}, Out: pw, Machine: "test", Now: time.Now, Logf: t.Logf,
+		HookAddr: "127.0.0.1:0", Coalesce: testCoalesce, Rescan: testRescan,
+	}
+	for _, f := range set {
+		f(&c)
+	}
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, Config{
-			Sources: []session.Source{src}, Out: pw, Machine: "test", Now: time.Now, Logf: t.Logf,
-			HookAddr: "127.0.0.1:0", Coalesce: testCoalesce, Rescan: testRescan,
-		})
+		done <- Run(ctx, c)
 		_ = pw.Close()
 	}()
 	events := make(chan feed.Event, 100)
