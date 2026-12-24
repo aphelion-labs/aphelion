@@ -4,22 +4,22 @@ This folder records aphelion's architecture decisions, one decision per file, in
 
 | No. | Title | Status |
 |---|---|---|
-| [0001](0001-record-decisions-as-adrs-and-forbid-unexplained-constants.md) | Record decisions as ADRs and forbid unexplained constants | proposed |
-| [0002](0002-go-with-charm-v2-single-static-binary.md) | Implementation language Go with Charm v2, single static binary | proposed |
-| [0003](0003-license-apache-2-0.md) | License Apache-2.0, copyright held by the product owner | proposed |
-| [0004](0004-specs-as-openspec-in-repo-tickets-as-github-issues.md) | Specs live in the repository as OpenSpec markdown; tickets are GitHub Issues | proposed |
-| [0005](0005-no-locks-refuse-and-rebase-pre-push-and-overlap-visibility.md) | No file locks or claims; refuse-and-rebase pre-push hook plus overlap visibility | proposed |
-| [0006](0006-knowledge-base-property-graph-in-sqlite.md) | Knowledge base is a property graph in SQLite with hybrid retrieval and agent-authored links | proposed |
-| [0007](0007-tui-hybrid-workplace-with-tmux.md) | TUI is a hybrid workplace with tmux as a v1 dependency | proposed |
-| [0008](0008-session-state-observed-never-inferred.md) | Session state is observed, never inferred | proposed |
-| [0009](0009-agent-neutral-hub-api.md) | Hub API is agent-neutral; Claude Code adapter first, opencode second | proposed |
-| [0010](0010-agent-loop-and-fresh-review-responder.md) | Agent loop: local worktree pickup, one PR per ticket, fresh review responder on GitHub-hosted runners | proposed |
-| [0011](0011-pr-reviewer-bot.md) | PR reviewer bot in its own repository on the Anthropic API | proposed |
-| [0012](0012-repository-layout-and-shift-left-checks.md) | Repository layout and shift-left checks | proposed |
-| [0013](0013-daemon-package-layout-and-adapter-boundary.md) | Daemon package layout: agent-neutral core, one adapter package per agent | proposed |
-| [0014](0014-hook-receiver-runs-inside-the-daemon.md) | The hook receiver runs inside the daemon and keeps a hook log on disk | proposed |
-| [0015](0015-ask-a-session-over-a2a.md) | Ask a session over the A2A protocol at the hub (amends 0009) | proposed |
-| [0016](0016-reviewer-bot-as-merge-gate.md) | Reviewer bot as the merge gate, and its first-version engine (amends 0010 and 0011) | proposed |
+| [0001](0001-record-decisions-as-adrs-and-forbid-unexplained-constants.md) | Record decisions as ADRs and forbid unexplained constants | accepted |
+| [0002](0002-go-with-charm-v2-single-static-binary.md) | Implementation language Go with Charm v2, single static binary | accepted |
+| [0003](0003-license-apache-2-0.md) | License Apache-2.0, copyright held by the product owner | accepted |
+| [0004](0004-specs-as-openspec-in-repo-tickets-as-github-issues.md) | Specs live in the repository as OpenSpec markdown; tickets are GitHub Issues | accepted |
+| [0005](0005-no-locks-refuse-and-rebase-pre-push-and-overlap-visibility.md) | No file locks or claims; refuse-and-rebase pre-push hook plus overlap visibility | accepted |
+| [0006](0006-knowledge-base-property-graph-in-sqlite.md) | Knowledge base is a property graph in SQLite with hybrid retrieval and agent-authored links | accepted |
+| [0007](0007-tui-hybrid-workplace-with-tmux.md) | TUI is a hybrid workplace with tmux as a v1 dependency | accepted |
+| [0008](0008-session-state-observed-never-inferred.md) | Session state is observed, never inferred | accepted |
+| [0009](0009-agent-neutral-hub-api.md) | Hub API is agent-neutral; Claude Code adapter first, opencode second | accepted |
+| [0010](0010-agent-loop-and-fresh-review-responder.md) | Agent loop: local worktree pickup, one PR per ticket, fresh review responder on GitHub-hosted runners | accepted |
+| [0011](0011-pr-reviewer-bot.md) | PR reviewer bot in its own repository on the Anthropic API | accepted |
+| [0012](0012-repository-layout-and-shift-left-checks.md) | Repository layout and shift-left checks | accepted |
+| [0013](0013-daemon-package-layout-and-adapter-boundary.md) | Daemon package layout: agent-neutral core, one adapter package per agent | accepted |
+| [0014](0014-hook-receiver-runs-inside-the-daemon.md) | The hook receiver runs inside the daemon and keeps a hook log on disk | accepted |
+| [0015](0015-ask-a-session-over-a2a.md) | Ask a session over the A2A protocol at the hub (amends 0009) | accepted |
+| [0016](0016-reviewer-bot-as-merge-gate.md) | Reviewer bot as the merge gate, and its first-version engine (amends 0010 and 0011) | accepted |
 
 ## Process
 

@@ -1,6 +1,6 @@
 ---
 title: "Specs live in the repository as OpenSpec markdown; tickets are GitHub Issues"
-status: proposed
+status: accepted
 date: 2026-10-17
 deciders: product owner
 consulted: Claude research 2026-10-14..17

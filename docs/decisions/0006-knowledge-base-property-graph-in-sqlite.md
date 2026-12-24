@@ -1,6 +1,6 @@
 ---
 title: "Knowledge base is a property graph in SQLite with hybrid retrieval and agent-authored links"
-status: proposed
+status: accepted
 date: 2026-10-17
 deciders: product owner
 consulted: Claude research 2026-10-14..17

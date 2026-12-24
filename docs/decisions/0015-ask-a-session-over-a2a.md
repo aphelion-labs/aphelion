@@ -1,6 +1,6 @@
 ---
 title: "Ask a session over the A2A protocol at the hub"
-status: proposed
+status: accepted
 date: 2026-11-18
 deciders: product owner
 consulted: Claude research 2026-10-15 and 2026-11-18
