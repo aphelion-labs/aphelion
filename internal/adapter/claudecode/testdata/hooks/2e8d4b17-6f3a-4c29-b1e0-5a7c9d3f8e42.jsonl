@@ -1,0 +1,4 @@
+{"received_at":"2026-10-17T18:11:06.51Z","event":"UserPromptSubmit","session_id":"2e8d4b17-6f3a-4c29-b1e0-5a7c9d3f8e42"}
+{"received_at":"2026-10-17T18:11:08.11Z","event":"PreToolUse","session_id":"2e8d4b17-6f3a-4c29-b1e0-5a7c9d3f8e42","tool_name":"Read"}
+{"received_at":"2026-10-17T18:11:08.41Z","event":"PostToolUse","session_id":"2e8d4b17-6f3a-4c29-b1e0-5a7c9d3f8e42","tool_name":"Read"}
+{"received_at":"2026-10-17T18:11:09.01Z","event":"PreToolUse","session_id":"2e8d4b17-6f3a-4c29-b1e0-5a7c9d3f8e42","tool_name":"Grep"}

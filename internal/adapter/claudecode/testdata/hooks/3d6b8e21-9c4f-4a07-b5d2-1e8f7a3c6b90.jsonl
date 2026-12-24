@@ -1,0 +1,5 @@
+{"received_at":"2026-10-17T18:10:10.02Z","event":"Notification","session_id":"3d6b8e21-9c4f-4a07-b5d2-1e8f7a3c6b90","notification_type":"idle_prompt"}
+{"received_at":"2026-10-17T18:11:03.01Z","event":"UserPromptSubmit","session_id":"3d6b8e21-9c4f-4a07-b5d2-1e8f7a3c6b90"}
+{"received_at":"2026-10-17T18:11:05.01Z","event":"PreToolUse","session_id":"3d6b8e21-9c4f-4a07-b5d2-1e8f7a3c6b90","tool_name":"Read"}
+{"received_at":"2026-10-17T18:11:05.31Z","event":"PostToolUse","session_id":"3d6b8e21-9c4f-4a07-b5d2-1e8f7a3c6b90","tool_name":"Read"}
+{"received_at":"2026-10-17T18:11:15.01Z","event":"Stop","session_id":"3d6b8e21-9c4f-4a07-b5d2-1e8f7a3c6b90"}

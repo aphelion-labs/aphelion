@@ -1,0 +1,52 @@
+package claudecode
+
+import (
+	"encoding/json"
+	"mime"
+	"net/http"
+	"time"
+)
+
+// hookBody is the part of a Claude Code http hook body that is kept. Every
+// other field, tool_input and prompt included, is never decoded (requirement
+// "Hook log stores no tool input and no prompt text").
+type hookBody struct {
+	SessionID        string `json:"session_id"`
+	HookEventName    string `json:"hook_event_name"`
+	ToolName         string `json:"tool_name"`
+	NotificationType string `json:"notification_type"`
+}
+
+// hookHandler receives Claude Code http hooks and appends one record per hook
+// to the session's hook log in dir (ADR 0014). The daemon mounts it at
+// POST /hooks/claude-code.
+type hookHandler struct{ dir string }
+
+// ServeHTTP answers a valid hook with an empty 2xx body, which Claude Code
+// reads as no decision, so a hook can never change what a session does. A
+// body that is not application/json, or has no session id or event name, is a
+// client error and is not recorded (requirement "Hook receiver never makes a
+// decision"). If the record cannot be written the answer is a server error,
+// which Claude Code treats as a non-blocking hook error.
+func (h hookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// A web page can post other types here without a CORS preflight
+	// (requirement "Hooks are accepted only as JSON").
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		http.Error(w, "expected Content-Type application/json", http.StatusUnsupportedMediaType)
+		return
+	}
+	var in hookBody
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.SessionID == "" || in.HookEventName == "" {
+		http.Error(w, "expected a Claude Code hook JSON object with session_id and hook_event_name", http.StatusBadRequest)
+		return
+	}
+	rec := hookRecord{
+		ReceivedAt: time.Now().UTC(), Event: in.HookEventName, SessionID: in.SessionID,
+		ToolName: in.ToolName, NotificationType: in.NotificationType,
+	}
+	if err := appendHookRecord(h.dir, rec); err != nil {
+		http.Error(w, "hook log: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}

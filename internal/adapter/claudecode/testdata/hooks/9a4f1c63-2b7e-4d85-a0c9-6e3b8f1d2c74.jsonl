@@ -1,0 +1,7 @@
+{"received_at":"2026-10-17T18:10:30.01Z","event":"UserPromptSubmit","session_id":"9a4f1c63-2b7e-4d85-a0c9-6e3b8f1d2c74"}
+{"received_at":"2026-10-17T18:10:35.01Z","event":"PreToolUse","session_id":"9a4f1c63-2b7e-4d85-a0c9-6e3b8f1d2c74","tool_name":"Bash"}
+{"received_at":"2026-10-17T18:10:39.01Z","event":"PostToolUse","session_id":"9a4f1c63-2b7e-4d85-a0c9-6e3b8f1d2c74","tool_name":"Bash"}
+not a hook record
+{"received_at":"2026-10-17T18:11:40.01Z","event":"Stop","session_id":"9a4f1c63-2b7e-4d85-a0c9-6e3b8f1d2c74"}
+{"received_at":"2026-10-17T18:12:40.02Z","event":"Notification","session_id":"9a4f1c63-2b7e-4d85-a0c9-6e3b8f1d2c74","notification_type":"idle_prompt"}
+{"received_at":"2026-10-17T18:12:45.03Z","event":"Notification","session_id":"9a4f1c63-2b7e-4d85-a0c9-6e3b8f1d2c74","notification_type":"agent_needs_input"}

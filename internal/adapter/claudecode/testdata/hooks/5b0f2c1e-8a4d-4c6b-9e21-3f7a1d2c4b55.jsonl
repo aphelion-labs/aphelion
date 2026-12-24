@@ -1,0 +1,4 @@
+{"received_at":"2026-10-17T18:11:20.71Z","event":"UserPromptSubmit","session_id":"5b0f2c1e-8a4d-4c6b-9e21-3f7a1d2c4b55"}
+{"received_at":"2026-10-17T18:11:24.68Z","event":"PreToolUse","session_id":"5b0f2c1e-8a4d-4c6b-9e21-3f7a1d2c4b55","tool_name":"Bash"}
+{"received_at":"2026-10-17T18:11:24.69Z","event":"PermissionRequest","session_id":"5b0f2c1e-8a4d-4c6b-9e21-3f7a1d2c4b55","tool_name":"Bash"}
+{"received_at":"2026-10-17T18:11:30.7Z","event":"Notification","session_id":"5b0f2c1e-8a4d-4c6b-9e21-3f7a1d2c4b55","notification_type":"permission_prompt"}
