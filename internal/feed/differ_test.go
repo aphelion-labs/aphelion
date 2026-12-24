@@ -132,6 +132,79 @@ func TestEndedOnExit(t *testing.T) {
 	check(t, d.Next(nil, t0))
 }
 
+// checkListed checks Listed: the sessions as id=type, and whether the list
+// changed.
+func checkListed(t *testing.T, d *feed.Differ, wantChanged bool, want ...string) {
+	t.Helper()
+	evs, changed := d.Listed()
+	got := []string{}
+	for _, ev := range evs {
+		got = append(got, ev.SessionID+"="+ev.Type)
+	}
+	if want == nil {
+		want = []string{}
+	}
+	if !slices.Equal(got, want) || changed != wantChanged {
+		t.Errorf("Listed() = %v, changed %v; want %v, changed %v", got, changed, want, wantChanged)
+	}
+}
+
+// The first snapshot changes the list even when it is empty, so the hub gets
+// its first list (requirement "Clients can fetch every session").
+func TestListedAfterFirstSnapshot(t *testing.T) {
+	d := &feed.Differ{Machine: "m"}
+	d.Next(nil, t0)
+	checkListed(t, d, true)
+	d.Next(nil, t0)
+	checkListed(t, d, false)
+}
+
+// Each listed session is held as its last event; a snapshot without a change
+// changes nothing (requirement "Hub holds what the daemon lists now").
+func TestListedHoldsLastEvent(t *testing.T) {
+	d := &feed.Differ{Machine: "m"}
+	d.Next([]session.Session{live("a"), live("b")}, t0)
+	checkListed(t, d, true, "a=snapshot", "b=snapshot")
+	d.Next([]session.Session{live("a"), live("b")}, t0)
+	checkListed(t, d, false, "a=snapshot", "b=snapshot")
+
+	s := live("b")
+	s.Status, s.StatusFacts = session.StatusIdle, []string{"registry: idle"}
+	d.Next([]session.Session{live("a"), s}, t0)
+	checkListed(t, d, true, "a=snapshot", "b=updated")
+	evs, _ := d.Listed()
+	if evs[1].Status != session.StatusIdle || !slices.Equal(evs[1].Changed, []string{"status", "status_facts"}) {
+		t.Errorf("b held as %+v, want the updated event", evs[1])
+	}
+	// A change only to last_activity_at or raw writes no event, so the list
+	// keeps the last one written.
+	s.LastActivityAt = t0.Add(time.Hour)
+	d.Next([]session.Session{live("a"), s}, t0)
+	checkListed(t, d, false, "a=snapshot", "b=updated")
+	d.Next([]session.Session{live("a"), s, live("c")}, t0)
+	checkListed(t, d, true, "a=snapshot", "b=updated", "c=started")
+}
+
+// An exited session stays in the list while the source lists it, and leaves
+// once the retention window passed and the source stopped listing it.
+func TestListedKeepsExitedUntilDropped(t *testing.T) {
+	d := started(t, live("a"))
+	d.Next([]session.Session{exited(live("a"))}, t0)
+	checkListed(t, d, true, "a=ended")
+	d.Next([]session.Session{exited(live("a"))}, t0)
+	checkListed(t, d, false, "a=ended")
+	d.Next(nil, t0) // no event, but the list changed
+	checkListed(t, d, true)
+}
+
+// A session the source stopped listing before it was seen as exited gets an
+// ended event on the feed but is not in the list.
+func TestListedDropsNoLongerListed(t *testing.T) {
+	d := started(t, live("a"), live("b"))
+	check(t, d.Next([]session.Session{live("a")}, t0), want{feed.TypeEnded, "b", []string{"status", "status_facts"}})
+	checkListed(t, d, true, "a=snapshot")
+}
+
 func TestEndedWhenNoLongerListed(t *testing.T) {
 	d := started(t, live("a"), live("b"))
 	got := d.Next([]session.Session{live("a")}, t0)
