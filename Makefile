@@ -31,6 +31,7 @@ test:
 	$(GO) test -race -coverprofile=coverage.out ./...
 
 test-scripts:
+	scripts/guard-bash_test.sh
 	scripts/pickup-run_test.sh
 	scripts/pickup_test.sh
 

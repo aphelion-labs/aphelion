@@ -31,13 +31,19 @@ done
 # True when the named step should run under --only.
 wants() { [ "$only" = all ] || [ "$only" = "$1" ]; }
 
-# The product owner, the only merger (ADR 0010).
+# The product owner, the only one who can bypass main's rules (ADR 0016).
 owner_login=arnav-exe
 
 # Required status checks on main: the job ids in .github/workflows/ci.yml plus
 # the PR-title lint (Blueprint: "A PR-title lint is a required check so every
 # squash commit parses"). Rename a job there and here together.
 required_checks=(go lint shell specs file-length secrets pr-title)
+
+# The reviewer bot's check, and the id of its GitHub App, aphelion-pr-bot: a
+# check of this name from any other source does not count (ADR 0016). Fixed, not
+# looked up by name, because a name can pass to another App.
+review_check=aphelion-review
+review_app_id=6371131
 
 for tool in gh jq; do
   command -v "$tool" >/dev/null || { echo "github-setup: $tool not found" >&2; exit 1; }
@@ -112,8 +118,7 @@ fi
 if wants settings; then
 step "repository settings"
 # Squash merge only and delete head branches on merge (ADR 0010); auto-merge
-# off, so the owner presses merge every time (ADR 0010: the owner is the only
-# merger).
+# off, so every merge is a decision about one reviewed commit (ADR 0016).
 mutate gh repo edit "$repo" \
   --enable-squash-merge \
   --enable-merge-commit=false \
@@ -135,12 +140,21 @@ owner_id=$(gh api "users/$owner_login" --jq .id)
 # "with Actions as the expected source"). Looked up, not hard-coded.
 actions_app_id=$(gh api apps/github-actions --jq .id)
 
-# Creates the named repository ruleset, or replaces it if it exists.
+# Creates the named repository ruleset, or replaces it if it exists. Stops if
+# that would drop a required check, which a copy with another list would do.
 put_ruleset() {
-  local name=$1 body=$2 id
+  local name=$1 body=$2 id dropped
   id=$(gh api "repos/$repo/rulesets" \
     --jq ".[] | select(.source_type == \"Repository\" and .name == \"$name\") | .id")
   if [ -n "$id" ]; then
+    dropped=$(gh api "repos/$repo/rulesets/$id" | jq -r --argjson new "$body" '
+      def checks: [.rules[] | select(.type == "required_status_checks")
+        | .parameters.required_status_checks[] | "\(.context) (app \(.integration_id))"];
+      checks - ($new | checks) | join(", ")')
+    if [ -n "$dropped" ]; then
+      echo "github-setup: stopped, ruleset $name would lose required checks: $dropped. Add them here, or remove them on GitHub first." >&2
+      exit 1
+    fi
     api_json PUT "repos/$repo/rulesets/$id" "$body"
   else
     api_json POST "repos/$repo/rulesets" "$body"
@@ -148,7 +162,9 @@ put_ruleset() {
 }
 
 checks_json=$(printf '%s\n' "${required_checks[@]}" \
-  | jq -R --argjson app "$actions_app_id" '{context: ., integration_id: $app}' | jq -s .)
+  | jq -R --argjson app "$actions_app_id" '{context: ., integration_id: $app}' \
+  | jq -s --arg check "$review_check" --argjson app "$review_app_id" \
+    '. + [{context: $check, integration_id: $app}]')
 
 main_ruleset=$(jq -n \
   --argjson owner "$owner_id" \

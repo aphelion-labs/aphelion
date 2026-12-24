@@ -1,0 +1,32 @@
+# Calls the reviewer bot after a successful ci run on a pull request (ADR 0016).
+# It posts the required check aphelion-review. As given in the README of
+# aphelion-labs/aphelion-pr-bot; a change to this file needs the owner.
+name: review
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: >-
+      github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: aphelion-labs/aphelion-pr-bot/.github/workflows/review.yml@5bcfc73b4f0b71db0975cbd2635f75a979950f31 # v0.1.0
+    with:
+      app-client-id: ${{ vars.REVIEW_APP_CLIENT_ID }}
+    secrets:
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
