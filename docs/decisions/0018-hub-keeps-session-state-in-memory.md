@@ -1,6 +1,6 @@
 ---
 title: "The hub keeps session state in memory; SQLite arrives with the first feature that must keep data"
-status: proposed
+status: accepted
 date: 2026-12-24
 deciders: product owner
 consulted: Claude, propose run for issue #2, 2026-12-24

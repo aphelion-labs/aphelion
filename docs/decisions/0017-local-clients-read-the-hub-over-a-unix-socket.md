@@ -1,6 +1,6 @@
 ---
 title: "Local clients read the hub over a Unix socket, and every message is the full session list"
-status: proposed
+status: accepted
 date: 2026-12-24
 deciders: product owner
 consulted: Claude, propose run for issue #2, 2026-12-24
