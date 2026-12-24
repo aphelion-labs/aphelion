@@ -35,7 +35,14 @@ updates:
     commit-message:
       prefix: ci
     labels: ["type:ci", "area:ci"]
+    # The first matching group wins here too.
     groups:
+      # A new bot version needs the owner, so it must not hold up the other
+      # actions (ADR 0016). Dependabot's name for a reusable workflow is the
+      # repository plus the workflow's path, hence the wildcard.
+      reviewer-bot:
+        patterns:
+          - aphelion-labs/aphelion-pr-bot*
       actions:
         patterns:
           - "*"

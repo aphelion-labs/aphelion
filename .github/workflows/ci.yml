@@ -10,6 +10,9 @@ name: ci
 
 on:
   pull_request:
+    # The default types, and leaving draft: a successful ci run starts the
+    # reviewer bot, which skips drafts (ADR 0016).
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
