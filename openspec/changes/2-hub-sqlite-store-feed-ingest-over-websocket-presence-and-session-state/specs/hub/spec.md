@@ -1,217 +1,139 @@
+# Spec Delta
+
+## Purpose
+
+The hub serves the current state of agent sessions to aphelion's clients: the TUI, the MCP server and the status line. It runs inside the daemon and serves the sessions of that machine (ADR 0009).
+
 ## ADDED Requirements
 
-### Requirement: Hub store is one SQLite database
+### Requirement: Hub runs inside the daemon with no network
 
-The hub SHALL keep its data in one SQLite database opened through a pure-Go driver, so the binary builds with `CGO_ENABLED=0` (ADR 0002, ADR 0006). The database SHALL use write-ahead logging, one writing connection, and a bounded pool of read-only connections (Blueprint, "Stack", Storage row). Open decision: the read pool size. Open decision: where the database file lives on disk.
+The hub SHALL run inside the `aphelion daemon` process with nothing to configure, and SHALL open no network socket (Blueprint, "Deployment scenarios": on one machine, "Hub embedded in the daemon, no network, no tokens").
 
-#### Scenario: Write-ahead logging
+#### Scenario: Nothing to set up
 
-- **WHEN** the hub opens a new database file
-- **THEN** the database's journal mode is WAL
+- **WHEN** `aphelion daemon` starts with no hub setting while two sessions are live
+- **THEN** a local client can fetch both sessions from the hub
 
-#### Scenario: Data survives a restart
+#### Scenario: No network listener
 
-- **WHEN** the hub stores events, stops, and starts again on the same database file
-- **THEN** every stored event and the current state of every session are still served
+- **WHEN** the daemon runs with its hub
+- **THEN** the only network address the process listens on is its hook address
 
-#### Scenario: Reads while writing
+### Requirement: Only the user's own account can reach the hub
 
-- **WHEN** a client reads session state while the hub is storing a batch of events
-- **THEN** the read returns without waiting for the batch to commit
+The hub SHALL listen on a Unix socket at `$XDG_RUNTIME_DIR/aphelion/hub.sock`. The socket SHALL have mode 0600 and its directory mode 0700, so that no other account except root can connect (draft ADR 0017). Open decision 2: that clients connect this way; written as recommended.
 
-### Requirement: Hub schema is built by numbered migrations
+When `XDG_RUNTIME_DIR` is not set, the daemon SHALL log that the hub is off, SHALL open no socket elsewhere, and SHALL keep writing the feed to stdout. Open decision 3: the location and this rule; written as recommended.
 
-The hub SHALL create and upgrade its schema by numbered migrations, applying each missing one once, in order, before it accepts any connection (draft ADR 0018).
+#### Scenario: Private socket
 
-#### Scenario: Upgrade an older database
+- **WHEN** the daemon has opened the hub's socket
+- **THEN** the socket's mode is 0600 and its directory's mode is 0700
 
-- **WHEN** the hub starts on a database created by an earlier schema version
-- **THEN** it applies each missing migration once, in order, before accepting connections
+#### Scenario: Socket file left behind
 
-### Requirement: Hub ingests the session feed unchanged
+- **WHEN** a killed daemon left its socket file and a new daemon starts
+- **THEN** the new daemon replaces the file and local clients can connect
 
-The hub SHALL accept `aphelion.session.v0` events exactly as the daemon writes them (ADR 0009) and SHALL serve each stored event back with the same field values. It SHALL refuse an event whose `schema` is not `aphelion.session.v0` and SHALL store nothing for it.
+#### Scenario: No runtime directory
 
-#### Scenario: Golden fixtures
+- **WHEN** the daemon starts without `XDG_RUNTIME_DIR`
+- **THEN** it logs that the hub is off and opens no hub socket
+- **AND** it writes the feed to stdout as usual
 
-- **WHEN** the events in `testdata/feed/claude-code/*.ndjson` are sent to the hub in file order
-- **THEN** every event is stored
-- **AND** the session state the hub serves equals, for each session, the last fixture event for that session
+### Requirement: Hub holds what the daemon lists now
 
-#### Scenario: Unknown schema
-
-- **WHEN** a daemon sends an event whose `schema` is `aphelion.session.v9`
-- **THEN** the hub refuses it, stores nothing for it, and reports the refusal to that daemon
-
-### Requirement: Hub never parses raw
-
-The hub SHALL treat each event's `raw` value as opaque: it SHALL NOT read, validate or change anything under `raw`, and SHALL serve it back unchanged (ADR 0009). No hub package SHALL import an adapter package (ADR 0013).
-
-#### Scenario: Unknown raw content
-
-- **WHEN** a daemon sends an event whose `raw` holds keys and nesting the hub has never seen
-- **THEN** the hub stores the event
-- **AND** the `raw` value it serves is identical to the one sent
-
-#### Scenario: Import boundary
-
-- **WHEN** the import-boundary test parses the hub's Go files
-- **THEN** none of them imports a package under `internal/adapter/`
-
-### Requirement: Events are numbered per daemon run
-
-Each event a daemon sends SHALL carry a sequence number that starts at 1 for each run of that daemon and increases by one per event, and the hub SHALL store each event of a run exactly once, in sequence order (draft ADR 0017). An event whose number the hub already holds for that run SHALL be acknowledged and not stored again. An event that skips a number SHALL be refused and not stored, and the daemon SHALL be told the last number the hub holds.
-
-#### Scenario: Duplicate event
-
-- **WHEN** a daemon sends event 7 of its run a second time
-- **THEN** the hub acknowledges it and still holds exactly one event 7 for that run
-
-#### Scenario: Gap
-
-- **WHEN** the hub holds events 1 to 5 of a run and receives event 7
-- **THEN** it refuses event 7, stores nothing, and tells the daemon it holds up to 5
-
-### Requirement: Every stored event has a hub sequence number
-
-The hub SHALL give every stored event its own hub sequence number, increasing in the order events are stored, which orders all events from all daemons.
-
-#### Scenario: Hub order
-
-- **WHEN** two daemons send events in an interleaved order
-- **THEN** every stored event has a distinct hub sequence number, and numbers increase in the order the hub stored the events
-
-### Requirement: Reconnecting daemons replay from the hub's last sequence
-
-When a daemon connects, the hub SHALL tell it the last sequence number it holds for that daemon's run, or none for a new run, and the daemon SHALL send its events from the next number onwards (Blueprint, "Stack", Hub API row; draft ADR 0017). A daemon that disconnects mid-stream and reconnects SHALL leave the store holding every event of its run exactly once, in order.
-
-#### Scenario: Drop mid-stream
-
-- **WHEN** a daemon's connection drops after the hub stored events 1 to 40 of a run and before it stored events 41 to 60, and the daemon reconnects
-- **THEN** the hub reports that it holds up to 40
-- **AND** after the daemon resends, the store holds events 1 to 60 of that run exactly once, in order
-
-#### Scenario: Drop before acknowledgement
-
-- **WHEN** the hub stores event 41 but the connection drops before the daemon receives the acknowledgement, and the daemon reconnects and resends event 41
-- **THEN** the store still holds exactly one event 41 for that run
-
-### Requirement: Session state is the latest observed event
-
-The hub SHALL keep the current state of every session, keyed by `machine`, `agent` and `session_id`, as that session's most recent stored event. The hub SHALL NOT change, infer or time out a session's `status` (ADR 0008); a session of a disconnected machine SHALL keep its last observed state, and that machine's presence tells clients it may be stale. Open decision: how long a session whose last event is `ended` stays in current state.
+For every session the daemon lists, the hub SHALL hold the last feed event the daemon wrote for it, and SHALL hold nothing for a session the daemon no longer lists. An exited session therefore stays as long as the daemon lists it (daemon requirement "Exited sessions stay listed for a retention window"), and the hub has no time limit of its own. The hub SHALL NOT change, infer or time out a status (ADR 0008).
 
 #### Scenario: Status change
 
-- **WHEN** the hub stores an `updated` event that moves a session from `working` to `idle`
-- **THEN** the session state the hub serves for it has status `idle`
+- **WHEN** the daemon writes an `updated` event that moves a session from `working` to `idle`
+- **THEN** the hub serves that session as `idle`
 
-#### Scenario: Machine disconnects
+#### Scenario: Exited session
 
-- **WHEN** a machine's daemon disconnects while one of its sessions reads `waiting: question`
-- **THEN** the hub still serves that session as `waiting: question`
-- **AND** serves the machine as disconnected
+- **WHEN** a session exits
+- **THEN** the hub serves it as `exited` while the daemon still lists it
+- **AND** no longer serves it once the daemon stops listing it
 
-### Requirement: A new daemon run replaces its machine's sessions
+### Requirement: Hub keeps its state in memory only
 
-When a daemon starts a new run, the hub SHALL drop from current state the sessions that the same machine's earlier runs reported, before it stores the new run's first event. Stored events SHALL be kept (draft ADR 0017).
+The hub SHALL keep session state in memory and SHALL write none of it to disk (draft ADR 0018). Open decision 1: that SQLite waits for the first feature that must keep data; written as recommended.
 
 #### Scenario: Daemon restarts
 
-- **WHEN** a machine's daemon run reported sessions A and B, and a new run of that machine's daemon reports only session B
-- **THEN** the hub no longer serves session A in current state
-- **AND** the events stored for session A remain in the store
+- **WHEN** the daemon listed sessions A and B, stops, and starts again when only B is left
+- **THEN** the hub serves B and does not serve A
 
-### Requirement: Clients can fetch all session state
+#### Scenario: Nothing on disk
 
-The hub SHALL answer an HTTP request with the current state of every session it holds, the presence of every machine it has seen, and the hub sequence number that state reflects. Open decision: whether every client sees the whole workspace, or each person sees their own sessions plus those shared with them.
+- **WHEN** the daemon has run with its hub
+- **THEN** the only files it wrote are the hub's socket and the hook log
+
+### Requirement: Sessions are served as unchanged feed events
+
+The hub SHALL serve each session as the `aphelion.session.v0` event the daemon wrote for it, with every field and value unchanged (ADR 0009). It SHALL NOT read or change anything under `raw`, and no hub package SHALL import an adapter package (ADR 0013). Open decision 5: that no field is shortened or left out on the same machine; written as recommended.
+
+#### Scenario: Golden fixtures
+
+- **WHEN** the hub holds the events of a file in `testdata/feed/claude-code/`
+- **THEN** a fetch returns those events with the same fields and values
+
+#### Scenario: Unknown raw content
+
+- **WHEN** an event's `raw` holds keys and nesting the hub has never seen
+- **THEN** the hub serves the same `raw`
+
+#### Scenario: Import boundary
+
+- **WHEN** the import-boundary test reads the hub's Go files
+- **THEN** none of them imports a package under `internal/adapter/`
+
+### Requirement: Clients can fetch every session
+
+The hub SHALL answer `GET /sessions` with one JSON object whose `sessions` list holds every session it has. A client that asks before the daemon's first snapshot SHALL get its answer after that snapshot, so that an empty list always means that there are no sessions.
 
 #### Scenario: Fetch
 
-- **WHEN** a client requests session state after the hub stored the golden fixtures
-- **THEN** the response holds one state per session in the fixtures, each machine's presence, and the hub sequence number of the last stored event
+- **WHEN** the daemon lists three sessions and a client fetches
+- **THEN** the answer's `sessions` holds three events, one per session
 
-### Requirement: Clients can subscribe to changes
+#### Scenario: No sessions
 
-The hub SHALL offer a WebSocket subscription that first sends the same full state as a fetch, then sends every later session change and presence change in hub sequence order, with no change missed or repeated between the full state and the first change. A subscriber that falls further behind than the backlog bound SHALL be disconnected, so a slow client never delays ingest; it recovers by subscribing again. Open decision: the backlog bound.
+- **WHEN** the daemon has taken a snapshot and lists no session
+- **THEN** the answer's `sessions` is an empty list
 
-#### Scenario: Subscribe then change
+#### Scenario: Before the first snapshot
 
-- **WHEN** a client subscribes and a daemon then sends an `updated` event for one of its sessions
-- **THEN** the client receives the full state, then one change carrying that event and its hub sequence number
+- **WHEN** a client fetches before the daemon has taken its first snapshot
+- **THEN** the answer arrives after that snapshot and holds the sessions it found
 
-#### Scenario: Change during subscribe
+### Requirement: Clients can follow changes
 
-- **WHEN** events are being stored while a client subscribes
-- **THEN** every event is reflected exactly once across the full state and the changes that follow it
+The hub SHALL answer `GET /sessions/watch` with a response that stays open and carries one JSON object per line, in the same form as a fetch. The first line SHALL be the current list. After every change the hub SHALL send the full list again, and SHALL send nothing while nothing changes (draft ADR 0017). Open decision 4: that each message is the full list, over plain HTTP; written as recommended.
 
-#### Scenario: Slow subscriber
+#### Scenario: A change
 
-- **WHEN** a subscriber stops reading and its backlog passes the bound
-- **THEN** the hub disconnects that subscriber
-- **AND** ingest from daemons continues without waiting for it
+- **WHEN** a client is following and a session goes from `working` to `waiting: question`
+- **THEN** the client receives a new line whose list shows that session as `waiting: question`
 
-### Requirement: Presence shows which machines' daemons are connected
+#### Scenario: A session leaves the list
 
-The hub SHALL record, for every machine whose daemon has connected, whether its daemon is connected now and since when. A machine SHALL be marked connected when its daemon connects and disconnected, with the time, when its connection closes or is detected dead. A newer connection for the same machine SHALL replace an older one. In embedded mode the hosting daemon's machine SHALL be connected from the hub's start. Open decision: how a dead connection is detected, and any heartbeat interval.
+- **WHEN** a client is following and the daemon stops listing an exited session
+- **THEN** the client receives a new line whose list no longer holds that session
 
-#### Scenario: Connect
+#### Scenario: A change while connecting
 
-- **WHEN** a daemon for machine `beta` connects
-- **THEN** the hub serves `beta` as connected, since the time of the connection
+- **WHEN** a session changes while a client is connecting
+- **THEN** the client's newest line shows the change
 
-#### Scenario: Drop
+### Requirement: A slow client gets the newest list
 
-- **WHEN** `beta`'s daemon connection is closed or detected dead
-- **THEN** the hub serves `beta` as disconnected, since the time it was closed or detected
-- **AND** subscribers receive the presence change
+A following client that reads slowly SHALL get the newest list next and skip the ones in between, and SHALL NOT delay the daemon or another client (draft ADR 0017). The hub keeps no queue for a client, so there is no limit to choose.
 
-#### Scenario: Replace a half-open connection
+#### Scenario: Slow client
 
-- **WHEN** `beta`'s daemon connects again while the hub still holds its previous connection open
-- **THEN** the hub closes the previous connection and serves `beta` as connected through the new one
-
-### Requirement: Embedded mode opens no listening socket
-
-The hub SHALL run inside the daemon process when the daemon hosts it, and in that mode SHALL open no listening socket of its own: the daemon's feed reaches it by an in-process call that follows the same numbering and exactly-once rules as a network connection (Blueprint, "Deployment scenarios"). Open decision: how local clients (TUI, MCP server, status line) reach the embedded hub without a new listening socket.
-
-#### Scenario: No new listener
-
-- **WHEN** the daemon runs with the embedded hub
-- **THEN** the process listens on no address other than the daemon's hook address
-
-#### Scenario: Local sessions without network setup
-
-- **WHEN** the daemon runs with the embedded hub and two local sessions are live
-- **THEN** the hub's session state holds both sessions with no hub address configured
-
-### Requirement: Standalone mode accepts daemons on a LAN
-
-In standalone mode the hub SHALL listen on a configured address and accept daemon connections and client connections there (Blueprint, "Deployment scenarios": static hub address on a LAN). Open decision: whether standalone mode is its own subcommand or a daemon option, and how a daemon is given the hub's address.
-
-#### Scenario: Remote daemon joins
-
-- **WHEN** a daemon on another machine connects to the standalone hub's address and sends its feed
-- **THEN** that machine appears in presence and its sessions appear in the session state beside the hub machine's own
-
-### Requirement: Non-loopback connections follow the transport and authentication policy
-
-The hub SHALL accept a connection from a non-loopback address only when it meets the owner's transport and authentication policy, and SHALL refuse every other non-loopback connection before reading any event from it (ADR 0009). Open decision: that policy. The Blueprint proposes an outbound WebSocket from each daemon, per-person bearer tokens, self-signed TLS pinned on join, and refusing non-loopback plaintext unless explicitly overridden.
-
-#### Scenario: Refuse
-
-- **WHEN** a connection from a non-loopback address does not meet the policy
-- **THEN** the hub refuses it, stores nothing from it, and does not mark its machine connected
-
-#### Scenario: Accept
-
-- **WHEN** a connection from a non-loopback address meets the policy
-- **THEN** the hub accepts it and ingests its events
-
-### Requirement: Stored events are retained by policy
-
-The hub SHALL keep stored events according to the owner's retention policy, and pruning events SHALL NOT change the current state of any session. Open decision: the retention policy (no source gives one).
-
-#### Scenario: Pruning keeps state
-
-- **WHEN** events older than the retention policy allows are pruned
-- **THEN** the current state of every session is unchanged
+- **WHEN** a following client stops reading while the list changes many times, then reads again
+- **THEN** the last line it reads is the newest list
+- **AND** the daemon and the other clients never waited for it

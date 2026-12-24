@@ -2,133 +2,117 @@
 
 ## Context
 
-See proposal.md for why. `aphelion daemon` (issue #1) writes the `aphelion.session.v0` feed to stdout and runs one loopback HTTP listener for hooks (`127.0.0.1:18787`, ADR 0014). `internal/feed` holds the event type, and the golden fixtures in `testdata/feed/claude-code/` are the contract the hub consumes (ADR 0009, ADR 0013). There is no hub PoC. The inputs are PoC 01's feed (`~/DEV/aphelion-poc/01-session-board/`, "Feed schema") and PoC 06's client expectations (`~/DEV/aphelion-poc/06-exec-view-tui/`: a "hub connected" header, pushed session events).
+See proposal.md for why. `aphelion daemon` (issue #1) takes a snapshot of its sessions at start, after file changes and on every rescan, and writes one feed event per meaningful change to stdout. It has one listener, for hooks, on `127.0.0.1:18787` without authentication (ADR 0014). The TUI, the MCP server and the status line will be separate processes and need the same information.
 
-Constraints that shape the approach:
-
-- One static binary with cgo off, and pure-Go SQLite (ADR 0002, ADR 0006).
-- The hub never parses agent internals (ADR 0009) and never infers a state (ADR 0008).
-- Daemons sit behind NAT and dial out to the hub (ADR 0015, context).
-- Every value without a spec or ADR source is an open decision (ADR 0001). The table under "Open decisions" collects them.
+The first version of this proposal covered several machines, stored every event in SQLite and left 13 decisions open. On 2026-12-24 the owner split the ticket. This version covers one machine. The rule for it is the owner's: the least that solves the problem.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- Every acceptance criterion of issue #2 is a test that runs offline, with no live Claude Code and no second machine.
-- A dropped daemon connection loses no event and stores none twice.
-- The same database and migration mechanism can take the later tables (questions, knowledge graph, overlap, GitHub cache) without a redesign.
+- A client on this machine can show every session and follow changes, with nothing to configure.
+- No other user of the machine and no web page can read the sessions.
+- No number that somebody had to choose.
 
 **Non-Goals:**
 
-- Any client: the TUI, the MCP server, the status line. This change provides the API they will use.
-- The ask API (A2A, ADR 0015) and the daemon-side task channel it needs.
-- Serving full transcripts. Open decision 2 only decides how they will reach a client.
-- Cross-network use (ADR 0009 roadmap).
+- Several machines. The second ticket has it, with the text removed here.
+- A database. It arrives with the first ticket that must keep data (D3).
+- The clients themselves, and a client package for them. The first client ticket adds what it needs.
 
 ## Decisions
 
-### D1. Ingest protocol: daemon-numbered runs, acknowledged replay, idempotent store (draft ADR 0017)
+### D1. Clients connect through a Unix socket (draft ADR 0017)
 
-Each daemon start is a run with a random identifier. The daemon numbers the events it sends 1, 2, 3 and so on within the run, and keeps each one until the hub acknowledges it. A connection carries text frames of JSON:
+| | Unix socket | Hook listener with header checks | Hook listener with checks and a token | A file that clients poll |
+|---|---|---|---|---|
+| Web pages in the browser | cannot connect | kept out, if both checks are right | kept out | cannot read it |
+| Other users of the machine | refused by the operating system | can read everything | kept out | refused by the operating system |
+| Secrets to manage | none | none | one token | none |
+| Live changes | yes | yes | yes | no, clients poll |
+| Can carry the later calls (#3, #5, #8) | yes | yes | yes | no |
 
-| Frame | Direction | Carries |
-|---|---|---|
-| `hello` | daemon to hub | protocol version, `machine`, run id |
-| `welcome` | hub to daemon | the last sequence number the hub holds for that run, 0 for a new run |
-| `event` | daemon to hub | sequence number and the v0 event, unchanged |
-| `ack` | hub to daemon | the highest sequence number committed |
-| `refuse` | hub to daemon | reason and the last sequence number held; the hub then closes the connection |
+The first draft recommended the hook listener because an acceptance criterion ruled out any new listening socket. That criterion was about the network, and a Unix socket is not on the network. The hook listener would let any other user of the machine read folder paths and pieces of commands. The new criterion is "no network socket".
 
-The v0 event is wrapped, not extended, so the feed schema and its golden fixtures stay as they are (ADR 0009). The hub stores events under a unique (run, sequence) key. A duplicate is acknowledged and skipped, and a gap is refused, which gives exactly once and in order. A `hello` with a new run id for a known machine drops that machine's earlier sessions from current state (spec, "Session state is the latest observed event"), because only the new run's snapshot is authoritative. The embedded hub uses the same ingest function in process, with the same envelope, so one code path is tested for both modes. The alternatives were hub-assigned numbers with a daemon cursor, a fresh snapshot on every reconnect instead of replay, and at-most-once delivery. ADR 0017 explains why each was rejected.
+The daemon takes the hook address first. Only one daemon on a machine can hold it, so a socket file already at the path was left by a killed daemon and can be replaced.
 
-### D2. Store layout: one database, an event log plus a current-state table, numbered migrations (draft ADR 0018)
+### D2. Every message is the full session list (draft ADR 0017)
 
-| Table | Holds |
+`GET /sessions` answers with the list. `GET /sessions/watch` sends the same object at once and again after every change, one per line. The hub keeps only the newest list. When a client is ready for more, it gets the newest list, whatever it missed in between. So there is no queue, no queue length, no order to keep and no notice for sessions that left.
+
+This is a plain HTTP response that stays open. The issue and the Blueprint name a WebSocket, which is needed when both sides send. Here only the hub does, so no library is added.
+
+### D3. State stays in memory; SQLite waits (draft ADR 0018)
+
+A stored session list is out of date the moment the daemon stops, and the next start replaces it. An event log has no reader: no open ticket uses past session events, and the TUI's history pane reads the transcript (ADR 0007). SQLite now would add 6 MB to the binary and four decisions, and would change nothing for #9, #7 or #11. The first of #3, #5 and #8 to be built adds the database together with its own tables. That is the same work, done where the first real table shows what it needs.
+
+### D4. Package layout
+
+| Package | Change |
 |---|---|
-| `feed_events` | hub sequence (integer primary key), run id, run sequence (unique with run), machine, received time, the event's JSON as received |
-| `daemon_runs` | run id, machine, first seen, last sequence held, kept even when that run's events are pruned, so replay still works |
-| `sessions` | key (`machine`, `agent`, `session_id`), the run that reported it, the hub sequence of its latest event, that event's JSON |
-| `presence` | machine, connected or not, since |
+| `internal/hub` | new: the current list, a publish function and an HTTP handler. It imports `internal/feed` and no adapter (ADR 0013) |
+| `internal/feed` | the differ also returns the last event of every session the daemon lists now |
+| `internal/daemon` | publishes that list when a snapshot wrote an event or dropped a session, and serves the hub's handler on the socket |
+| `cmd/aphelion` | passes the socket path |
 
-The event and its current state are written in one transaction, so a read never sees one without the other. The event JSON is stored as received and served back without decoding `raw`. The hub decodes only the top-level keys it needs (`schema`, `machine`, `agent`, `session_id`, `type`), into a struct whose `raw` is `json.RawMessage`. Migrations are numbered SQL files embedded in the binary, applied in order in one transaction each, with SQLite's `user_version` holding the last one applied. Writes go through one connection. Reads go through a second, read-only handle with a bounded pool (open decision 6). The alternatives were the event log alone with state computed at read time, state alone with no log, a database per concern, and an ORM or migration framework. ADR 0018 explains why each was rejected.
+## What stays ready for several machines
 
-### D3. Package layout
+Three properties let the second ticket add to this without rework. None needs extra code now.
 
-This follows ADR 0013's pattern: agent-neutral packages, and nothing outside `cmd/aphelion` imports an adapter. The existing import-boundary test (`internal/adapter/boundary_test.go`) already covers new packages.
-
-| Package | Holds |
-|---|---|
-| `internal/hub/store` | open (WAL, one writer, read pool), migrations, queries for events, runs, sessions and presence |
-| `internal/hub` | ingest (D1), presence, the change broadcaster, HTTP fetch and WebSocket subscribe handlers, the daemon WebSocket endpoint, embedded and standalone construction |
-| `internal/uplink` | the daemon side of D1: run id, numbering, the unacknowledged-event outbox, dial, replay, reconnect, the field policy (open decision 2) |
-| `internal/feed` | unchanged; the hub reuses its event type |
+- Every session already carries its `machine`, so more machines are more entries in the same list.
+- The hub takes feed events only and knows nothing of Claude Code.
+- The HTTP handler does not know what it listens on, so it can also be served on a network address behind authentication.
 
 ## Approach
 
-These follow from the issue, the ADRs or D1 to D3 and need no new decision.
+**Ended sessions.** The feed writes no event when an exited session passes its retention window. The hub is given the whole list each time, so such a session is gone from the next list, and the hub needs no time limit of its own.
 
-**Embedded mode.** With no hub address, `cmd/aphelion` builds the hub with no listener and hands the daemon an in-process sink that calls the same ingest function as the WebSocket endpoint. The daemon's events still go to stdout as before.
+**First answer.** Until the daemon's first snapshot, requests wait. An empty list therefore always means that there are no sessions.
 
-**Proving no listening socket.** A Linux-only test (the daemon is Linux-only already, owner decision 13 of issue #1) starts the daemon with the embedded hub in process. It lists the process's listening TCP and Unix sockets from `/proc/self/fd` and `/proc/net/{tcp,tcp6,unix}`, and asserts that the only listener is the hook address.
+**How fresh the state is.** A session is served as its last feed event. As in the feed, a change of `last_activity_at` or `raw` alone is not shown until the next meaningful change.
 
-**Disconnect tests.** The uplink dials through an injectable dialer. A test transport drops the connection after a chosen frame, before or after the hub's commit and before or after the `ack`. The tests then reconnect and assert that the store holds every event of the run exactly once, in order.
+## Measurements
 
-**Subscription without gaps.** The broadcaster publishes each change after its transaction commits, under the same lock that registers a new subscriber. A new subscriber reads the full state at a known hub sequence and then receives only changes with a higher hub sequence, so nothing is missed or repeated.
+Taken on 2026-12-24 on the owner's machine with a build of main (c6c8df8) in a scratch folder. Only counts, sizes and times were recorded.
 
-**Golden fixtures.** A hub test reads `testdata/feed/claude-code/*.ndjson` as files, sends every line as one run, and compares the served state with the last fixture event per session, field by field, `raw` byte for byte.
+| What | Result |
+|---|---|
+| Real sessions, 10 minutes at a quiet time | 6 sessions, 4 changes |
+| Size of one session | 1,004 bytes on average, 1,027 at most |
+| Size of the full list with 6 sessions | 6 KB |
+| Changes per second at most: one made-up session with 842 tool calls in 34 seconds | 2, set by the 500 ms coalescing window (owner decision 5 of issue #1) |
+| Binary size, `CGO_ENABLED=0`, linux/amd64 | 10.3 MB now, 16.3 MB with `modernc.org/sqlite` v1.60.1 linked in |
+| Scratch test of D2: 10,000 lists of 100 KB published while a client did not read | slowest publish about 1 ms; the client then read 4 lists, the last one the newest |
 
-**`CGO_ENABLED=0` and `-race`.** `make build` already sets `CGO_ENABLED=0`. The race detector needs cgo, so `make test` runs `go test -race` as today. A new `make test-nocgo` target runs `CGO_ENABLED=0 go test ./...` to prove the SQLite driver works without cgo. `make check` and CI run both targets.
-
-**Dependencies.** `modernc.org/sqlite`, 1.60.1 or later (Blueprint "Stack"), with its `modernc.org/libc` pin copied into go.mod (ADR 0002). For WebSocket, `github.com/coder/websocket` (ISC): it is pure Go, its connections take a `context.Context`, and it allows concurrent writes. `github.com/gorilla/websocket` needs a single writer per connection, which the broadcaster would have to serialise. `golang.org/x/net/websocket`'s own documentation points users to the other two. Each dependency is pinned to the release current at implementation time, in its own commit.
+The full list is therefore sent at most about twice a second. With ten sessions that is about 20 KB a second for each following client, on a local socket. The quiet run says little about a normal working day; the limit of two a second holds on any day.
 
 ## Open decisions
 
-The issue lists decisions 1 to 7. Decisions 8 to 13 came up while writing this proposal. Each needs the owner's answer before the implementation uses its value (ADR 0001). The recommendation is only a recommendation.
+The spec is written as recommended. Nothing is built on an answer before the owner gives it (ADR 0001).
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
-| 1 | Daemon-to-hub transport and authentication (ADR 0009) | (a) Blueprint: outbound WebSocket, per-person bearer tokens, self-signed TLS pinned on join, non-loopback plaintext refused unless explicitly overridden; (b) plaintext WebSocket plus bearer token, relying on the team's VPN or SSH for encryption; (c) mutual TLS with a certificate per machine; (d) the hub listens on loopback only and remote daemons arrive through SSH tunnels | (a). It works on a plain LAN with no extra setup and keeps one auth mechanism for daemons and clients, which ADR 0015 wants for the A2A card. If (a) is chosen, still open: how tokens are issued and revoked, how the pin is shown and accepted on join, the override's name, and any token length or certificate lifetime |
-| 2 | What may leave a machine, and how a remote session's full transcript reaches the TUI (ADR 0009; PoC 01 question 7) | per field: see the table below | see the table below |
-| 3 | Visibility | (a) every client sees the whole workspace; (b) each person sees their own sessions plus explicitly shared ones | (a) for v1. One hub serves one team, and per-person sharing needs a person model that tokens (decision 1) would introduce first |
-| 4 | Event retention | (a) keep every event; (b) prune events older than an age; (c) keep a number of events per session | (b), with the age chosen by the owner. Current state and each run's last sequence live outside the event log (D2), so pruning loses neither |
-| 5 | Dead-connection detection, heartbeat interval, and the daemon's reconnect delay | (a) WebSocket ping from the hub every interval, connection dead after a timeout with no pong; (b) TCP keepalive only, with Go's defaults; (c) only close and read errors | (a), with the interval and timeout chosen by the owner; for reconnects, exponential backoff between a floor and a cap the owner chooses |
-| 6 | Read pool size | (a) a fixed number; (b) `runtime.GOMAXPROCS(0)` | (b). It follows the machine and adds no constant. WAL readers do not block the writer |
-| 7 | How the standalone hub is started and how daemons find it | start: (a) `aphelion hub` subcommand, (b) `aphelion daemon --hub-listen <addr>`; discovery: (c) `--hub <url>` flag, (d) a config file, (e) mDNS | (b) and (c). The hub machine usually runs sessions too, so one process per machine holds (ADR 0014's driver), and the Blueprint names a static hub address |
-| 8 | Where the database file lives | (a) `$XDG_DATA_HOME/aphelion/hub.db`, falling back to `~/.local/share`; (b) `$XDG_STATE_HOME`; (c) beside the hook log under `$XDG_RUNTIME_DIR`, which is cleared at logout | (a). It is user data that must survive a reboot |
-| 9 | How long a session whose last event is `ended` stays in current state | (a) the daemon's exited-retention window, 2 minutes (owner decision 2 of issue #1), counted from the hub's receipt; (b) dropped at once; (c) kept until a client dismisses it | (a). Clients show exited sessions for as long as the daemon itself lists them |
-| 10 | Subscriber backlog bound | (a) a bounded queue per subscriber, disconnected on overflow; (b) unbounded; (c) drop the oldest changes | (a), with the size chosen by the owner. The client resubscribes and gets the full state, so nothing is silently lost |
-| 11 | Unacknowledged events the daemon keeps while disconnected | (a) unbounded, in memory; (b) a bound in memory, and on overflow a new run with a fresh snapshot (current state is right, the intermediate events are lost and logged); (c) an on-disk outbox | (b), with the bound chosen by the owner. Within the bound no event is lost; beyond it, state recovers without unbounded memory |
-| 12 | How local clients (TUI, MCP server, status line) reach the embedded hub, given that it opens no listening socket | (a) mount the hub's client API on the daemon's existing loopback hook listener, refusing requests that carry an `Origin` header (browsers always send one on WebSocket) or a `Host` other than the listener's address; (b) clients open the database file read-only and poll it; (c) a Unix socket, which the acceptance criterion forbids as written | (a). It adds no socket, gives clients push, and the two header checks keep web pages out, as the 415 rule does for hooks (ADR 0014) |
-| 13 | A CI check that go.mod's `modernc.org/libc` matches the version `modernc.org/sqlite` pins (ADR 0002's open decision; the Blueprint says CI asserts it) | (a) add the check in this change, which first imports `modernc.org/sqlite`; (b) a separate chore | (a) |
+| 1 | Where state is kept | (a) in memory, with SQLite arriving with the first feature that must keep data; (b) SQLite now, current state only; (c) SQLite now, with an event log | (a). Nothing in this version has to survive a restart, and (b) and (c) save later tickets only the setup |
+| 2 | How local clients connect | (a) a Unix socket only the user's account can open; (b) the hook listener with `Origin` and `Host` checks; (c) the same with a token in a private file; (d) a file that clients poll | (a). It is the only one that keeps out other users and web pages without a secret to manage |
+| 3 | Where the socket lives | (a) `$XDG_RUNTIME_DIR/aphelion/hub.sock`, and without that variable the hub is off and the daemon says so; (b) the same, falling back to a folder under the system temp directory; (c) a folder in the home directory | (a). The directory exists for this and is private by definition. In the temp directory another user can create the folder first (issue #45, item 1) |
+| 4 | What a following client receives, and how | (a) the full list after every change, over plain HTTP; (b) only the sessions that changed; (c) every event from a queue; each of them also possible over a WebSocket | (a). It needs no queue, no limit and no new dependency, and costs a few kilobytes per change |
+| 5 | What the hub holds about a session on the same machine (the owner's question of 2026-12-24 on the issue) | for `activity.target`, `cwd`, `branch`, `name`, `status_facts`, `raw` and `machine`: (a) all unchanged; (b) shorten or leave out some | (a). Only the user's own account can read the socket, and that account can already read the files the daemon reads. The transcript is not part of it |
 
-### Open decision 2: what may leave a machine
+Decisions of the first draft that are gone:
 
-The owner asked for each field once for the embedded hub on the same machine and once for a hub on another machine (issue #2 comment, 2026-12-24). The options for each field are: send unchanged, shorten, or leave out. The current contents are from `docs/daemon.md`, "The feed". Fields not listed (`schema`, `ts`, `type`, `agent`, `session_id`, `kind`, `status`, `pid`, `started_at`, `last_activity_at`, `subagents`, `changed`) carry nothing private beyond what the listed ones do, and are sent unchanged in both cases.
-
-| Field | Carries | Embedded hub, same machine | Hub on another machine |
-|---|---|---|---|
-| `activity.target`, file paths | absolute or relative paths, uncapped | send unchanged | shorten to a path relative to `cwd` when it lies under `cwd`, else the base name only |
-| `activity.target`, other input | up to 60 runes of a command, pattern or URL | send unchanged | leave out; keep `activity.action`. A command line can hold a secret, and 60 runes does not prevent that |
-| `cwd` | folder path, with the home directory and so the user name | send unchanged | shorten: replace the home directory with `~` |
-| `branch` | branch name | send unchanged | send unchanged; the overlap view and ticket mapping need it |
-| `name` | session name | send unchanged | send unchanged; it is how people tell sessions apart |
-| `status_facts` | observed facts: tool names, times, pids | send unchanged | send unchanged; a status is trusted because of its facts (ADR 0008) |
-| `raw` | registry and transcript paths, tmux pane, version | send unchanged; jump on the same machine needs the tmux pane (ADR 0007) | leave out; nothing in it is usable on another machine |
-| `machine` | host name | send unchanged | send unchanged; presence needs a name people recognise. Alternative: a label the user sets |
-| Full transcript | the whole conversation and tool output | never in the feed | not stored on the hub. Recommended: fetched on demand from the owning daemon through its hub connection, and unavailable while that daemon is offline. Alternatives: relayed and stored by the hub; never leaves the machine |
-
-The stdout feed is unchanged in every case (daemon requirement "Daemon command writes the feed to stdout").
+- How long an ended session stays: the daemon's own window decides.
+- The length of a subscriber's queue: there is no queue.
+- The database's location, its read pool, event retention and the `modernc.org/libc` check: they wait for the database.
+- Transport and authentication, what may leave a machine, visibility, heartbeat, the standalone hub and the daemon's unsent events: they moved to the second ticket.
 
 ## Risks / Trade-offs
 
-- [Two daemons on one machine under different OS users report the same `machine`, and each connection replaces the other] → recorded here; presence is per machine as the issue asks. If the owner wants a daemon per OS user, the key becomes machine plus user, and that needs an owner decision.
-- [Clearing a machine's sessions on a new run makes clients briefly see the sessions removed, then re-added by the snapshot] → accepted; the alternative needs a snapshot-complete marker in the protocol, which D1 avoids.
-- [A daemon down for a long time leaves its sessions listed with their last state] → by design (ADR 0008); presence shows the machine disconnected, and clients mark the sessions stale.
-- [`modernc.org/sqlite` requires a matching `modernc.org/libc` pin, and `go get -u` breaks it] → open decision 13; Dependabot groups the two modules.
-- [The embedded hub makes `aphelion daemon` write a database file by default] → pre-alpha, no users yet; docs/daemon.md documents the file once its location is decided.
-- [The protocol version in `hello` needs a policy for mismatches] → the hub refuses a version it does not speak; the version policy follows ADR 0009's open decision on schema versioning.
+- [If the reader of the daemon's stdout stops reading, the daemon waits for it, as it does today, and the hub stops updating too] → the hub is updated before stdout is written, and docs/daemon.md says to send stdout to `/dev/null` when the daemon runs in the background.
+- [The hub is off without `XDG_RUNTIME_DIR`, for example under `cron`] → the daemon logs it. A systemd login sets the variable.
+- [The full list is sent again for one changed session] → a session is about 1 KB. If a list ever gets large, the message can change, because all clients ship in the same binary.
+- [The first ticket that stores data gets bigger] → accepted; ADR 0018 names what it has to add.
+- [#5, #9 and #12 mention other machines] → those parts need the second ticket as well.
 
 ## Migration Plan
 
-None. Nothing reads a hub today. The daemon's stdout feed keeps its behaviour, and the hook listener keeps its address.
+None. Nothing reads a hub today. The feed on stdout and the hook listener stay as they are.

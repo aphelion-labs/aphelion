@@ -20,8 +20,8 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0014](0014-hook-receiver-runs-inside-the-daemon.md) | The hook receiver runs inside the daemon and keeps a hook log on disk | accepted |
 | [0015](0015-ask-a-session-over-a2a.md) | Ask a session over the A2A protocol at the hub (amends 0009) | accepted |
 | [0016](0016-reviewer-bot-as-merge-gate.md) | Reviewer bot as the merge gate, and its first-version engine (amends 0010 and 0011) | accepted |
-| [0017](0017-hub-ingest-daemon-numbered-runs-and-acknowledged-replay.md) | Hub ingest: daemon-numbered runs, acknowledged replay, idempotent store | proposed |
-| [0018](0018-hub-store-event-log-current-state-and-numbered-migrations.md) | Hub store: one SQLite database with an event log, a current-state table and numbered migrations | proposed |
+| [0017](0017-local-clients-read-the-hub-over-a-unix-socket.md) | Local clients read the hub over a Unix socket, and every message is the full session list | proposed |
+| [0018](0018-hub-keeps-session-state-in-memory.md) | The hub keeps session state in memory; SQLite arrives with the first feature that must keep data | proposed |
 
 ## Process
 
