@@ -27,6 +27,12 @@ Owner decisions of 2026-12-23, made on a draft of this record:
 - Pull requests that change the gate itself always need the owner. When the bot is down, only the owner merges.
 - The check becomes required only after the end-to-end run has failed a repeat of #35 and passed a normal pull request.
 
+Owner decisions of 2026-12-24, which answer the questions this record had left open:
+
+- The size of a lookup has no fixed limit. The bot reads full version comparisons, and a lookup is refused only if it does not fit in what is left of the 2 USD.
+- The Anthropic key never expires. An expiry would stop all merges on the day it passes, and the spend limit already bounds a leak.
+- The bot applies only ADRs with status `accepted`. Only a change to one of those, or a change that sets that status, needs the owner.
+
 ## Decision drivers
 
 - It must be able to find what the reviewer found on #35.
@@ -79,7 +85,10 @@ A small Go program calls Claude Sonnet 5.6 through the official Go SDK and its t
 - The program compares the commit on every changed `uses:` line with the commit that the version tag in its comment points to, in the action's own repository. GitHub warns that a commit can come from a fork of the action instead.
 - The program makes the diff itself, with `git diff --no-renames --text --no-ext-diff --no-textconv`. A `.gitattributes` file in the pull request then cannot hide a file's content, and a moved file appears in full.
 - The model returns findings in a fixed JSON schema. It does not return a verdict. The program computes the verdict from the findings.
-- The rules the bot applies (CLAUDE.md, the ADRs) are read from main, never from the pull request.
+- Comparisons and commits from GitHub are reduced to what a review needs: the commit messages, and for each file its name, status and patch. The rest is GitHub's bookkeeping.
+- GitHub leaves out some patches and lists at most 300 files and 250 commits of a comparison. The result then says what is missing, and the review lists it as not checked.
+- A lookup is sent in full if its estimated cost fits in what is left of the 2 USD. Otherwise the model gets its size and the reason, and the review lists it as not checked. The pull request's own diff is never left out: if it does not fit, there is no verdict.
+- The rules the bot applies are read from main, never from the pull request: CLAUDE.md, and the ADRs whose front matter says `status: accepted`. The table in `docs/decisions/README.md` does not count.
 - Pull request code is only read. It is never built or run.
 - The review job restores no caches. A cache holds files that other runs wrote, and this job holds the keys. `actions/setup-go` restores one unless told not to.
 - Language: Go, not the TypeScript that research proposed before Go was chosen (ADR 0002). It is the language of the product, `mnd` already enforces ADR 0001 for it, and the SDK has the tool runner and structured outputs.
@@ -93,7 +102,7 @@ A finding is serious when merging the pull request as it stands would do at leas
 | Vulnerable dependency | The pull request sets a dependency to a version inside the affected range of a published advisory | Advisory ID, range, version |
 | Security hole | Untrusted input can run code, a secret is exposed, a token gets a permission the change does not use, or a check, hook or ruleset is weakened | The line and how it is abused |
 | Breakage | A named input or event leads to a wrong result, crash, data loss, race or broken workflow, including through changed behaviour in an updated dependency | The line and the scenario |
-| Broken requirement | It contradicts an acceptance criterion of the linked issue, a spec requirement, an ADR or a rule in CLAUDE.md | Both texts, quoted |
+| Broken requirement | It contradicts an acceptance criterion of the linked issue, a spec requirement, an accepted ADR or a rule in CLAUDE.md | Both texts, quoted |
 
 The program adds one serious finding of its own, without the model: a changed `uses:` line whose commit is not the one its version tag points to, or whose tag does not exist.
 
@@ -140,7 +149,7 @@ What this protects against:
 What it does not protect against:
 
 - The environment is limited to a branch, not to a workflow. Any workflow that reaches main and names the environment can read both keys. That is one reason why workflow changes need the owner (next section).
-- The keys are long-lived. A copy keeps working until someone revokes it, and the App key never expires.
+- The keys are long-lived. Neither expires, so a copy keeps working until someone revokes it.
 
 What a stolen key can do:
 
@@ -161,13 +170,23 @@ The program decides this by path and text, not by the model's judgement. Rename 
 
 | Files | Why |
 |---|---|
-| `.github/`, with the exception below | The workflows define the required checks, and `ci.yml` and `pr-title.yml` run from the pull request's own copy. Any workflow on main can name the environment `review` and read both keys |
-| `.claude/`, `docs/decisions/` | `.claude/` holds the guard hook, and a `.claude/settings.local.json` in it can switch all hooks off. The ADRs are rules the bot applies |
-| Every file in the repository root except `README.md`, `go.mod` and `go.sum` | CLAUDE.md holds rules the bot applies. Most other root files configure what the required checks test: the Makefile, the linter, the secret scanner. The rule names the exceptions and not the files, because tools also obey files that do not exist here yet, such as `GNUmakefile`, `.gitleaks.toml` or `go.work` |
+| `.github/`, except a higher version of an action already used (below) | The workflows define the required checks, and `ci.yml` and `pr-title.yml` run from the pull request's own copy. Any workflow on main can name the environment `review` and read both keys |
+| `.claude/` | It holds the guard hook, and a `.claude/settings.local.json` in it can switch all hooks off |
+| `docs/decisions/`, except changes to proposed ADRs (below) | The accepted ADRs are rules the bot applies |
+| `go.mod` in any folder, unless only `require` lines change | An `ignore` line hides a folder from `go test ./...`, so its tests no longer run. A new `go.mod` in a folder does the same. `replace` swaps a dependency |
+| Every file in a top-level folder other than `cmd/`, `docs/`, `internal/`, `openspec/`, `scripts/` and `testdata/` | A new folder can replace a tool that the checks use. With a committed `node_modules/`, `npx` runs the copy in it instead of the pinned OpenSpec. `.githooks/` counts too; `.github/` and `.claude/` have their own rows |
+| Every file in the repository root except `README.md`, `go.sum` and `go.mod` (see above) | CLAUDE.md holds rules the bot applies. Most other root files configure what the required checks test: the Makefile, the linter, the secret scanner. The rule names the exceptions and not the files, because tools also obey files that do not exist here yet, such as `GNUmakefile`, `.gitleaks.toml` or `go.work` |
 | `scripts/check-*.sh`, and `.shellcheckrc` or `shellcheckrc` in any folder | They decide what the required checks test |
 | `scripts/github-setup.sh` | It writes the ruleset that makes the checks required |
 
-The exception is a higher version of an action already used: a `uses:` line, in a workflow other than `review.yml`, where only the commit and the version in the comment change. Dependabot's bumps of other actions therefore pass without the owner. A bump of the bot itself is in `review.yml` and needs the owner, because it replaces the program that judges. Dependabot gets a separate group for that pin, so that a new bot release does not make the whole weekly pull request wait.
+The exception for `.github/` is a higher version of an action already used: a `uses:` line, in a workflow other than `review.yml`, where only the commit and the version in the comment change. Dependabot's bumps of other actions therefore pass without the owner. A bump of the bot itself is in `review.yml` and needs the owner, because it replaces the program that judges. Dependabot gets a separate group for that pin, so that a new bot release does not make the whole weekly pull request wait.
+
+The exception for `docs/decisions/` applies if every file the pull request touches there is one of these:
+
+- An ADR whose status is `proposed` in the pull request and, if the file is already on main, also on main.
+- `README.md`, if only table rows change and none of the changed rows, old or new, says `accepted`.
+
+Everything else there needs the owner: a deleted ADR, any other file, and a status that is missing, unreadable or anything but `proposed`. The rule names what is harmless instead of what is dangerous, so anything unexpected falls on the safe side.
 
 ### Merging
 
@@ -183,22 +202,20 @@ The exception is a higher version of an action already used: a `uses:` line, in 
 |---|---|---|
 | Spend per review | 2 USD, checked before each request | Owner decision, 2026-12-23 |
 | Workspace spend | 200 USD a month | Owner decision, 2026-12-23 |
+| Size of a lookup | What is left of the 2 USD, no fixed limit | Owner decision, 2026-12-24 |
+| Expiry of the Anthropic key | never | Owner decision, 2026-12-24 |
 | Effort | `medium` | The default for Sonnet 5.6 and the starting point its documentation recommends |
 | Maximum output of a request | 128,000 tokens, or what is left of the 2 USD at the output price if that is less | The model's documented maximum; the spend ceiling |
 | Retries and timeouts | not set | Defaults of the SDK and of GitHub |
 
-Without the second cap, one full answer of 128,000 tokens could add 1.28 USD to a review that is almost at the ceiling. With it, the last request can pass the ceiling only by the cost of its own input. Late in a review as large as #27 that is about 0.05 USD, or 0.90 USD if the prompt cache has expired (359,000 tokens, see the cost calculation below).
+The cost of a lookup is estimated at 2.5 characters a token, the ratio on the model's page, and at the cache write price of 2.50 USD per million tokens. That makes 1 USD per million characters. What is left is the 2 USD minus the cost so far and minus the lookups already accepted for the next request. The maximum output uses the same amount.
+
+Without the cap on output, one full answer of 128,000 tokens could add 1.28 USD to a review that is almost at the ceiling. With both rules, the last request can pass the ceiling only by the cost of reading the earlier conversation again and by the error of the estimate. Late in a review as large as #27, reading it again costs about 0.04 USD, or 0.88 USD if the prompt cache has expired (352,000 tokens, see the cost calculation below).
 
 ### What this amends
 
 - ADR 0010: "The owner is the only merger" becomes the owner, or the owner's Claude session after a pass. The first version has one reviewer instead of two persona reviews. The responder is not a dependency (issue #43).
 - ADR 0011: the bot still submits only COMMENT reviews, but its check now blocks. The review model is Sonnet 5.6. Personas, the Haiku classifier, forced rules, label overrides, rounds and deduplication are postponed, not rejected. It settles these open decisions: App rather than PAT, reusable workflow, Go, forks get no model call, and which check is required.
-
-### Open decisions
-
-- Largest tool result. Recommended: 50,000 characters, about 20,000 tokens or 0.05 USD. Above that the tool returns the size and asks for a narrower request. The purpose is to stop one oversized answer from using up the review's budget: GitHub's comparison of `claude-code-action` 1.0.271 with 1.0.296 is 942 kB, about 377,000 tokens or 0.94 USD, most of it generated code. The number is the point at which Claude Code itself stops putting an MCP tool's result straight into the conversation. The pull request's own diff is exempt.
-- Expiry of the Anthropic key, which must be chosen when it is created. Recommended: never. An expiry would stop all merges on the day it passes, and the spend limit already bounds a leak.
-- Whether `docs/decisions/` can be narrowed: the bot treats only ADRs with status `accepted` as rules, and only a change to one of those, or setting that status, needs the owner. The strict version above applies until the owner answers. Its cost: most feature pull requests add an ADR (CLAUDE.md rule 3; #27 adds two), so they would wait for the owner. Every ADR is still `proposed` today, so the narrow version would apply none of them until the owner accepts some.
 
 ### Consequences
 
@@ -210,9 +227,11 @@ Without the second cap, one full answer of 128,000 tokens could add 1.28 USD to 
 - Bad, because a model now decides what merges. It can miss a problem, or be talked into a pass by hostile text in upstream release notes or issues. Read-only tools limit the damage to a wrong verdict.
 - Bad, because the Claude session uses the owner's GitHub account, which can bypass or edit the ruleset and change the environment's branch limit. The hook is a guard, not a wall. A separate agent account would close this and remains a later option.
 - Bad, because Sonnet 5.6 can refuse a review, and then the pull request waits for the owner. Sonnet 5.5 has the same refusal categories except `cryptanalysis`, so the added risk is mainly in changes about cryptography.
-- Bad, because a pull request as large as #27 is estimated at 2.01 USD, so it probably reaches the ceiling and waits for the owner.
-- Bad, because pull requests that touch the owner-only files still wait for the owner, and for now that includes every new ADR.
-- Bad, because a pass is not withdrawn when main moves on or a new advisory appears before the merge.
+- Bad, because some reviews are likely to reach the 2 USD, and then the pull request waits for the owner. One as large as #27 is estimated at 2.01 USD. A Dependabot pull request like #35 is estimated at 1.36 to 1.76 USD. If it reads its comparisons first, four rounds more than assumed take it past the ceiling.
+- Bad, because a lookup that just fits can leave too little for the answer. Then the review ends without a verdict.
+- Bad, because a full comparison can still miss the code that runs. GitHub leaves out the patches of the largest files, and in `setup-go` and `release-please-action` those are the built files in `dist/`.
+- Bad, because pull requests that touch the owner-only files still wait for the owner. A new ADR with status `proposed` does not, but every change to ADRs 0001 to 0016 does, because all of them are accepted.
+- Bad, because a pass is not withdrawn when main moves on, an ADR is accepted or a new advisory appears before the merge.
 - Bad, because a new commit gets a new review, so a doubtful change can be tried more than once. The history shows it.
 - Bad, because we maintain the loop and tools ourselves, an estimated 600 lines of Go before tests.
 
@@ -220,6 +239,7 @@ Without the second cap, one full answer of 128,000 tokens could add 1.28 USD to 
 
 - Tests with fake GitHub and Anthropic servers show that every outcome except a complete review with no serious finding ends without `success`, `neutral` or `skipped`.
 - A test shows that every review is submitted with event COMMENT.
+- Tests show that a lookup is refused only if it does not fit in what is left, and that of all changes to ADRs only those to proposed ones pass without the owner.
 - A throwaway pull request that moves `claude-code-action` to 1.0.296 gets `failure` and names GHSA-3p87-cmgv-85j2, and an ordinary pull request gets `success`. Only then does main's ruleset list `aphelion-review` with the App's ID.
 - The environment `review` lists `main` as its only branch, with administrator bypass off, and neither key exists as a repository or organization secret.
 - A hook test shows that the guard allows only the merge form named under Merging.
@@ -232,13 +252,30 @@ Cost uses Sonnet 5.6 prices per million tokens: input 2.00, cache write 2.50, ca
 | | One call | Own loop | Claude Code action |
 |---|---|---|---|
 | Small pull request | 0.09 USD | 0.45 USD | about 0.53 USD |
+| Like #35, with its four full comparisons | cannot read them | 1.36 to 1.76 USD | about 1.43 to 1.84 USD |
 | Very large (#27 at `8ae1368`, 348 kB diff) | 0.39 USD | 2.01 USD | about 2.12 USD |
 | Reviews for 200 USD | 510 to 2,200 | 100 to 440 | 94 to 380 |
 | Could reach the #35 evidence | no | yes | yes |
 
 Own loop, small: 20,000 tokens to start, then 12 rounds of 5,000 tokens of tool results and 1,000 of output, then a 4,000-token answer. Cache writes 92,000 (0.230) + cache reads 636,000 (0.064) + output 16,000 (0.160) = 0.45 USD. Large: 149,000 to start (139,000 for the diff, 10,000 for the rest), 30 rounds of 6,000 and 1,000, a 6,000-token answer. Cache writes 359,000 (0.898) + cache reads 7,515,000 (0.752) + output 36,000 (0.360) = 2.01 USD. One call: 20,000 in and 5,000 out, or 149,000 in and 9,000 out. The Claude Code column adds an assumed 20,000 tokens for its own prompt and tools.
 
-December had 23 `ci` runs on pull requests by 23:30 UTC on the 23rd, about 10 USD at 0.45 USD each. A busy day costs much more than this monthly figure suggests: 22 of the 23 runs were on the 23rd, so nearly all of the 10 USD would fall on one day. Drafts and failed runs are not reviewed, which lowers the figure. Pull requests as large as #27 raise it, at up to about 2 USD a review.
+Own loop, like #35: 25,000 tokens to start (15,000 for the body, diff and advisories, 36,602 characters together, and 10,000 for the rest), one round that reads the four comparisons (345,000) with 1,000 of output, and the 12 rounds and the answer of the small case. Cache writes 443,000 (1.108) and output 17,000 (0.170) are the same in any order. Cache reads depend on when the comparisons are read, because every later round reads them again: 4,873,000 (0.487) if they come first, 793,000 (0.079) if they come last. That makes 1.76 or 1.36 USD.
+
+Comparisons measured on 2026-12-24, in characters. The model gets the patches, commit messages, file names and statuses as JSON.
+
+| Comparison | From GitHub | In patches | For the model | Cost to read once |
+|---|---|---|---|---|
+| `action-semantic-pull-request` v6.1.2 to v6.1.4 | 54,862 | 15,787 | 19,295 | 0.02 USD |
+| `release-please-action` v5.0.0 to v5.0.4 | 126,858 | 39,203 | 51,665 | 0.05 USD |
+| `setup-go` v7.0.0 to v7.1.0 | 256,550 | 112,482 | 131,290 | 0.13 USD |
+| `claude-code-action` v1.0.271 to v1.0.296 | 942,199 | 592,713 | 661,462 | 0.66 USD |
+| `anthropic-sdk-go` v2.0.0 to main | 2,117,659 | 844,476 | 948,484 | 0.95 USD |
+
+- The first four add up to 863,712 characters, or 345,000 tokens. #35 itself moved `release-please-action` only to v5.0.1, which is a smaller step.
+- Most of the `claude-code-action` comparison is written by hand. Only about 92,000 of its characters in patches are in generated or lock files.
+- For `anthropic-sdk-go`, GitHub left out 229 of 300 patches and 311 of 561 commits.
+
+December had 23 `ci` runs on pull requests by 23:30 UTC on the 23rd, two of them for Dependabot. At 1.76 USD for each of those two and 0.45 USD for the others that is about 13 USD. A busy day costs much more than this monthly figure suggests: 22 of the 23 runs were on the 23rd, so about 11 of the 13 USD would fall on one day. Drafts and failed runs are not reviewed, which lowers the figure. Pull requests as large as #27 raise it, at up to about 2 USD a review.
 
 ### One call over the diff
 
@@ -268,7 +305,7 @@ December had 23 `ci` runs on pull requests by 23:30 UTC on the 23rd, about 10 US
 
 ## More information
 
-Checked on 2026-12-23.
+Checked on 2026-12-23, and on 2026-12-24 for comparisons, `go.mod` and `npx`.
 
 - Required checks, passing conclusions, skipped jobs, `workflow_run` jobs, expected App: https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks and https://docs.github.com/en/pull-requests/reference/status-checks
 - App as the source of a required check: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets
@@ -286,7 +323,8 @@ Checked on 2026-12-23.
 - Sonnet 5.6, model ID `claude-sonnet-5-6`, released 21 December 2026: https://platform.claude.com/docs/en/models/sonnet-5-6/overview. Effort: https://platform.claude.com/docs/en/build-with-claude/effort. Changes from 5.5: https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide. Refusal categories by model: https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories. Prices: https://platform.claude.com/docs/en/about-claude/pricing
 - Structured outputs and stop reasons: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting and https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
 - Prompt injection guidance: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
-- Claude Code's MCP output limits: https://code.claude.com/docs/en/mcp
+- Limits of a comparison (300 files, 250 commits): https://docs.github.com/en/rest/commits/commits#compare-two-commits
+- `ignore` in `go.mod`: https://go.dev/ref/mod#go-mod-file-ignore. `npx` and local packages: https://docs.npmjs.com/cli/v11/commands/npx. Tried with Go 1.27.2 and npm 11.17.0: an `ignore` line and a nested `go.mod` each hid a failing test, and a fake package in `node_modules/` ran in place of OpenSpec 1.14.2.
 - claude-code-action v1.0.298, `docs/security.md` and `docs/usage.md`: https://github.com/anthropics/claude-code-action/tree/v1.0.298/docs
 - Managed Code Review plans: https://code.claude.com/docs/en/code-review
 - Lookups made for #35: the upstream list `repos/anthropics/claude-code-action/security-advisories` returns the advisory, also without credentials; `advisories/GHSA-3p87-cmgv-85j2` returns 404; the global `affects` query and OSV return nothing.
