@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PreToolUse (Bash): denies git hook bypasses (ADR 0005), shell writes into living specs (ADR 0004), force pushes without a lease (ADR 0005) and pushes to main (ADR 0010). A match over command text is a guard, not a sandbox (ADR 0005).
+# PreToolUse (Bash): denies git hook bypasses (ADR 0005), shell writes into living specs (ADR 0004), force pushes without a lease (ADR 0005), pushes to main (ADR 0010) and every merge but the one form in ADR 0016. A match over command text is a guard, not a sandbox (ADR 0005).
 set -u
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -21,7 +21,8 @@ reason_verify="Skipping git hooks is not allowed (ADR 0005): no --no-verify, no 
 reason_hookspath="core.hooksPath must stay .githooks (ADR 0005); scripts/setup-hooks.sh sets it and prints it. Commands that mention core.hooksPath are denied. This check matches the whole command text, so file content passed through a shell heredoc also trips it; write such files with the Write tool."
 reason_specs="Living specs under openspec/specs/ change only through 'openspec archive' of a change folder in the same PR (ADR 0004). Write a delta spec in openspec/changes/<issue>-<slug>/ instead, for example with /aphelion-sdlc:issue-propose. This check matches the whole command text, so file content passed through a shell heredoc also trips it; write such files with the Write tool."
 reason_force="Force pushes without a lease are not allowed. After a rebase use git push --force-with-lease, without --force, -f or a +refspec: git's docs say --force disables the lease check (ADR 0005)."
-reason_main="Pushing to main is not allowed. main changes only through a squash-merged PR that the owner merges (ADR 0010). Push your ticket branch <issue>-<slug> and open a PR."
+reason_main="Pushing to main is not allowed. main changes only through a squash-merged PR (ADR 0010, 0016). Push your ticket branch <issue>-<slug> and open a PR."
+reason_merge="Only one way to merge is allowed (ADR 0016), as the whole command and with literal values: gh api -X PUT repos/<owner>/<repo>/pulls/<number>/merge-async -f sha=<full commit id> -f merge_method=squash -F bypass_rules=false. Use it only after aphelion-review and the other required checks have passed, never when the bot asks for the owner. Then read merge-async/<uuid> in a separate command; only the status merged means merged. Also denied: gh pr merge, and through gh api or curl every other merge call, GraphQL mutations or queries this hook cannot read, and writes to rulesets and environments (read those without fields). This check matches the whole command text, so text that only mentions such a call also trips it; write it to a file with the Write tool."
 
 # Whole-command checks.
 case "$cmd" in *--no-verify*) deny "$reason_verify" ;; esac
@@ -29,6 +30,30 @@ if printf '%s' "$cmd" | grep -qi 'core\.hookspath'; then deny "$reason_hookspath
 # Redirection into openspec/specs/: >, >>, >|, 2>, &> followed by a path with that segment.
 if printf '%s' "$cmd" | grep -Eq ">[>|]?[[:space:]]*[\"']?([^[:space:]\"';&|<>]*/)?openspec/specs(/|[[:space:]\"';&|)]|$)"; then
   deny "$reason_specs"
+fi
+
+# Merging (ADR 0016). A full commit id is 40 hex digits (SHA-1).
+merge_form='^ *gh +api +-X +PUT +repos/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/pulls/[0-9]+/merge-async +-f +sha=[0-9a-f]{40} +-f +merge_method=squash +-F +bypass_rules=false *$'
+if [[ ! "$cmd" =~ $merge_form ]]; then
+  # One command a line, without quotes and backslashes, and without -X GET, which only reads.
+  text=${cmd//\\$'\n'/ }
+  for sep in '&&' '||' ';'; do
+    text=${text//"$sep"/$'\n'}
+  done
+  text=$(printf '%s\n' "$text" | tr -d "\"'\\\\" | tr -s '[:blank:]' ' ' | sed -E 's/ (-X|--method|--request)[ =]?GET( |$)/ /g')
+  has() { grep -Eq -- "$1" <<<"$text"; }
+  start='(^|[^A-Za-z0-9_.-])'
+  end='([^A-Za-z0-9_./-]|$)'
+  flags='( -[^ ]+( [^- ][^ ]*)?)*'
+  has "${start}gh$flags pr($flags merge$end| \\\$[^ /]+( |\$))" && deny "$reason_merge"
+  if has "${start}(gh$flags api|curl) "; then
+    # Merge calls anywhere, also with the path in a variable. A path below merge-async is the result of one.
+    has "(pulls/[^ /]+|\\\$[^ /]+)/merge(-async)?$end|(repos/[^ ]*|\\\$[^ /]+)/merges$end" && deny "$reason_merge"
+    # Writes, told by a method or a body, to the gate or to an unseen part of a pull request.
+    grep -E '(^|[^A-Za-z0-9_.-])(gh (.* )?-(-method|-field|-raw-field|-input|[A-Za-z]*[XfF])|curl (.* )?-(-request|-data|-json|-form|-upload-file|-config|[A-Za-z]*[XdFTK]))' <<<"$text" \
+      | grep -Eq '(repos|repositories|orgs|\$)[^ ]*/(rulesets|environments|merge-async|pulls/[^ /]+/\$)' && deny "$reason_merge"
+    has "graphql$end" && has "mutation$end|query=[@\$]|--input|(-[A-Za-z]*d|--data[a-z-]*|--json)[ =]*[@\$]" && deny "$reason_merge"
+  fi
 fi
 
 is_spec_path() { [[ "$1" =~ (^|[/=])openspec/specs(/|$) ]]; }
