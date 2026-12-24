@@ -22,6 +22,7 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0016](0016-reviewer-bot-as-merge-gate.md) | Reviewer bot as the merge gate, and its first-version engine (amends 0010 and 0011) | accepted |
 | [0017](0017-local-clients-read-the-hub-over-a-unix-socket.md) | Local clients read the hub over a Unix socket, and every message is the full session list | accepted |
 | [0018](0018-hub-keeps-session-state-in-memory.md) | The hub keeps session state in memory; SQLite arrives with the first feature that must keep data | accepted |
+| [0019](0019-tui-finds-the-hub-by-watching-its-socket-path.md) | The TUI finds the hub by watching its socket path, not by retrying on a timer | proposed |
 
 ## Process
 
