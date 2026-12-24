@@ -77,13 +77,14 @@ type daemonEnv struct {
 	machine   string
 	now       func() time.Time
 	hookAddr  string
+	hubSocket string // "" turns the hub off
 	coalesce  time.Duration
 	rescan    time.Duration
 }
 
 // defaultDaemonEnv is this machine: the Claude Code directory, /proc, the
 // hook log directory, the host name and the clock, with the recorded owner
-// decisions for the hook address and the snapshot timing.
+// decisions for the hook address, the hub's socket and the snapshot timing.
 func defaultDaemonEnv() (daemonEnv, error) {
 	dir, err := claudecode.DefaultDir()
 	if err != nil {
@@ -96,7 +97,8 @@ func defaultDaemonEnv() (daemonEnv, error) {
 	return daemonEnv{
 		claudeDir: dir, proc: claudecode.ProcFS(), hookDir: claudecode.DefaultHookDir(),
 		machine: host, now: time.Now,
-		hookAddr: daemon.HookAddr, coalesce: daemon.Coalesce, rescan: daemon.Rescan,
+		hookAddr: daemon.HookAddr, hubSocket: daemon.HubSocket(os.Getenv("XDG_RUNTIME_DIR")),
+		coalesce: daemon.Coalesce, rescan: daemon.Rescan,
 	}, nil
 }
 
@@ -117,6 +119,7 @@ func runDaemon(ctx context.Context, args []string, stdout io.Writer, env daemonE
 	src := claudecode.NewSource(os.DirFS(env.claudeDir), env.claudeDir, env.proc, env.hookDir)
 	return daemon.Run(ctx, daemon.Config{
 		Sources: []session.Source{src}, Out: stdout, Machine: env.machine, Now: env.now,
-		Logf: log.Printf, HookAddr: env.hookAddr, Coalesce: env.coalesce, Rescan: env.rescan,
+		Logf: log.Printf, HookAddr: env.hookAddr, HubSocket: env.hubSocket,
+		Coalesce: env.coalesce, Rescan: env.rescan,
 	})
 }
