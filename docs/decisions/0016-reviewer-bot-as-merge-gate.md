@@ -86,9 +86,9 @@ A small Go program calls Claude Sonnet 5.6 through the official Go SDK and its t
 - The program makes the diff itself, with `git diff --no-renames --text --no-ext-diff --no-textconv`. A `.gitattributes` file in the pull request then cannot hide a file's content, and a moved file appears in full.
 - The model returns findings in a fixed JSON schema. It does not return a verdict. The program computes the verdict from the findings.
 - Comparisons and commits from GitHub are reduced to what a review needs: the commit messages, and for each file its name, status and patch. The rest is GitHub's bookkeeping.
-- GitHub leaves out some patches and lists at most 300 files and 250 commits of a comparison. The result then says what is missing, and the review lists it as not checked.
+- GitHub leaves out some patches and lists at most 300 files of a comparison, and 250 commits on its first page. The result then says what is missing, and the review lists it as not checked.
 - A lookup is sent in full if its estimated cost fits in what is left of the 2 USD. Otherwise the model gets its size and the reason, and the review lists it as not checked. The pull request's own diff is never left out: if it does not fit, there is no verdict.
-- The rules the bot applies are read from main, never from the pull request: CLAUDE.md, and the ADRs whose front matter says `status: accepted`. The table in `docs/decisions/README.md` does not count.
+- The rules the bot applies are read from main, never from the pull request: CLAUDE.md, and the ADRs whose front matter says `status: accepted`. The table in `docs/decisions/README.md` does not count. An ADR on main whose status the program cannot read is named in the review as not checked, so an accepted rule is never dropped in silence.
 - Pull request code is only read. It is never built or run.
 - The review job restores no caches. A cache holds files that other runs wrote, and this job holds the keys. `actions/setup-go` restores one unless told not to.
 - Language: Go, not the TypeScript that research proposed before Go was chosen (ADR 0002). It is the language of the product, `mnd` already enforces ADR 0001 for it, and the SDK has the tool runner and structured outputs.
@@ -173,7 +173,7 @@ The program decides this by path and text, not by the model's judgement. Rename 
 | `.github/`, except a higher version of an action already used (below) | The workflows define the required checks, and `ci.yml` and `pr-title.yml` run from the pull request's own copy. Any workflow on main can name the environment `review` and read both keys |
 | `.claude/` | It holds the guard hook, and a `.claude/settings.local.json` in it can switch all hooks off |
 | `docs/decisions/`, except changes to proposed ADRs (below) | The accepted ADRs are rules the bot applies |
-| `go.mod` in any folder, unless only `require` lines change | An `ignore` line hides a folder from `go test ./...`, so its tests no longer run. A new `go.mod` in a folder does the same. `replace` swaps a dependency |
+| `go.mod` in any folder, unless the file is already on main and only its `require` entries change | An `ignore` line hides a folder from `go test ./...`, so its tests no longer run. A new `go.mod` in a folder does the same, even an empty one. `replace` swaps a dependency |
 | Every file in a top-level folder other than `cmd/`, `docs/`, `internal/`, `openspec/`, `scripts/` and `testdata/` | A new folder can replace a tool that the checks use. With a committed `node_modules/`, `npx` runs the copy in it instead of the pinned OpenSpec. `.githooks/` counts too; `.github/` and `.claude/` have their own rows |
 | Every file in the repository root except `README.md`, `go.sum` and `go.mod` (see above) | CLAUDE.md holds rules the bot applies. Most other root files configure what the required checks test: the Makefile, the linter, the secret scanner. The rule names the exceptions and not the files, because tools also obey files that do not exist here yet, such as `GNUmakefile`, `.gitleaks.toml` or `go.work` |
 | `scripts/check-*.sh`, and `.shellcheckrc` or `shellcheckrc` in any folder | They decide what the required checks test |
@@ -184,7 +184,7 @@ The exception for `.github/` is a higher version of an action already used: a `u
 The exception for `docs/decisions/` applies if every file the pull request touches there is one of these:
 
 - An ADR whose status is `proposed` in the pull request and, if the file is already on main, also on main.
-- `README.md`, if only table rows change and none of the changed rows, old or new, says `accepted`.
+- `README.md`, if only table rows change and every changed row, old and new, ends in `| proposed |`.
 
 Everything else there needs the owner: a deleted ADR, any other file, and a status that is missing, unreadable or anything but `proposed`. The rule names what is harmless instead of what is dangerous, so anything unexpected falls on the safe side.
 
