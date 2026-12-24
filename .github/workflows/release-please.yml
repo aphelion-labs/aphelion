@@ -8,10 +8,10 @@
 # GoReleaser (binaries attached to the release) is deferred to a chore ticket.
 #
 # GITHUB_TOKEN trap: a release PR opened with GITHUB_TOKEN starts no workflows,
-# so ci and pr-title never report on it and its required checks stay pending.
-# Open decision: a RELEASE_PLEASE_TOKEN secret (GitHub App token or PAT). Until
-# it exists the job falls back to GITHUB_TOKEN and the owner merges the release
-# PR through the ruleset's pull-request bypass.
+# so ci, pr-title and aphelion-review never report on it and its required checks
+# stay pending. Open decision: a RELEASE_PLEASE_TOKEN secret (GitHub App token or
+# PAT). Until it exists the job falls back to GITHUB_TOKEN, and only the owner
+# can merge the release PR, through the ruleset's pull-request bypass (ADR 0016).
 name: release-please
 
 on:
