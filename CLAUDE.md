@@ -2,7 +2,7 @@
 
 aphelion is a shared workspace for teams of coding agents: a per-machine daemon, a hub, a Bubble Tea TUI, MCP tools and a knowledge graph.
 It is written in Go and ships as one static binary (ADR 0002); the hub API is agent-neutral, Claude Code first (ADR 0009).
-Status: pre-alpha; only `aphelion daemon` runs (docs/daemon.md). docs/product/overview.md explains the product.
+Status: pre-alpha; README.md says what works today. docs/product/overview.md explains the product.
 
 ## Start here
 
