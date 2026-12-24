@@ -24,7 +24,7 @@ Acceptance criteria (AC) are numbered in the order issue #2 lists them after the
 ## 4. Documentation and checks
 
 - [x] 4.1 Add a section on the hub to `docs/daemon.md`: the socket, the two calls with a `curl --unix-socket` example, `XDG_RUNTIME_DIR`, and what to do with stdout in the background; update the status lines in `README.md` and `CLAUDE.md`; verify the example by running it
-- [ ] 4.2 Verify `make build` (`CGO_ENABLED=0`) and `make check` (`-race`, `mnd`, file length, `openspec validate --strict`) pass (AC8)
+- [x] 4.2 Verify `make build` (`CGO_ENABLED=0`) and `make check` (`-race`, `mnd`, file length, `openspec validate --strict`) pass (AC8)
 
 ## Workflow follow-up
 
