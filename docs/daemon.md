@@ -1,6 +1,6 @@
 # aphelion daemon
 
-`aphelion daemon` watches every Claude Code session on this machine and writes the agent-neutral session feed (`aphelion.session.v0`, ADR 0009) to stdout as NDJSON, one event per line, until you press Ctrl-C or send SIGTERM. It never wraps, attaches to or types into a terminal, and never writes under the Claude Code directory (ADR 0008).
+`aphelion daemon` watches every Claude Code session on this machine and writes the agent-neutral session feed (`aphelion.session.v0`, ADR 0009) to stdout as NDJSON, one event per line, until you press Ctrl-C or send SIGTERM. Its [hub](#the-hub) serves the same sessions to other programs on this machine. It never wraps, attaches to or types into a terminal, and never writes under the Claude Code directory (ADR 0008).
 
 ```sh
 make build
@@ -62,9 +62,33 @@ The daemon first writes one `snapshot` event per listed session, then one event 
 
 Golden examples of the feed are in [testdata/feed/claude-code/](../testdata/feed/claude-code/).
 
+## The hub
+
+The daemon also serves the current state of its sessions to other programs on this machine, such as the TUI, the MCP server and the status line (ADR 0017). It listens on the Unix socket `$XDG_RUNTIME_DIR/aphelion/hub.sock`, with mode 0600 in a directory with mode 0700, so no other account except root can connect, and it opens no network socket for it. A socket file left by a daemon that was killed is replaced at start. The hub keeps the state in memory only and writes nothing to disk (ADR 0018).
+
+Without `XDG_RUNTIME_DIR`, for example under `cron`, the hub is off: the daemon logs `hub is off: XDG_RUNTIME_DIR is not set`, opens no socket anywhere else and writes the feed to stdout as usual. A systemd login sets the variable.
+
+The hub speaks plain HTTP and has two calls:
+
+- `GET /sessions` answers with `{"sessions": [...]}`: every session the daemon lists now, each as the last feed event written for it, unchanged. An empty list means there are no sessions; a request made before the daemon's first snapshot waits for it.
+- `GET /sessions/watch` stays open and sends the same object at once and again after every change, one per line. A client that reads slowly gets the newest list next and skips the ones in between.
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" http://hub/sessions
+curl -N --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" http://hub/sessions/watch
+```
+
+The host name in the URL is ignored. An exited session stays in the list while the daemon lists it, for the same retention window as the feed. As in the feed, a change only to `last_activity_at` or `raw` shows at the next meaningful change.
+
+The daemon updates the hub before it writes to stdout, but if nothing reads stdout the daemon waits for it and the hub stops changing. When you run the daemon in the background only for the hub, send stdout to `/dev/null`:
+
+```sh
+./bin/aphelion daemon >/dev/null &
+```
+
 ## Fixed values
 
-These are the owner's answers to issue #1's open decisions; the daemon has no flags to change them.
+These are the owner's answers to the open decisions of issues #1 and #2; the daemon has no flags to change them.
 
 | Value | Setting |
 |---|---|
@@ -72,6 +96,7 @@ These are the owner's answers to issue #1's open decisions; the daemon has no fl
 | Rescan interval | 2 s |
 | How long exited sessions stay listed | 2 min |
 | Hook address | `127.0.0.1:18787`, no authentication |
+| Hub socket | `$XDG_RUNTIME_DIR/aphelion/hub.sock`, off without `XDG_RUNTIME_DIR` (issue #2) |
 | Hook log | under `$XDG_RUNTIME_DIR`, never pruned |
 | `activity.target` excerpt | 60 runes, for every input that is not a file path |
 | Last-message excerpt, ticket number | not in the feed |
