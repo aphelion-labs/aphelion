@@ -67,14 +67,25 @@ func copyRecorded(t *testing.T) (claudeDir, hookDir string) {
 	return claudeDir, hookDir
 }
 
-// startRecorded starts aphelion daemon over a copy of the recorded inputs,
-// writing to out, and returns the channel its result arrives on.
-func startRecorded(claudeDir, hookDir string, out io.Writer) <-chan error {
-	env := daemonEnv{
+// recordedEnv is the environment of aphelion daemon over a copy of the
+// recorded inputs, with the hub off.
+func recordedEnv(claudeDir, hookDir string) daemonEnv {
+	return daemonEnv{
 		claudeDir: claudeDir, proc: os.DirFS(filepath.Join(recorded, "proc")), hookDir: hookDir,
 		machine: "test", now: time.Now,
 		hookAddr: "127.0.0.1:0", coalesce: daemon.Coalesce, rescan: daemon.Rescan,
 	}
+}
+
+// startRecorded starts aphelion daemon over a copy of the recorded inputs,
+// writing to out, and returns the channel its result arrives on.
+func startRecorded(claudeDir, hookDir string, out io.Writer) <-chan error {
+	return startEnv(recordedEnv(claudeDir, hookDir), out)
+}
+
+// startEnv starts aphelion daemon in env, writing to out, and returns the
+// channel its result arrives on.
+func startEnv(env daemonEnv, out io.Writer) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- runDaemon(context.Background(), nil, out, env) }()
 	return done

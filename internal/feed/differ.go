@@ -16,9 +16,11 @@ const factNotListed = "source: no longer listed"
 // snapshot into the events to write. The zero value plus Machine is ready to
 // use; it is not safe for concurrent use.
 type Differ struct {
-	Machine string // the host name written into every event
-	prev    map[string]session.Session
-	started bool
+	Machine     string // the host name written into every event
+	prev        map[string]session.Session
+	last        map[string]Event // the last event of each session in prev
+	listChanged bool             // the latest Next changed last
+	started     bool
 }
 
 // Next compares a snapshot with the previous one and returns the events to
@@ -30,9 +32,12 @@ func (d *Differ) Next(sessions []session.Session, now time.Time) []Event {
 	for _, s := range sessions {
 		next[s.ID] = s
 	}
+	last := make(map[string]Event, len(next))
 	for _, id := range slices.Sorted(maps.Keys(next)) {
 		s := next[id]
 		old, existed := d.prev[id]
+		last[id] = d.last[id]
+		before := len(out)
 		switch {
 		case !d.started:
 			out = append(out, FromSession(d.Machine, TypeSnapshot, s, now))
@@ -52,13 +57,21 @@ func (d *Differ) Next(sessions []session.Session, now time.Time) []Event {
 				out = append(out, ev)
 			}
 		}
+		if len(out) > before {
+			last[id] = out[len(out)-1]
+		}
 	}
 	// Sessions the source stopped listing before they were seen as exited.
 	// An exited session that drops off has passed its retention window and
 	// gets no further event.
+	dropped := false
 	for _, id := range slices.Sorted(maps.Keys(d.prev)) {
 		old := d.prev[id]
-		if _, ok := next[id]; ok || old.Status == session.StatusExited {
+		if _, ok := next[id]; ok {
+			continue
+		}
+		dropped = true
+		if old.Status == session.StatusExited {
 			continue
 		}
 		gone := old
@@ -67,8 +80,22 @@ func (d *Differ) Next(sessions []session.Session, now time.Time) []Event {
 		ev.Changed = changedFields(old, gone)
 		out = append(out, ev)
 	}
-	d.prev, d.started = next, true
+	d.listChanged = !d.started || len(out) > 0 || dropped
+	d.prev, d.last, d.started = next, last, true
 	return out
+}
+
+// Listed returns the last event of every session the latest snapshot
+// listed, ordered by session id; a session the source no longer lists is not
+// in it (requirement "Hub holds what the daemon lists now"). changed reports
+// whether the latest call to Next changed the list: it was the first call,
+// returned an event or dropped a session.
+func (d *Differ) Listed() (evs []Event, changed bool) {
+	evs = make([]Event, 0, len(d.last))
+	for _, id := range slices.Sorted(maps.Keys(d.last)) {
+		evs = append(evs, d.last[id])
+	}
+	return evs, d.listChanged
 }
 
 // changedFields lists the meaningful fields that differ between a and b

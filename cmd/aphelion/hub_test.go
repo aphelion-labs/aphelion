@@ -1,0 +1,317 @@
+//go:build linux
+
+// The recorded inputs need the fake /proc, which only Linux liveness reads,
+// and the listener test reads the real /proc.
+
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log"
+	"maps"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/aphelion-labs/aphelion/internal/daemon"
+)
+
+// permDemo is the recorded session of pid 4266 (testdata/README.md).
+const permDemo = "5b0f2c1e-8a4d-4c6b-9e21-3f7a1d2c4b55"
+
+// tcpListen is the state column of a listening socket in /proc/net/tcp
+// (TCP_LISTEN in the kernel's include/net/tcp_states.h).
+const tcpListen = "0A"
+
+// startHub starts aphelion daemon over a copy of the recorded inputs with
+// the hub under runtimeDir, as defaultDaemonEnv would for that
+// XDG_RUNTIME_DIR, and waits for the snapshot lines.
+func startHub(t *testing.T, claudeDir, hookDir, runtimeDir string, sessions int) (*syncBuffer, <-chan error, string) {
+	t.Helper()
+	env := recordedEnv(claudeDir, hookDir)
+	env.hubSocket = daemon.HubSocket(runtimeDir)
+	var out syncBuffer
+	done := startEnv(env, &out)
+	waitLines(t, &out, sessions, done)
+	return &out, done, env.hubSocket
+}
+
+// fetchHub gets GET /sessions over the hub's socket, each session as generic
+// JSON so that every field counts.
+func fetchHub(t *testing.T, sock string) []map[string]any {
+	t.Helper()
+	tr := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "unix", sock)
+	}}
+	defer tr.CloseIdleConnections()
+	resp, err := (&http.Client{Transport: tr}).Get("http://hub/sessions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var l struct {
+		Sessions []map[string]any `json:"sessions"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&l); err != nil {
+		t.Fatal(err)
+	}
+	return l.Sessions
+}
+
+// A client on the socket gets every session the daemon lists, each with the
+// same values as the last line for it on stdout (requirement "Hub runs
+// inside the daemon with no network", scenario "Nothing to set up").
+func TestDaemonHubServesFeed(t *testing.T) {
+	claudeDir, hookDir := copyRecorded(t)
+	out, done, sock := startHub(t, claudeDir, hookDir, t.TempDir(), recordedSessions)
+	got := fetchHub(t, sock)
+	stdout := out.String()
+	interrupt(t, done)
+
+	last := map[string]map[string]any{}
+	for line := range strings.SplitSeq(strings.TrimSuffix(stdout, "\n"), "\n") {
+		var ev map[string]any
+		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+			t.Fatal(err)
+		}
+		last[ev["session_id"].(string)] = ev
+	}
+	if len(got) != recordedSessions || len(last) != recordedSessions {
+		t.Fatalf("hub serves %d sessions and stdout names %d, want %d", len(got), len(last), recordedSessions)
+	}
+	for _, s := range got {
+		id, _ := s["session_id"].(string)
+		if !reflect.DeepEqual(s, last[id]) {
+			t.Errorf("session %s:\nhub    %v\nstdout %v", id, s, last[id])
+		}
+	}
+}
+
+// Without XDG_RUNTIME_DIR the daemon logs that the hub is off and writes the
+// feed as usual (scenario "No runtime directory").
+func TestDaemonHubOffWithoutRuntimeDir(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	def, err := defaultDaemonEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if def.hubSocket != "" {
+		t.Fatalf("hub socket %q without XDG_RUNTIME_DIR, want none", def.hubSocket)
+	}
+	var logs syncBuffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	claudeDir, hookDir := copyRecorded(t)
+	env := recordedEnv(claudeDir, hookDir)
+	env.hubSocket = def.hubSocket
+	var out syncBuffer
+	done := startEnv(env, &out)
+	waitLines(t, &out, recordedSessions, done)
+	interrupt(t, done)
+	if !strings.Contains(logs.String(), "hub is off") {
+		t.Errorf("log %q does not say that the hub is off", logs.String())
+	}
+}
+
+// With XDG_RUNTIME_DIR set the hub's socket is under it (owner decision,
+// issue #2, 2026-12-24).
+func TestDaemonHubSocketPath(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	env, err := defaultDaemonEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "aphelion", "hub.sock"); env.hubSocket != want {
+		t.Errorf("hub socket %q, want %q", env.hubSocket, want)
+	}
+}
+
+// The only TCP or UDP socket of the process is the hook listener (scenario
+// "No network listener").
+func TestDaemonOnlyNetworkListenerIsHookAddr(t *testing.T) {
+	var logs syncBuffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	claudeDir, hookDir := copyRecorded(t)
+	_, done, sock := startHub(t, claudeDir, hookDir, t.TempDir(), recordedSessions)
+	fetchHub(t, sock) // the hub is serving
+	got := netSockets(t)
+	interrupt(t, done)
+
+	m := regexp.MustCompile(`hook listener on (\S+)`).FindStringSubmatch(logs.String())
+	if m == nil {
+		t.Fatalf("no hook address in the log %q", logs.String())
+	}
+	if want := []string{"tcp " + m[1] + " " + tcpListen}; !slices.Equal(got, want) {
+		t.Errorf("TCP and UDP sockets of the process %q, want only the hook listener %q", got, want)
+	}
+}
+
+// netSockets lists this process's TCP and UDP sockets from /proc as
+// "<proto> <local address> <state>".
+func netSockets(t *testing.T) []string {
+	t.Helper()
+	own := map[string]bool{} // socket inodes of this process
+	fds, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fd := range fds {
+		target, err := os.Readlink(filepath.Join("/proc/self/fd", fd.Name()))
+		if inode, ok := strings.CutPrefix(target, "socket:["); err == nil && ok {
+			own[strings.TrimSuffix(inode, "]")] = true
+		}
+	}
+	var out []string
+	for _, proto := range []string{"tcp", "tcp6", "udp", "udp6"} {
+		data, err := os.ReadFile(filepath.Join("/proc/self/net", proto))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // no IPv6
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := strings.Split(strings.TrimSpace(string(data)), "\n")
+		for _, row := range rows[1:] { // the first row names the columns
+			f := strings.Fields(row)
+			// Columns: sl local_address rem_address st ... uid timeout inode.
+			const local, state, inode = 1, 3, 9
+			if len(f) > inode && own[f[inode]] {
+				out = append(out, proto+" "+procAddr(t, f[local])+" "+f[state])
+			}
+		}
+	}
+	return out
+}
+
+// procAddr turns an address of /proc/net/tcp, such as 0100007F:1F90, into
+// 127.0.0.1:8080. The kernel prints the address as 32-bit words in host byte
+// order and the port in hex.
+func procAddr(t *testing.T, s string) string {
+	t.Helper()
+	hexIP, hexPort, _ := strings.Cut(s, ":")
+	raw, err := hex.DecodeString(hexIP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const word = 4
+	ip := make(net.IP, len(raw))
+	for i := 0; i < len(raw); i += word {
+		binary.NativeEndian.PutUint32(ip[i:], binary.BigEndian.Uint32(raw[i:]))
+	}
+	port, err := strconv.ParseUint(hexPort, 16, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return net.JoinHostPort(ip.String(), strconv.FormatUint(port, 10))
+}
+
+// After a restart with one session gone the hub does not serve it, and the
+// daemon wrote no file other than its socket and the hook log (requirement
+// "Hub keeps its state in memory only").
+func TestDaemonHubRestartDropsGoneSession(t *testing.T) {
+	runtimeDir := t.TempDir()
+	claudeDir, _ := copyRecorded(t)
+	// The hook log where the daemon keeps it with XDG_RUNTIME_DIR set.
+	hookDir := filepath.Join(runtimeDir, "aphelion", "hooks", "claude-code")
+	if err := os.CopyFS(hookDir, os.DirFS(filepath.Join(recorded, "hooks"))); err != nil {
+		t.Fatal(err)
+	}
+	runtimeBefore, claudeBefore := files(t, runtimeDir), files(t, claudeDir)
+
+	_, done, sock := startHub(t, claudeDir, hookDir, runtimeDir, recordedSessions)
+	if ids := sessionIDs(fetchHub(t, sock)); !slices.Contains(ids, permDemo) {
+		t.Fatalf("first run serves %v, want %s among them", ids, permDemo)
+	}
+	running := files(t, runtimeDir)
+	interrupt(t, done)
+	wantRunning := maps.Clone(runtimeBefore)
+	wantRunning[filepath.Join("aphelion", "hub.sock")] = "socket"
+	if !reflect.DeepEqual(running, wantRunning) {
+		t.Errorf("files under XDG_RUNTIME_DIR while running:\n%v\nwant\n%v", running, wantRunning)
+	}
+	if after := files(t, claudeDir); !reflect.DeepEqual(after, claudeBefore) {
+		t.Errorf("files under the Claude Code directory changed during the first run")
+	}
+
+	// perm-demo goes away: its registry entry and its transcript.
+	gone, err := filepath.Glob(filepath.Join(claudeDir, "sessions", "4266.*"))
+	if err != nil || len(gone) == 0 {
+		t.Fatalf("no registry files of pid 4266: %v", err)
+	}
+	gone = append(gone, filepath.Join(claudeDir, "projects", "-home-dev-work-perm-demo"))
+	for _, p := range gone {
+		if err := os.RemoveAll(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claudeBefore = files(t, claudeDir)
+
+	_, done, sock = startHub(t, claudeDir, hookDir, runtimeDir, recordedSessions-1)
+	ids := sessionIDs(fetchHub(t, sock))
+	interrupt(t, done)
+	if len(ids) != recordedSessions-1 || slices.Contains(ids, permDemo) {
+		t.Errorf("after the restart the hub serves %v, want %d sessions without %s", ids, recordedSessions-1, permDemo)
+	}
+	if after := files(t, runtimeDir); !reflect.DeepEqual(after, runtimeBefore) {
+		t.Errorf("files under XDG_RUNTIME_DIR after the runs:\n%v\nwant\n%v", after, runtimeBefore)
+	}
+	if after := files(t, claudeDir); !reflect.DeepEqual(after, claudeBefore) {
+		t.Errorf("files under the Claude Code directory changed during the second run")
+	}
+}
+
+func sessionIDs(ss []map[string]any) []string {
+	var ids []string
+	for _, s := range ss {
+		id, _ := s["session_id"].(string)
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// files maps every file under dir, by its path relative to dir, to a hash of
+// its content, or to "socket" for a socket.
+func files(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		if d.Type() == fs.ModeSocket {
+			out[rel] = "socket"
+			return nil
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		out[rel] = fmt.Sprintf("%x", sha256.Sum256(data))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}

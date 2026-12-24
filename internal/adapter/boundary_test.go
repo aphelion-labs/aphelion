@@ -17,6 +17,9 @@ const (
 	module      = "github.com/aphelion-labs/aphelion"
 	adapterRoot = module + "/internal/adapter/"
 	command     = module + "/cmd/aphelion"
+	// hub must import no adapter (requirement "Sessions are served as
+	// unchanged feed events"); the test fails if it did not read it.
+	hub = module + "/internal/hub"
 	// moduleDir is the module root relative to this package's directory,
 	// where go test runs the test.
 	moduleDir = "../.."
@@ -30,6 +33,7 @@ const (
 // It reads the source files itself rather than running go list, so go test's
 // result cache notices a new import and reruns the test.
 func TestOnlyCommandImportsAdapters(t *testing.T) {
+	checked := map[string]bool{}
 	err := filepath.WalkDir(moduleDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -57,6 +61,7 @@ func TestOnlyCommandImportsAdapters(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		checked[pkg] = true
 		own, _ := adapterOf(pkg)
 		for _, imp := range f.Imports {
 			dep, err := strconv.Unquote(imp.Path.Value)
@@ -71,6 +76,9 @@ func TestOnlyCommandImportsAdapters(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !checked[hub] {
+		t.Errorf("did not read the Go files of %s", hub)
 	}
 }
 

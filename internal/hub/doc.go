@@ -1,0 +1,5 @@
+// Package hub serves the current state of agent sessions to local clients
+// (ADR 0009, ADR 0017). It holds the newest session list in memory only
+// (ADR 0018) and answers GET /sessions and GET /sessions/watch. It takes
+// feed events and imports no agent adapter (ADR 0013).
+package hub
