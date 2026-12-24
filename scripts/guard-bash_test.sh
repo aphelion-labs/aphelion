@@ -94,6 +94,20 @@ run_case deny "the synchronous merge, flags in a variable" "gh api \$flags $pull
 run_case deny "the synchronous merge, placeholders" "gh api -XPUT 'repos/{owner}/{repo}/pulls/52/merge'"
 run_case deny "the synchronous merge, variables" 'gh api -X PUT "repos/$repo/pulls/$pr/merge"'
 run_case deny "the synchronous merge, path in a variable" "url=$pull/merge; gh api -X PUT \"\$url\""
+run_case deny "the synchronous merge, number looked up inline" \
+  'gh api -X PUT "repos/{owner}/{repo}/pulls/$(gh pr view --json number -q .number)/merge"'
+run_case deny "a bypass, number looked up inline" \
+  'gh api -X PUT "repos/$repo/pulls/$(gh pr view --json number -q .number)/merge-async" -f merge_method=squash -F bypass_rules=true'
+run_case deny "a bypass, number looked up with a pipe" \
+  'gh api -X PUT repos/$repo/pulls/$(gh pr view --json number | jq .number)/merge-async -F bypass_rules=true'
+run_case deny "a bypass, number looked up with a chain" \
+  'gh api -X PUT repos/$repo/pulls/$(cd x && gh pr view --json number -q .number)/merge-async -F bypass_rules=true'
+run_case deny "a bypass, number looked up with backticks" \
+  'gh api -X PUT repos/$repo/pulls/`gh pr view --json number -q .number`/merge-async -F bypass_rules=true'
+run_case deny "the synchronous merge, number cut from a URL" 'gh api -X PUT repos/$repo/pulls/${url##*/}/merge'
+run_case deny "the synchronous merge, start of the path in a variable" 'gh api -X PUT "$base/52/merge"'
+run_case deny "the synchronous merge, whole pull request in a variable" 'gh api -X PUT "$pull/merge"'
+run_case deny "a write below a result" "gh api -X DELETE $result"
 run_case deny "a merge call in a variable" 'gh api -X PUT "repos/$repo/pulls/$pr/$call"'
 run_case deny "a branch merge" "gh api repos/aphelion-labs/aphelion/merges -f base=main -f head=x"
 run_case deny "a merge through curl" "curl -sX PUT https://api.github.com/$pull/merge -d '{}'"
@@ -121,6 +135,9 @@ run_case deny "a new branch rule of an environment" \
 # What sessions, skills and prompts run today.
 run_case allow "reading rulesets" "gh api repos/aphelion-labs/aphelion/rulesets --jq '.[] | .name'"
 run_case allow "reading an environment" "gh api --method GET repos/aphelion-labs/aphelion/environments/review"
+run_case allow "reading a ruleset, piped to a filter with -F" \
+  "gh api repos/aphelion-labs/aphelion/rulesets/1 | grep -F aphelion-review"
+run_case allow "the result, piped to a filter with -f" "gh api $result | jq -r .status | cut -f1"
 run_case allow "reading rulesets through curl" \
   "curl -fsSL https://api.github.com/repos/aphelion-labs/aphelion/rulesets"
 run_case allow "reading a ruleset next to a write to something else" \

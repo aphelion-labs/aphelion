@@ -47,10 +47,12 @@ if [[ ! "$cmd" =~ $merge_form ]]; then
   flags='( -[^ ]+( [^- ][^ ]*)?)*'
   has "${start}gh$flags pr($flags merge$end| \\\$[^ /]+( |\$))" && deny "$reason_merge"
   if has "${start}(gh$flags api|curl) "; then
-    # Merge calls anywhere, also with the path in a variable. A path below merge-async is the result of one.
-    has "(pulls/[^ /]+|\\\$[^ /]+)/merge(-async)?$end|(repos/[^ ]*|\\\$[^ /]+)/merges$end" && deny "$reason_merge"
-    # Writes, told by a method or a body, to the gate or to an unseen part of a pull request.
-    grep -E '(^|[^A-Za-z0-9_.-])(gh (.* )?-(-method|-field|-raw-field|-input|[A-Za-z]*[XfF])|curl (.* )?-(-request|-data|-json|-form|-upload-file|-config|[A-Za-z]*[XdFTK]))' <<<"$text" \
+    # Merge calls anywhere, also with the path or the number in a variable or looked up in place, which can
+    # hold spaces and separators: so all on one line. A path below merge-async is the result of a merge.
+    grep -Eq "(pulls/|\\\$|\`).*/merge(-async)?$end|(repos/|\\\$|\`).*/merges$end" <<<"${text//$'\n'/ }" && deny "$reason_merge"
+    # Writes, told by a method or a body, to the gate or to an unseen part of a pull request. Split at pipes
+    # too: the options of a filter such as grep -F are not a body.
+    grep -E '(^|[^A-Za-z0-9_.-])(gh (.* )?-(-method|-field|-raw-field|-input|[A-Za-z]*[XfF])|curl (.* )?-(-request|-data|-json|-form|-upload-file|-config|[A-Za-z]*[XdFTK]))' <<<"${text//|/$'\n'}" \
       | grep -Eq '(repos|repositories|orgs|\$)[^ ]*/(rulesets|environments|merge-async|pulls/[^ /]+/\$)' && deny "$reason_merge"
     has "graphql$end" && has "mutation$end|query=[@\$]|--input|(-[A-Za-z]*d|--data[a-z-]*|--json)[ =]*[@\$]" && deny "$reason_merge"
   fi
