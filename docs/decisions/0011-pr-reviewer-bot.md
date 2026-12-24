@@ -1,6 +1,6 @@
 ---
 title: "PR reviewer bot in its own repository on the Anthropic API"
-status: proposed
+status: accepted
 date: 2026-10-17
 deciders: product owner
 consulted: Claude research 2026-10-14..17

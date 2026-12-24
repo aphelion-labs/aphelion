@@ -1,6 +1,6 @@
 ---
 title: "The hook receiver runs inside the daemon and keeps a hook log on disk"
-status: proposed
+status: accepted
 date: 2026-10-30
 deciders: product owner
 consulted: Claude, propose run for issue #1, 2026-10-30

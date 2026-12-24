@@ -1,6 +1,6 @@
 ---
 title: "Hub API is agent-neutral; Claude Code adapter first, opencode second"
-status: proposed
+status: accepted
 date: 2026-10-17
 deciders: product owner
 consulted: Claude research 2026-10-14..17

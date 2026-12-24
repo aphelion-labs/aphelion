@@ -1,6 +1,6 @@
 ---
 title: "Reviewer bot as the merge gate, and its first-version engine (amends 0010 and 0011)"
-status: proposed
+status: accepted
 date: 2026-12-23
 deciders: product owner
 consulted: Claude research 2026-12-23

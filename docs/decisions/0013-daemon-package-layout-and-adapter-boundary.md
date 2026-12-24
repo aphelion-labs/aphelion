@@ -1,6 +1,6 @@
 ---
 title: "Daemon package layout: agent-neutral core, one adapter package per agent"
-status: proposed
+status: accepted
 date: 2026-10-30
 deciders: product owner
 consulted: Claude, propose run for issue #1, 2026-10-30
