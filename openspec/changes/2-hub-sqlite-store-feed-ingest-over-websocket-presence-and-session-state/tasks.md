@@ -8,9 +8,9 @@ Acceptance criteria (AC) are numbered in the order issue #2 lists them after the
 
 ## 2. Hub
 
-- [ ] 2.1 Add `internal/hub` with the current list, a publish function and an HTTP handler for `GET /sessions` and `GET /sessions/watch` (OD 4) (AC5); verify tests for a fetch, an empty list, a request before the first list, a line per change, and no line without one
-- [ ] 2.2 Serve a slow client the newest list next, without a queue (AC6); verify a test that stops reading, publishes many lists, checks that publishing never waited and that a second client got the newest list meanwhile, then reads the newest list
-- [ ] 2.3 Serve the golden fixtures in `testdata/feed/claude-code/` unchanged (AC1, OD 5); verify a test that compares every field, and one with unseen content under `raw`; the existing import-boundary test covers the new package
+- [x] 2.1 Add `internal/hub` with the current list, a publish function and an HTTP handler for `GET /sessions` and `GET /sessions/watch` (OD 4) (AC5); verify tests for a fetch, an empty list, a request before the first list, a line per change, and no line without one
+- [x] 2.2 Serve a slow client the newest list next, without a queue (AC6); verify a test that stops reading, publishes many lists, checks that publishing never waited and that a second client got the newest list meanwhile, then reads the newest list
+- [x] 2.3 Serve the golden fixtures in `testdata/feed/claude-code/` unchanged (AC1, OD 5); verify a test that compares every field, and one with unseen content under `raw`; the existing import-boundary test covers the new package
 
 ## 3. Daemon
 
