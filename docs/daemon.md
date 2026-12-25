@@ -16,6 +16,8 @@ Log lines and errors go to stderr. If another process already listens on the hoo
 - `/proc/<pid>/stat`, to check that a registry entry's process is live (Linux only for now).
 - The hook log, `$XDG_RUNTIME_DIR/aphelion/hooks/claude-code/<sessionId>.jsonl`. The daemon writes it from hooks and never prunes it. Without `XDG_RUNTIME_DIR` it is `aphelion-<uid>/hooks/claude-code/` under the system temp directory.
 
+At start the daemon creates each folder of the hook log, from `aphelion` or `aphelion-<uid>` down, with mode 0700. If one already exists and is a symbolic link, belongs to another user or is open to group or others, the daemon refuses to start and names it, for example `aphelion: hook log directory: /tmp/aphelion-1000 is owned by user 1001, not 1000` (draft ADR 0026). Another user on the machine can create that folder under the shared temp directory first. Remove the folder, with root's help if it is not yours, or set `XDG_RUNTIME_DIR`, which a systemd login does.
+
 ## Hooks
 
 The daemon listens on `127.0.0.1:18787` with no authentication and receives Claude Code `http` hooks at `POST /hooks/claude-code` (ADR 0014). It answers every hook with an empty 200, which Claude Code reads as no decision, so a hook never changes what a session does. A request whose `Content-Type` is not `application/json`, which Claude Code always sends, gets a 415 and is not recorded, so a web page cannot post hooks without a CORS preflight. Each record keeps only the time, event, session id, tool name and notification type; tool input and prompt text are never stored.

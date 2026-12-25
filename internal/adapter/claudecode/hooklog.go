@@ -3,6 +3,8 @@ package claudecode
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -42,6 +44,45 @@ func DefaultHookDir() string {
 	return filepath.Join(os.TempDir(), productDir+"-"+strconv.Itoa(os.Getuid()), hooksDir, agentName)
 }
 
+// PrepareHookDir creates dir, the hook log directory as DefaultHookDir gives
+// it, and checks that no other user can reach it. Each folder from aphelion,
+// or aphelion-<uid>, down to dir must be a directory, not a symbolic link,
+// owned by this user, with no permission for group or others; a missing one
+// is created so. Otherwise the error names the folder (requirement "Hook log
+// directory is private to the user", draft ADR 0026). Once the top folder is
+// private nobody else can change what is inside it, so the check holds while
+// the daemon runs.
+func PrepareHookDir(dir string) error { return prepareHookDir(dir, os.Getuid()) }
+
+// prepareHookDir is PrepareHookDir for the user uid, so that a test can
+// check folders against another user.
+func prepareHookDir(dir string, uid int) error {
+	hooks := filepath.Dir(dir)
+	for _, d := range []string{filepath.Dir(hooks), hooks, dir} {
+		if err := os.Mkdir(d, hookDirPerm); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		fi, err := os.Lstat(d)
+		if err != nil {
+			return err
+		}
+		owner, known := fileOwner(fi)
+		switch {
+		case fi.Mode()&fs.ModeSymlink != 0:
+			return fmt.Errorf("hook log directory: %s is a symbolic link", d)
+		case !fi.IsDir():
+			return fmt.Errorf("hook log directory: %s is not a directory", d)
+		case !known:
+			return fmt.Errorf("hook log directory: cannot tell who owns %s", d)
+		case owner != uid:
+			return fmt.Errorf("hook log directory: %s is owned by user %d, not %d", d, owner, uid)
+		case fi.Mode().Perm()&^hookDirPerm != 0:
+			return fmt.Errorf("hook log directory: %s has mode %v, open to group or others", d, fi.Mode().Perm())
+		}
+	}
+	return nil
+}
+
 // hookRecord is one line of a session's hook log. It holds the five fields
 // the requirement "Hook log stores no tool input and no prompt text" allows,
 // and nothing else of the hook body.
@@ -62,11 +103,10 @@ func hookLogName(sessionID string) string {
 
 // appendHookRecord adds one record to its session's hook log in dir. The
 // hook log directory is aphelion's own, outside the Claude Code directory, so
-// it is written with os rather than through the read-only Claude fs.FS.
+// it is written with os rather than through the read-only Claude fs.FS. dir
+// is never created here: PrepareHookDir made and checked it at start, and a
+// folder created later could be another user's (draft ADR 0026).
 func appendHookRecord(dir string, r hookRecord) error {
-	if err := os.MkdirAll(dir, hookDirPerm); err != nil {
-		return err
-	}
 	b, err := json.Marshal(r)
 	if err != nil {
 		return err
