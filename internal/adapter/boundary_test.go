@@ -20,6 +20,9 @@ const (
 	// hub must import no adapter (requirement "Sessions are served as
 	// unchanged feed events"); the test fails if it did not read it.
 	hub = module + "/internal/hub"
+	// tui must import no adapter either (requirement "The TUI reads only the
+	// hub"); the test fails if it did not read it.
+	tui = module + "/internal/tui"
 	// moduleDir is the module root relative to this package's directory,
 	// where go test runs the test.
 	moduleDir = "../.."
@@ -77,8 +80,10 @@ func TestOnlyCommandImportsAdapters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !checked[hub] {
-		t.Errorf("did not read the Go files of %s", hub)
+	for _, pkg := range []string{hub, tui} {
+		if !checked[pkg] {
+			t.Errorf("did not read the Go files of %s", pkg)
+		}
 	}
 }
 

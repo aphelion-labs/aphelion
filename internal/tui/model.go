@@ -1,0 +1,242 @@
+package tui
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/aphelion-labs/aphelion/internal/feed"
+	"github.com/aphelion-labs/aphelion/internal/session"
+)
+
+// state is what the screen knows about the hub.
+type state int
+
+const (
+	starting state = iota // before the first answer: only the header
+	hubOff                // XDG_RUNTIME_DIR is not set (drawing F)
+	noDaemon              // nothing answers on the socket (drawing D)
+	stopped               // the connection ended (drawing E)
+	listing               // the newest list from the hub (drawings A, B and H)
+)
+
+// statusWaiting is the bare status the daemon passes through for a registry
+// wait without a reason (daemon requirement "Registry statuses without a rule
+// pass through"); internal/session names only the waits with a reason.
+const statusWaiting = "waiting"
+
+// Groups of the row order, first to last (owner decision 2, issue #9,
+// 2026-12-25; requirement "Rows are ordered by need").
+const (
+	needWaiting = iota
+	needWorking
+	needCustom
+	needIdleLong
+	needIdle
+	needExited
+)
+
+// need returns the group of a status word, as the hub serves it.
+func need(status string) int {
+	switch {
+	case status == statusWaiting || strings.HasPrefix(status, session.StatusWaitingPrefix):
+		return needWaiting
+	case status == session.StatusWorking:
+		return needWorking
+	case status == session.StatusIdleLong:
+		return needIdleLong
+	case status == session.StatusIdle:
+		return needIdle
+	case status == session.StatusExited:
+		return needExited
+	}
+	// Every other word, the daemon's "unknown" too, is custom (requirement
+	// "Statuses aphelion does not know are marked as custom").
+	return needCustom
+}
+
+// keyMap holds every key the TUI answers to; the help is drawn from it.
+type keyMap struct{ next, prev, help, quit key.Binding }
+
+// keys are the keys of requirement "Keys", and no others (owner decision 8,
+// issue #9, 2026-12-25).
+var keys = keyMap{
+	next: key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("", "next session")),
+	prev: key.NewBinding(key.WithKeys("k", "up"), key.WithHelp("", "previous session")),
+	help: key.NewBinding(key.WithKeys("?"), key.WithHelp("", "show or hide this help")),
+	quit: key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("", "quit")),
+}
+
+// row is one session, with every string from the hub already cleaned.
+type row struct {
+	id                     string
+	name, status, activity string // status carries the custom mark
+	folder, branch         string
+	facts                  []string
+	need                   int
+	started                time.Time
+}
+
+// Model is the session list. Each list from the hub replaces the one before;
+// between lists it keeps only the selection and the connection state
+// (design D2).
+type Model struct {
+	follow func() tea.Msg // follows the hub until the context ends
+	msgs   <-chan tea.Msg // what follow tells
+	home   string         // shown as ~ at the start of a folder
+	width  int
+	height int
+	state  state
+	rows   []row  // in the order of requirement "Rows are ordered by need"
+	sel    int    // index of the selected row
+	selID  string // session_id of the selected row
+	help   bool   // the key help is shown
+	err    error  // why the program stopped by itself
+}
+
+// New returns the list of the hub at sock, the path of its socket, or "" when
+// XDG_RUNTIME_DIR is not set. It follows the hub until ctx ends. home is the
+// user's home folder, or "".
+func New(ctx context.Context, sock, home string) Model {
+	msgs := make(chan tea.Msg)
+	return Model{
+		follow: func() tea.Msg { follow(ctx, sock, msgs); return nil },
+		msgs:   msgs,
+		home:   home,
+	}
+}
+
+// Run shows the list of the hub at sock on the terminal until the user
+// leaves.
+func Run(sock, home string) error {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	final, err := tea.NewProgram(New(ctx, sock, home)).Run()
+	if err != nil {
+		return err
+	}
+	if m, ok := final.(Model); ok {
+		return m.err
+	}
+	return nil
+}
+
+// Init starts following the hub.
+func (m Model) Init() tea.Cmd { return tea.Batch(m.follow, m.next) }
+
+// next waits for what the hub's connection tells next.
+func (m Model) next() tea.Msg {
+	msg, ok := <-m.msgs
+	if !ok {
+		return nil
+	}
+	return msg
+}
+
+// Update handles the hub's lists and states, keys and the terminal's size.
+// Nothing else redraws the screen; there is no timer (owner decision 5,
+// issue #9, 2026-12-25).
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+	case tea.KeyPressMsg:
+		switch {
+		case key.Matches(msg, keys.quit):
+			return m, tea.Quit
+		case key.Matches(msg, keys.help):
+			m.help = !m.help
+		case !m.hasList():
+		case key.Matches(msg, keys.next):
+			m.move(1)
+		case key.Matches(msg, keys.prev):
+			m.move(-1)
+		}
+	case listMsg:
+		m.state = listing
+		m.setList(msg.Sessions)
+		return m, m.next
+	case stateMsg:
+		m.state = state(msg)
+		m.setList(nil)
+		return m, m.next
+	case errMsg:
+		m.err = msg.err
+		return m, tea.Quit
+	}
+	return m, nil
+}
+
+// hasList reports whether the screen shows sessions.
+func (m Model) hasList() bool { return m.state == listing && len(m.rows) > 0 }
+
+// active returns the keys the current screen answers to, in the order of
+// the help.
+func (m Model) active() []key.Binding {
+	if m.hasList() {
+		return []key.Binding{keys.next, keys.prev, keys.help, keys.quit}
+	}
+	return []key.Binding{keys.help, keys.quit}
+}
+
+// move moves the selection by d rows, stopping at either end.
+func (m *Model) move(d int) {
+	m.sel = min(max(m.sel+d, 0), len(m.rows)-1)
+	m.selID = m.rows[m.sel].id
+}
+
+// setList replaces the rows with evs. The selection stays on its session; if
+// that session left, it moves to the row now at the same position, or to the
+// last row (requirement "The selection stays on its session").
+func (m *Model) setList(evs []feed.Event) {
+	rows := make([]row, 0, len(evs))
+	for _, ev := range evs {
+		rows = append(rows, m.newRow(ev))
+	}
+	// Stable, so sessions that tie stay in the hub's session_id order.
+	slices.SortStableFunc(rows, func(a, b row) int {
+		return cmp.Or(cmp.Compare(a.need, b.need), a.started.Compare(b.started))
+	})
+	m.rows = rows
+	i := slices.IndexFunc(rows, func(r row) bool { return r.id == m.selID })
+	if i < 0 {
+		i = min(m.sel, len(rows)-1)
+	}
+	m.sel, m.selID = max(i, 0), ""
+	if len(rows) > 0 {
+		m.selID = rows[m.sel].id
+	}
+}
+
+// newRow cleans every string of ev that the screen shows.
+func (m Model) newRow(ev feed.Event) row {
+	r := row{
+		id: ev.SessionID, name: clean(ev.Name), status: clean(ev.Status),
+		folder: clean(ev.CWD), branch: clean(ev.Branch), need: need(ev.Status),
+	}
+	if r.need == needCustom {
+		r.status = markCustom + r.status
+	}
+	if ev.Activity != nil {
+		r.activity = ev.Activity.Action
+		if ev.Activity.Target != "" {
+			r.activity += " " + ev.Activity.Target
+		}
+		r.activity = clean(r.activity)
+	}
+	if m.home != "" && (ev.CWD == m.home || strings.HasPrefix(ev.CWD, m.home+"/")) {
+		r.folder = markHome + clean(strings.TrimPrefix(ev.CWD, m.home))
+	}
+	for _, f := range ev.StatusFacts {
+		r.facts = append(r.facts, clean(f))
+	}
+	if ev.StartedAt != nil {
+		r.started = *ev.StartedAt
+	}
+	return r
+}

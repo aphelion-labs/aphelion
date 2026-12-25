@@ -2,7 +2,7 @@
 
 aphelion is a shared workspace for teams of coding agents and the people who run them. It shows what every agent session on a project is doing, across people and machines, and lets you ask a session a question without interrupting it. Agents share a knowledge graph of decisions and facts that they read and write as they work. It all lives in an agents-first terminal UI that runs beside tmux, next to a read-only view of the project's GitHub issues and pull requests. aphelion is agent-neutral: Claude Code is supported first and opencode next.
 
-**Status: pre-alpha.** Only `aphelion daemon` runs: it writes the state of this machine's Claude Code sessions to stdout as NDJSON, and its hub serves that state to local programs over a private Unix socket ([docs/daemon.md](docs/daemon.md)).
+**Status: pre-alpha.** `aphelion daemon` writes the state of this machine's Claude Code sessions to stdout as NDJSON, and its hub serves that state to local programs over a private Unix socket ([docs/daemon.md](docs/daemon.md)). `aphelion tui` shows that state as a live list of this machine's sessions, with why each has its status ([docs/tui.md](docs/tui.md)).
 
 ## How the project is run
 
