@@ -1,6 +1,6 @@
 ---
 title: "People edit code inside aphelion, in their own Neovim, beside their agents"
-status: proposed
+status: accepted
 date: 2026-12-25
 deciders: product owner
 consulted: Claude research and prototype 2026-12-25
@@ -70,14 +70,17 @@ Movement follows vim: `j`, `k`, `gg`, `G` and `/` in lists, `]w` and `[w` for th
 - The keys that are special to aphelion are always visible on screen.
 - Not used: `alt-w`, `alt-f` and `alt-t`, because Claude Code uses them, and `alt-c`, because `c` means copy to most people.
 
+### tmux, Neovim and closing
+
+The owner's answers of 2026-12-25 to the questions this record had left open:
+
+- **tmux and Neovim are required for the window.** Without either, `aphelion tui` does not start and says what to install. There is no reduced version, because little of the window is left without them. This replaces the fallback of ADR 0007.
+- Everything else needs neither: the daemon, the hub, and later the MCP tools. A machine that only runs agents needs only the binary.
+- **aphelion runs a tmux server of its own**, with no prefix key. It works inside and outside the user's tmux, and it cannot touch the user's tmux setup or sessions. The price is that a session in the user's own tmux cannot be moved into aphelion's window.
+- **Agents and editors keep running when the window closes**, and opening aphelion again returns to them. Quitting on purpose says what is still running and asks.
+- **No popup in the first version.** It opened the board over other work, and that work now happens inside aphelion.
+
 ### Open decisions
-
-For the owner to answer with this record. Each has a recommendation.
-
-1. **Which tmux server.** Recommended: a server of aphelion's own, with no prefix key, as in the prototype. It works inside and outside the user's tmux, and it cannot touch the user's tmux setup or sessions. The price is that a session in the user's own tmux cannot be moved into aphelion's window.
-2. **What happens to agents when the window closes.** Recommended: they and the editors keep running, and opening aphelion again returns to them. Quitting on purpose says what is still running and asks.
-3. **Without tmux or Neovim.** Recommended: the list works as it does today, and says what is missing for the rest. This replaces the fallback of ADR 0007, which started `claude` in the foreground.
-4. **The popup of ADR 0007.** Recommended: not in the first version. It opened the board over other work, and that work now happens inside aphelion.
 
 Left to the specs, each to be answered by the owner there:
 
@@ -86,6 +89,8 @@ Left to the specs, each to be answered by the owner there:
 - `alt-n` replaces the editor used last, which can break up two sessions that are shown side by side.
 - Where the details of a session go, now that code takes the place that the draft for #72 gave them.
 - What opening a teammate's session on another machine shows.
+- The oldest versions of tmux and Neovim that work, taken from the features the window uses.
+- Which key jumps to a session that was started outside aphelion. In ADR 0007 that was `enter`, which now opens the session's code.
 - Copying from Neovim to the system clipboard through two tmux servers. In the prototype it did not reach the outer tmux.
 
 ### What this changes in ADR 0007
@@ -94,9 +99,10 @@ Left to the specs, each to be answered by the owner there:
 |---|---|
 | The board as a view beside tmux and an editor | Replaced: the board, the code and the agent share one window |
 | Launch in a new tmux window | Replaced: the agent starts in aphelion's window |
-| Fallback without tmux, and the popup | Open decisions 3 and 4 above |
-| Jump to one's own session | Stands, for sessions started outside aphelion |
-| tmux as a dependency | Stands. Neovim becomes one too, for editing |
+| Fallback without tmux | Replaced: tmux and Neovim are required for the window |
+| Popup | Dropped from the first version |
+| Jump to one's own session | Stands, for sessions started outside aphelion, on another key than `enter` |
+| tmux as a dependency for jump and popup | Extended: tmux and Neovim, for the whole window |
 | Agents first, read-only issues and pull requests, ask, status line, in-session tools, vim-style keys | Stand |
 | No hosting of terminals by aphelion, no pane management of its own, no ticket store | Stand: tmux hosts the terminals and splits the panes |
 
@@ -106,7 +112,8 @@ Left to the specs, each to be answered by the owner there:
 - Good, because Neovim and tmux do most of the work, so little code is added.
 - Good, because the daemon and the hub do not change: the window is one more client (ADR 0009).
 - Bad, because the audience is now people who use vim. The owner accepts this: everyone who will use aphelion does.
-- Bad, because aphelion depends on a second program, and the user installs it.
+- Good, because there is no reduced version of the window to build and test.
+- Bad, because the window needs two programs that the user installs. The session list, which runs without them today, will need them too.
 - Bad, because aphelion, tmux, Neovim and the agent compete for the same keys.
 - Bad, because small terminals are tight. In the prototype, 80x24 leaves about 12 lines of code, and two editors at 120 columns get 39 columns each.
 - Bad, because a session started outside aphelion cannot be answered inside it.
@@ -115,6 +122,7 @@ Left to the specs, each to be answered by the owner there:
 
 - Tests run the window on a tmux server of their own and check: a session's unsaved edit is still there after switching to another and back, every key of the table above, and that quitting with unsaved edits asks first.
 - A test checks that no file of the user's Neovim or tmux configuration changes.
+- Tests check that without tmux or Neovim `aphelion tui` names what is missing, and that the daemon starts without both.
 - Each key in the code comes from the user's settings or from the table above.
 
 ## Pros and cons of the options

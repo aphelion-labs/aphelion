@@ -20,25 +20,25 @@ Teams whose members sit at separate computers, each with their own agent plan, w
 
 **Puts issues and pull requests beside the agents.** A read-only panel shows the project's GitHub issues and pull requests next to the sessions working on them. GitHub Issues stays the ticket system [0004, 0007].
 
-## How you use it: a TUI beside tmux
+## How you use it: one window for agents and code
 
-The terminal UI is a workplace you use while doing your own work, not a window you tab to now and then [0007]. It leans on tmux for everything tmux already does:
+The terminal UI is where you work, not a window you tab to now and then [0007]. The sessions, your code and the agent are side by side, and everything works from the keyboard with vim-style keys that you can change [0022]:
 
-- The board lists agents first, with issues and pull requests alongside. Navigation is vim-style.
-- Jump: press enter on one of your own sessions and tmux switches to its pane.
-- Launch: start a ticket and a new tmux window opens running `claude` in that ticket's worktree.
-- Popup: a tmux key binding opens the board over whatever you are doing, and one key closes it.
+- The board lists agents first, with issues and pull requests alongside [0007].
+- Code: open a session and its worktree opens in your own Neovim, with your own setup. Several sessions can be open side by side, and each keeps its files and unsaved edits while you look at another [0022].
+- Agent: the session's agent runs below its code, and you answer it there. One key takes you to the next session that waits for you [0022].
+- Launch: you normally start agents from inside aphelion. Sessions you started elsewhere still appear on the board, and you can jump to their tmux pane [0007, 0022].
 - Status line: a segment in every Claude Code session shows the team's state.
 - In-session tools: a skill and an MCP tool let your own agent ask the hub what the team is doing.
 
-Without tmux you can still launch a session; the TUI pauses while it runs in the foreground. Jump and popup need tmux, so tmux is a v1 dependency [0007].
+The window needs tmux, which arranges it, and Neovim. aphelion runs a tmux server of its own and changes neither your tmux nor your Neovim setup. The daemon and the hub need neither program [0022].
 
 ## The parts
 
 - A daemon on each machine observes local agent sessions through one adapter per agent. For Claude Code the adapter reads the session registry, the transcript and aphelion's hooks. It sends events in aphelion's own agent-neutral format, so the hub and the TUI never parse agent internals [0008, 0009]. A daemon is useful on its own machine before any hub exists.
 - The hub collects events from every daemon, computes the overlap view and owns the knowledge base, a SQLite database [0005, 0006, 0009].
 - The TUI, the MCP tools and the command line are clients of the hub.
-- All of it ships as one static Go binary with no runtime to install [0002].
+- All of it ships as one static Go binary with no runtime to install [0002]. The TUI also uses the tmux and the Neovim on your machine [0022].
 
 ## Where it runs
 
@@ -51,6 +51,7 @@ How daemons connect to the hub, and how they authenticate, is still an open deci
 ## What it deliberately is not
 
 - Not a terminal multiplexer. aphelion hosts no terminals and manages no panes or scrollback; tmux does that [0007].
+- Not an editor of its own. You edit in your own Neovim, and aphelion opens it in the right place [0022].
 - Not a ticket system. GitHub Issues holds the tickets, and nothing in the TUI writes to them [0004, 0007].
 - No file locks or claims. Each agent works on its own branch in its own worktree. A pre-push hook refuses a push only when main changed the same files since the branch began, and the agent rebases. No agent ever picks a lease duration [0005].
 - No Kafka or other message broker. A broker is an extra service to run for a few messages a minute, against the single-binary goal [0009].
