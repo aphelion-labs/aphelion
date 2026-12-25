@@ -98,17 +98,19 @@ func statusOf(e registryEntry, question *toolCall, h hookFacts) (string, []sessi
 	}
 }
 
-// clearedAt is when the newest registry status seen that is not waiting
-// began, in unix ms: the one in e, or else the one remembered in prev, the
-// session's entry at the last snapshot. Facts older than it stay cleared when
-// the registry says waiting again (requirement "Waiting facts are cleared by
-// later observations"). A status that came and went between two snapshots was
-// never seen, so it clears nothing.
+// clearedAt is when the last registry status seen that is not waiting began,
+// in unix ms: the one in e, or else the one remembered in prev, the session's
+// entry at the last snapshot. Facts older than it stay cleared when the
+// registry says waiting again (requirement "Waiting facts are cleared by later
+// observations"). It is the last one seen, not the one with the latest time,
+// so a clock stepped back clears only until the next status change (owner
+// decision, 2026-12-25, issue #45). A status that came and went between two
+// snapshots was never seen, so it clears nothing.
 func clearedAt(prev, e registryEntry) int64 {
 	if e.Status == registryWaiting {
 		return prev.ClearedAt
 	}
-	return max(prev.ClearedAt, e.StatusUpdatedAt)
+	return e.StatusUpdatedAt
 }
 
 // exitedStatus is the status of a session with no live registry entry

@@ -399,6 +399,31 @@ func TestSnapshotClearedFactStaysCleared(t *testing.T) {
 	}
 }
 
+// TestSnapshotClockSteppedBack is the scenario "Clock stepped back": a
+// question asked after the status that followed the step is open, though an
+// earlier status carries a later time.
+func TestSnapshotClockSteppedBack(t *testing.T) {
+	hookDir := t.TempDir()
+	s, m := recordedSource(t, hookDir)
+	registry := func(status, hms string) {
+		t.Helper()
+		setRegistry(t, m, "sessions/4301.json", map[string]any{
+			"status": status, "statusUpdatedAt": at(t, "2026-10-17T"+hms+"Z").UnixMilli(),
+		})
+		snapshot(t, s, testWithin)
+	}
+	registry(registryIdle, "15:00:00")
+	registry(registryBusy, "14:05:00")
+	r := hook(t, "14:06:00", hookPreToolUse, askUserQuestionTool, "")
+	r.SessionID = idWorker
+	if err := appendHookRecord(hookDir, r); err != nil {
+		t.Fatal(err)
+	}
+	if got := snapshot(t, s, testWithin)[idWorker]; got.Status != session.StatusWaitingQuestion {
+		t.Errorf("status %q (facts %q), want %q", got.Status, got.StatusFacts, session.StatusWaitingQuestion)
+	}
+}
+
 // TestSnapshotExitAfterRetention: a session that exits when its transcript was
 // last written before the retention window, or never, is listed once as exited
 // with its registry and transcript facts, and then dropped.

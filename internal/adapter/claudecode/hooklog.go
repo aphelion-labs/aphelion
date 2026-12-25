@@ -135,7 +135,7 @@ type hookFacts struct {
 
 // hookFactsOf folds a session's hook records, oldest first. A PostToolUse,
 // PostToolUseFailure, Stop or UserPromptSubmit hook clears every fact before
-// it, and so does cleared, the start of the newest registry status that was
+// it, and so does cleared, the start of the last registry status seen that was
 // not waiting, for question and permission facts: approving a prompt flips the
 // registry to busy long before the tool's PostToolUse (requirement "Waiting
 // facts are cleared by later observations").
