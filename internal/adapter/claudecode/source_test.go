@@ -138,8 +138,9 @@ func TestSnapshotAfterRetention(t *testing.T) {
 }
 
 // TestSnapshotProcessExits is the scenario "Process exits": a live session's
-// registry entry disappears, it is listed as exited with one ended event, and
-// once the window passes it is dropped with no further event. An unregistered
+// registry entry disappears, it is listed as exited with one ended event and
+// no other event on every snapshot to the end of the window, and once the
+// window passes it is dropped with no further event. An unregistered
 // session is reported once as ended.
 func TestSnapshotProcessExits(t *testing.T) {
 	s, m := recordedSource(t, testHookDir)
@@ -157,6 +158,18 @@ func TestSnapshotProcessExits(t *testing.T) {
 	}
 	if evs[0].Name != "perm-demo" || evs[0].PID != 4266 {
 		t.Errorf("exited session lost its registry identity: %+v", evs[0])
+	}
+
+	// The window ends exitedRetention after testWritten; that instant is
+	// still inside it.
+	for now := at(t, testWithin); !now.After(at(t, testWritten).Add(exitedRetention)); now = now.Add(time.Second) {
+		list := s.mustSnapshot(t, now.Format(time.RFC3339))
+		if evs := d.Next(list, now); len(evs) != 0 {
+			t.Fatalf("at %s: events %+v", now, evs)
+		}
+		if !slices.ContainsFunc(list, func(s session.Session) bool { return s.ID == idPerm }) {
+			t.Fatalf("at %s: no longer listed", now)
+		}
 	}
 
 	list = s.mustSnapshot(t, testAfter)
