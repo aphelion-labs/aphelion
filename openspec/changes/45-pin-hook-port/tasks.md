@@ -1,6 +1,6 @@
 # Tasks
 
-Every item of issue #45 is fixed with a regression test, or kept with its limit documented after the owner accepts it (acceptance criterion 1). Tasks 4.x and 5.x follow the recommendations of OD 1 and OD 2 in design.md; if the owner picks another option, they change before implementation.
+Every item of issue #45 is fixed with a regression test, or kept with its limit documented after the owner accepts it (acceptance criterion 1). The owner answered the open decisions on 2026-12-25: OD 1 (a), OD 2 (a), OD 3 (b), recorded in design.md; tasks 2.2, 4.x and 5.x follow them.
 
 ## 1. Hook log directory is private (item 1, D1, draft ADR 0026)
 
@@ -43,5 +43,5 @@ Every item of issue #45 is fixed with a regression test, or kept with its limit 
 
 ## Workflow follow-up
 
-- The owner answers OD 1, OD 2 and OD 3 and accepts or changes draft ADRs 0026 and 0027 before implementation.
+- The owner accepts or changes draft ADRs 0026 and 0027 (OD 1, OD 2 and OD 3 were answered on 2026-12-25).
 - Archive the change in the same pull request with `openspec archive` (ADR 0004), through issue-finish.

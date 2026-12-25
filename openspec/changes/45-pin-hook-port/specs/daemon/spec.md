@@ -47,7 +47,7 @@ The hook receiver SHALL answer a request whose `Host` header is not exactly the 
 
 ### Requirement: Hook bodies are limited in size
 
-The hook receiver SHALL answer a hook body larger than 10 MB with 413 and record nothing. Owner decision (2026-12-24, issue #45): in 208 local Claude Code transcripts the largest tool result was 0.49 MB, so 10 MB leaves about 20 times the largest real event; the limit only protects the daemon's memory. Open decision: whether 10 MB means 10,000,000 or 10,485,760 bytes.
+The hook receiver SHALL answer a hook body larger than 10 MB with 413 and record nothing. Owner decision (2026-12-24, issue #45): in 208 local Claude Code transcripts the largest tool result was 0.49 MB, so 10 MB leaves about 20 times the largest real event; the limit only protects the daemon's memory. 10 MB means 10,485,760 bytes (owner decision, 2026-12-25, issue #45).
 
 #### Scenario: Body over the limit
 
@@ -71,7 +71,7 @@ The `aphelion daemon` subcommand SHALL stop on a termination signal (SIGTERM) ex
 
 ### Requirement: A stalled reader does not hold the daemon at exit
 
-When the daemon is interrupted or terminated while a write to standard output is blocked because the reader stopped reading, it SHALL exit without waiting for the reader. A pipe takes a write of up to `PIPE_BUF` bytes whole or not at all (pipe(7)), so only a line longer than `PIPE_BUF` can then be cut, and only the last line. Open decision (issue #45, design.md OD 2): accept this limit and document it.
+When the daemon is interrupted or terminated while a write to standard output is blocked because the reader stopped reading, it SHALL exit without waiting for the reader. A pipe takes a write of up to `PIPE_BUF` bytes whole or not at all (pipe(7)), so only a line longer than `PIPE_BUF` can then be cut, and only the last line. Owner decision (2026-12-25, issue #45): this limit is accepted and documented.
 
 #### Scenario: Stalled reader, short line
 
@@ -134,7 +134,7 @@ The daemon SHALL receive Claude Code `http` hooks and answer each with an empty 
 
 ### Requirement: Waiting facts are cleared by later observations
 
-An open question or permission fact SHALL be cleared by a later `PostToolUse`, `PostToolUseFailure`, `Stop` or `UserPromptSubmit` hook for the session, or by a registry status newer than the fact that is not `waiting` (ADR 0008). That registry status SHALL be the last one the daemon saw that is not `waiting`, even when one seen before it carries a later time, so a clock that steps back does not keep clearing facts recorded after the next status change (issue #45, design.md OD 1).
+An open question or permission fact SHALL be cleared by a later `PostToolUse`, `PostToolUseFailure`, `Stop` or `UserPromptSubmit` hook for the session, or by a registry status newer than the fact that is not `waiting` (ADR 0008). That registry status SHALL be the last one the daemon saw that is not `waiting`, even when one seen before it carries a later time, so a clock that steps back does not keep clearing facts recorded after the next status change (owner decision, 2026-12-25, issue #45).
 
 #### Scenario: Question answered
 

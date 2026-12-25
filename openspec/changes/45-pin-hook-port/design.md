@@ -62,6 +62,8 @@ The handler wraps the body in `http.MaxBytesReader` at the limit and answers 413
 
 ## Open decisions
 
+All three were answered by the owner on 2026-12-25 (issue #45): OD 1 (a), OD 2 (a), OD 3 (b). The options are kept below for the record.
+
 ### OD 1. A clock that steps back (item 4)
 
 | Option | What it does | Cost |
@@ -71,6 +73,8 @@ The handler wraps the body in `http.MaxBytesReader` at the limit and answers 413
 | (c) | Order facts by when the daemon saw them, not by time | Breaks "Permission approved before a slow tool ends": a hook that arrives between the registry change and the next snapshot would be cleared |
 
 Recommendation: (a). It is as small as (b), and it removes the common case, a new prompt after the step. The delta spec is written for (a); for (b) the MODIFIED "Waiting facts are cleared by later observations" and its scenario "Clock stepped back" are dropped.
+
+Decided: (a), owner, 2026-12-25. Fix the common case, document the rest.
 
 ### OD 2. A cut last line on exit (item 5)
 
@@ -82,11 +86,15 @@ Recommendation: (a). It is as small as (b), and it removes the common case, a ne
 
 Recommendation: (a). No bytes already written can be taken back, so every fix trades a cut line for a slow or blocked stop, and the reader has stopped reading anyway. The delta spec is written for (a) as the ADDED "A stalled reader does not hold the daemon at exit". For (b) or (c) that requirement changes, and (b) needs the owner to give the time limit.
 
+Decided: (a), owner, 2026-12-25. Accept and document it.
+
 ### OD 3. What 10 MB means
 
 The owner's comment says "10 MB". (a) 10,000,000 bytes, the SI reading. (b) 10,485,760 bytes (10 × 2^20), the usual reading in Go code such as `10 << 20`. The two differ by about 5 %, which does not matter for the owner's reason (about 20 times the largest real event).
 
 Recommendation: (b), because the limit sits next to `http.MaxBytesReader` and Go code writes such sizes as shifts. Either is fine; the code names the choice.
+
+Decided: (b), owner, 2026-12-25. The limit is 10,485,760 bytes (`10 << 20`).
 
 ## Risks / Trade-offs
 
