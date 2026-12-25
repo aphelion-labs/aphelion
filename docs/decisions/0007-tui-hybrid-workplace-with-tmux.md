@@ -43,7 +43,7 @@ Chosen option: 1, because it puts team state in front of developers inside their
 - Fallback without tmux: the TUI launches `claude` in the foreground through Bubble Tea's `ExecProcess`, which pauses the TUI until the command exits. Jump and popup need tmux.
 - tmux is a v1 dependency for jump and popup.
 - Vim-style navigation (j/k, gg/G, h/l, /, ?, enter, esc) is kept because it is cheap. Open decision: the full keymap and whether it is user-configurable in v1.
-- Amended by ADR 0022 (2026-12-25): people also edit code inside aphelion, in their own Neovim, in one window with the board and the agents. Launch, the fallback without tmux and the popup change; ADR 0022 lists what stands.
+- Amended by ADR 0022 (2026-12-25): people also edit code inside aphelion, in their own Neovim, in one window with the board and the agents. Jump, launch, the fallback without tmux and the popup change; ADR 0022 lists how, and what stands.
 
 Rejected and recorded here: a passive observability window, herdr-style PTY hosting and multiplexing, tmux-like pane management, and a built-in ticket store.
 

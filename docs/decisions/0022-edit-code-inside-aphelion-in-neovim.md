@@ -111,8 +111,8 @@ Left to the specs, each to be answered by the owner there:
 - Good, because the sessions, the code and the agents are in one window, and the user answers a waiting agent without leaving it.
 - Good, because Neovim and tmux do most of the work, so little code is added.
 - Good, because the daemon and the hub do not change: the window is one more client (ADR 0009).
-- Bad, because the audience is now people who use vim. The owner accepts this: everyone who will use aphelion does.
 - Good, because there is no reduced version of the window to build and test.
+- Bad, because the audience is now people who use vim. The owner accepts this: everyone who will use aphelion does.
 - Bad, because the window needs two programs that the user installs. The session list, which runs without them today, will need them too.
 - Bad, because aphelion, tmux, Neovim and the agent compete for the same keys.
 - Bad, because small terminals are tight. In the prototype, 80x24 leaves about 12 lines of code, and two editors at 120 columns get 39 columns each.
@@ -120,10 +120,10 @@ Left to the specs, each to be answered by the owner there:
 
 ### Confirmation
 
-- Tests run the window on a tmux server of their own and check: a session's unsaved edit is still there after switching to another and back, every key of the table above, and that quitting with unsaved edits asks first.
+- Tests run the window on a tmux server of their own and check: a session's unsaved edit is still there after switching to another and back, every key named in "Keys", and that quitting with unsaved edits asks first.
 - A test checks that no file of the user's Neovim or tmux configuration changes.
 - Tests check that without tmux or Neovim `aphelion tui` names what is missing, and that the daemon starts without both.
-- Each key in the code comes from the user's settings or from the table above.
+- Each key in the code comes from the user's settings, from "Keys" above, or from the spec of the window.
 
 ## Pros and cons of the options
 
