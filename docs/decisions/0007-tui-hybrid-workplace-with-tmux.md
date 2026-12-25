@@ -44,6 +44,7 @@ Chosen option: 1, because it puts team state in front of developers inside their
 - tmux is a v1 dependency for jump and popup.
 - Vim-style navigation (j/k, gg/G, h/l, /, ?, enter, esc) is kept because it is cheap. Open decision: the full keymap and whether it is user-configurable in v1.
 - Amended by ADR 0022 (2026-12-25): people also edit code inside aphelion, in their own Neovim, in one window with the board and the agents. Jump, launch, the fallback without tmux and the popup change; ADR 0022 lists how, and what stands.
+- Amended by ADR 0033 (2026-12-25): tickets, issues and pull requests are extras for projects that have them. aphelion works without them.
 
 Rejected and recorded here: a passive observability window, herdr-style PTY hosting and multiplexing, tmux-like pane management, and a built-in ticket store.
 

@@ -1,31 +1,33 @@
 # aphelion product overview
 
-This page explains aphelion to someone new to the project. Every statement here comes from an architecture decision record in [docs/decisions/](../decisions/README.md); the ADR numbers in brackets say which one. aphelion is pre-alpha and only the daemon's local session feed runs, so this describes what is being built, not what exists.
+This page explains aphelion to someone new to the project. Every statement here comes from an architecture decision record in [docs/decisions/](../decisions/README.md); the ADR numbers in brackets say which one. aphelion is pre-alpha, so this describes what is being built, not what exists; [README.md](../../README.md) says what works today.
 
 ## Purpose
+
+aphelion is a general-purpose IDE and collaboration tool for people who work with coding agents. It works in any folder with nothing set up: no tickets, git host, specs or branch names are needed, and a project that has them gets more [0033].
 
 When several people each run several coding agents on one project, nobody sees the whole team. Which session is working on what? Which one is stuck waiting for a human? Which branches are changing the same files? What did another session decide yesterday? Claude Code's own cross-session messaging reaches only your own sessions, and reaches other machines only through Remote Control on the same account [0009]. Its memory stays on one machine [0006]. aphelion fills that gap: a shared workspace where people and agents see the team's state and share what they learn.
 
 ## Who it is for
 
-Teams whose members sit at separate computers, each with their own agent plan, working on one repository. Later the same team may include other agents such as opencode, or fully autonomous agents with no human in the loop [0009]. The first team using it works spec-first: specs in the repository, tickets as GitHub issues, one agent per ticket in its own worktree [0004, 0010].
+Anyone who runs several coding agents, alone or in a team whose members sit at separate computers, each with their own agent plan. A project can span several repositories [0033]. Later the same team may include other agents such as opencode, or fully autonomous agents with no human in the loop [0009]. aphelion does not decide how a team plans or approves its work [0033].
 
 ## What it does
 
-**Shows every session.** One row per agent session, across people and machines, with its status, ticket, branch, current activity and an overlap count. A detail pane shows the session's full history [0007]. Status is observed, never inferred: working, waiting: question, waiting: permission, idle, idle 60s+ and exited. Each state carries the facts that produced it, so a "waiting: question" can be trusted enough to act on. The 60 seconds belong to Claude Code, which reports an idle prompt after that long [0008]. The overlap count comes from the hub, which lists the files touched by more than one pushed branch [0005].
+**Shows every session.** One row per agent session, across people and machines, with its status, folder and current activity. In a git repository the row also shows the branch and an overlap count, and the issue it belongs to where one can be found. A detail pane shows the session's full history [0007]. Status is observed, never inferred: working, waiting: question, waiting: permission, idle, idle 60s+ and exited. Each state carries the facts that produced it, so a "waiting: question" can be trusted enough to act on. The 60 seconds belong to Claude Code, which reports an idle prompt after that long [0008]. The overlap count comes from the hub, which lists the files touched by more than one pushed branch [0005].
 
 **Asks a session a question without interrupting it.** From the detail pane you can put a question to another session. The answer comes from a fork of that session, so the session itself keeps working [0007].
 
-**Shares knowledge.** Agents write notes and decisions into a knowledge graph as they work, linked to the files, issues, pull requests and sessions they concern. Every entry records who wrote it and when it held. Nothing is deleted: a newer fact supersedes an older one, and contradictions stay visible. Search combines full-text, vector and graph retrieval, and hooks bring the relevant entries into a session, for example when an agent opens a file that a past decision covers [0006].
+**Shares knowledge.** Agents write notes and decisions into a knowledge graph as they work, linked to the files, sessions, issues or anything else they concern. Every entry records who wrote it and when it held. Nothing is deleted: a newer fact supersedes an older one, and contradictions stay visible. Search combines full-text, vector and graph retrieval, and hooks bring the relevant entries into a session, for example when an agent opens a file that a past decision covers [0006].
 
-**Puts issues and pull requests beside the agents.** A read-only panel shows the project's GitHub issues and pull requests next to the sessions working on them. GitHub Issues stays the ticket system [0004, 0007].
+**Puts issues and pull requests beside the agents.** For a project on GitHub, a read-only panel shows its issues and pull requests next to the sessions working on them. aphelion has no ticket system of its own [0007, 0033].
 
 ## How you use it: one window for agents and code
 
 The terminal UI is where you work, not a window you tab to now and then [0007]. The sessions, your code and the agent are side by side, and everything works from the keyboard with vim-style keys that you can change [0022]:
 
-- The board lists agents first, with issues and pull requests alongside [0007].
-- Code: open a session and its worktree opens in your own Neovim, with your own setup. Several sessions can be open side by side, and each keeps its files and unsaved edits while you look at another [0022].
+- The board lists agents first, with issues and pull requests alongside where the project has them [0007].
+- Code: open a session and its folder opens in your own Neovim, with your own setup. Several sessions can be open side by side, and each keeps its files and unsaved edits while you look at another [0022].
 - Agent: the session's agent runs below its code, and you answer it there. One key takes you to the next session that waits for you [0022].
 - Launch: you normally start agents from inside aphelion. Sessions you started elsewhere still appear on the board, and you answer them in the terminal they run in [0007, 0022].
 - Status line: a segment in every Claude Code session shows the team's state.
@@ -52,8 +54,8 @@ How daemons connect to the hub, and how they authenticate, is still an open deci
 
 - Not a terminal multiplexer. aphelion hosts no terminals and manages no panes or scrollback; tmux does that [0007].
 - Not an editor of its own. You edit in your own Neovim, and aphelion opens it in the right place [0022].
-- Not a ticket system. GitHub Issues holds the tickets, and nothing in the TUI writes to them [0004, 0007].
-- No file locks or claims. Each agent works on its own branch in its own worktree. A pre-push hook refuses a push only when main changed the same files since the branch began, and the agent rebases. No agent ever picks a lease duration [0005].
+- Not a ticket system. aphelion can read a project's issues and never writes them [0007, 0033].
+- No file locks or claims. aphelion shows which branches touch the same files and leaves the rest to the people and agents working on them [0005].
 - No Kafka or other message broker. A broker is an extra service to run for a few messages a minute, against the single-binary goal [0009].
 - No language model inside the knowledge base in v1. Agents write the links themselves; extraction is added only if measurement shows it helps [0006].
 - Not tied to one agent. Claude Code is supported first and opencode second, through the same agent-neutral events [0009].
@@ -61,5 +63,5 @@ How daemons connect to the hub, and how they authenticate, is still an open deci
 ## Read next
 
 - [docs/decisions/](../decisions/README.md) for every decision and the alternatives rejected.
-- [openspec/README.md](../../openspec/README.md) for how specs and tickets fit together.
+- [openspec/README.md](../../openspec/README.md) for how specs and tickets fit together in this project.
 - [CLAUDE.md](../../CLAUDE.md) for the rules agents follow in this repository.

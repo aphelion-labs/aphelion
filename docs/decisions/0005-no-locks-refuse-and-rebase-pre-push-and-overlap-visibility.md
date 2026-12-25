@@ -40,6 +40,7 @@ Chosen option: 1, because no shipping parallel-agent product surveyed implements
 - Open decision: how early agents push, since the hook and the overlap view see only pushed branches.
 - Open decision: whether file-level overlap is too noisy for widely shared files (README, go.mod, schema files).
 - Open decision: main's ruleset beyond squash-only merges, including "require branches to be up to date" (the research advised leaving it off at first) and GitHub's merge queue (available to public repositories owned by an organization).
+- Amended by ADR 0033 (2026-12-25): the pre-push hook and the guard hook are about this project only. In the product, the overlap view compares with the default branch of the repository, whatever its name.
 
 ### Consequences
 

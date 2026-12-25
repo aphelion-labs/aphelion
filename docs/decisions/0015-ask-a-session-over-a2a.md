@@ -16,8 +16,9 @@ The daemon-to-hub channel is not what this decision is about. Daemons sit behind
 
 Owner decisions of 2026-12-25:
 
-- Asking is for questions only. A question never makes the asked session, or its copy, change files or start work, and an agent cannot ask a teammate's agent for a code change. Work starts from a ticket (ADR 0004, ADR 0010).
+- Asking is for questions only. A question never makes the asked session, or its copy, change files or start work, and an agent cannot ask a teammate's agent for a code change. How a team decides what to work on is up to the team (ADR 0033).
 - A2A is chosen for the long term. The owner expects it to be adopted widely and wants aphelion to support it early, so the small number of coding agents that support it today does not count against it.
+- Amended by ADR 0033, on the same day: the first point used to end with "Work starts from a ticket". That is a rule of this project and not of the product, so it was removed.
 - The waiting state is corrected in "Decision outcome". Until this date, this record reported a session that waits on a question as `input-required`.
 
 ## Decision drivers
