@@ -197,22 +197,31 @@ func keyPress(n string) tea.KeyPressMsg {
 // shows it.
 func plain(m Model) string { return ansi.Strip(m.screen()) }
 
-// screenShot holds the newest screen of a running program.
+// screenShot holds the newest screen of a running program, without and with
+// its styles.
 type screenShot struct {
-	mu  sync.Mutex
-	now string
+	mu              sync.Mutex
+	now, withStyles string
 }
 
-func (s *screenShot) set(v string) {
+func (s *screenShot) set(m Model) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.now = v
+	s.withStyles = m.screen()
+	s.now = ansi.Strip(s.withStyles)
 }
 
 func (s *screenShot) get() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.now
+}
+
+// styled is the newest screen with its styles.
+func (s *screenShot) styled() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.withStyles
 }
 
 // wait waits until the screen meets ok and returns it.
@@ -236,8 +245,8 @@ func (s *screenShot) waitText(t *testing.T, text string) string {
 	return s.wait(t, fmt.Sprintf("show %q", text), func(v string) bool { return strings.Contains(v, text) })
 }
 
-// probe is the model with its screen, without styles, recorded after each
-// message, so a test can wait for what the user would see.
+// probe is the model with its screen recorded after each message, so a test
+// can wait for what the user would see.
 type probe struct {
 	Model
 	shot *screenShot
@@ -246,7 +255,7 @@ type probe struct {
 func (p probe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := p.Model.Update(msg)
 	p.Model = next.(Model)
-	p.shot.set(plain(p.Model))
+	p.shot.set(p.Model)
 	return p, cmd
 }
 

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"image/color"
 	"os"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/teatest/v2"
 
@@ -113,6 +116,58 @@ func coloured(screen string) bool {
 // onLight is m after the terminal reported a light background.
 func onLight(m Model) Model { return update(m, tea.BackgroundColorMsg{Color: color.White}) }
 
+// theme is a terminal's text colour and background, as issue #84 measured
+// them.
+type theme struct{ text, background color.Color }
+
+var (
+	latte          = theme{lipgloss.Color("#4C4F69"), lipgloss.Color("#EFF1F5")} // Catppuccin Latte
+	nord           = theme{lipgloss.Color("#D8DEE9"), lipgloss.Color("#2E3440")}
+	solarizedLight = theme{lipgloss.Color("#657B83"), lipgloss.Color("#FDF6E3")}
+)
+
+// reported is m on a true-colour terminal after it reported the colours of
+// th.
+func reported(m Model, th theme) Model {
+	m = update(m, tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
+	m = update(m, tea.ForegroundColorMsg{Color: th.text})
+	return update(m, tea.BackgroundColorMsg{Color: th.background})
+}
+
+// fgOf is the foreground parameters the screen writes for c.
+func fgOf(c color.Color) string {
+	r := rgbaOf(c)
+	return fmt.Sprintf("38;2;%d;%d;%d", r.R, r.G, r.B)
+}
+
+// The quiet texts of drawing A with no row selected: idle, idle 60s+ and
+// exited rows, and the labels, the folder, the branch and the key hint of the
+// details of the first row.
+var (
+	quietRows  = []string{"Nightly dependency au…", "idle 60s+", "old-port-test", "exited"}
+	quietWords = []string{labelRunning, labelWhy, labelFolder, labelBranch, "…work/aphelion/.worktrees/9-tui-list", "9-tui-live-list-of-the-sessions-on-…", "? keys · q quit"}
+)
+
+// checkQuiet fails unless every quiet text of drawing A, and the lines, are
+// on scr, drawn in fg ("" for the normal text colour) and not bold.
+func checkQuiet(t *testing.T, scr, fg string) {
+	t.Helper()
+	for _, text := range append(append([]string{lineV}, quietRows...), quietWords...) {
+		if !strings.Contains(ansi.Strip(scr), text) {
+			t.Errorf("%q is not on screen", text)
+			continue
+		}
+		if fg != "" {
+			lookAt(t, scr, text)
+		}
+		for _, s := range segments(scr) {
+			if s.text == text && (s.fg != fg || s.bold) {
+				t.Errorf("%q drawn %+v, want %q and not bold", text, s.look, fg)
+			}
+		}
+	}
+}
+
 // The waiting statuses of drawing A, in the list and in the details.
 var waitingWords = []string{"permission", "question", "Waiting for your permission"}
 
@@ -140,30 +195,189 @@ func TestAmber(t *testing.T) {
 	}
 }
 
-// Idle, idle 60s+ and exited rows are faint with no colour; selected, the
-// row's mark and name are teal and not faint, and its status stays faint
-// (requirement "Grey is for what is quiet", AC2).
-func TestGrey(t *testing.T) {
-	m := listed(smallW, smallH, drawn()...)
-	for _, text := range []string{"Nightly dependency au…", "idle 60s+", "old-port-test", "exited"} {
-		if l := lookAt(t, m.screen(), text); !l.faint || l.fg != "" || l.bold {
-			t.Errorf("%q drawn %+v, want faint with no colour", text, l)
-		}
+// checkGrey fails unless grey lies between the text colour and the
+// background of th, has a contrast of at least minContrast with the
+// background and less than the text's own, and one more step towards the
+// background falls below minContrast (design D1 of change 84; issue #84,
+// acceptance criterion 1).
+func checkGrey(t *testing.T, th theme, grey color.RGBA) {
+	t.Helper()
+	tx, bg := rgbaOf(th.text), rgbaOf(th.background)
+	between := func(v, a, b uint8) bool { return min(a, b) <= v && v <= max(a, b) }
+	if !between(grey.R, tx.R, bg.R) || !between(grey.G, tx.G, bg.G) || !between(grey.B, tx.B, bg.B) {
+		t.Errorf("grey %v is not between %v and %v", grey, tx, bg)
 	}
-	for _, label := range []string{labelRunning, labelWhy, labelFolder, labelBranch, "? keys · q quit"} {
-		if l := lookAt(t, m.screen(), label); !l.faint || l.fg != "" {
-			t.Errorf("%q drawn %+v, want faint with no colour", label, l)
-		}
+	if c := contrast(grey, bg); c < minContrast || c >= contrast(tx, bg) {
+		t.Errorf("grey %v has %.2f:1, want at least %.1f and less than the text's %.2f", grey, c, minContrast, contrast(tx, bg))
 	}
+	n, i := steps(tx, bg), 0
+	for i < n && towards(tx, bg, i, n) != grey {
+		i++
+	}
+	if i >= n {
+		t.Fatalf("grey %v is not a step from %v to %v", grey, tx, bg)
+	}
+	if c := contrast(towards(tx, bg, i+1, n), bg); c >= minContrast {
+		t.Errorf("one more step from grey %v has %.2f:1, want below %.1f", grey, c, minContrast)
+	}
+}
 
-	sel := press(m, "j", "j", "j", "j").screen() // Nightly dependency audit, idle 60s+
-	for _, text := range []string{markSelected, "Nightly dependency au…"} {
-		if l := lookAt(t, sel, text); l.fg != fgTealDark || l.faint {
-			t.Errorf("selected %q drawn %+v, want teal and not faint", text, l)
+// The grey is made from the terminal's colours: between them on Catppuccin
+// Latte and Nord, and the text colour on Solarized Light, whose text has
+// less than 4.5:1 (design D1 of change 84; issue #84, acceptance criteria 1
+// and 2).
+func TestGreyOf(t *testing.T) {
+	for name, th := range map[string]theme{"latte": latte, "nord": nord} {
+		t.Run(name, func(t *testing.T) { checkGrey(t, th, greyOf(th.text, th.background)) })
+	}
+	if got, want := greyOf(solarizedLight.text, solarizedLight.background), rgbaOf(solarizedLight.text); got != want {
+		t.Errorf("grey on Solarized Light %v, want the text colour %v", got, want)
+	}
+}
+
+// Idle, idle 60s+ and exited rows, labels, folders, branches, lines and the
+// key hint are drawn in the grey of the reported colours, on a light and on a
+// dark background; selected, the row's mark and name are teal and its status
+// stays grey (requirement "Grey is for what is quiet", scenarios "Grey on a
+// light background", "Grey on a dark background", "Idle and exited are grey"
+// and "Grey on a selected row").
+func TestGrey(t *testing.T) {
+	for name, th := range map[string]theme{"latte": latte, "nord": nord} {
+		t.Run(name, func(t *testing.T) {
+			m := reported(listed(smallW, smallH, drawn()...), th)
+			fg := fgOf(greyOf(th.text, th.background))
+			checkQuiet(t, m.screen(), fg)
+
+			sel := press(m, "j", "j", "j", "j").screen() // Nightly dependency audit, idle 60s+
+			teal := fgTealDark
+			if m.light {
+				teal = fgTealLight
+			}
+			for _, text := range []string{markSelected, "Nightly dependency au…"} {
+				if l := lookAt(t, sel, text); l.fg != teal {
+					t.Errorf("selected %q drawn %+v, want teal", text, l)
+				}
+			}
+			if l := lookAt(t, sel, "idle 60s+"); l.fg != fg {
+				t.Errorf("selected status drawn %+v, want grey %s", l, fg)
+			}
+		})
+	}
+}
+
+// Quiet text is drawn in the normal text colour when the text has less than
+// 4.5:1, when the terminal reported neither colour or only its background,
+// with 16 and with 256 colours, and with NO_COLOR; the screen is drawn
+// without waiting for an answer (requirement "Quiet text falls back to the
+// normal text colour").
+func TestGreyFallsBack(t *testing.T) {
+	m := listed(smallW, smallH, drawn()...)
+	noColour := reported(m, nord)
+	noColour.noColor = true
+	cases := map[string]struct {
+		m  Model
+		fg string
+	}{
+		"text already below 4.5:1": {reported(m, solarizedLight), fgOf(solarizedLight.text)},
+		"no answer":                {update(m, tea.ColorProfileMsg{Profile: colorprofile.TrueColor}), ""},
+		"no profile and no answer": {m, ""},
+		"only the background": {
+			update(update(m, tea.ColorProfileMsg{Profile: colorprofile.TrueColor}), tea.BackgroundColorMsg{Color: nord.background}), "",
+		},
+		"sixteen colours": {update(reported(m, nord), tea.ColorProfileMsg{Profile: colorprofile.ANSI}), ""},
+		"256 colours":     {update(reported(m, nord), tea.ColorProfileMsg{Profile: colorprofile.ANSI256}), ""},
+		"NO_COLOR":        {noColour, ""},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			if plain(c.m) != plain(reported(m, nord)) {
+				t.Errorf("the screen has other characters than with the grey")
+			}
+			checkQuiet(t, c.m.screen(), c.fg)
+		})
+	}
+}
+
+// A running program draws quiet text in the normal text colour before the
+// terminal answers, and redraws it in the grey when both colours arrive,
+// with no key pressed (requirement "Quiet text falls back to the normal text
+// colour", scenario "The answer comes later"; issue #84, acceptance
+// criterion 4).
+func TestGreyAnswerLater(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	sock := sockIn(shortDir(t))
+	serve(t, sock, drawn()...)
+	tm, shot := run(t, sock, smallW, smallH)
+	shot.waitText(t, "6 sessions")
+	checkQuiet(t, shot.styled(), "")
+	tm.Send(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
+	tm.Send(tea.ForegroundColorMsg{Color: latte.text})
+	tm.Send(tea.BackgroundColorMsg{Color: latte.background})
+	grey := fgOf(greyOf(latte.text, latte.background))
+	shot.wait(t, "draw idle in the grey", func(string) bool {
+		for _, s := range segments(shot.styled()) {
+			if s.text == "idle 60s+" {
+				return s.fg == grey
+			}
+		}
+		return false
+	})
+	quit(t, tm)
+}
+
+// Init asks the terminal for its text colour and its background, and the
+// model keeps both answers and the colour profile (design D2 of change 84).
+func TestColourReports(t *testing.T) {
+	msgs := make(chan tea.Msg)
+	close(msgs)
+	m := Model{follow: func() tea.Msg { return nil }, msgs: msgs}
+	batch, ok := m.Init()().(tea.BatchMsg)
+	if !ok {
+		t.Fatal("Init does not return a batch")
+	}
+	var asked []tea.Msg
+	for _, cmd := range batch {
+		asked = append(asked, cmd())
+	}
+	for name, want := range map[string]tea.Msg{"text colour": tea.RequestForegroundColor(), "background": tea.RequestBackgroundColor()} {
+		if !slices.Contains(asked, want) {
+			t.Errorf("Init does not ask for the %s", name)
 		}
 	}
-	if l := lookAt(t, sel, "idle 60s+"); !l.faint || l.fg != "" {
-		t.Errorf("selected status drawn %+v, want faint", l)
+	m = reported(m, latte)
+	if m.text != latte.text || m.background != latte.background || m.profile != colorprofile.TrueColor {
+		t.Errorf("kept %v on %v with %v, want %v on %v with true colour", m.text, m.background, m.profile, latte.text, latte.background)
+	}
+}
+
+// No screen holds the faint attribute: in no state, with or without colour,
+// before or after the terminal reports its colours (requirement "Grey is for
+// what is quiet", scenario "No faint text"; issue #84, acceptance criterion
+// 3).
+func TestNoDimText(t *testing.T) {
+	var screens []Model
+	for _, st := range []state{starting, hubOff, noDaemon, stopped} {
+		screens = append(screens, update(update(Model{}, tea.WindowSizeMsg{Width: smallW, Height: smallH}), stateMsg(st)))
+	}
+	list := listed(smallW, smallH, drawn()...)
+	screens = append(screens, list, press(list, "j", "j", "j", "j"), press(list, "?"), listed(narrowW, shortH, twelve()...))
+	for _, m := range screens {
+		for _, mm := range []Model{
+			m,
+			update(m, tea.BackgroundColorMsg{Color: latte.background}),
+			reported(m, latte), reported(m, nord), reported(m, solarizedLight),
+			update(reported(m, nord), tea.ColorProfileMsg{Profile: colorprofile.ANSI}),
+			update(reported(m, nord), tea.ColorProfileMsg{Profile: colorprofile.ANSI256}),
+		} {
+			for _, noColor := range []bool{false, true} {
+				mm.noColor = noColor
+				for _, s := range sgr.FindAllStringSubmatch(mm.screen(), -1) {
+					if lookOf(s[1]).faint {
+						t.Errorf("faint %q on screen:\n%s", s[0], plain(mm))
+					}
+				}
+			}
+		}
 	}
 }
 
@@ -207,15 +421,16 @@ func TestRed(t *testing.T) {
 }
 
 // NO_COLOR set to any value that is not empty draws no colour and the same
-// characters; bold and faint stay (requirement "The screen works without
-// colour", AC2).
+// characters, also after the terminal reported its colours; bold stays
+// (requirement "The screen works without colour", AC2).
 func TestNoColor(t *testing.T) {
-	withColour := listed(smallW, smallH, drawn()...).screen()
+	withColour := reported(listed(smallW, smallH, drawn()...), nord).screen()
 	for _, v := range []string{"1", "yes", ""} {
 		t.Setenv("NO_COLOR", v)
 		m := New(t.Context(), "", home)
 		m.clock = clockAt(now)
 		m = update(update(m, tea.WindowSizeMsg{Width: smallW, Height: smallH}), listMsg{Sessions: drawn()})
+		m = reported(m, nord)
 		scr := m.screen()
 		if got := coloured(scr); got != (v == "") {
 			t.Errorf("NO_COLOR=%q: colour drawn %t, want %t", v, got, v == "")
@@ -229,15 +444,18 @@ func TestNoColor(t *testing.T) {
 	}
 }
 
-// TestColourScreens compares drawing A with colour on a dark and on a light
-// background, and with NO_COLOR, with golden files in testdata (AC2); the
-// light one differs from the dark one only in the teal and in the waiting
-// statuses, and the NO_COLOR one has no colour and the characters of the
+// TestColourScreens compares drawing A with colour after the terminal
+// reported the colours of Nord, dark, and of Catppuccin Latte, light, and
+// with NO_COLOR, with golden files in testdata (AC2); the light one differs
+// from the dark one only in the teal, the grey and the waiting statuses
+// (requirement "Teal follows the terminal's background", scenario "Light
+// background"), and the NO_COLOR one has no colour and the characters of the
 // layout golden. Run go test ./internal/tui -update to rewrite them.
 func TestColourScreens(t *testing.T) {
-	dark := listed(smallW, smallH, drawn()...)
-	light, noColour := onLight(dark), dark
+	list := listed(smallW, smallH, drawn()...)
+	dark, light, noColour := reported(list, nord), reported(list, latte), reported(list, nord)
 	noColour.noColor = true
+	greyDark, greyLight := fgOf(greyOf(nord.text, nord.background)), fgOf(greyOf(latte.text, latte.background))
 	for name, m := range map[string]Model{"A-dark": dark, "A-light": light, "A-no-color": noColour} {
 		t.Run(name, func(t *testing.T) { teatest.RequireEqualOutput(t, []byte(m.screen())) })
 	}
@@ -251,6 +469,10 @@ func TestColourScreens(t *testing.T) {
 		case d[i].fg == fgTealDark:
 			if l[i].fg != fgTealLight {
 				t.Errorf("teal %q on light drawn %+v", d[i].text, l[i].look)
+			}
+		case d[i].fg == greyDark:
+			if l[i].fg != greyLight || l[i].bold != d[i].bold {
+				t.Errorf("grey %q on light drawn %+v", d[i].text, l[i].look)
 			}
 		case slices.Contains(waitingWords, d[i].text):
 		case d[i] != l[i]:

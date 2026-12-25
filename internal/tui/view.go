@@ -197,7 +197,7 @@ func (m Model) header(state, hint string, split int) []string {
 	if split > 0 {
 		line = strings.Repeat(lineH, split) + lineT + strings.Repeat(lineH, max(m.width-split-1, 0))
 	}
-	return []string{left + spaces(gap) + grey.Render(hint), grey.Render(line)}
+	return []string{left + spaces(gap) + m.grey().Render(hint), m.grey().Render(line)}
 }
 
 // listLines draws the header, the list and the details of the selected
@@ -215,7 +215,7 @@ func (m Model) listLines() []string {
 		for _, r := range list {
 			lines = append(lines, m.listRow(r, nameW))
 		}
-		lines = append(lines, grey.Render(strings.Repeat(lineH, m.width)))
+		lines = append(lines, m.grey().Render(strings.Repeat(lineH, m.width)))
 		return append(lines, m.details(m.width, room-len(list)-1)...)
 	}
 	list, nameW, statusW := m.visible(max(room, 1))
@@ -229,7 +229,7 @@ func (m Model) listLines() []string {
 		if i < len(list) {
 			left = cut(m.listRow(list[i], nameW), listW-ansi.StringWidth(sidePad))
 		}
-		l := left + spaces(listW-ansi.StringWidth(left)) + grey.Render(lineV)
+		l := left + spaces(listW-ansi.StringWidth(left)) + m.grey().Render(lineV)
 		if i < len(details) {
 			l += sidePad + details[i]
 		}
@@ -313,7 +313,7 @@ func (m Model) listRow(i, nameW int) string {
 		// for waiting").
 		nameStyle, statusStyle = bold, m.waiting()
 	case quiet(r):
-		nameStyle, statusStyle = grey, grey
+		nameStyle, statusStyle = m.grey(), m.grey()
 	}
 	sel, wait := markNone, markNone
 	if i == m.sel {
@@ -351,7 +351,7 @@ func (m Model) details(w, room int) []string {
 	}
 	group := func(label string, items []string) {
 		if len(items) > 0 {
-			lines = append(append(lines, "", grey.Render(label)), items...)
+			lines = append(append(lines, "", m.grey().Render(label)), items...)
 		}
 	}
 	if r.activity != "" {
@@ -370,7 +370,7 @@ func (m Model) details(w, room int) []string {
 		if s == "" {
 			return nil
 		}
-		return []string{itemIndent + grey.Render(s)}
+		return []string{itemIndent + m.grey().Render(s)}
 	}
 	fieldW := w - ansi.StringWidth(itemIndent)
 	group(labelFolder, field(cutLeft(r.folder, fieldW)))

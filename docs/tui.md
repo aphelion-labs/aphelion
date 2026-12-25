@@ -88,12 +88,14 @@ Colour only ever adds to a mark or word that is already there, so the screen rea
 |---|---|
 | teal | `aphelion` in the header, the selected session's `▸` and name, and the name atop the details: `#26CEB4` on a dark background, `#167969` on a light one |
 | amber, your terminal's yellow | `!` and the waiting count; on a dark background also the status of a waiting session, which is bold on any background |
-| grey, your terminal's normal text drawn faint | idle, `idle 60s+` and exited rows, the labels, the folder, the branch, the lines and the key hint. A selected row's mark and name stay teal |
+| grey, a colour between your terminal's text colour and its background, as close to the background as a contrast of 4.5:1 allows | idle, `idle 60s+` and exited rows, the labels, the folder, the branch, the lines and the key hint. A selected row's mark and name stay teal |
 | red, your terminal's red | `no daemon`, `daemon stopped` and `hub off` in the header |
 
-Everything else, a custom status such as `? compacting` too, is drawn in your terminal's normal colour. The screen asks the terminal for its background when it starts and counts it as dark until the terminal answers. On a light background a waiting status is bold in the normal text colour, because yellow is hard to read there.
+Everything else, a custom status such as `? compacting` too, is drawn in your terminal's normal colour. The screen asks the terminal for its text colour and its background when it starts, and counts the background as dark until the terminal answers. On a light background a waiting status is bold in the normal text colour, because yellow is hard to read there.
 
-With `NO_COLOR` set to any value that is not empty (https://no-color.org), the screen draws no colour and the same characters; bold and faint stay.
+The grey is not faint text, because some terminals draw faint text darker, which makes it stronger than normal text on a light background ([ADR 0020](decisions/0020-tui-style-guide.md)). Quiet text is drawn in your normal text colour until the terminal has reported both colours, on a terminal with 16 or 256 colours, and on a theme whose text colour already has less than 4.5:1 with its background, such as Solarized Light. The screen does not wait for the answer; it redraws in the grey when the answer arrives.
+
+With `NO_COLOR` set to any value that is not empty (https://no-color.org), the screen draws no colour and the same characters; bold stays.
 
 ## Keys
 

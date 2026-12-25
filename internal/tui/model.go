@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"context"
+	"image/color"
 	"os"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
@@ -99,6 +101,12 @@ type Model struct {
 	// light: the terminal reported a light background. Until it reports
 	// one, it counts as dark, as lipgloss does (draft ADR 0020).
 	light bool
+	// text and background: the colours the terminal reported, nil until it
+	// does; the grey is made from them (design D2 of change 84).
+	text, background color.Color
+	// profile: the colour profile Bubble Tea reports when it starts, unknown
+	// until then (design D3 of change 84).
+	profile colorprofile.Profile
 	// noColor: NO_COLOR is set to a value that is not empty
 	// (https://no-color.org). The colour profile turns colour off only for
 	// a true value such as 1 (design.md of change 72, "Context").
@@ -142,8 +150,11 @@ func Run(sock, home string) error {
 	return nil
 }
 
-// Init starts following the hub and asks the terminal for its background.
-func (m Model) Init() tea.Cmd { return tea.Batch(m.follow, m.next, tea.RequestBackgroundColor) }
+// Init starts following the hub and asks the terminal for its text colour
+// and its background (design D2 of change 84).
+func (m Model) Init() tea.Cmd {
+	return tea.Batch(m.follow, m.next, tea.RequestForegroundColor, tea.RequestBackgroundColor)
+}
 
 // next waits for what the hub's connection tells next.
 func (m Model) next() tea.Msg {
@@ -154,15 +165,20 @@ func (m Model) next() tea.Msg {
 	return msg
 }
 
-// Update handles the hub's lists and states, keys and the terminal's size.
-// Nothing else redraws the screen; there is no timer (owner decision 5,
-// issue #9, 2026-12-25).
+// Update handles the hub's lists and states, keys, the terminal's size and
+// what it reports about its colours. Nothing else redraws the screen; there
+// is no timer (owner decision 5, issue #9, 2026-12-25).
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case tea.ColorProfileMsg:
+		m.profile = msg.Profile
+	case tea.ForegroundColorMsg:
+		m.text = msg.Color
 	case tea.BackgroundColorMsg:
 		m.light = !msg.IsDark()
+		m.background = msg.Color
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, keys.quit):
