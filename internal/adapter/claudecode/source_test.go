@@ -177,7 +177,9 @@ func TestSnapshotReadErrorIsNoExit(t *testing.T) {
 		{name: "registry", claude: "sessions"},
 		{name: "one entry", claude: "sessions/4266.json"},
 		{name: "projects", claude: "projects"},
-		{name: "one project", claude: "projects/-home-dev-work-crashed"},
+		// A folder hides its own exited sessions (TestSnapshotSkipsBrokenProject),
+		// so this one holds only a live session's transcript.
+		{name: "one project", claude: "projects/-home-dev-work-perm-demo"},
 		{name: "process", proc: "4266/stat"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -266,6 +268,32 @@ func TestSnapshotSkipsForbiddenProject(t *testing.T) {
 	s := NewSource(claude, testDir, loadMapFS(t, "testdata/proc"), testHookDir)
 	if got := statuses(snapshot(t, s, testAfter)); !maps.Equal(got, liveStatuses) {
 		t.Errorf("statuses\n got %v\nwant %v", got, liveStatuses)
+	}
+}
+
+// TestSnapshotSkipsBrokenProject is the scenario "Project folder with a
+// lasting read error": the folder hides only its own sessions, the others'
+// changes are written, and the error is logged.
+func TestSnapshotSkipsBrokenProject(t *testing.T) {
+	s, m := recordedSource(t, testHookDir)
+	const broken = "projects/-home-dev-work-crashed"
+	s.claude = &failFS{FS: m, broken: broken, err: errors.New("input/output error")}
+	var logged []string
+	s.logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	d := feed.Differ{Machine: "test"}
+
+	d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin))
+	want := maps.Clone(liveStatuses)
+	want[idReused], want[idUnregistered] = session.StatusExited, session.StatusExited
+	if got := statuses(snapshot(t, s, testWithin)); !maps.Equal(got, want) {
+		t.Errorf("statuses\n got %v\nwant %v", got, want)
+	}
+	setRegistry(t, m, "sessions/4301.json", map[string]any{"status": registryIdle})
+	if evs := d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin)); len(evs) != 1 || evs[0].SessionID != idWorker {
+		t.Errorf("events %+v", evs)
+	}
+	if len(logged) == 0 || !strings.Contains(logged[0], broken) {
+		t.Errorf("logged %q", logged)
 	}
 }
 

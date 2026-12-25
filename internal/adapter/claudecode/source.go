@@ -1,7 +1,6 @@
 package claudecode
 
 import (
-	"errors"
 	"io/fs"
 	"log"
 	"maps"
@@ -112,9 +111,9 @@ func (s *Source) baseWatch() []string {
 // live at the last snapshot. Only the retention check compares times with now;
 // the status rules take no clock (requirement "No state depends on elapsed
 // time"). It fails if the registry or the projects cannot be read, because
-// the sessions behind them would look ended; a process that cannot be read
-// is logged and changes only its own session (requirement "Read errors do not
-// end a session").
+// the sessions behind them would look ended; a process or a project folder
+// that cannot be read is logged and changes only its own sessions
+// (requirement "Read errors do not end a session").
 func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -177,11 +176,11 @@ func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 		}
 		dir := path.Join(projectsDir, d.Name())
 		watch = append(watch, s.osPath(dir))
-		// A folder this user may not read stays unreadable, so it hides only
-		// its own sessions.
+		// A folder that cannot be read hides only its own sessions
+		// (requirement "Read errors do not end a session").
 		files, err := readDir(s.claude, dir)
-		if err != nil && !errors.Is(err, fs.ErrPermission) {
-			return nil, err
+		if err != nil {
+			s.logf("claude-code: %v", err)
 		}
 		for _, f := range files {
 			id, ok := strings.CutSuffix(f.Name(), transcriptExt)
