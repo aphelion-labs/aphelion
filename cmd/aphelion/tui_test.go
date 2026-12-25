@@ -94,7 +94,7 @@ func TestTUIShowsDaemonStartedLater(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	daemonDone := make(chan error, 1)
 	go func() { daemonDone <- runDaemon(ctx, nil, io.Discard, env) }()
-	shown.waitText(t, fmt.Sprintf("aphelion · %d sessions", recordedSessions))
+	shown.waitText(t, fmt.Sprintf("aphelion  %d sessions", recordedSessions))
 
 	p.Quit()
 	stop()

@@ -1,4 +1,5 @@
-aphelion · keys                                                 ? close · q quit
+ aphelion  keys                                                 ? close · q quit
+────────────────────────────────────────────────────────────────────────────────
 
   j  ↓       next session
   k  ↑       previous session
@@ -9,7 +10,6 @@ aphelion · keys                                                 ? close · q qu
   ▸          the selected session
   !          waits for you
   ? word     a status aphelion does not know, shown as the agent reported it
-
 
 
 

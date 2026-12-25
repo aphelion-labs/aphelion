@@ -44,75 +44,121 @@ func at(s string) *time.Time {
 	return &t
 }
 
-// drawn are the made-up sessions of drawings A and B in design.md, shaped
-// like the golden fixtures in testdata/feed/claude-code, in session_id order
-// as the hub serves them.
+// now is the made-up time the drawings of issue #72 are drawn at: the local
+// date is 2026-12-25 (design.md of change 72, "The screen"), in UTC.
+var now = *at("2026-12-25T15:00:00Z")
+
+// clockAt returns a clock that always reads t, in t's zone.
+func clockAt(t time.Time) func() time.Time { return func() time.Time { return t } }
+
+// fact is a status fact with text observed at the RFC 3339 time when, or
+// with no time when when is "".
+func fact(text, when string) session.Fact {
+	f := session.Fact{Text: text}
+	if when != "" {
+		f.At = *at(when)
+	}
+	return f
+}
+
+// drawn are the made-up sessions of drawings A, B and C in design.md of
+// change 72, shaped like the golden fixtures in testdata/feed/claude-code, in
+// session_id order as the hub serves them.
 func drawn() []feed.Event {
 	wt := home + "/work/aphelion/.worktrees/"
 	return []feed.Event{
 		{
 			SessionID: "0c1f", Name: "squash-fix", Status: "compacting",
 			CWD: wt + "58-squash", Branch: "58-squash-fix",
-			Activity:    &session.Activity{Action: "Read", Target: "internal/hub/hub.go"},
+			Activity:    &session.Activity{Action: "Read", Target: "internal/hub/hub.go", At: *at("2026-12-25T14:01:40Z")},
 			StartedAt:   at("2026-12-24T12:40:11Z"),
-			StatusFacts: []session.Fact{{Text: `registry: status "compacting" since 2026-12-24T14:01:52Z`}},
+			StatusFacts: []session.Fact{fact("Compacting (registry)", "2026-12-25T14:01:52Z")},
 		},
 		{
 			SessionID: "2b7e", Name: "review-53", Status: session.StatusWaitingQuestion,
 			CWD: wt + "53-review", Branch: "53-review-fixes",
-			Activity:  &session.Activity{Action: "AskUserQuestion"},
+			Activity:  &session.Activity{Action: "AskUserQuestion", At: *at("2026-12-25T13:55:02Z"), Running: true},
 			StartedAt: at("2026-12-24T11:58:30Z"),
 			StatusFacts: []session.Fact{
-				{Text: "transcript: AskUserQuestion at 2026-12-24T13:55:02Z has no tool_result"},
-				{Text: "hook: PreToolUse for AskUserQuestion at 2026-12-24T13:55:02Z"},
+				fact("Asked a question, no answer yet (transcript)", "2026-12-25T13:55:02Z"),
+				fact("Asked a question (hook)", "2026-12-25T13:55:02Z"),
 			},
 		},
 		{
 			SessionID: "4d02", Name: "hub-docs", Status: session.StatusWorking,
 			CWD: home + "/work/aphelion", Branch: "main",
-			Activity:    &session.Activity{Action: "Edit", Target: "docs/daemon.md"},
+			Activity:    &session.Activity{Action: "Edit", Target: "docs/daemon.md", At: *at("2026-12-25T14:00:31Z")},
 			StartedAt:   at("2026-12-24T10:15:44Z"),
-			StatusFacts: []session.Fact{{Text: `registry: status "busy" since 2026-12-24T14:00:31Z`}},
+			StatusFacts: []session.Fact{fact("Busy (registry)", "2026-12-25T14:00:31Z")},
 		},
 		{
 			SessionID: "5e93", Name: "9-tui-list", Status: session.StatusWaitingPermission,
 			CWD: wt + "9-tui-list", Branch: "9-tui-live-list-of-the-sessions-on-this-machine",
-			Activity:  &session.Activity{Action: "Bash", Target: "go test ./internal/tui/..."},
+			Activity: &session.Activity{
+				Action: "Bash", Target: "go test ./internal/tui/... -run TestScreens -count=1",
+				At: *at("2026-12-25T14:02:05Z"), Running: true,
+			},
 			StartedAt: at("2026-12-24T09:02:17Z"),
 			StatusFacts: []session.Fact{
-				{Text: "hook: PermissionRequest for Bash at 2026-12-24T14:02:07Z"},
-				{Text: `registry: status "waiting", waitingFor "permission prompt" since 2026-12-24T14:02:07Z`},
+				fact("Asked to use Bash (hook)", "2026-12-25T14:02:07Z"),
+				fact("Waiting for permission prompt (registry)", "2026-12-25T14:02:07Z"),
 			},
 		},
 		{
-			SessionID: "8a40", Name: "crashed", Status: session.StatusExited,
+			SessionID: "8a40", Name: "old-port-test", Status: session.StatusExited,
 			CWD: wt + "56-port", Branch: "56-pin-hook-port",
-			Activity:  &session.Activity{Action: "Bash", Target: "go test ./..."},
+			Activity:  &session.Activity{Action: "Bash", Target: "go test ./...", At: *at("2026-12-25T13:48:00Z")},
 			StartedAt: at("2026-12-24T08:30:05Z"),
 			StatusFacts: []session.Fact{
-				{Text: "registry: entry for pid 4301 has no live process"},
-				{Text: "transcript: last written 2026-12-24T13:48:20Z"},
+				fact("Process 4301 is not live (registry)", ""),
+				fact("Last written (transcript)", "2026-12-25T13:48:20Z"),
 			},
 		},
 		{
 			SessionID: "c6d1", Name: "Nightly dependency audit", Status: session.StatusIdleLong,
 			CWD: home + "/work/aphelion", Branch: "main",
+			// The daemon caps the target at 60 runes, … included (daemon
+			// requirement "Activity reports the latest action").
 			Activity: &session.Activity{
-				Action: "Bash",
-				Target: `go list -m -u -json all | jq -r 'select(.Update != null) | .Path + " " + .Update.Version'`,
+				Action: "Bash", Target: `go list -m -u -json all | jq -r 'select(.Update != null) | …`,
+				At: *at("2026-12-24T09:11:30Z"),
 			},
 			StartedAt: at("2026-12-24T03:00:01Z"),
 			StatusFacts: []session.Fact{
-				{Text: `registry: status "idle" since 2026-12-24T13:20:40Z`},
-				{Text: "hook: Notification idle_prompt at 2026-12-24T13:21:40Z"},
+				fact("Idle (registry)", "2026-12-24T09:12:40Z"),
+				fact("Reported idle (hook)", "2026-12-24T09:13:40Z"),
 			},
 		},
 	}
 }
 
+// twelve are the twelve sessions of drawing D: those of drawn and six more.
+func twelve() []feed.Event {
+	more := func(id, name, status, started string) feed.Event {
+		return feed.Event{
+			SessionID: id, Name: name, Status: status, CWD: home + "/work/aphelion", Branch: "main",
+			StartedAt: at(started),
+		}
+	}
+	hookPort := more("e310", "hook-port", session.StatusIdle, "2026-12-24T14:00:00Z")
+	hookPort.Activity = &session.Activity{Action: "Edit", Target: "docs/daemon.md", At: *at("2026-12-25T13:40:12Z")}
+	hookPort.StatusFacts = []session.Fact{
+		fact("Idle (registry)", "2026-12-25T13:41:02Z"),
+		fact("Reported idle (hook)", "2026-12-25T13:42:02Z"),
+	}
+	return append(drawn(),
+		more("d1a0", "feed-schema", session.StatusWorking, "2026-12-24T11:00:00Z"),
+		more("d2b0", "overlap-view", session.StatusWorking, "2026-12-24T12:00:00Z"),
+		more("e200", "mcp-tools", session.StatusIdle, "2026-12-24T13:00:00Z"),
+		hookPort,
+		more("e420", "docs-sweep", session.StatusIdle, "2026-12-24T15:00:00Z"),
+		more("f530", "spike-watch", session.StatusExited, "2026-12-24T16:00:00Z"),
+	)
+}
+
 // listed is the model at w by h after the hub sent evs, as one list.
 func listed(w, h int, evs ...feed.Event) Model {
-	m := Model{home: home}
+	m := Model{home: home, clock: clockAt(now)}
 	m = update(m, tea.WindowSizeMsg{Width: w, Height: h})
 	return update(m, listMsg(hub.List{Sessions: evs}))
 }
@@ -205,12 +251,13 @@ func (p probe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // run runs the list of the hub at sock on a w by h terminal with no colour
-// (design.md, "Tests") until the test ends.
+// (design.md, "Tests"), with its clock at now, until the test ends.
 func run(t *testing.T, sock string, w, h int) (*teatest.TestModel, *screenShot) {
 	t.Helper()
 	shot := &screenShot{}
-	tm := teatest.NewTestModel(t, probe{New(t.Context(), sock, home), shot},
-		teatest.WithInitialTermSize(w, h))
+	m := New(t.Context(), sock, home)
+	m.clock = clockAt(now)
+	tm := teatest.NewTestModel(t, probe{m, shot}, teatest.WithInitialTermSize(w, h))
 	return tm, shot
 }
 

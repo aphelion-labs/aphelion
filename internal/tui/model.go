@@ -75,9 +75,11 @@ var keys = keyMap{
 // row is one session, with every string from the hub already cleaned.
 type row struct {
 	id                     string
-	name, status, activity string // status carries the custom mark
+	name, status, activity string    // status carries the custom mark
+	activityAt             time.Time // zero when the hub sent none
+	running                bool      // the latest action has no result yet
 	folder, branch         string
-	facts                  []string
+	facts                  []session.Fact
 	need                   int
 	started                time.Time
 }
@@ -89,6 +91,10 @@ type Model struct {
 	follow func() tea.Msg // follows the hub until the context ends
 	msgs   <-chan tea.Msg // what follow tells
 	home   string         // shown as ~ at the start of a folder
+	// clock is read when the screen is drawn, never on a timer (owner
+	// decision 5, issue #9). Times are shown in the zone of the time it
+	// returns: time.Now gives time.Local (draft ADR 0020).
+	clock  func() time.Time
 	width  int
 	height int
 	state  state
@@ -108,6 +114,7 @@ func New(ctx context.Context, sock, home string) Model {
 		follow: func() tea.Msg { follow(ctx, sock, msgs); return nil },
 		msgs:   msgs,
 		home:   home,
+		clock:  time.Now,
 	}
 }
 
@@ -228,12 +235,13 @@ func (m Model) newRow(ev feed.Event) row {
 			r.activity += " " + ev.Activity.Target
 		}
 		r.activity = clean(r.activity)
+		r.activityAt, r.running = ev.Activity.At, ev.Activity.Running
 	}
 	if m.home != "" && (ev.CWD == m.home || strings.HasPrefix(ev.CWD, m.home+"/")) {
 		r.folder = markHome + clean(strings.TrimPrefix(ev.CWD, m.home))
 	}
 	for _, f := range ev.StatusFacts {
-		r.facts = append(r.facts, clean(f.Text))
+		r.facts = append(r.facts, session.Fact{Text: clean(f.Text), At: f.At})
 	}
 	if ev.StartedAt != nil {
 		r.started = *ev.StartedAt

@@ -1,0 +1,20 @@
+ aphelion  12 sessions · 2 waiting ? keys …
+───────────────────────────────────────────
+   …
+   hub-docs                  working
+   feed-schema               working
+   overlap-view              working
+   squash-fix                ? compacting
+   Nightly dependency audit  idle 60s+
+   mcp-tools                 idle
+▸  hook-port                 idle
+   …
+───────────────────────────────────────────
+hook-port
+idle
+
+Latest action
+  13:40  Edit docs/daemon.md
+
+Why
+…
