@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -52,7 +53,7 @@ func follow(ctx context.Context, sock string, msgs chan<- tea.Msg) {
 	defer func() { _ = w.Close() }()
 	dir := filepath.Dir(sock)
 	if err := w.Add(filepath.Dir(dir)); err != nil {
-		send(errMsg{err})
+		send(errMsg{fmt.Errorf("watch XDG_RUNTIME_DIR %s: %w", filepath.Dir(dir), err)})
 		return
 	}
 	_ = w.Add(dir) // fails while the folder does not exist; its creation is watched
