@@ -1,10 +1,10 @@
 # Tasks
 
-Acceptance criteria (AC) are numbered in the order issue #9 lists them: AC1 teatest golden files for the list, the key help and the screen without a daemon; AC2 the hub's status on each row and the selected session's facts; AC3 a change appears without a key press, against a real hub on a socket; AC4 an unknown status is marked without colour; AC5 a waiting session is recognisable without colour; AC6 the screens without a daemon and after it stops, and reconnecting; AC7 control and wide characters in session text; AC8 `?` lists every active key; AC9 nothing written except to the terminal. "OD n" is open decision n in design.md. A drawing letter refers to design.md, "The screen".
+Acceptance criteria (AC) are numbered in the order issue #9 lists them: AC1 teatest golden files for the list, the key help and the screen without a daemon; AC2 the hub's status on each row and the selected session's facts; AC3 a change appears without a key press, against a real hub on a socket; AC4 an unknown status is marked without colour; AC5 a waiting session is recognisable without colour; AC6 the screens without a daemon and after it stops, and reconnecting; AC7 control and wide characters in session text; AC8 `?` lists every active key; AC9 nothing written except to the terminal. "OD n" is decision n in design.md, "Owner decisions". A drawing letter refers to design.md, "The screen".
 
 ## 1. Owner decisions
 
-- [ ] 1.1 Record the owner's answer to each of OD 1 to 8 in the spec delta and design.md, adding the scenarios design.md names for each answer; verify that no "Open decision" label is left on an answered one, that `openspec validate --strict` passes, and change the tasks below first if an answer differs from the recommendation
+- [x] 1.1 Record the owner's answer to each of OD 1 to 8 in the spec delta and design.md, adding the scenarios design.md names for each answer; verify that no "Open decision" label is left on an answered one, that `openspec validate --strict` passes, and change the tasks below first if an answer differs from the recommendation
 
 ## 2. Dependencies and command
 

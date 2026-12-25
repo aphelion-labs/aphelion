@@ -8,7 +8,17 @@ aphelion's terminal UI: a keyboard-only workplace that shows what the agent sess
 
 ### Requirement: One command opens the session list
 
-One command SHALL open a full-screen list of the sessions that the hub on this machine serves, controlled by the keyboard only (ADR 0007). The command's name is Open decision 1.
+One command SHALL open a full-screen list of the sessions that the hub on this machine serves, controlled by the keyboard only (ADR 0007). Owner decision, issue #9, 2026-12-25: the command is `aphelion tui`, and `aphelion` alone keeps printing its usage.
+
+#### Scenario: The command
+
+- **WHEN** the user runs `aphelion tui`
+- **THEN** the session list opens full-screen
+
+#### Scenario: No command
+
+- **WHEN** the user runs `aphelion` with no command
+- **THEN** it prints its usage, which names `tui`, and opens no list
 
 #### Scenario: Open with sessions
 
@@ -59,7 +69,7 @@ Each list the hub sends SHALL replace the whole list on screen and redraw it wit
 
 ### Requirement: Each row shows the session as the hub serves it
 
-Each session SHALL show its `name`, its `status` word exactly as the hub serves it, its latest activity from `activity.action` and `activity.target`, its folder `cwd` and its `branch`. The TUI SHALL NOT change, infer or time out a status (ADR 0008). The row order is Open decision 2, and the lines per session and what gives way when a field does not fit are Open decision 3.
+Each session SHALL show its `name`, its `status` word exactly as the hub serves it, its latest activity from `activity.action` and `activity.target`, its folder `cwd` and its `branch`. The TUI SHALL NOT change, infer or time out a status (ADR 0008).
 
 #### Scenario: Status shown verbatim
 
@@ -76,9 +86,51 @@ Each session SHALL show its `name`, its `status` word exactly as the hub serves 
 - **WHEN** the hub serves a session with status `exited`
 - **THEN** its row shows `exited` for as long as the hub serves it
 
+### Requirement: Rows are ordered by need
+
+The rows SHALL be ordered by need: first the waiting sessions, then `working`, then custom statuses, then `idle 60s+`, then `idle`, then `exited`. Within each group the session with the oldest `started_at` SHALL come first (owner decision, issue #9, 2026-12-25).
+
+#### Scenario: Rows ordered by need
+
+- **WHEN** the hub serves sessions with statuses `exited`, `idle`, `idle 60s+`, `compacting`, `working` and `waiting: question`
+- **THEN** the rows show them in the order `waiting: question`, `working`, `compacting`, `idle 60s+`, `idle`, `exited`
+
+#### Scenario: Oldest first within a group
+
+- **WHEN** the hub serves two `working` sessions that started at different times
+- **THEN** the one that started first is on the higher row
+
+### Requirement: Each session takes two lines
+
+Each session SHALL take two lines: the first holds the marks, the name, the status and the latest activity, and the second holds the folder and the branch. When the first line does not fit, the activity SHALL give way first and then the name. When the second line does not fit, the folder SHALL be shortened from the left first and then the branch cut at the right (owner decision, issue #9, 2026-12-25).
+
+#### Scenario: Two lines per session
+
+- **WHEN** the hub serves a session with a name, a status, an activity, a folder and a branch
+- **THEN** its first line shows the name, the status and the activity, and its second line shows the folder and the branch
+
+#### Scenario: Activity gives way first
+
+- **WHEN** a session's first line is wider than the terminal
+- **THEN** its activity is shortened with `…` before its name is, and its marks and status are shown whole while the terminal is wide enough for them
+
+#### Scenario: Folder gives way first
+
+- **WHEN** a session's second line is wider than the terminal
+- **THEN** its folder is shortened from the left with `…` before its branch is cut
+
+### Requirement: Exited sessions stay in place
+
+An exited session SHALL stay in the list with the word `exited`, last in the order, and SHALL also be drawn dimmed (owner decision, issue #9, 2026-12-25).
+
+#### Scenario: Exited last
+
+- **WHEN** the hub serves an `exited` session and a `working` session
+- **THEN** the exited session is on the last row and shows the word `exited`
+
 ### Requirement: Rows fit the terminal
 
-No line SHALL be wider than the terminal. A field of a session that does not fit SHALL be shortened with `…` rather than wrapped or dropped; a status fact that does not fit SHALL wrap, so no part of it is hidden. At 80 columns by 24 rows, the size the ux reviewer persona checks (ADR 0011), every session SHALL show all five fields of the requirement "Each row shows the session as the hub serves it". The smallest supported size is Open decision 4.
+No line SHALL be wider than the terminal. A field of a session that does not fit SHALL be shortened with `…` rather than wrapped or dropped; a status fact that does not fit SHALL wrap, so no part of it is hidden. At 80 columns by 24 rows, the size the ux reviewer persona checks (ADR 0011), every session SHALL show all five fields of the requirement "Each row shows the session as the hub serves it". There is no smallest supported size (owner decision, issue #9, 2026-12-25).
 
 #### Scenario: Long branch at 80x24
 
@@ -115,21 +167,31 @@ When a new list arrives, the selection SHALL stay on the session with the same `
 
 ### Requirement: Sessions waiting for the user stand out without colour
 
-A session whose status is `waiting` or begins with `waiting: ` (daemon requirements "Waiting on a question", "Waiting on a permission", "Other registry waits pass through" and "Registry statuses without a rule pass through") SHALL carry a mark that a user sees without colour. The mark is Open decision 7.
+A session whose status is `waiting` or begins with `waiting: ` (daemon requirements "Waiting on a question", "Waiting on a permission", "Other registry waits pass through" and "Registry statuses without a rule pass through") SHALL carry a mark that a user sees without colour. Owner decision, issue #9, 2026-12-25: the mark is `!` before the session's name, the row is also drawn bold, and the header counts the waiting sessions as "N waiting".
 
 #### Scenario: Waiting without colour
 
 - **WHEN** the screen is drawn without colour and one session reads `waiting: permission` while another reads `working`
 - **THEN** the waiting session's row carries the waiting mark and the working session's row does not
 
+#### Scenario: Waiting count in the header
+
+- **WHEN** the hub serves two sessions whose status begins with `waiting: ` and one that reads `working`
+- **THEN** the header says `2 waiting`
+
+#### Scenario: Bare waiting
+
+- **WHEN** the screen is drawn without colour and the hub serves a session whose status is `waiting`
+- **THEN** its row carries the `!` mark
+
 ### Requirement: Statuses aphelion does not know are marked as custom
 
-A status other than `working`, `idle`, `idle 60s+`, `exited`, `waiting` or one beginning with `waiting: ` SHALL show its word unchanged together with a mark that a user sees without colour (owner requirement, issue #9, 2026-12-24). The mark is Open decision 7.
+A status other than `working`, `idle`, `idle 60s+`, `exited`, `waiting` or one beginning with `waiting: ` SHALL show its word unchanged together with a mark that a user sees without colour (owner requirement, issue #9, 2026-12-24). Owner decision, issue #9, 2026-12-25: the mark is `? ` before the word, and the word is also drawn dimmed.
 
 #### Scenario: Compacting
 
 - **WHEN** the screen is drawn without colour and the hub serves a session with status `compacting`
-- **THEN** its row shows the word `compacting` with the custom mark
+- **THEN** its row shows `? compacting`
 
 #### Scenario: Known statuses carry no custom mark
 
@@ -200,7 +262,12 @@ When the hub's connection ends, the TUI SHALL at once stop showing the list and 
 
 ### Requirement: Keys
 
-`j` and the down arrow SHALL select the next session, `k` and the up arrow the previous one, `?` SHALL show and hide the key help, and `q` and `ctrl+c` SHALL leave and give the terminal back as it was. Any further key is Open decision 8.
+`j` and the down arrow SHALL select the next session, `k` and the up arrow the previous one, `?` SHALL show and hide the key help, and `q` and `ctrl+c` SHALL leave and give the terminal back as it was. Owner decision, issue #9, 2026-12-25: the TUI answers to no other key.
+
+#### Scenario: Other keys do nothing
+
+- **WHEN** the list is open and the user presses `g`, `G`, `/` or `enter`
+- **THEN** the screen does not change
 
 #### Scenario: Leave
 
@@ -219,4 +286,4 @@ The key help SHALL list every key the TUI answers to on the screen it was opened
 #### Scenario: Help is complete
 
 - **WHEN** the user presses `?` on the session list
-- **THEN** the help lists `j`, `k`, the arrows, `?`, `q` and `ctrl+c`, and every other key the list answers to
+- **THEN** the help lists `j`, `k`, the arrows, `?`, `q` and `ctrl+c`, and no other key

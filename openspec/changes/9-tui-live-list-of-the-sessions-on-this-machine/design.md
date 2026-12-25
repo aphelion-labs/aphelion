@@ -25,9 +25,9 @@ PoC 01 (`~/DEV/aphelion-poc/01-session-board/`) and PoC 06 (`~/DEV/aphelion-poc/
 
 ## The screen
 
-These drawings use the recommended answer to every open decision below. The sessions are made up but shaped like the golden fixtures. `▸` marks the selected session, which is also drawn in reverse video. Bold, dim and colour cannot be drawn here. They are only ever added on top of a mark or word that is already there, never the only signal.
+These drawings use the recommended answer to every decision below, which the owner chose (see "Owner decisions"). The sessions are made up but shaped like the golden fixtures. `▸` marks the selected session, which is also drawn in reverse video. Bold, dim and colour cannot be drawn here. They are only ever added on top of a mark or word that is already there, never the only signal.
 
-### A. The list at 80x24 (recommended layout, open decisions 2 to 7)
+### A. The list at 80x24 (the chosen layout, owner decisions 2 to 7)
 
 Two lines per session. The first line has the marks, the name, the status and the latest activity; the second has the folder and the branch. The name and status columns are as wide as the longest name and status on screen, and the activity takes the rest. When a line does not fit, the activity gives way first and then the name, so the marks and the status stay. On the second line the folder is shortened from the left, because the end of a path says the most, and then the branch is cut at the right. `~` stands for the home folder. The facts of the selected session sit at the bottom and wrap, and the list scrolls in the rows above them so the selected session stays in view.
 
@@ -101,7 +101,7 @@ aphelion · 6 sessions · 2 waiting                                             
 registry: status "compacting" since 2026-12-24T14:01:52Z
 ```
 
-### C. The alternative: one line per session at 80x24 (open decision 3, option b)
+### C. The alternative not chosen: one line per session at 80x24 (decision 3, option b)
 
 All five fields on one line leave a few characters each for the activity, the folder and the branch.
 
@@ -226,7 +226,7 @@ The TUI watches `$XDG_RUNTIME_DIR` until `aphelion/` exists, then that folder, w
 | Package | Change |
 |---|---|
 | `internal/tui` | new: the Bubble Tea model, the view, the key map, the hub connection and the socket watch. It imports `internal/hub` for the `List` type, `internal/feed` for the event, and `internal/session` for the known status words. It imports no adapter (ADR 0013) |
-| `cmd/aphelion` | the new command (open decision 1), which runs `internal/tui` on the terminal |
+| `cmd/aphelion` | the new command `aphelion tui` (owner decision 1), which runs `internal/tui` on the terminal |
 
 Each list from the hub replaces the one before, so the model keeps no session state between lists (ADR 0017). It keeps only the selected `session_id` and the connection state.
 
@@ -236,17 +236,30 @@ Each list from the hub replaces the one before, so the model keeps no session st
 
 **Waiting and custom.** "Waiting" means the status is `waiting` or begins with `session.StatusWaitingPrefix`. "Known" means waiting, or one of `session.StatusWorking`, `StatusIdleLong`, `StatusIdle` and `StatusExited`. Every other word is custom, including the daemon's `unknown`. A status word the daemon learns later shows as custom until it is added to `internal/session`, which is the honest default.
 
-**No timers.** The screen redraws only when the hub sends a list, a key is pressed, the terminal is resized or the connection state changes. No age is shown (open decision 5), so nothing ticks.
+**No timers.** The screen redraws only when the hub sends a list, a key is pressed, the terminal is resized or the connection state changes. No age is shown (owner decision 5), so nothing ticks.
 
 **Writes.** The program uses no log file, no cache and no state file. Bubble Tea's debug log (`tea.LogToFile`) is not used. The test for the requirement "The TUI writes only to the terminal" runs the program with `HOME`, the XDG folders, `TMPDIR` and the working folder each set to an empty folder, and checks that they are still empty apart from the hub's socket.
 
 **Tests.** teatest drives the model at a fixed size, with the colour profile set to none, and compares the final screen with golden files in `internal/tui/testdata/`: drawings A, B, D, E, F, G and H at 80x24 (the ux persona's size, ADR 0011) and A at 120x36 (the size PoC 01's demo was recorded at). The follow and reconnect tests run a real hub (`internal/hub`) on a Unix socket in a short temporary path, because a socket path is limited to 108 bytes on Linux (`man 7 unix`) and `t.TempDir()` paths can be longer. The test "daemon starts later" runs the daemon's own socket code through `aphelion daemon` with recorded inputs in `cmd/aphelion`, so it covers the real order of listen and chmod.
 
-## Open decisions
+## Owner decisions
 
-Each needs the owner's answer before its value is used (ADR 0001). The drawings above use the recommendations.
+The proposal listed eight open decisions (ADR 0001). On 2026-12-25 the owner approved the proposal with the recommended answer to all eight and the layout of drawing A ([issue #9 comment](https://github.com/aphelion-labs/aphelion/issues/9#issuecomment-8069094844)). Code constants cite these answers as "owner decision n, issue #9, 2026-12-25".
 
-| # | Decision | Options | Recommendation |
+| # | Decision | Owner's answer | Recorded in |
+|---|---|---|---|
+| 1 | The command | `aphelion tui`; `aphelion` alone keeps printing its usage | requirement "One command opens the session list", scenarios "The command" and "No command" |
+| 2 | Row order | by need: waiting, working, custom, `idle 60s+`, idle, exited; within a group the oldest `started_at` first; the selection follows its session | requirement "Rows are ordered by need", scenarios "Rows ordered by need" and "Oldest first within a group"; requirement "The selection stays on its session" |
+| 3 | Lines per session | two, as drawing A; on the first line the activity gives way first, then the name; on the second the folder is shortened from the left, then the branch is cut | requirement "Each session takes two lines", scenarios "Two lines per session", "Activity gives way first" and "Folder gives way first" |
+| 4 | Smallest terminal | no minimum; everything is shortened as needed; tests at 80x24 and 120x36 | requirement "Rows fit the terminal" (no scenario added) |
+| 5 | How long ago | not shown, so nothing redraws on a timer | no requirement; "Approach", "No timers" |
+| 6 | Exited sessions | in place with the word `exited`, last in the order, also dimmed | requirement "Exited sessions stay in place", scenario "Exited last" |
+| 7 | Marks | `!` before a waiting session, also bold, with "N waiting" in the header; `? ` before a custom status, also dimmed | requirements "Sessions waiting for the user stand out without colour" (scenarios "Waiting count in the header", "Bare waiting") and "Statuses aphelion does not know are marked as custom" (scenario "Compacting") |
+| 8 | Keys | `j`, `k`, the arrows, `?`, `q` and `ctrl+c`; no others | requirement "Keys", scenario "Other keys do nothing"; requirement "The key help lists every active key", scenario "Help is complete" |
+
+The options the proposal weighed for each decision:
+
+| # | Decision | Options | Recommendation (chosen) |
 |---|---|---|---|
 | 1 | The command that opens the list | (a) `aphelion tui`; (b) `aphelion` alone; (c) both | (a). It has the same form as `aphelion daemon`, and `aphelion` alone keeps printing its usage, as tested today. The tmux popup of #10 binds the command once, so its length matters little |
 | 2 | Row order (ADR 0007) | (a) by need: waiting, working, custom, idle 60s+, idle, exited, and within each group by `started_at`, oldest first; (b) as PoC 01: live sessions first, newest start first, then exited ones by last write; (c) as the hub sends them, which is by `session_id` | (a). Sessions that wait for the user are what the screen is for, so they come first. Oldest first within a group means a new session joins the end of its group and pushes no other row down. The selection follows its session when rows move |
@@ -257,7 +270,7 @@ Each needs the owner's answer before its value is used (ADR 0001). The drawings 
 | 7 | How a waiting session and an unknown status are marked | Waiting: (a) `!` in a mark column before the name, also bold, and "N waiting" in the header; (b) a separate group at the top under the heading "waiting for you". Custom: (a) `? ` before the word, also dimmed, the owner's example `? compacting`; (b) the word in brackets, `[compacting]`; (c) a suffix, `compacting (custom)` | Waiting (a) and custom (a). Both read without colour, take one or two cells, and keep each status in its own column. `!` and `?` are explained in the key help |
 | 8 | The keys beyond `j`, `k`, the arrows, `?` and `q` | (a) none, except `ctrl+c`, which also quits because a terminal program that ignores it traps the user; (b) also `gg` and `G` for top and bottom and page keys, as in PoC 01; (c) also `/` to filter and `enter`, which belongs to the tmux jump of #10 | (a). The sessions of one machine rarely fill more than one screen. The other vim keys of ADR 0007 come with the screens that need them |
 
-Answers that change the spec: 1 names the command in the requirement "One command opens the session list". 2, 3, 6 and 7 add scenarios with the chosen order, layout and marks. 4 adds a scenario below 80x24 if the answer is (b) or (c). 5 (b) or (c) adds a requirement for the time shown. 8 adds the chosen keys to the requirement "Keys".
+How the answers changed the spec: 1 names the command in the requirement "One command opens the session list". 2, 3, 6 and 7 add scenarios with the chosen order, layout and marks. 4 and 5 are (a), so they add no requirement. 8 adds the chosen keys to the requirement "Keys".
 
 ## Risks / Trade-offs
 
