@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"io"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -42,4 +45,55 @@ func TestNoOrUnknownCommand(t *testing.T) {
 			t.Errorf("run(%q) succeeded, want an error", args)
 		}
 	}
+}
+
+// aphelion with no command prints its usage, which names tui, and opens no
+// list (requirement "One command opens the session list", scenario "No
+// command").
+func TestNoCommandPrintsUsageWithTUI(t *testing.T) {
+	var err error
+	got := stderrOf(t, func() { err = run(nil, &bytes.Buffer{}) })
+	if err == nil {
+		t.Error("run with no command succeeded, want an error")
+	}
+	if got != usage {
+		t.Errorf("printed %q, want the usage %q", got, usage)
+	}
+	if !strings.Contains(usage, "\n  tui ") {
+		t.Errorf("usage %q does not name the command tui", usage)
+	}
+}
+
+// aphelion tui takes no arguments, and says so with its own usage before it
+// opens anything.
+func TestTUITakesNoArguments(t *testing.T) {
+	var err error
+	got := stderrOf(t, func() { err = run([]string{"tui", "extra"}, &bytes.Buffer{}) })
+	if err == nil {
+		t.Error("run(tui extra) succeeded, want an error")
+	}
+	if !strings.HasPrefix(got, "usage: aphelion tui\n") {
+		t.Errorf("printed %q, want the usage of aphelion tui", got)
+	}
+}
+
+// stderrOf runs f and returns what it wrote to os.Stderr.
+func stderrOf(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := os.Stderr
+	os.Stderr = w
+	f()
+	os.Stderr = saved
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
 }

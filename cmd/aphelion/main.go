@@ -2,6 +2,7 @@
 //
 //	aphelion --version   print the version
 //	aphelion daemon      write this machine's session feed to stdout
+//	aphelion tui         show the live list of this machine's sessions
 package main
 
 import (
@@ -20,6 +21,7 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/adapter/claudecode"
 	"github.com/aphelion-labs/aphelion/internal/daemon"
 	"github.com/aphelion-labs/aphelion/internal/session"
+	"github.com/aphelion-labs/aphelion/internal/tui"
 )
 
 // version is the release version, set at build time with
@@ -27,12 +29,14 @@ import (
 // that flag report "dev".
 var version = "dev"
 
-// usage is the help text; daemon is the one command (requirement "Daemon
-// command writes the feed to stdout").
+// usage is the help text: daemon (requirement "Daemon command writes the feed
+// to stdout") and tui (owner decision 1, issue #9, 2026-12-25; requirement
+// "One command opens the session list").
 const usage = `usage: aphelion [--version] <command>
 
 commands:
   daemon   write this machine's session feed to stdout as NDJSON until interrupted
+  tui      show the live list of this machine's sessions until you press q
 `
 
 func main() {
@@ -62,6 +66,8 @@ func run(args []string, stdout io.Writer) error {
 			return err
 		}
 		return runDaemon(context.Background(), rest, stdout, env)
+	case "tui":
+		return runTUI(rest)
 	default:
 		top.Usage()
 		return fmt.Errorf("unknown command %q", cmd)
@@ -100,6 +106,23 @@ func defaultDaemonEnv() (daemonEnv, error) {
 		hookAddr: daemon.HookAddr, hubSocket: daemon.HubSocket(os.Getenv("XDG_RUNTIME_DIR")),
 		coalesce: daemon.Coalesce, rescan: daemon.Rescan,
 	}, nil
+}
+
+// runTUI shows the live list of the sessions that the hub of this machine
+// serves, on the terminal, until the user leaves (requirement "One command
+// opens the session list").
+func runTUI(args []string) error {
+	cmd := flag.NewFlagSet("tui", flag.ExitOnError)
+	cmd.Usage = func() {
+		_, _ = fmt.Fprint(cmd.Output(), "usage: aphelion tui\n\nShows the live list of this machine's sessions until you press q.\n")
+	}
+	_ = cmd.Parse(args)
+	if cmd.NArg() > 0 {
+		cmd.Usage()
+		return errors.New("tui takes no arguments")
+	}
+	home, _ := os.UserHomeDir() // without one, folders are shown in full
+	return tui.Run(daemon.HubSocket(os.Getenv("XDG_RUNTIME_DIR")), home)
 }
 
 // runDaemon writes the session feed to stdout until SIGINT or SIGTERM
