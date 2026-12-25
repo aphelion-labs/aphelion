@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -162,12 +163,15 @@ func (m Model) listLines() []string {
 	facts := m.factLines()
 	shown := max((m.height-len(lines)-len(facts))/linesPerSession, 1)
 	first := max(m.sel-shown+1, 0)
+	last := min(first+shown, len(m.rows))
+	// The name and status columns are as wide as the longest name and status
+	// on screen (design.md, drawing A).
 	nameW, statusW := 0, 0
-	for _, r := range m.rows {
+	for _, r := range m.rows[first:last] {
 		nameW = max(nameW, ansi.StringWidth(r.name))
 		statusW = max(statusW, ansi.StringWidth(r.status))
 	}
-	for i := first; i < min(first+shown, len(m.rows)); i++ {
+	for i := first; i < last; i++ {
 		lines = append(lines, m.sessionLines(i, nameW, statusW)...)
 	}
 	for len(lines)+len(facts) < m.height {
@@ -199,24 +203,25 @@ func (m Model) sessionLines(i, nameW, statusW int) []string {
 		right = colGap + cut(r.activity, free-nameW)
 	}
 
-	// Bold, dim and reverse are only added on top of a mark or word.
+	// Bold, dim and reverse are only added on top of a mark or word: reverse
+	// on the selected session, bold on a waiting one and dim on an exited one
+	// and on a custom status (owner decisions 6 and 7, issue #9, 2026-12-25).
 	style := lipgloss.NewStyle()
 	if i == m.sel {
 		style = style.Reverse(true)
 	}
-	if r.need == needExited {
+	switch r.need {
+	case needWaiting:
+		style = style.Bold(true)
+	case needExited:
 		style = style.Faint(true)
 	}
-	first := style
-	if r.need == needWaiting {
-		first = first.Bold(true)
-	}
-	statusStyle := first
+	statusStyle := style
 	if r.need == needCustom {
 		statusStyle = statusStyle.Faint(true)
 	}
 	return []string{
-		first.Render(left) + statusStyle.Render(status) + first.Render(right),
+		style.Render(left) + statusStyle.Render(status) + style.Render(right),
 		style.Render(indent + m.place(r)),
 	}
 }
@@ -258,7 +263,7 @@ func (m Model) helpLines() []string {
 		entries = append(entries, [2]string{strings.Join(names, colGap), b.Help().Desc})
 	}
 	labelW := 0
-	for _, e := range append(entries, marks...) {
+	for _, e := range slices.Concat(entries, marks) {
 		labelW = max(labelW, ansi.StringWidth(e[0]))
 	}
 	draw := func(e [2]string) string {
