@@ -45,6 +45,7 @@ Chosen option: 1, because it gives one window with the least to build, and becau
 - Several sessions can be shown side by side. Splits within one session are Neovim's own job.
 - There is one agent pane. It belongs to the editor that has the focus, and its title names the session.
 - Closing aphelion never throws unsaved edits away without asking.
+- Amended by ADR 0033 (2026-12-25): a session without git has no worktree. Its folder takes that place.
 - tmux does all of the pane work. aphelion tells it what to show and writes no terminal emulator, no scrollback and no window manager.
 
 ### Agents
