@@ -9,7 +9,8 @@
 #   systemctl --user daemon-reload
 #   systemctl --user enable --now aphelion-pickup.timer
 # pickup.env may also set APHELION_REPO, APHELION_MAX_RUNS,
-# APHELION_MAX_TURNS and APHELION_SKILL_NS (see the scripts' headers).
+# APHELION_MAX_TURNS, APHELION_MAX_RUNTIME and APHELION_SKILL_NS (see the
+# scripts' headers).
 # User units stop at logout unless lingering is on: loginctl enable-linger "$USER"
 # Logs: journalctl --user -u aphelion-pickup; per-run logs under
 # .git/aphelion/runs/ in the clone.
@@ -26,5 +27,6 @@ Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/usr/bin/env bash ${APHELION_CLONE}/scripts/pickup.sh --reconcile
 ExecStart=/usr/bin/env bash ${APHELION_CLONE}/scripts/pickup.sh
 # Runs started by a tick are detached children; KillMode=process lets them
-# keep running after the tick's main process exits.
+# keep running after the tick's main process exits. So no timeout here limits
+# a run; pickup-run.sh does (APHELION_MAX_RUNTIME).
 KillMode=process
