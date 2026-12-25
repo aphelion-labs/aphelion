@@ -6,7 +6,8 @@
 # usage: scripts/pickup-run.sh propose|apply <issue-number>
 #   propose  /issue-propose: change folder and draft PR, then stop at
 #            status:spec-review for the owner's approval.
-#   apply    implement, then /issue-finish: PR ready, status:in-review.
+#   apply    implement, then /issue-finish: PR ready, status:in-review. Opens
+#            the PR first if there was no propose run (owner decision, issue #70).
 #
 # Branch and worktree are both <issue>-<slug>, the worktree under .worktrees/,
 # made with plain git from a fresh origin/main (not claude --worktree), so the
@@ -26,6 +27,9 @@
 #   failed     anything else, such as a claude error, a rebase conflict or
 #              Ctrl-C, which stops claude too.
 # Each end leaves exactly one status:* label on the issue.
+#
+# The run waits for its subagents however long they take: the driver sets
+# CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0, whatever the caller set (issue #68).
 #
 # Environment:
 #   APHELION_REPO           default aphelion-labs/aphelion (ADR 0012)
@@ -222,7 +226,7 @@ if [ "$mode" = propose ]; then
   prompt="/${skill_ns}issue-propose $issue"
   context="$context Stop as soon as the draft PR is open and the issue is labelled status:spec-review. Do not implement anything."
 else
-  prompt="Follow the Start here section of CLAUDE.md before changing anything. Then implement issue #$issue on branch $branch. If openspec/changes/$branch/ exists, implement its tasks.md; otherwise implement the issue's acceptance criteria. Run make check until it passes. Then run /${skill_ns}issue-finish $issue."
+  prompt="Follow the Start here section of CLAUDE.md before changing anything. Then implement issue #$issue on branch $branch. If openspec/changes/$branch/ exists, implement its tasks.md; otherwise implement the issue's acceptance criteria. Run make check until it passes. If the branch has no open pull request, which is so when the issue needed no spec, push it and open one with gh pr create --draft: base main, a Conventional Commit title, and a body that says Closes #$issue. Then run /${skill_ns}issue-finish $issue."
   if [ "$rebased" = yes ]; then
     context="$context The branch was rebased onto origin/main before this run; if it was pushed before, push with --force-with-lease."
   fi
