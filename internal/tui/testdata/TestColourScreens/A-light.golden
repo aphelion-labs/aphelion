@@ -1,24 +1,24 @@
- [38;2;22;121;105maphelion[m  6 sessions · [33m2 waiting[m                                [2m? keys · q quit[m
-[2m────────────────────────────────────────┬───────────────────────────────────────[m
-[38;2;22;121;105m▸[m[1;33m![m [1;38;2;22;121;105m9-tui-list[m              [1mpermission[m   [2m│[m [38;2;22;121;105m9-tui-list[m
- [1;33m![m [1mreview-53[m               [1mquestion[m     [2m│[m [1mWaiting for your permission[m
-   hub-docs                working      [2m│[m
-   squash-fix              ? compacting [2m│[m [2mLatest action, no result yet[m
-   [2mNightly dependency au…[m  [2midle 60s+[m    [2m│[m   14:02  Bash go test
-   [2mold-port-test[m           [2mexited[m       [2m│[m          ./internal/tui/... -run
-                                        [2m│[m          TestScreens -count=1
-                                        [2m│[m
-                                        [2m│[m [2mWhy[m
-                                        [2m│[m   14:02  Asked to use Bash (hook)
-                                        [2m│[m   14:02  Waiting for permission prompt
-                                        [2m│[m          (registry)
-                                        [2m│[m
-                                        [2m│[m [2mFolder[m
-                                        [2m│[m   [2m…work/aphelion/.worktrees/9-tui-list[m
-                                        [2m│[m
-                                        [2m│[m [2mBranch[m
-                                        [2m│[m   [2m9-tui-live-list-of-the-sessions-on-…[m
-                                        [2m│[m
-                                        [2m│[m
-                                        [2m│[m
-                                        [2m│[m
+ [38;2;22;121;105maphelion[m  6 sessions · [33m2 waiting[m                                [38;2;105;108;130m? keys · q quit[m
+[38;2;105;108;130m────────────────────────────────────────┬───────────────────────────────────────[m
+[38;2;22;121;105m▸[m[1;33m![m [1;38;2;22;121;105m9-tui-list[m              [1mpermission[m   [38;2;105;108;130m│[m [38;2;22;121;105m9-tui-list[m
+ [1;33m![m [1mreview-53[m               [1mquestion[m     [38;2;105;108;130m│[m [1mWaiting for your permission[m
+   hub-docs                working      [38;2;105;108;130m│[m
+   squash-fix              ? compacting [38;2;105;108;130m│[m [38;2;105;108;130mLatest action, no result yet[m
+   [38;2;105;108;130mNightly dependency au…[m  [38;2;105;108;130midle 60s+[m    [38;2;105;108;130m│[m   14:02  Bash go test
+   [38;2;105;108;130mold-port-test[m           [38;2;105;108;130mexited[m       [38;2;105;108;130m│[m          ./internal/tui/... -run
+                                        [38;2;105;108;130m│[m          TestScreens -count=1
+                                        [38;2;105;108;130m│[m
+                                        [38;2;105;108;130m│[m [38;2;105;108;130mWhy[m
+                                        [38;2;105;108;130m│[m   14:02  Asked to use Bash (hook)
+                                        [38;2;105;108;130m│[m   14:02  Waiting for permission prompt
+                                        [38;2;105;108;130m│[m          (registry)
+                                        [38;2;105;108;130m│[m
+                                        [38;2;105;108;130m│[m [38;2;105;108;130mFolder[m
+                                        [38;2;105;108;130m│[m   [38;2;105;108;130m…work/aphelion/.worktrees/9-tui-list[m
+                                        [38;2;105;108;130m│[m
+                                        [38;2;105;108;130m│[m [38;2;105;108;130mBranch[m
+                                        [38;2;105;108;130m│[m   [38;2;105;108;130m9-tui-live-list-of-the-sessions-on-…[m
+                                        [38;2;105;108;130m│[m
+                                        [38;2;105;108;130m│[m
+                                        [38;2;105;108;130m│[m
+                                        [38;2;105;108;130m│[m
