@@ -44,13 +44,13 @@ const (
 
 // Session is one agent session as the daemon sees it.
 type Session struct {
-	ID          string   // stable session id
-	Agent       string   // the adapter that produced it, e.g. "claude-code" (ADR 0009)
-	Name        string   // human-readable name
-	Kind        string   // a Kind value, or an observed kind passed through
-	Status      string   // a Status value, or an observed wait passed through
-	StatusFacts []string // the observed facts behind Status, each naming its source
-	Live        bool     // a live process backs this session
+	ID          string // stable session id
+	Agent       string // the adapter that produced it, e.g. "claude-code" (ADR 0009)
+	Name        string // human-readable name
+	Kind        string // a Kind value, or an observed kind passed through
+	Status      string // a Status value, or an observed wait passed through
+	StatusFacts []Fact // the observed facts behind Status, each naming its source
+	Live        bool   // a live process backs this session
 	PID         int
 
 	CWD    string
@@ -66,6 +66,19 @@ type Session struct {
 	// (ADR 0009).
 	Raw map[string]any
 }
+
+// Fact is one observed fact behind a status (requirement "Every status
+// carries its facts"). Text says it in plain words and ends with its source in
+// brackets, for example "Busy (registry)"; it holds no time. At is when the
+// source recorded the fact, zero and left out of JSON when it recorded none
+// (requirement "Each fact carries its time as a field", draft ADR 0021).
+type Fact struct {
+	Text string    `json:"text"`
+	At   time.Time `json:"at,omitzero"`
+}
+
+// Equal reports whether f and g hold the same text and the same instant.
+func (f Fact) Equal(g Fact) bool { return f.Text == g.Text && f.At.Equal(g.At) }
 
 // Activity is the agent's most recent action, e.g. {Action: "Read", Target:
 // "main.go"} (requirement "Activity reports the latest action").

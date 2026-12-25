@@ -55,16 +55,16 @@ func drawn() []feed.Event {
 			CWD: wt + "58-squash", Branch: "58-squash-fix",
 			Activity:    &session.Activity{Action: "Read", Target: "internal/hub/hub.go"},
 			StartedAt:   at("2026-12-24T12:40:11Z"),
-			StatusFacts: []string{`registry: status "compacting" since 2026-12-24T14:01:52Z`},
+			StatusFacts: []session.Fact{{Text: `registry: status "compacting" since 2026-12-24T14:01:52Z`}},
 		},
 		{
 			SessionID: "2b7e", Name: "review-53", Status: session.StatusWaitingQuestion,
 			CWD: wt + "53-review", Branch: "53-review-fixes",
 			Activity:  &session.Activity{Action: "AskUserQuestion"},
 			StartedAt: at("2026-12-24T11:58:30Z"),
-			StatusFacts: []string{
-				"transcript: AskUserQuestion at 2026-12-24T13:55:02Z has no tool_result",
-				"hook: PreToolUse for AskUserQuestion at 2026-12-24T13:55:02Z",
+			StatusFacts: []session.Fact{
+				{Text: "transcript: AskUserQuestion at 2026-12-24T13:55:02Z has no tool_result"},
+				{Text: "hook: PreToolUse for AskUserQuestion at 2026-12-24T13:55:02Z"},
 			},
 		},
 		{
@@ -72,16 +72,16 @@ func drawn() []feed.Event {
 			CWD: home + "/work/aphelion", Branch: "main",
 			Activity:    &session.Activity{Action: "Edit", Target: "docs/daemon.md"},
 			StartedAt:   at("2026-12-24T10:15:44Z"),
-			StatusFacts: []string{`registry: status "busy" since 2026-12-24T14:00:31Z`},
+			StatusFacts: []session.Fact{{Text: `registry: status "busy" since 2026-12-24T14:00:31Z`}},
 		},
 		{
 			SessionID: "5e93", Name: "9-tui-list", Status: session.StatusWaitingPermission,
 			CWD: wt + "9-tui-list", Branch: "9-tui-live-list-of-the-sessions-on-this-machine",
 			Activity:  &session.Activity{Action: "Bash", Target: "go test ./internal/tui/..."},
 			StartedAt: at("2026-12-24T09:02:17Z"),
-			StatusFacts: []string{
-				"hook: PermissionRequest for Bash at 2026-12-24T14:02:07Z",
-				`registry: status "waiting", waitingFor "permission prompt" since 2026-12-24T14:02:07Z`,
+			StatusFacts: []session.Fact{
+				{Text: "hook: PermissionRequest for Bash at 2026-12-24T14:02:07Z"},
+				{Text: `registry: status "waiting", waitingFor "permission prompt" since 2026-12-24T14:02:07Z`},
 			},
 		},
 		{
@@ -89,9 +89,9 @@ func drawn() []feed.Event {
 			CWD: wt + "56-port", Branch: "56-pin-hook-port",
 			Activity:  &session.Activity{Action: "Bash", Target: "go test ./..."},
 			StartedAt: at("2026-12-24T08:30:05Z"),
-			StatusFacts: []string{
-				"registry: entry for pid 4301 has no live process",
-				"transcript: last written 2026-12-24T13:48:20Z",
+			StatusFacts: []session.Fact{
+				{Text: "registry: entry for pid 4301 has no live process"},
+				{Text: "transcript: last written 2026-12-24T13:48:20Z"},
 			},
 		},
 		{
@@ -102,9 +102,9 @@ func drawn() []feed.Event {
 				Target: `go list -m -u -json all | jq -r 'select(.Update != null) | .Path + " " + .Update.Version'`,
 			},
 			StartedAt: at("2026-12-24T03:00:01Z"),
-			StatusFacts: []string{
-				`registry: status "idle" since 2026-12-24T13:20:40Z`,
-				"hook: Notification idle_prompt at 2026-12-24T13:21:40Z",
+			StatusFacts: []session.Fact{
+				{Text: `registry: status "idle" since 2026-12-24T13:20:40Z`},
+				{Text: "hook: Notification idle_prompt at 2026-12-24T13:21:40Z"},
 			},
 		},
 	}

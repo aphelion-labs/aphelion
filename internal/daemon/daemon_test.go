@@ -193,7 +193,7 @@ func runDaemon(t *testing.T, src session.Source, set ...func(*Config)) (<-chan f
 // the rescan notices it and the daemon writes ended within one rescan
 // interval (requirement "Changes are noticed from file events and a rescan").
 func TestKilledProcessEndsWithinOneRescan(t *testing.T) {
-	live := session.Session{ID: "s1", Agent: "fake", Status: session.StatusWorking, StatusFacts: []string{"registry: busy"}, Live: true}
+	live := session.Session{ID: "s1", Agent: "fake", Status: session.StatusWorking, StatusFacts: []session.Fact{{Text: "Busy (registry)"}}, Live: true}
 	src := &fakeSource{paths: []string{t.TempDir()}}
 	src.set(live)
 	events, _ := runDaemon(t, src)
@@ -202,7 +202,7 @@ func TestKilledProcessEndsWithinOneRescan(t *testing.T) {
 	}
 
 	dead := live
-	dead.Status, dead.StatusFacts, dead.Live = session.StatusExited, []string{"registry: process not running"}, false
+	dead.Status, dead.StatusFacts, dead.Live = session.StatusExited, []session.Fact{{Text: "Process 1 is not live (registry)"}}, false
 	killed := time.Now()
 	src.set(dead)
 	ev := receive(t, events, "ended line")
@@ -219,7 +219,7 @@ func TestKilledProcessEndsWithinOneRescan(t *testing.T) {
 // A cancelled context stops the daemon cleanly.
 func TestRunStopsOnCancel(t *testing.T) {
 	src := &fakeSource{}
-	src.set(session.Session{ID: "s1", Status: session.StatusIdle, StatusFacts: []string{"registry: idle"}})
+	src.set(session.Session{ID: "s1", Status: session.StatusIdle, StatusFacts: []session.Fact{{Text: "Idle (registry)"}}})
 	events, cancel := runDaemon(t, src)
 	receive(t, events, "snapshot line")
 	cancel() // the cleanup checks that Run returned nil

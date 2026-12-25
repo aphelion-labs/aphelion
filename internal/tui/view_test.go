@@ -86,7 +86,7 @@ func TestNoLineWiderThanTerminal(t *testing.T) {
 		SessionID: "f00d", Name: wide, Status: session.StatusWorking,
 		CWD: home + "/" + wide, Branch: strings.Repeat("long-branch-", 10),
 		Activity:    &session.Activity{Action: "Read", Target: wide},
-		StatusFacts: []string{wide + " " + strings.Repeat("x", 3*largeW)},
+		StatusFacts: []session.Fact{{Text: wide + " " + strings.Repeat("x", 3*largeW)}},
 	})
 	for w := 1; w <= largeW; w++ {
 		for _, sel := range []int{0, len(evs) - 1} {
@@ -341,7 +341,7 @@ func TestFacts(t *testing.T) {
 	m = press(m, "j")
 	screen = plain(m)
 	for _, f := range drawn()[indexOf(drawn(), "review-53")].StatusFacts {
-		if !strings.Contains(screen, f) {
+		if !strings.Contains(screen, f.Text) {
 			t.Errorf("after j the fact %q of review-53 is not shown", f)
 		}
 	}

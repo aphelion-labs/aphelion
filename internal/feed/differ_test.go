@@ -14,7 +14,7 @@ var t0 = time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 func live(id string) session.Session {
 	return session.Session{
 		ID: id, Agent: "test-agent", Name: "name-" + id, Kind: session.KindInteractive,
-		Status: session.StatusWorking, StatusFacts: []string{"registry: busy"}, Live: true,
+		Status: session.StatusWorking, StatusFacts: []session.Fact{{Text: "Busy (registry)", At: t0}}, Live: true,
 		PID: 1, CWD: "/w", Branch: "main", StartedAt: t0, LastActivityAt: t0,
 		Activity: session.Activity{Action: "Read", Target: "a.go", At: t0, Running: true},
 		Raw:      map[string]any{"version": "1"},
@@ -22,7 +22,7 @@ func live(id string) session.Session {
 }
 
 func exited(s session.Session) session.Session {
-	s.Status, s.StatusFacts, s.Live = session.StatusExited, []string{"registry: no live entry"}, false
+	s.Status, s.StatusFacts, s.Live = session.StatusExited, []session.Fact{{Text: "Process 1 is not live (registry)"}}, false
 	return s
 }
 
@@ -86,7 +86,9 @@ func TestUpdatedListsChangedFields(t *testing.T) {
 	}{
 		{"name", func(s *session.Session) { s.Name = "other" }},
 		{"kind", func(s *session.Session) { s.Kind = session.KindHeadless }},
-		{"status_facts", func(s *session.Session) { s.StatusFacts = []string{"hook: Stop"} }},
+		{"status_facts", func(s *session.Session) { s.StatusFacts = []session.Fact{{Text: "Reported idle (hook)", At: t0}} }},
+		// A fact whose time alone changes is a meaningful change (draft ADR 0021).
+		{"status_facts", func(s *session.Session) { s.StatusFacts[0].At = t0.Add(time.Second) }},
 		{"cwd", func(s *session.Session) { s.CWD = "/x" }},
 		{"branch", func(s *session.Session) { s.Branch = "12-x" }},
 		{"activity", func(s *session.Session) { s.Activity.Running = false }},
@@ -106,7 +108,7 @@ func TestUpdatedListsChangedFields(t *testing.T) {
 func TestStatusChangeListsStatusAndFacts(t *testing.T) {
 	d := started(t, live("a"))
 	s := live("a")
-	s.Status, s.StatusFacts = session.StatusIdle, []string{"registry: idle"}
+	s.Status, s.StatusFacts = session.StatusIdle, []session.Fact{{Text: "Idle (registry)", At: t0}}
 	check(t, d.Next([]session.Session{s}, t0), want{feed.TypeUpdated, "a", []string{"status", "status_facts"}})
 }
 
@@ -117,6 +119,15 @@ func TestNoEventOnLastActivityOrRawAlone(t *testing.T) {
 	s.LastActivityAt = t0.Add(time.Hour)
 	check(t, d.Next([]session.Session{s}, t0))
 	s.Raw = map[string]any{"version": "2"}
+	check(t, d.Next([]session.Session{s}, t0))
+}
+
+// TestNoEventOnFactTimeZoneAlone: facts compare by their instant, so the same
+// time in another zone is no change.
+func TestNoEventOnFactTimeZoneAlone(t *testing.T) {
+	d := started(t, live("a"))
+	s := live("a")
+	s.StatusFacts[0].At = t0.In(time.FixedZone("UTC+1", int(time.Hour/time.Second)))
 	check(t, d.Next([]session.Session{s}, t0))
 }
 
@@ -169,7 +180,7 @@ func TestListedHoldsLastEvent(t *testing.T) {
 	checkListed(t, d, false, "a=snapshot", "b=snapshot")
 
 	s := live("b")
-	s.Status, s.StatusFacts = session.StatusIdle, []string{"registry: idle"}
+	s.Status, s.StatusFacts = session.StatusIdle, []session.Fact{{Text: "Idle (registry)", At: t0}}
 	d.Next([]session.Session{live("a"), s}, t0)
 	checkListed(t, d, true, "a=snapshot", "b=updated")
 	evs, _ := d.Listed()
@@ -209,8 +220,9 @@ func TestEndedWhenNoLongerListed(t *testing.T) {
 	d := started(t, live("a"), live("b"))
 	got := d.Next([]session.Session{live("a")}, t0)
 	check(t, got, want{feed.TypeEnded, "b", []string{"status", "status_facts"}})
-	if got[0].Status != session.StatusExited || len(got[0].StatusFacts) == 0 {
-		t.Errorf("status %q facts %v, want exited with a fact", got[0].Status, got[0].StatusFacts)
+	notListed := []session.Fact{{Text: "No longer listed (source)"}}
+	if got[0].Status != session.StatusExited || !slices.EqualFunc(got[0].StatusFacts, notListed, session.Fact.Equal) {
+		t.Errorf("status %q facts %v, want exited with %v", got[0].Status, got[0].StatusFacts, notListed)
 	}
 	check(t, d.Next([]session.Session{live("a")}, t0))
 }

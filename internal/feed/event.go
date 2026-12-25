@@ -36,7 +36,7 @@ type Event struct {
 	Name           string            `json:"name,omitempty"`
 	Kind           string            `json:"kind,omitempty"`
 	Status         string            `json:"status,omitempty"`
-	StatusFacts    []string          `json:"status_facts,omitempty"`
+	StatusFacts    []session.Fact    `json:"status_facts,omitempty"`
 	PID            int               `json:"pid,omitempty"`
 	CWD            string            `json:"cwd,omitempty"`
 	Branch         string            `json:"branch,omitempty"`
@@ -53,11 +53,15 @@ func FromSession(machine, typ string, s session.Session, now time.Time) Event {
 	ev := Event{
 		Schema: Schema, TS: now.UTC(), Machine: machine, Type: typ,
 		Agent: s.Agent, SessionID: s.ID, Name: s.Name, Kind: s.Kind,
-		Status: s.Status, StatusFacts: s.StatusFacts, PID: s.PID,
+		Status: s.Status, PID: s.PID,
 		CWD: s.CWD, Branch: s.Branch,
 		StartedAt: utcPtr(s.StartedAt), LastActivityAt: utcPtr(s.LastActivityAt),
 		Subagents: s.Subagents,
 		Raw:       s.Raw,
+	}
+	for _, f := range s.StatusFacts {
+		f.At = f.At.UTC()
+		ev.StatusFacts = append(ev.StatusFacts, f)
 	}
 	if !s.Activity.IsZero() {
 		a := s.Activity

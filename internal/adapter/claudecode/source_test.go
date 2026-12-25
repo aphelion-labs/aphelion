@@ -25,6 +25,12 @@ const (
 	testAfter   = "2026-10-17T18:14:01Z"
 )
 
+// lastWritten is the transcript fact of a recorded session that exited.
+func lastWritten(t *testing.T) session.Fact {
+	t.Helper()
+	return session.Fact{Text: "Last written (transcript)", At: at(t, testWritten)}
+}
+
 // recordedSource returns a Source over the recorded inputs, with every file
 // of the Claude Code directory last written at testWritten, and that
 // directory so a test can change it.
@@ -98,16 +104,17 @@ func TestSnapshotWithinRetention(t *testing.T) {
 			t.Errorf("%s: live %v with status %q", id, sess.Live, sess.Status)
 		}
 	}
-	if f := got[idCrashed].StatusFacts; !slices.Equal(f, []string{
-		"registry: entry for pid 4410 has no live process", "transcript: last written " + testWritten,
-	}) {
-		t.Errorf("crashed facts %q", f)
+	if f := got[idCrashed].StatusFacts; !slices.EqualFunc(f, []session.Fact{
+		{Text: "Process 4410 is not live (registry)"}, lastWritten(t),
+	}, session.Fact.Equal) {
+		t.Errorf("crashed facts %v", f)
 	}
-	if f := got[idUnregistered].StatusFacts; f[0] != "registry: no entry names this session" {
-		t.Errorf("unregistered facts %q", f)
+	if f := got[idUnregistered].StatusFacts; !f[0].Equal(session.Fact{Text: "No entry for this session (registry)"}) {
+		t.Errorf("unregistered facts %v", f)
 	}
-	if !slices.Contains(got[idPerm].StatusFacts, "hook: PermissionRequest for Bash at 2026-10-17T18:11:24Z") {
-		t.Errorf("perm facts %q", got[idPerm].StatusFacts)
+	permBash := session.Fact{Text: "Asked to use Bash (hook)", At: at(t, "2026-10-17T18:11:24.69Z")}
+	if !slices.ContainsFunc(got[idPerm].StatusFacts, permBash.Equal) {
+		t.Errorf("perm facts %v", got[idPerm].StatusFacts)
 	}
 	if w := got[idWorker]; w.Subagents != 2 || w.Activity.Action == "" || w.Kind != session.KindHeadless {
 		t.Errorf("worker %+v", w)
@@ -144,8 +151,8 @@ func TestSnapshotProcessExits(t *testing.T) {
 	if len(evs) != 1 || evs[0].Type != feed.TypeEnded || evs[0].SessionID != idPerm || evs[0].Status != session.StatusExited {
 		t.Fatalf("events %+v", evs)
 	}
-	if !slices.Equal(evs[0].StatusFacts, []string{"registry: entry for pid 4266 removed", "transcript: last written " + testWritten}) {
-		t.Errorf("facts %q", evs[0].StatusFacts)
+	if !slices.EqualFunc(evs[0].StatusFacts, []session.Fact{{Text: "Entry for process 4266 was removed (registry)"}, lastWritten(t)}, session.Fact.Equal) {
+		t.Errorf("facts %v", evs[0].StatusFacts)
 	}
 	if evs[0].Name != "perm-demo" || evs[0].PID != 4266 {
 		t.Errorf("exited session lost its registry identity: %+v", evs[0])
@@ -314,28 +321,29 @@ func TestSnapshotClearedFactStaysCleared(t *testing.T) {
 // with its registry and transcript facts, and then dropped.
 func TestSnapshotExitAfterRetention(t *testing.T) {
 	const entry = "sessions/4266.json"
-	written := "transcript: last written " + testWritten
+	written := lastWritten(t)
+	removed := session.Fact{Text: "Entry for process 4266 was removed (registry)"}
 	for _, c := range []struct {
 		name         string
 		noTranscript bool
 		exit         func(s *Source, m fstest.MapFS)
-		want         []string
+		want         []session.Fact
 	}{
 		{
 			name: "entry removed",
 			exit: func(_ *Source, m fstest.MapFS) { delete(m, entry) },
-			want: []string{"registry: entry for pid 4266 removed", written},
+			want: []session.Fact{removed, written},
 		},
 		{
 			name: "process killed",
 			exit: func(s *Source, _ fstest.MapFS) { delete(s.proc.(fstest.MapFS), "4266/stat") },
-			want: []string{"registry: entry for pid 4266 has no live process", written},
+			want: []session.Fact{{Text: "Process 4266 is not live (registry)"}, written},
 		},
 		{
 			name:         "no transcript",
 			noTranscript: true,
 			exit:         func(_ *Source, m fstest.MapFS) { delete(m, entry) },
-			want:         []string{"registry: entry for pid 4266 removed", "transcript: none found"},
+			want:         []session.Fact{removed, {Text: "None found (transcript)"}},
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -351,8 +359,8 @@ func TestSnapshotExitAfterRetention(t *testing.T) {
 			if len(evs) != 1 || evs[0].Type != feed.TypeEnded || evs[0].SessionID != idPerm || evs[0].Status != session.StatusExited {
 				t.Fatalf("events %+v", evs)
 			}
-			if !slices.Equal(evs[0].StatusFacts, c.want) {
-				t.Errorf("facts\n got %q\nwant %q", evs[0].StatusFacts, c.want)
+			if !slices.EqualFunc(evs[0].StatusFacts, c.want, session.Fact.Equal) {
+				t.Errorf("facts\n got %v\nwant %v", evs[0].StatusFacts, c.want)
 			}
 			if evs[0].Name != "perm-demo" || evs[0].PID != 4266 {
 				t.Errorf("exited session lost its registry identity: %+v", evs[0])
@@ -376,8 +384,8 @@ func TestSnapshotUnusedFieldChangesType(t *testing.T) {
 	setRegistry(t, m, "sessions/4266.json", map[string]any{"tmux": map[string]any{"pane": "%5"}})
 	got := snapshot(t, s, testWithin)[idPerm]
 	// waitingFor comes after tmux in the file, so it shows the rest was read.
-	fact := `registry: status "waiting", waitingFor "permission prompt" since 2026-10-17T18:11:24Z`
-	if !slices.Contains(got.StatusFacts, fact) || got.PID != 4266 || got.Name != "perm-demo" {
+	fact := session.Fact{Text: "Waiting for permission prompt (registry)", At: at(t, "2026-10-17T18:11:24.7Z")}
+	if !slices.ContainsFunc(got.StatusFacts, fact.Equal) || got.PID != 4266 || got.Name != "perm-demo" {
 		t.Errorf("session %+v", got)
 	}
 }
@@ -407,8 +415,8 @@ func TestSnapshotNoClockInRules(t *testing.T) {
 	early := snapshot(t, s, testWithin)
 	late := snapshot(t, s, at(t, testWithin).Add(9*time.Hour).Format(time.RFC3339))
 	for id := range liveStatuses {
-		if early[id].Status != late[id].Status || !slices.Equal(early[id].StatusFacts, late[id].StatusFacts) {
-			t.Errorf("%s: %q %q became %q %q", id, early[id].Status, early[id].StatusFacts, late[id].Status, late[id].StatusFacts)
+		if early[id].Status != late[id].Status || !slices.EqualFunc(early[id].StatusFacts, late[id].StatusFacts, session.Fact.Equal) {
+			t.Errorf("%s: %q %v became %q %v", id, early[id].Status, early[id].StatusFacts, late[id].Status, late[id].StatusFacts)
 		}
 	}
 	if late[idWorker].Status != session.StatusWorking {

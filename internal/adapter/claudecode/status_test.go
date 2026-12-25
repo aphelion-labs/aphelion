@@ -22,7 +22,19 @@ func reg(t *testing.T, status, waitingFor, hms string) registryEntry {
 	return registryEntry{SessionID: "s", Status: status, WaitingFor: waitingFor, StatusUpdatedAt: at(t, "2026-10-17T"+hms+"Z").UnixMilli()}
 }
 
-// TestStatusRules is AC2: every ADR 0008 state and precedence case.
+// fct builds a fact whose source recorded clock time hms on the test day, or
+// no time when hms is empty.
+func fct(t *testing.T, text, hms string) session.Fact {
+	t.Helper()
+	if hms == "" {
+		return session.Fact{Text: text}
+	}
+	return session.Fact{Text: text, At: at(t, "2026-10-17T"+hms+"Z")}
+}
+
+// TestStatusRules is AC2: every ADR 0008 state and precedence case. The facts
+// cover each row of the table in design.md of issue #72, "Status and facts",
+// that a live session can produce.
 func TestStatusRules(t *testing.T) {
 	question := &toolCall{ID: "q", Name: askUserQuestionTool, At: at(t, "2026-10-17T10:00:01Z")}
 	permBash := hook(t, "10:00:01", "PermissionRequest", "Bash", "")
@@ -32,16 +44,14 @@ func TestStatusRules(t *testing.T) {
 		question  *toolCall
 		hooks     []hookRecord
 		want      string
-		wantFacts []string // checked when set
+		wantFacts []session.Fact // checked when set
 	}{
 		{
-			name:  "question beats permission",
-			reg:   reg(t, "busy", "", "10:00:00"),
-			hooks: []hookRecord{permBash, hook(t, "10:00:02", "PreToolUse", askUserQuestionTool, "")},
-			want:  session.StatusWaitingQuestion,
-			wantFacts: []string{
-				"hook: PreToolUse for AskUserQuestion at 2026-10-17T10:00:02Z",
-			},
+			name:      "question beats permission",
+			reg:       reg(t, "busy", "", "10:00:00"),
+			hooks:     []hookRecord{permBash, hook(t, "10:00:02", "PreToolUse", askUserQuestionTool, "")},
+			want:      session.StatusWaitingQuestion,
+			wantFacts: []session.Fact{fct(t, "Asked a question (hook)", "10:00:02")},
 		},
 		{
 			name: "AskUserQuestion fires PreToolUse, PermissionRequest, permission_prompt",
@@ -52,16 +62,23 @@ func TestStatusRules(t *testing.T) {
 				hook(t, "10:00:07", "Notification", "", "permission_prompt"),
 			},
 			want:      session.StatusWaitingQuestion,
-			wantFacts: []string{"hook: PreToolUse for AskUserQuestion at 2026-10-17T10:00:01Z"},
+			wantFacts: []session.Fact{fct(t, "Asked a question (hook)", "10:00:01")},
+		},
+		{
+			name:      "question from a PermissionRequest for AskUserQuestion",
+			reg:       reg(t, "busy", "", "10:00:00"),
+			hooks:     []hookRecord{hook(t, "10:00:03", "PermissionRequest", askUserQuestionTool, "")},
+			want:      session.StatusWaitingQuestion,
+			wantFacts: []session.Fact{fct(t, "Asked a question (hook)", "10:00:03")},
 		},
 		{
 			name:     "question from the transcript only, registry waiting",
 			reg:      reg(t, "waiting", "input needed", "10:00:02"),
 			question: question,
 			want:     session.StatusWaitingQuestion,
-			wantFacts: []string{
-				"transcript: AskUserQuestion at 2026-10-17T10:00:01Z has no tool_result",
-				`registry: status "waiting", waitingFor "input needed" since 2026-10-17T10:00:02Z`,
+			wantFacts: []session.Fact{
+				fct(t, "Asked a question, no answer yet (transcript)", "10:00:01"),
+				fct(t, "Waiting for input needed (registry)", "10:00:02"),
 			},
 		},
 		{
@@ -71,30 +88,33 @@ func TestStatusRules(t *testing.T) {
 			want:     session.StatusWaitingQuestion,
 		},
 		{
-			name:  "tool PermissionRequest beats busy",
-			reg:   reg(t, "busy", "", "10:00:00"),
-			hooks: []hookRecord{permBash},
-			want:  session.StatusWaitingPermission,
-			wantFacts: []string{
-				"hook: PermissionRequest for Bash at 2026-10-17T10:00:01Z",
-			},
+			name:      "tool PermissionRequest beats busy",
+			reg:       reg(t, "busy", "", "10:00:00"),
+			hooks:     []hookRecord{permBash},
+			want:      session.StatusWaitingPermission,
+			wantFacts: []session.Fact{fct(t, "Asked to use Bash (hook)", "10:00:01")},
 		},
 		{
-			name: "registry-only permission",
-			reg:  reg(t, "waiting", "permission prompt", "10:00:00"),
-			want: session.StatusWaitingPermission,
-			wantFacts: []string{
-				`registry: status "waiting", waitingFor "permission prompt" since 2026-10-17T10:00:00Z`,
-			},
+			name:      "PermissionRequest with no tool recorded",
+			reg:       reg(t, "busy", "", "10:00:00"),
+			hooks:     []hookRecord{hook(t, "10:00:04", "PermissionRequest", "", "")},
+			want:      session.StatusWaitingPermission,
+			wantFacts: []session.Fact{fct(t, "Asked for permission (hook)", "10:00:04")},
+		},
+		{
+			name:      "registry-only permission",
+			reg:       reg(t, "waiting", "permission prompt", "10:00:00"),
+			want:      session.StatusWaitingPermission,
+			wantFacts: []session.Fact{fct(t, "Waiting for permission prompt (registry)", "10:00:00")},
 		},
 		{
 			name:  "permission from hook and registry",
 			reg:   reg(t, "waiting", "permission prompt", "10:00:02"),
 			hooks: []hookRecord{permBash, hook(t, "10:00:07", "Notification", "", "permission_prompt")},
 			want:  session.StatusWaitingPermission,
-			wantFacts: []string{
-				"hook: PermissionRequest for Bash at 2026-10-17T10:00:01Z",
-				`registry: status "waiting", waitingFor "permission prompt" since 2026-10-17T10:00:02Z`,
+			wantFacts: []session.Fact{
+				fct(t, "Asked to use Bash (hook)", "10:00:01"),
+				fct(t, "Waiting for permission prompt (registry)", "10:00:02"),
 			},
 		},
 		{
@@ -102,36 +122,40 @@ func TestStatusRules(t *testing.T) {
 			reg:       reg(t, "busy", "", "10:00:00"),
 			hooks:     []hookRecord{hook(t, "10:00:07", "Notification", "", "permission_prompt")},
 			want:      session.StatusWaitingPermission,
-			wantFacts: []string{"hook: Notification permission_prompt at 2026-10-17T10:00:07Z"},
+			wantFacts: []session.Fact{fct(t, "Asked for permission (hook)", "10:00:07")},
 		},
 		{
-			name: "input needed passes through",
-			reg:  reg(t, "waiting", "input needed", "10:00:00"),
-			want: "waiting: input needed",
-			wantFacts: []string{
-				`registry: status "waiting", waitingFor "input needed" since 2026-10-17T10:00:00Z`,
-			},
+			name:      "input needed passes through",
+			reg:       reg(t, "waiting", "input needed", "10:00:00"),
+			want:      "waiting: input needed",
+			wantFacts: []session.Fact{fct(t, "Waiting for input needed (registry)", "10:00:00")},
 		},
 		{
 			name:      "working",
 			reg:       reg(t, "busy", "", "10:00:00"),
 			want:      session.StatusWorking,
-			wantFacts: []string{`registry: status "busy" since 2026-10-17T10:00:00Z`},
+			wantFacts: []session.Fact{fct(t, "Busy (registry)", "10:00:00")},
+		},
+		{
+			name:      "a waitingFor on a status other than waiting",
+			reg:       reg(t, "busy", "input needed", "10:00:00"),
+			want:      session.StatusWorking,
+			wantFacts: []session.Fact{fct(t, "Busy, waiting for input needed (registry)", "10:00:00")},
 		},
 		{
 			name:      "idle",
 			reg:       reg(t, "idle", "", "10:00:00"),
 			want:      session.StatusIdle,
-			wantFacts: []string{`registry: status "idle" since 2026-10-17T10:00:00Z`},
+			wantFacts: []session.Fact{fct(t, "Idle (registry)", "10:00:00")},
 		},
 		{
 			name:  "idle_prompt after the registry status change",
 			reg:   reg(t, "idle", "", "10:00:00"),
 			hooks: []hookRecord{hook(t, "10:01:00", "Notification", "", "idle_prompt")},
 			want:  session.StatusIdleLong,
-			wantFacts: []string{
-				`registry: status "idle" since 2026-10-17T10:00:00Z`,
-				"hook: Notification idle_prompt at 2026-10-17T10:01:00Z",
+			wantFacts: []session.Fact{
+				fct(t, "Idle (registry)", "10:00:00"),
+				fct(t, "Reported idle (hook)", "10:01:00"),
 			},
 		},
 		{
@@ -184,7 +208,7 @@ func TestStatusRules(t *testing.T) {
 			reg:       reg(t, "busy", "", "10:00:05"),
 			hooks:     []hookRecord{permBash},
 			want:      session.StatusWorking,
-			wantFacts: []string{`registry: status "busy" since 2026-10-17T10:00:05Z`},
+			wantFacts: []session.Fact{fct(t, "Busy (registry)", "10:00:05")},
 		},
 		{
 			name:  "newer idle registry status clears a question hook",
@@ -203,49 +227,51 @@ func TestStatusRules(t *testing.T) {
 			reg:       reg(t, "idle", "", "10:00:00"),
 			hooks:     []hookRecord{hook(t, "10:00:30", "Notification", "", "agent_needs_input")},
 			want:      session.StatusIdle,
-			wantFacts: []string{`registry: status "idle" since 2026-10-17T10:00:00Z`},
+			wantFacts: []session.Fact{fct(t, "Idle (registry)", "10:00:00")},
 		},
 		{
 			name:      "no registry status",
 			reg:       registryEntry{SessionID: "s"},
 			want:      statusUnknown,
-			wantFacts: []string{"registry: no status field"},
+			wantFacts: []session.Fact{fct(t, "No status (registry)", "")},
 		},
 		{
-			name: "waiting with no waitingFor passes through",
-			reg:  reg(t, "waiting", "", "10:00:00"),
-			want: "waiting",
+			name:      "waiting with no waitingFor passes through",
+			reg:       reg(t, "waiting", "", "10:00:00"),
+			want:      "waiting",
+			wantFacts: []session.Fact{fct(t, "Waiting (registry)", "10:00:00")},
 		},
 		{
 			name:      "unrecognised registry status passes through",
 			reg:       reg(t, "compacting", "", "10:00:00"),
 			want:      "compacting",
-			wantFacts: []string{`registry: status "compacting" since 2026-10-17T10:00:00Z`},
+			wantFacts: []session.Fact{fct(t, "Compacting (registry)", "10:00:00")},
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got, facts := statusOf(c.reg, c.question, hookFactsOf(c.hooks, msTime(clearedAt(registryEntry{}, c.reg))))
 			if got != c.want {
-				t.Errorf("status %q, want %q (facts %q)", got, c.want, facts)
+				t.Errorf("status %q, want %q (facts %v)", got, c.want, facts)
 			}
-			if c.wantFacts != nil && !slices.Equal(facts, c.wantFacts) {
-				t.Errorf("facts\n got %q\nwant %q", facts, c.wantFacts)
+			if c.wantFacts != nil && !slices.EqualFunc(facts, c.wantFacts, session.Fact.Equal) {
+				t.Errorf("facts\n got %v\nwant %v", facts, c.wantFacts)
 			}
 			checkFacts(t, facts)
 		})
 	}
 }
 
-// checkFacts is AC4 for one status: the facts are non-empty and each names
-// its source.
-func checkFacts(t *testing.T, facts []string) {
+// checkFacts is AC4 for one status: the facts are non-empty and each text
+// ends with its source in brackets.
+func checkFacts(t *testing.T, facts []session.Fact) {
 	t.Helper()
 	if len(facts) == 0 {
 		t.Error("no status facts")
 	}
 	for _, f := range facts {
-		if !strings.HasPrefix(f, "registry: ") && !strings.HasPrefix(f, "transcript: ") && !strings.HasPrefix(f, "hook: ") {
-			t.Errorf("fact %q names no source", f)
+		if !strings.HasSuffix(f.Text, " ("+sourceRegistry+")") && !strings.HasSuffix(f.Text, " ("+sourceTranscript+")") &&
+			!strings.HasSuffix(f.Text, " ("+sourceHook+")") {
+			t.Errorf("fact %q names no source", f.Text)
 		}
 	}
 }
@@ -261,8 +287,8 @@ func TestAgentNeedsInputChangesNothing(t *testing.T) {
 	} {
 		s1, f1 := statusOf(r, nil, hookFactsOf(nil, time.Time{}))
 		s2, f2 := statusOf(r, nil, hookFactsOf([]hookRecord{needs}, time.Time{}))
-		if s1 != s2 || !slices.Equal(f1, f2) {
-			t.Errorf("%s: %q %q became %q %q", r.Status, s1, f1, s2, f2)
+		if s1 != s2 || !slices.EqualFunc(f1, f2, session.Fact.Equal) {
+			t.Errorf("%s: %q %v became %q %v", r.Status, s1, f1, s2, f2)
 		}
 	}
 }
@@ -270,19 +296,23 @@ func TestAgentNeedsInputChangesNothing(t *testing.T) {
 func TestExitedStatus(t *testing.T) {
 	written := at(t, "2026-10-17T18:11:40Z")
 	e := &registryEntry{PID: 4410}
+	wroteFact := fct(t, "Last written (transcript)", "18:11:40")
 	for _, c := range []struct {
 		e       *registryEntry
 		present bool
-		want    string
+		written time.Time
+		want    []session.Fact
 	}{
-		{nil, false, "registry: no entry names this session"},
-		{e, true, "registry: entry for pid 4410 has no live process"},
-		{e, false, "registry: entry for pid 4410 removed"},
+		{nil, false, written, []session.Fact{fct(t, "No entry for this session (registry)", ""), wroteFact}},
+		{e, true, written, []session.Fact{fct(t, "Process 4410 is not live (registry)", ""), wroteFact}},
+		{e, false, written, []session.Fact{fct(t, "Entry for process 4410 was removed (registry)", ""), wroteFact}},
+		{e, false, time.Time{}, []session.Fact{
+			fct(t, "Entry for process 4410 was removed (registry)", ""), fct(t, "None found (transcript)", ""),
+		}},
 	} {
-		status, facts := exitedStatus(c.e, c.present, written)
-		want := []string{c.want, "transcript: last written 2026-10-17T18:11:40Z"}
-		if status != session.StatusExited || !slices.Equal(facts, want) {
-			t.Errorf("got %q %q, want exited %q", status, facts, want)
+		status, facts := exitedStatus(c.e, c.present, c.written)
+		if status != session.StatusExited || !slices.EqualFunc(facts, c.want, session.Fact.Equal) {
+			t.Errorf("got %q %v, want exited %v", status, facts, c.want)
 		}
 		checkFacts(t, facts)
 	}

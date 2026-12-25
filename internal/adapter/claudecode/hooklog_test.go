@@ -57,11 +57,11 @@ func TestHookFactsReplay(t *testing.T) {
 	for id, want := range map[string]hookFacts{
 		// PermissionRequest for Bash; the later permission_prompt adds nothing.
 		"5b0f2c1e-8a4d-4c6b-9e21-3f7a1d2c4b55": {
-			permissionAt: at(t, "2026-10-17T18:11:24.69Z"), permissionTool: "Bash", permissionVia: "PermissionRequest",
+			permissionAt: at(t, "2026-10-17T18:11:24.69Z"), permissionTool: "Bash",
 		},
 		// PreToolUse then PermissionRequest for AskUserQuestion, then
 		// permission_prompt: one question, no permission.
-		"7c3e9a40-1d2b-4f6e-8a5c-9b0d4e2f1a63": {questionAt: at(t, "2026-10-17T18:11:22.31Z"), questionVia: "PreToolUse"},
+		"7c3e9a40-1d2b-4f6e-8a5c-9b0d4e2f1a63": {questionAt: at(t, "2026-10-17T18:11:22.31Z")},
 		// PermissionRequest cleared by PostToolUseFailure.
 		"6f2a9d14-8e3b-4c71-a6d0-2b9e5f8c1a37": {},
 		// idle_prompt cleared by the next UserPromptSubmit.

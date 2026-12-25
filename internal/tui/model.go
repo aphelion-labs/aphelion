@@ -233,7 +233,7 @@ func (m Model) newRow(ev feed.Event) row {
 		r.folder = markHome + clean(strings.TrimPrefix(ev.CWD, m.home))
 	}
 	for _, f := range ev.StatusFacts {
-		r.facts = append(r.facts, clean(f))
+		r.facts = append(r.facts, clean(f.Text))
 	}
 	if ev.StartedAt != nil {
 		r.started = *ev.StartedAt
