@@ -40,6 +40,8 @@ When the daemon is not running, Claude Code's hook requests are refused and the 
 
 A question or permission is over at the next `PostToolUse`, `PostToolUseFailure`, `Stop` or `UserPromptSubmit` hook, or once the registry shows a newer status that is not `waiting`. The daemon sees the registry only when it takes a snapshot, so a `busy` that comes and goes between two snapshots, or before the daemon starts, clears nothing: the session keeps its question or permission until the next of those hooks or statuses.
 
+If the clock is set back during a running turn, a question or permission asked later in that turn shows only if the registry reports it, until the registry's status next changes: its hook looks older than the status that began the turn. Questions and permissions after that change show as usual.
+
 ## The feed
 
 The daemon first writes one `snapshot` event per listed session, then one event per meaningful change: `started` for a new session, `updated` for a change, `ended` when a session exits or is no longer listed. A change only to `last_activity_at` or `raw` writes nothing. Every line is one JSON object with these fields (ADR 0009); times are UTC RFC 3339:
