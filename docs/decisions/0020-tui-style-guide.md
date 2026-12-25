@@ -54,20 +54,22 @@ This guide does not cover how the focus between panes is shown, which #60 decide
 |---|---|---|
 | aphelion | teal: `#26CEB4`, from the logo, on dark backgrounds; `#167969` on light ones | the word `aphelion`, the selection's mark and name, the title of the details |
 | Waiting for the user | the terminal's yellow (amber) | the `!` mark and the waiting count; on dark backgrounds also the state of an item that waits for the user |
-| Quiet | grey: the terminal's normal text colour with the faint attribute | idle and finished items in a list, folders, branches, labels, lines, the key hint |
+| Quiet | grey: a colour between the terminal's text colour and its background, as close to the background as a contrast of 4.5:1 with it allows | idle and finished items in a list, folders, branches, labels, lines, the key hint |
 | Trouble | the terminal's red | a state that is wrong, such as no daemon, a stopped daemon or the hub being off |
 | Everything else | the terminal's normal colour | all other text, including a custom status |
 
-- Amber and red come from the terminal's 16-colour theme and grey from its normal text colour, so all three follow the user's theme (owner, issue #72). Only teal is a fixed colour.
+- Amber and red come from the terminal's 16-colour theme and grey from its text and background colours, so all three follow the user's theme (owner, issues #72 and #84). Only teal is a fixed colour.
+- The screen asks the terminal for its text colour and its background when it starts. The grey lies on the straight line between the two in sRGB, 8 bits per channel: starting at the text colour, it moves one 8-bit step at a time towards the background, as many steps as the largest difference between the two in one channel, and stops at the last colour whose contrast with the background is still at least 4.5:1 (WCAG 2, level AA for normal text; owner, issue #84, 2026-12-25). Each step is checked on the rounded colour that is drawn.
+- Quiet text is drawn in the normal text colour when the text colour itself has less than 4.5:1 with the background, until the terminal has reported both colours, with `NO_COLOR`, and on a terminal with 16 or 256 colours (issue #84; owner, 2026-12-25). The screen never waits for the answer and has no timer; it redraws with the grey when the answer arrives. Why the grey is made this way is under "Grey" in "Pros and cons of the options".
 - The state of an item that waits for the user is bold. On a light background it is not amber but keeps the normal text colour, because yellow has a contrast of only 1.8 to 2.5:1 on most light themes (owner, 2026-12-25).
 - `#167969` is the logo's hue with a lightness of 28%. It keeps a contrast of at least 4.5:1 (WCAG 2, level AA for normal text) on white, Solarized Light, Catppuccin Latte and Gruvbox Light (owner, 2026-12-25).
-- A selected item keeps the look of its state, so amber always means waiting. Its name is teal and never faint.
+- A selected item keeps the look of its state, so amber always means waiting. Its name is teal and never grey.
 - Until the terminal reports its background, it counts as dark, as `lipgloss.HasDarkBackground` does.
-- With `NO_COLOR` set, no colour is drawn and the characters are the same. Bold and faint are not colours and stay.
+- With `NO_COLOR` set, no colour is drawn and the characters are the same. Bold is not a colour and stays.
 
 ### Marks and text
 
-- Every colour sits on top of a mark or word that carries the same meaning without colour: `▸` the selection, `!` waits for the user, `? ` before a word aphelion does not know. Bold may be added on top of a mark, as on a waiting row. Faint is the grey of the table above and has no other use. Reverse video is not used.
+- Every colour sits on top of a mark or word that carries the same meaning without colour: `▸` the selection, `!` waits for the user, `? ` before a word aphelion does not know. Bold may be added on top of a mark, as on a waiting row; it is the only text attribute in use. Reverse video is not used.
 - Text from sessions is cleaned of control and bidirectional characters, and measured in terminal cells (tui requirement "Text from sessions cannot control the terminal").
 - A field that does not fit is shortened with `…`: a path from the left, everything else at the right. Prose, such as a status fact, and the latest action wrap instead.
 - Nothing is cut without a sign: a view shows `…` where content is hidden. It stands on the last line when the rest is below, on the first line when the rest is above, as in a list that has scrolled or in a view that opens at its end (#61), and on both when both are true.
@@ -85,13 +87,15 @@ This guide does not cover how the focus between panes is shown, which #60 decide
 - Bad, because there are two layouts to draw and test, and the screen changes between them at 80 columns.
 - Bad, because the theme's yellow is weak on most light themes, so `!` and the waiting count are hard to see there. The bold row still carries the meaning.
 - Bad, because a light terminal that does not report its background gets the teal for dark backgrounds, with a contrast of 1.99:1 on white. The `▸` mark has the same weak teal, so what is left to show the selection is its shape.
-- Bad, because terminals draw faint differently, and one that ignores it shows grey text as normal text. That loses the quiet look but no meaning.
+- Bad, because quiet text looks like normal text where the grey cannot be drawn: on a terminal that does not report both colours, on 16 or 256 colours, and on themes whose text is near 4.5:1, such as Solarized Light and Solarized Dark (issue #84). That loses the quiet look but no meaning.
+- Bad, because inside tmux the colours reported are tmux's answer, not necessarily the outer terminal's, and a terminal that claims true colour but cannot draw it gets a wrong grey (design.md of change 84, "Risks").
 
 ### Confirmation
 
 - Golden files of the session list without colour at 80x24, at 120x36 and in two windows narrower than 80 columns, and with colour on a dark background, on a light background and with `NO_COLOR` (issue #72, acceptance criteria).
 - Tests that amber appears only on waiting marks, counts and, on a dark background, states, and red only on trouble states.
-- The owner's session looks at the list in real terminals, dark and light, before the pull request of #72 is merged.
+- Tests that the grey of Catppuccin Latte and of Nord lies between their text and background colours with at least 4.5:1 and less than the text's own, that quiet text falls back to the normal text colour in each case above, and that no screen holds the SGR 2 sequence (issue #84, acceptance criteria).
+- The owner's session looks at the list in real terminals, dark and light, before the pull requests of #72 and #84 are merged.
 - Review of each new screen against this ADR; a screen that needs a new colour role or a new mark needs a new ADR.
 
 ## Pros and cons of the options
@@ -113,9 +117,10 @@ This guide does not cover how the focus between panes is shown, which #60 decide
 
 The options for sharing the width and for a narrow terminal are in design.md of the change, OD 1 and OD 2.
 
-### Grey: the theme's bright black, or the faint attribute
+### Grey: a colour made from the terminal's colours, the faint attribute, or the theme's bright black
 
-- Faint, chosen by the owner on 2026-12-25: it is made from the terminal's normal text colour, so it follows every theme. Some terminals ignore it and show normal text, which is fine.
+- A colour made from the terminal's text colour and background, chosen by the owner on 2026-12-25 (issue #84): it follows every theme, and its contrast with the background is never above the text's own nor below 4.5:1. It needs the terminal to report both colours and to draw true colour; elsewhere quiet text is normal text.
+- Faint, chosen first (issue #72) and rejected by the owner on 2026-12-25 (issue #84): several terminals, among them VTE, which the GNOME terminals use, dim a colour by darkening it. On a dark background that makes text quieter, on a light one stronger. Contrast with the background, normal text against faint text: Catppuccin Latte 7.1 against 10.8, Solarized Light 4.1 against 7.5, GitHub Light 15.8 against 18.0, Nord 9.2 against 4.1, Solarized Dark 4.7 against 2.4 (issue #84).
 - Bright black: it is the grey of the 16-colour palette, but themes use it for other things. In the original Solarized Dark theme it is the background colour, so the text disappears; its contrast is 1.69:1 on Nord and 2.46:1 on Catppuccin Mocha.
 
 ### A waiting state on a light background: amber, or bold in the normal text colour
@@ -149,6 +154,7 @@ The options for sharing the width and for a narrow terminal are in design.md of 
 
 - Issue #72, description and the owner's comment of 2026-12-25 with the drawing of layout C (checked 2026-12-25).
 - Change folder: `openspec/changes/72-tui-colours-layout-and-a-style-guide/design.md`, drawings A to D, "Colours", "Answered decisions" OD 1 to OD 3.
+- Issue #84 and its change folder: `openspec/changes/84-fix-tui-quiet-text-is-too-strong-on-light-themes/design.md`, D1 to D4 and the answered OD 1 (checked 2026-12-25).
 - ADR 0022, how the list, the code and the agent share a window.
 - `charm.land/lipgloss/v2` v2.1.1, `query.go`, `HasDarkBackground` returns dark when the terminal does not answer (checked 2026-12-25).
 - WCAG 2.2, success criterion 1.4.3, contrast minimum 4.5:1 for normal text. The contrasts in this ADR are computed with the WCAG relative-luminance formula from the published colours of each theme (2026-12-25); `#26CEB4` has 10.57:1 on black. The range for yellow on light themes comes with the owner's answer; Catppuccin Latte (2.31:1) and Gruvbox Light (2.19:1) are inside it, and Solarized Light (2.98:1) is above it.
