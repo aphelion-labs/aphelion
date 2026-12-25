@@ -16,15 +16,18 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/aphelion-labs/aphelion/internal/adapter/claudecode"
 	"github.com/aphelion-labs/aphelion/internal/daemon"
 	"github.com/aphelion-labs/aphelion/internal/hubdb"
+	_ "github.com/aphelion-labs/aphelion/internal/notmux" // before lipgloss can run tmux
 	"github.com/aphelion-labs/aphelion/internal/session"
 	"github.com/aphelion-labs/aphelion/internal/tickets"
 	"github.com/aphelion-labs/aphelion/internal/tui"
+	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
 // version is the release version, set at build time with
@@ -123,21 +126,41 @@ func defaultDaemonEnv() (daemonEnv, error) {
 	}, nil
 }
 
-// runTUI shows the live list of the sessions that the hub of this machine
-// serves, on the terminal, until the user leaves (requirement "One command
-// opens the session list").
+// inWindowFlag runs the list itself, in the first pane of the window. Only
+// the window starts it, so the usage does not name it (design.md D2).
+const inWindowFlag = "in-window"
+
+// runTUI opens the window with the live list of the sessions that the hub
+// of this machine serves, and shows it on the terminal until the user
+// leaves (requirement "One command opens the session list"). With
+// inWindowFlag it is the list in the window's first pane.
 func runTUI(args []string) error {
 	cmd := flag.NewFlagSet("tui", flag.ExitOnError)
 	cmd.Usage = func() {
 		_, _ = fmt.Fprint(cmd.Output(), "usage: aphelion tui\n\nShows the live list of this machine's sessions until you press q.\n")
 	}
+	inWindow := cmd.Bool(inWindowFlag, false, "")
 	_ = cmd.Parse(args)
 	if cmd.NArg() > 0 {
 		cmd.Usage()
 		return errors.New("tui takes no arguments")
 	}
-	home, _ := os.UserHomeDir() // without one, folders are shown in full
-	return tui.Run(daemon.HubSocket(os.Getenv("XDG_RUNTIME_DIR")), home)
+	sock := daemon.HubSocket(os.Getenv("XDG_RUNTIME_DIR"))
+	if *inWindow {
+		home, _ := os.UserHomeDir() // without one, folders are shown in full
+		return tui.Run(sock, home)
+	}
+	// The window's sockets go in the hub's folder, so without it the window
+	// does not start (requirement "Without a daemon the screen says how to
+	// start one", scenario "No runtime folder").
+	if sock == "" {
+		return errors.New("the hub is off because XDG_RUNTIME_DIR is not set, and the window keeps its sockets in the hub's folder, so it does not start")
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return window.Open(filepath.Dir(sock), []string{self, "tui", "-" + inWindowFlag})
 }
 
 // runDaemon writes the session feed to stdout until SIGINT or SIGTERM
