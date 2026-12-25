@@ -116,17 +116,20 @@ func clearedAt(prev, e registryEntry) int64 {
 // exitedStatus is the status of a session with no live registry entry
 // (requirement "Exited sessions stay listed for a retention window"), with a
 // registry and a transcript fact (requirement "Every status carries its
-// facts", scenario "Exited event"). e is the session's registry entry, still
-// on disk when present is true, or the last one seen live, or nil if none was
-// seen; written is when the transcript was last written, or zero if there is
-// none.
-func exitedStatus(e *registryEntry, present bool, written time.Time) (string, []session.Fact) {
+// facts", scenarios "Exited event" and "Entry now names another session"). e
+// is the session's registry entry, still on disk when present is true, or the
+// last one seen live, or nil if none was seen; renamed is true when that
+// process's entry on disk now names another session; written is when the
+// transcript was last written, or zero if there is none.
+func exitedStatus(e *registryEntry, present, renamed bool, written time.Time) (string, []session.Fact) {
 	var reg session.Fact
 	switch {
 	case e == nil:
 		reg = fact("No entry for this session", sourceRegistry, time.Time{})
 	case present:
 		reg = fact(fmt.Sprintf("Process %d is not live", e.PID), sourceRegistry, time.Time{})
+	case renamed:
+		reg = fact(fmt.Sprintf("Entry for process %d now names another session", e.PID), sourceRegistry, time.Time{})
 	default:
 		reg = fact(fmt.Sprintf("Entry for process %d was removed", e.PID), sourceRegistry, time.Time{})
 	}

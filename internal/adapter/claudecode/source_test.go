@@ -485,6 +485,32 @@ func TestSnapshotExitAfterRetention(t *testing.T) {
 	}
 }
 
+// TestSnapshotEntryNamesAnotherSession is the scenario "Entry now names
+// another session": Claude Code gives a live process a new session id, for
+// example on /clear, and the old session ends saying so, inside the retention
+// window and after it.
+func TestSnapshotEntryNamesAnotherSession(t *testing.T) {
+	const idNew = "0d5e7f39-2c8a-4b16-9e43-7a1f6c2d8b05"
+	for _, now := range []string{testWithin, testAfter} {
+		t.Run(now, func(t *testing.T) {
+			s, m := recordedSource(t, testHookDir)
+			d := feed.Differ{Machine: "test"}
+			d.Next(s.mustSnapshot(t, now), at(t, now))
+
+			setRegistry(t, m, "sessions/4266.json", map[string]any{"sessionId": idNew})
+			evs := d.Next(s.mustSnapshot(t, now), at(t, now))
+			i := slices.IndexFunc(evs, func(ev feed.Event) bool { return ev.SessionID == idPerm })
+			if i < 0 || evs[i].Type != feed.TypeEnded {
+				t.Fatalf("events %+v", evs)
+			}
+			want := []session.Fact{{Text: "Entry for process 4266 now names another session (registry)"}, lastWritten(t)}
+			if !slices.EqualFunc(evs[i].StatusFacts, want, session.Fact.Equal) {
+				t.Errorf("facts\n got %v\nwant %v", evs[i].StatusFacts, want)
+			}
+		})
+	}
+}
+
 // TestSnapshotUnusedFieldChangesType: a registry field that no rule uses can
 // change its type without hiding the session.
 func TestSnapshotUnusedFieldChangesType(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -249,21 +250,25 @@ func (s *Source) live(e registryEntry, t *transcript, hooks fs.FS) session.Sessi
 
 // exited is session id with no live registry entry. Its registry entry is
 // the one still on disk without a live process, else the one last seen live
-// in this run, else none. t is nil if it has no transcript.
+// in this run, whose process's entry may now name another session, else
+// none. t is nil if it has no transcript.
 func (s *Source) exited(id string, t *transcript, notLive map[string]registryEntry) session.Session {
 	var e *registryEntry
-	present := false
+	present, renamed := false, false
 	if v, ok := notLive[id]; ok {
 		e, present = &v, true
 	} else if v, ok := s.seenLive[id]; ok {
 		e = &v
+		renamed = slices.ContainsFunc(s.registry, func(r registryEntry) bool {
+			return r.PID == v.PID && r.ProcStart == v.ProcStart && r.SessionID != id
+		})
 	}
 	var written time.Time
 	if t != nil {
 		written = t.modTime
 	}
 	sess := identity(s.dir, e, t)
-	sess.Status, sess.StatusFacts = exitedStatus(e, present, written)
+	sess.Status, sess.StatusFacts = exitedStatus(e, present, renamed, written)
 	s.addTranscriptFields(&sess, t)
 	return sess
 }
