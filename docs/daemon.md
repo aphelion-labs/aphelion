@@ -64,6 +64,8 @@ The daemon first writes one `snapshot` event per listed session, then one event 
 | `changed` | on `updated` and `ended`, the fields that changed |
 | `raw` | Claude Code details: entrypoint, version, file paths, tmux pane |
 
+The daemon stops at once on Ctrl-C or SIGTERM, even when the program reading stdout has stopped reading. If it was then writing a line longer than `PIPE_BUF` (4096 bytes on Linux, pipe(7)), the reader finds only the start of that line, with no newline, so a reader must skip a last line that does not end in a newline. Every earlier line is whole.
+
 Golden examples of the feed are in [testdata/feed/claude-code/](../testdata/feed/claude-code/).
 
 ## The hub
