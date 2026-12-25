@@ -14,6 +14,12 @@ consulted: Claude research 2026-10-15 and 2026-11-18
 
 The daemon-to-hub channel is not what this decision is about. Daemons sit behind NAT and dial out to the hub, so that channel is internal and exists for the feed regardless. This decision is about the client-facing ask API on the hub.
 
+Owner decisions of 2026-12-25:
+
+- Asking is for questions only. A question never makes the asked session, or its copy, change files or start work, and an agent cannot ask a teammate's agent for a code change. Work starts from a ticket (ADR 0004, ADR 0010).
+- A2A is chosen for the long term. The owner expects it to be adopted widely and wants aphelion to support it early, so the small number of coding agents that support it today does not count against it.
+- The waiting state is corrected in "Decision outcome". Until this date, this record reported a session that waits on a question as `input-required`.
+
 ## Decision drivers
 
 - The ask feature is request-and-reply with streaming and a waiting state, which is the shape A2A standardises.
@@ -34,7 +40,8 @@ Chosen option: 1, because the ask API's external shape is an A2A task in every r
 
 - The hub is the A2A server. It serves one Agent Card at the well-known path. Open decision: one skill per live session, or one "ask a session" skill that takes the session as a parameter.
 - Minimum surface in v1: send message, send message with streaming, get task. The card declares push notifications off. List tasks and cancel task are added only when something needs them.
-- A2A task states map onto aphelion's session states; a session waiting on a question is reported as `input-required`.
+- A2A task states describe the question, not the asked session. A session that waits for its own user can still be asked, because a copy answers; the answer says that the session is waiting. It is not reported as `input-required`: in A2A that state means that the asker must reply before the task can go on, and a send returns at that point, so other clients would prompt the wrong person.
+- Open decision: whether a teammate's question may run on the session owner's Claude plan. Anthropic's terms do not clearly cover it, so it is settled with Anthropic before the part for teammates is built (#5).
 - Transport in v1: JSON-RPC over HTTP, which the SDK supports alongside gRPC. Open decision: whether gRPC is also enabled.
 - Authentication is declared as an A2A security scheme on the card, so the hub has one auth mechanism. Which scheme is the open decision carried from ADR 0009.
 - The hub forwards a task to the owning daemon over the internal channel; the daemon answers through its adapter. The Claude Code adapter answers from a read-only fork (ADR 0007); an opencode adapter answers its own way. Adapters do not speak A2A.
@@ -79,4 +86,6 @@ Chosen option: 1, because the ask API's external shape is an A2A task in every r
 - Owner's question and decision, 2026-11-18, in the setup session.
 - A2A specification and governance: https://tyk.io/learning-center/a2a-protocol-architecture-and-technical-specification/ and https://www.specification.website/spec/agent-readiness/a2a-agent-cards/ (checked 2026-11-18).
 - Official Go SDK: https://github.com/a2aproject/a2a-go (module github.com/a2aproject/a2a-go/v2, v2.9.0 on 2026-11-17, Apache-2.0; packages a2asrv, a2aclient, a2agrpc; checked 2026-11-18 via the Go module proxy).
+- Meaning of `input-required`: `TASK_STATE_INPUT_REQUIRED` and `return_immediately` in https://github.com/a2aproject/A2A/blob/main/specification/a2a.proto, and "Input Required State" in https://github.com/a2aproject/A2A/blob/main/docs/specification.md (checked 2026-12-25).
+- Anthropic's terms for plan use: https://code.claude.com/docs/en/legal-and-compliance (checked 2026-12-25).
 - ADR 0007 (fork-based ask), ADR 0009 (agent-neutral hub API, amended here).
