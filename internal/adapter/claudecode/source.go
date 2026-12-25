@@ -3,6 +3,7 @@ package claudecode
 import (
 	"errors"
 	"io/fs"
+	"log"
 	"maps"
 	"net/http"
 	"os"
@@ -56,6 +57,8 @@ type Source struct {
 	proc    fs.FS  // /proc, for liveness
 	hookDir string // aphelion's hook log directory
 
+	logf func(format string, args ...any) // read errors that skip only some sessions
+
 	mu          sync.Mutex
 	registry    []registryEntry          // as of the last snapshot
 	transcripts map[string]*transcript   // by path in claude, kept between snapshots
@@ -75,7 +78,7 @@ var (
 // (normally DefaultHookDir()). It never writes under dir.
 func NewSource(claude fs.FS, dir string, proc fs.FS, hookDir string) *Source {
 	return &Source{
-		claude: claude, dir: dir, proc: proc, hookDir: hookDir,
+		claude: claude, dir: dir, proc: proc, hookDir: hookDir, logf: log.Printf,
 		transcripts: map[string]*transcript{}, seenLive: map[string]registryEntry{},
 	}
 }
@@ -108,9 +111,10 @@ func (s *Source) baseWatch() []string {
 // session whose transcript was written within the retention window or that was
 // live at the last snapshot. Only the retention check compares times with now;
 // the status rules take no clock (requirement "No state depends on elapsed
-// time"). It fails if the registry, the projects or a process cannot be read,
-// because the sessions behind them would look ended (requirement "Read errors
-// do not end a session").
+// time"). It fails if the registry or the projects cannot be read, because
+// the sessions behind them would look ended; a process that cannot be read
+// is logged and changes only its own session (requirement "Read errors do not
+// end a session").
 func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -118,6 +122,7 @@ func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 	used := map[string]bool{}   // transcript paths read in this snapshot
 	listed := map[string]bool{} // session ids listed in this snapshot
 	notLive := map[string]registryEntry{}
+	unknown := map[string]bool{} // ids whose process cannot be read, not live before
 	watch := s.baseWatch()
 	var out []session.Session
 
@@ -133,7 +138,14 @@ func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 		}
 		live, err := processLive(s.proc, e.PID, e.ProcStart)
 		if err != nil {
-			return nil, err
+			// The entry keeps the liveness it had at the last snapshot, and
+			// one not live then is not listed (requirement "Read errors do
+			// not end a session").
+			s.logf("claude-code: %v", err)
+			if live = s.wasLive[e.SessionID]; !live {
+				unknown[e.SessionID] = true
+				continue
+			}
 		}
 		if !live {
 			notLive[e.SessionID] = e
@@ -173,7 +185,7 @@ func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 		}
 		for _, f := range files {
 			id, ok := strings.CutSuffix(f.Name(), transcriptExt)
-			if !ok || listed[id] {
+			if !ok || listed[id] || unknown[id] {
 				continue
 			}
 			p := path.Join(dir, f.Name())

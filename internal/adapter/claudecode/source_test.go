@@ -3,6 +3,7 @@ package claudecode
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"net/http"
@@ -201,6 +202,60 @@ func TestSnapshotReadErrorIsNoExit(t *testing.T) {
 				t.Errorf("readable again: %d events, first %s %s %q", len(evs), evs[0].Type, evs[0].Name, evs[0].StatusFacts)
 			}
 		})
+	}
+}
+
+// unreadableProc makes the Source read /proc through a failFS, which fails
+// what its broken names, and records what the Source logs.
+func unreadableProc(t *testing.T, s *Source) (*failFS, *[]string) {
+	t.Helper()
+	proc := &failFS{FS: s.proc, err: errors.New("too many open files")}
+	s.proc = proc
+	var logged []string
+	s.logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	return proc, &logged
+}
+
+// TestSnapshotUnreadableProcess is the scenarios "Unreadable process" and
+// "Unreadable process does not stop the feed": a live session whose stat
+// stays unreadable stays live and is logged, and another session's changes
+// are still written.
+func TestSnapshotUnreadableProcess(t *testing.T) {
+	s, m := recordedSource(t, testHookDir)
+	proc, logged := unreadableProc(t, s)
+	d := feed.Differ{Machine: "test"}
+	d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin))
+
+	proc.broken = "4266/stat"
+	for i, status := range []string{registryIdle, registryBusy, registryIdle} {
+		setRegistry(t, m, "sessions/4301.json", map[string]any{"status": status})
+		list := s.mustSnapshot(t, testWithin)
+		evs := d.Next(list, at(t, testWithin))
+		if len(evs) != 1 || evs[0].SessionID != idWorker || evs[0].Type != feed.TypeUpdated {
+			t.Errorf("snapshot %d: events %+v", i, evs)
+		}
+		if i := slices.IndexFunc(list, func(s session.Session) bool { return s.ID == idPerm }); i < 0 || !list[i].Live {
+			t.Errorf("snapshot %d: unreadable session not listed live", i)
+		}
+	}
+	if len(*logged) == 0 || !strings.Contains((*logged)[0], "4266/stat") {
+		t.Errorf("logged %q", *logged)
+	}
+}
+
+// TestSnapshotUnreadableProcessNeverSeenLive is the scenario "Unreadable
+// process never seen live": an entry whose stat cannot be read from the first
+// snapshot is not listed, not even as exited, until it can be read.
+func TestSnapshotUnreadableProcessNeverSeenLive(t *testing.T) {
+	s, _ := recordedSource(t, testHookDir)
+	proc, _ := unreadableProc(t, s)
+	proc.broken = "4266/stat"
+	if got, ok := snapshot(t, s, testWithin)[idPerm]; ok {
+		t.Errorf("listed while unreadable: %q %v", got.Status, got.StatusFacts)
+	}
+	proc.broken = ""
+	if got := snapshot(t, s, testWithin)[idPerm]; !got.Live {
+		t.Errorf("readable again: %q, want live", got.Status)
 	}
 }
 
