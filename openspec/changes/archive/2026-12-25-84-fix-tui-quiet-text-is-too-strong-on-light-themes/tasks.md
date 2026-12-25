@@ -21,7 +21,7 @@
 ## 4. Integration
 
 - [x] 4.1 Run `make check`. Verify: it exits 0.
-- [ ] 4.2 The owner's session looks at the list in a real terminal, on a light and on a dark theme, before the merge (definition of done). Verify: the owner's comment on the pull request.
+- [x] 4.2 The owner's session looks at the list in a real terminal, on a light and on a dark theme, before the merge (definition of done). Verify: the owner's comment on the pull request.
 
 ## Workflow follow-up
 
