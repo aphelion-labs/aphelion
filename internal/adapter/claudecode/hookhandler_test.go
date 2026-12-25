@@ -123,6 +123,27 @@ func TestHookHandlerBodyLimit(t *testing.T) {
 	}
 }
 
+// A hook whose log cannot be written gets 500, and the next hook is answered
+// and recorded (scenario "Hook log cannot be written").
+func TestHookHandlerLogNotWritable(t *testing.T) {
+	dir := t.TempDir()
+	// A folder where s1's log would be: no user, not even root, can open it
+	// for writing.
+	if err := os.Mkdir(filepath.Join(dir, hookLogName("s1")), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h := hookHandler{dir: dir}
+	if w := postHook(t, h, `{"session_id":"s1","hook_event_name":"Stop"}`); w.Code != http.StatusInternalServerError {
+		t.Errorf("answer %d, want 500", w.Code)
+	}
+	if w := postHook(t, h, `{"session_id":"s2","hook_event_name":"Stop"}`); w.Code != http.StatusOK {
+		t.Errorf("next hook: answer %d, want 200", w.Code)
+	}
+	if got := readHookLog(os.DirFS(dir), "s2"); len(got) != 1 {
+		t.Errorf("next hook: records %+v, want one", got)
+	}
+}
+
 // TestHookHandlerRejectsMalformed is the scenario "Malformed hook body".
 func TestHookHandlerRejectsMalformed(t *testing.T) {
 	dir := t.TempDir()
