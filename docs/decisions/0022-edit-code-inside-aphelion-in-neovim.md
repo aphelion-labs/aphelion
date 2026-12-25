@@ -90,7 +90,7 @@ Left to the specs, each to be answered by the owner there:
 - Where the details of a session go, now that code takes the place that the draft for #72 gave them.
 - What opening a teammate's session on another machine shows.
 - The oldest versions of tmux and Neovim that work, taken from the features the window uses.
-- Which key jumps to a session that was started outside aphelion. In ADR 0007 that was `enter`, which now opens the session's code.
+- How to jump to a session that was started outside aphelion. Its pane is in the user's own tmux server, and a client cannot switch to a pane on another server. Jumping can therefore only work when aphelion itself runs inside the user's tmux, and otherwise aphelion can say where the session runs. It also needs a key other than `enter`, which now opens the session's code.
 - Copying from Neovim to the system clipboard through two tmux servers. In the prototype it did not reach the outer tmux.
 
 ### What this changes in ADR 0007
@@ -101,7 +101,7 @@ Left to the specs, each to be answered by the owner there:
 | Launch in a new tmux window | Replaced: the agent starts in aphelion's window |
 | Fallback without tmux | Replaced: tmux and Neovim are required for the window |
 | Popup | Dropped |
-| Jump to one's own session | Stands, for sessions started outside aphelion, on another key than `enter` |
+| Jump to one's own session | Only for sessions started outside aphelion. How it works across two tmux servers, and its key, are open (above) |
 | tmux as a dependency for jump and popup | Extended: tmux and Neovim, for the whole window |
 | Agents first, read-only issues and pull requests, ask, status line, in-session tools, vim-style keys | Stand |
 | No hosting of terminals by aphelion, no pane management of its own, no ticket store | Stand: tmux hosts the terminals and splits the panes |

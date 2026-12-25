@@ -27,7 +27,7 @@ The terminal UI is where you work, not a window you tab to now and then [0007]. 
 - The board lists agents first, with issues and pull requests alongside [0007].
 - Code: open a session and its worktree opens in your own Neovim, with your own setup. Several sessions can be open side by side, and each keeps its files and unsaved edits while you look at another [0022].
 - Agent: the session's agent runs below its code, and you answer it there. One key takes you to the next session that waits for you [0022].
-- Launch: you normally start agents from inside aphelion. Sessions you started elsewhere still appear on the board, and you can jump to their tmux pane [0007, 0022].
+- Launch: you normally start agents from inside aphelion. Sessions you started elsewhere still appear on the board, and you answer them in the terminal they run in [0007, 0022].
 - Status line: a segment in every Claude Code session shows the team's state.
 - In-session tools: a skill and an MCP tool let your own agent ask the hub what the team is doing.
 
