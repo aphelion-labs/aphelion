@@ -11,7 +11,7 @@ The TUI draws quiet text with the faint attribute (requirement "Grey is for what
 - Grey is no longer the faint attribute. Owner decision, issue #84, 2026-12-25: aphelion asks the terminal for its text colour and its background colour, and draws quiet text in a colour between the two, moved from the text colour towards the background as far as a contrast of 4.5:1 with the background allows. 4.5:1 is the WCAG 2 level AA value for normal text, which draft ADR 0020 already uses for the teal.
 - A theme whose text colour has less than 4.5:1 against its background gets quiet text in the normal text colour.
 - Quiet text is drawn in the normal text colour while the terminal has not reported both colours, with `NO_COLOR`, and on a terminal with 16 colours (issue #84, "Recommended for the spec"). The screen never waits for the answer; it redraws with the grey when the answer arrives.
-- On a terminal with 256 colours the behaviour is Open decision 1 (design.md); nothing is chosen until the owner answers (ADR 0001).
+- On a terminal with 256 colours quiet text is drawn in the normal text colour too (owner, OD 1 in design.md, issue #84, 2026-12-25).
 - No faint attribute is left in the TUI. Without colour, the screen uses bold only.
 - ADR 0020, still proposed, and `docs/tui.md` say how the grey is made and why it is not the faint attribute (issue #84, acceptance criteria).
 

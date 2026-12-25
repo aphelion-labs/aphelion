@@ -2,7 +2,7 @@
 
 ## 1. Open decision
 
-- [ ] 1.1 The owner answers OD 1 (256 colours); record the answer in design.md under "Answered decisions" and in the requirement "Quiet text falls back to the normal text colour" with a scenario for it, before any code changes. Verify: `openspec validate 84-fix-tui-quiet-text-is-too-strong-on-light-themes --strict` passes and no "Open decision" is left in the change folder.
+- [x] 1.1 The owner answers OD 1 (256 colours); record the answer in design.md under "Answered decisions" and in the requirement "Quiet text falls back to the normal text colour" with a scenario for it, before any code changes. Verify: `openspec validate 84-fix-tui-quiet-text-is-too-strong-on-light-themes --strict` passes and no "Open decision" is left in the change folder.
 
 ## 2. Grey from the terminal's own colours
 

@@ -32,7 +32,7 @@ At start the TUI asks for both colours (`tea.RequestForegroundColor` beside the 
 
 ### D3. The grey is drawn only where the colour profile can draw it
 
-The TUI uses the colour profile Bubble Tea detects. With true colour it draws the grey of D1. With 16 colours, or with no colour (`NO_COLOR` or a terminal without colour), quiet text is drawn as normal text (issue #84, "Recommended for the spec"): a 16-colour terminal has no colour between its text and its background to pick. With 256 colours: Open decision 1.
+The TUI uses the colour profile Bubble Tea detects. With true colour it draws the grey of D1. With 16 colours, or with no colour (`NO_COLOR` or a terminal without colour), quiet text is drawn as normal text (issue #84, "Recommended for the spec"): a 16-colour terminal has no colour between its text and its background to pick. With 256 colours, quiet text is drawn as normal text too (owner, OD 1, issue #84, 2026-12-25).
 
 ### D4. ADR 0020 records the grey, not a new ADR
 
@@ -49,7 +49,7 @@ Issue #84 asks that ADR 0020 and `docs/tui.md` say how the grey is made and why 
 
 None. The change is in how the TUI draws; nothing is stored. Rolling back is reverting the pull request.
 
-## Open decisions
+## Answered decisions
 
 ### OD 1. Quiet text on a terminal with 256 colours
 
@@ -61,4 +61,4 @@ Some terminals, and tmux setups that do not announce true colour, offer 256 colo
 | (b) | Draw the grey of D1 and let the library pick the nearest of the 256 colours | The nearest colour can fall below 4.5:1 or lie outside the line, so the first acceptance criterion would not hold there |
 | (c) | Pick among the fixed colours 16 to 255 one that meets 4.5:1 and lies nearest the grey of D1; normal text when none does | A distance measure between colours to choose, and those colours can be redefined by the theme |
 
-Open decision: which option. (a) is the least that keeps every acceptance criterion, but nothing is chosen until the owner answers (ADR 0001).
+Answer: (a), chosen by the owner on 2026-12-25 (issue #84, comment approving #89). Quiet text is drawn as normal text, as with 16 colours.

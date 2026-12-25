@@ -56,7 +56,7 @@ On a dark background the teal SHALL be `#26CEB4`, from the logo; on a light back
 
 ### Requirement: Quiet text falls back to the normal text colour
 
-Quiet text SHALL be drawn in the terminal's normal text colour when the text colour has a contrast below 4.5:1 with the background, when the terminal has not reported both colours, when `NO_COLOR` is set, and on a terminal with 16 colours (issue #84). Its meaning is in its words. The screen SHALL NOT wait for the terminal's answer. On a terminal with 256 colours, the grey is Open decision 1 (design.md).
+Quiet text SHALL be drawn in the terminal's normal text colour when the text colour has a contrast below 4.5:1 with the background, when the terminal has not reported both colours, when `NO_COLOR` is set, and on a terminal with 16 colours (issue #84) or 256 colours (owner, OD 1, issue #84, 2026-12-25). Its meaning is in its words. The screen SHALL NOT wait for the terminal's answer.
 
 #### Scenario: Text already below 4.5:1
 
@@ -81,4 +81,9 @@ Quiet text SHALL be drawn in the terminal's normal text colour when the text col
 #### Scenario: Sixteen colours
 
 - **WHEN** the terminal supports 16 colours and reports both colours
+- **THEN** quiet text is drawn in the normal text colour
+
+#### Scenario: 256 colours
+
+- **WHEN** the terminal supports 256 colours and reports both colours
 - **THEN** quiet text is drawn in the normal text colour
