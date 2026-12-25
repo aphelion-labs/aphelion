@@ -21,8 +21,8 @@
 #   succeeded  propose: a PR is open. apply: the PR has left draft and has more
 #              commits than before the run.
 #   blocked    the agent labelled the issue status:blocked (its own comment says
-#              why, so the driver adds none), or an apply left its PR a draft or
-#              without a new commit.
+#              why, so the driver adds none), an apply left its PR a draft or
+#              without a new commit, or the run reached its time limit.
 #   failed     anything else, such as a claude error or a rebase conflict.
 # Each end leaves exactly one status:* label on the issue.
 #
@@ -32,7 +32,13 @@
 #   APHELION_MAX_TURNS      --max-turns. Open decision: the Blueprint asks for
 #                             a turn cap but names no number, so when unset no
 #                             cap is passed (Claude Code's default).
-#   APHELION_SKILL_NS       namespace of the skills plugin; default
+#   APHELION_MAX_RUNTIME    time limit of the claude call: a whole number with
+#                             an optional s, m, h or d suffix; default 4h (owner
+#                             decision, issue #66). At the limit claude is asked
+#                             to stop (SIGTERM) and force-killed 3m later
+#                             (kill_after below) if still running; the run then ends blocked.
+#                             Processes that started their own session survive.
+#   APHELION_SKILL_NS      namespace of the skills plugin; default
 #                             "aphelion-sdlc:", the plugin .claude/settings.json
 #                             enables. Plugin skills are invoked as
 #                             /<plugin>:<skill> (local/github-actions.md).
@@ -49,8 +55,12 @@ repo=${APHELION_REPO:-aphelion-labs/aphelion}
 skill_ns=${APHELION_SKILL_NS-aphelion-sdlc:}
 run_id=${APHELION_RUN_ID:-$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid)}
 machine=$(hostname)
+max_runtime=${APHELION_MAX_RUNTIME:-4h}
+# Grace period between asking claude to stop and force-killing it: owner
+# decision, issue #66.
+kill_after=3m
 
-for tool in git gh jq claude; do
+for tool in git gh jq claude timeout; do
   command -v "$tool" >/dev/null || { echo "pickup-run: $tool not found" >&2; exit 1; }
 done
 
@@ -125,6 +135,16 @@ set_state "$(jq -n --argjson i "$issue" --arg m "$mode" --arg r "$run_id" \
   --argjson p "$$" --arg h "$machine" --arg t "$(date -u +%FT%TZ)" --arg d "$run_dir" \
   '{issue: $i, mode: $m, run_id: $r, pid: $p, machine: $h, status: "running",
     started_at: $t, run_dir: $d}')"
+
+# The limit in seconds, to tell a timeout from another kill afterwards. 0 would
+# turn timeout's limit off.
+max_runtime_s=0
+if [[ $max_runtime =~ ^([0-9]+)([smhd]?)$ ]]; then
+  case ${BASH_REMATCH[2]} in s|'') unit=1 ;; m) unit=60 ;; h) unit=3600 ;; d) unit=86400 ;; esac
+  max_runtime_s=$((10#${BASH_REMATCH[1]} * unit))
+fi
+[ "$max_runtime_s" -gt 0 ] \
+  || block "APHELION_MAX_RUNTIME '$max_runtime' is not a positive whole number with an optional s, m, h or d suffix"
 
 # --- issue, type label, model ------------------------------------------------
 issue_json=$(gh issue view "$issue" --repo "$repo" --json number,title,labels,state)
@@ -237,16 +257,29 @@ fi
 
 # Never --bare: it skips the subscription login, hooks, skills and CLAUDE.md
 # (local/headless.md).
-log "running claude ($model) in $worktree"
+log "running claude ($model) in $worktree, time limit $max_runtime"
 set +e
-(cd "$worktree" && claude "${args[@]}") >"$run_dir/result.json" 2>"$run_dir/stderr.log"
+SECONDS=0
+(cd "$worktree" && timeout --kill-after="$kill_after" "$max_runtime" claude "${args[@]}") \
+  >"$run_dir/result.json" 2>"$run_dir/stderr.log"
 rc=$?
+elapsed=$SECONDS
 set -e
 
 result=$(jq -r '.result // empty' "$run_dir/result.json" 2>/dev/null || cat "$run_dir/result.json")
 is_error=$(jq -r '.is_error // false' "$run_dir/result.json" 2>/dev/null || echo true)
 cost=$(jq -r '.total_cost_usd // empty' "$run_dir/result.json" 2>/dev/null || true)
 set_state "$(jq -n --argjson rc "$rc" --arg c "$cost" '{exit_code: $rc, cost_usd: $c}')"
+
+# timeout(1) exits 124 when claude stopped when asked and 137 (128 + SIGKILL)
+# when it was force-killed. An out-of-memory kill also gives 137, so only a run
+# that lasted the whole limit counts as timed out.
+if [ "$elapsed" -ge "$max_runtime_s" ]; then
+  case $rc in
+    124) block "the run reached its time limit of $max_runtime and stopped when asked" "$result" blocked ;;
+    137) block "the run reached its time limit of $max_runtime and was force-killed $kill_after later" "$result" blocked ;;
+  esac
+fi
 
 [ "$rc" -eq 0 ] && [ "$is_error" = false ] \
   || block "claude exited with status $rc (is_error $is_error)" "$result"

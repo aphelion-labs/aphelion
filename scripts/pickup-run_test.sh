@@ -11,12 +11,15 @@
 set -euo pipefail
 
 issue=7
+# Time limit and grace period of the time limit cases, kept short so the suite
+# stays fast; the fake claude's hang outlasts both by far.
+test_limit=1s test_grace=1s hang_seconds=60
 
 # --- fakes -------------------------------------------------------------------
 # gh, for the calls the driver makes. The issue and its PR are files in
 # $CASE_DIR: labels.json, comments, and draft (true or false; absent: no PR).
 fake_gh() {
-  local call="$1 $2" fields='' filter=. add='' remove='' data
+  local call="$1 $2" fields='' filter=. add='' remove='' body='' data
   shift 2
   while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -24,6 +27,7 @@ fake_gh() {
       --jq) filter=$2; shift ;;
       --add-label) add=$2; shift ;;
       --remove-label) remove=$2; shift ;;
+      --body) body=$2; shift ;;
     esac
     shift
   done
@@ -37,7 +41,8 @@ fake_gh() {
       printf '%s\n' "$data" >"$CASE_DIR/labels.json"
       return ;;
     "issue comment")
-      echo "$call" >>"$CASE_DIR/comments"
+      # One line per comment, so they can be counted.
+      printf '%s: %s\n' "$call" "${body//$'\n'/ }" >>"$CASE_DIR/comments"
       return ;;
     "pr list")
       data='[]'
@@ -71,6 +76,15 @@ fake_claude() {
       ready) echo false >"$CASE_DIR/draft" ;;
       label:*) gh issue edit "$issue" --add-label "status:${step#label:}" ;;
       crash) exit 1 ;;
+      # Never exits on its own: the cases that use it set a time limit far
+      # below $hang_seconds.
+      hang) sleep "$hang_seconds" ;;
+      # Also ignores the request to stop; sleep inherits the ignored signal.
+      # exec, because uutils timeout sends the later SIGKILL to claude only,
+      # not its process group, and a child sleep would outlive the case.
+      hang-ignoring-term) trap '' TERM; exec sleep "$hang_seconds" ;;
+      # Killed from outside, as an out-of-memory kill would be.
+      killed) kill -KILL "$$" ;;
       *) echo "fake claude: unknown step $step" >&2; exit 1 ;;
     esac
   done >&2
@@ -93,7 +107,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 mkdir "$tmp/bin"
-for tool in awk bash cat chmod date dirname env git grep hostname jq mkdir mktemp mv sed tr; do
+for tool in awk bash cat chmod date dirname env git grep hostname jq mkdir mktemp mv sed sleep timeout tr; do
   ln -s "$(command -v "$tool")" "$tmp/bin/$tool"
 done
 ln -s "$scripts/pickup-run_test.sh" "$tmp/bin/gh"
@@ -112,9 +126,12 @@ drive() {
 
 failed=0
 
-# run_case <name> <mode> <agent steps> <exit code> <state> <status labels> <driver comments>
+# run_case <name> <mode> <agent steps> <exit code> <state> <status labels> <driver comments> [<comment pattern>]
+# The optional pattern is an extended regex that one of the driver's comments
+# must match.
 run_case() {
   local name=$1 mode=$2 agent=$3 want="exit $4, state $5, labels $6, comments $7" got rc=0 clone
+  [ -z "${8:-}" ] || want="$want, a comment matches $8"
   CASE_DIR=$(mktemp -d "$tmp/case.XXXXXX")
   export CASE_DIR
   clone=$CASE_DIR/clone
@@ -123,6 +140,10 @@ run_case() {
   git -C "$clone" remote add origin "$CASE_DIR/origin.git"
   mkdir "$clone/scripts" "$clone/.githooks"
   cp "$scripts/pickup-run.sh" "$scripts/setup-hooks.sh" "$clone/scripts/"
+  # The grace period is a constant, not a setting; shorten it in the copy.
+  sed -i "s/^kill_after=3m\$/kill_after=$test_grace/" "$clone/scripts/pickup-run.sh"
+  grep -qx "kill_after=$test_grace" "$clone/scripts/pickup-run.sh" \
+    || { echo "pickup-run_test: no kill_after=3m line in pickup-run.sh" >&2; exit 1; }
   # setup-hooks.sh needs a file here, committed as executable or its chmod
   # leaves the worktree dirty. Not the real hooks: pre-push runs go.
   touch "$clone/.githooks/none"
@@ -143,6 +164,9 @@ run_case() {
   got="exit $rc, state $(jq -r .status "$clone/.git/aphelion/$issue.json")"
   got="$got, labels $(jq -r 'map(select(startswith("status:"))) | join(" ")' "$CASE_DIR/labels.json")"
   got="$got, comments $(grep -c . "$CASE_DIR/comments" || true)"
+  if [ -n "${8:-}" ] && grep -qE "$8" "$CASE_DIR/comments"; then
+    got="$got, a comment matches $8"
+  fi
   if [ "$got" = "$want" ]; then
     echo "ok: $name"
   else
@@ -166,6 +190,15 @@ run_case "apply done after a rebase" \
   apply "commit rebase push ready label:in-review" 0 succeeded status:in-review 0
 run_case "apply crashed, with a leftover status label" \
   apply "label:spec-review crash" 1 failed status:blocked 1
+# Bash exports an assignment before a function call to the commands it runs.
+APHELION_MAX_RUNTIME=$test_limit run_case "apply stopped at the time limit" \
+  apply "commit hang" 1 blocked status:blocked 1 \
+  "time limit of $test_limit.*stopped when asked.*Worktree left for inspection: \`[^\`]*/\.worktrees/$issue-fix-it\`"
+APHELION_MAX_RUNTIME=$test_limit run_case "apply force-killed after the grace period" \
+  apply "commit hang-ignoring-term" 1 blocked status:blocked 1 \
+  "time limit of $test_limit.*force-killed $test_grace later.*Worktree left for inspection: \`[^\`]*/\.worktrees/$issue-fix-it\`"
+run_case "apply killed before the time limit" \
+  apply "killed" 1 failed status:blocked 1 "claude exited with status 137"
 run_case "propose done with a draft PR" \
   propose "commit push draft-pr label:spec-review" 0 succeeded status:spec-review 0
 run_case "propose blocked by the agent, no PR" \
