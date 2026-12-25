@@ -3,6 +3,8 @@ package claudecode
 import (
 	"fmt"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/aphelion-labs/aphelion/internal/session"
 )
@@ -22,9 +24,13 @@ const (
 // status field (requirement "Registry statuses without a rule pass through").
 const statusUnknown = "unknown"
 
-// unknownTime stands in for an unrecorded time in a status fact (requirement
-// "Every status carries its facts").
-const unknownTime = "unknown time"
+// The sources a fact's text names in brackets at its end (requirement "Every
+// status carries its facts").
+const (
+	sourceRegistry   = "registry"
+	sourceTranscript = "transcript"
+	sourceHook       = "hook"
+)
 
 // statusOf applies the ADR 0008 status rules to a live session, first match
 // wins (requirement "Status rules apply in a fixed order"), and returns the
@@ -33,18 +39,18 @@ const unknownTime = "unknown time"
 // AskUserQuestion with no tool_result, or nil; h holds the facts still open
 // (hookFactsOf). The rules take no clock and read no message text (requirement
 // "No state depends on elapsed time").
-func statusOf(e registryEntry, question *toolCall, h hookFacts) (string, []string) {
+func statusOf(e registryEntry, question *toolCall, h hookFacts) (string, []session.Fact) {
 	changed := msTime(e.StatusUpdatedAt)
 	waiting := e.Status == registryWaiting
 	reg := registryFact(e)
 
 	// 1. waiting: question (requirement "Waiting on a question").
-	var facts []string
+	var facts []session.Fact
 	if question != nil {
-		facts = append(facts, fmt.Sprintf("transcript: %s at %s has no tool_result", askUserQuestionTool, factTime(question.At)))
+		facts = append(facts, fact("Asked a question, no answer yet", sourceTranscript, question.At))
 	}
 	if !h.questionAt.IsZero() {
-		facts = append(facts, fmt.Sprintf("hook: %s for %s at %s", h.questionVia, askUserQuestionTool, factTime(h.questionAt)))
+		facts = append(facts, fact("Asked a question", sourceHook, h.questionAt))
 	}
 	if len(facts) > 0 {
 		if waiting {
@@ -55,11 +61,11 @@ func statusOf(e registryEntry, question *toolCall, h hookFacts) (string, []strin
 
 	// 2. waiting: permission (requirement "Waiting on a permission").
 	if !h.permissionAt.IsZero() {
-		what := h.permissionVia
+		text := "Asked for permission"
 		if h.permissionTool != "" {
-			what += " for " + h.permissionTool
+			text = "Asked to use " + h.permissionTool
 		}
-		facts = append(facts, fmt.Sprintf("hook: %s at %s", what, factTime(h.permissionAt)))
+		facts = append(facts, fact(text, sourceHook, h.permissionAt))
 	}
 	if waiting && e.WaitingFor == waitingForPermission {
 		facts = append(facts, reg)
@@ -71,24 +77,24 @@ func statusOf(e registryEntry, question *toolCall, h hookFacts) (string, []strin
 	switch {
 	case waiting && e.WaitingFor != "":
 		// 3. waiting: <value> (requirement "Other registry waits pass through").
-		return session.StatusWaitingPrefix + e.WaitingFor, []string{reg}
+		return session.StatusWaitingPrefix + e.WaitingFor, []session.Fact{reg}
 	case e.Status == registryBusy:
 		// 4. working, with no timeout (requirement "Working").
-		return session.StatusWorking, []string{reg}
+		return session.StatusWorking, []session.Fact{reg}
 	case e.Status == registryIdle && h.idlePromptAt.After(changed):
 		// 5. idle 60s+: Claude Code sends idle_prompt after about 60 s idle
 		// (requirement "Idle and idle 60s+").
-		return session.StatusIdleLong, []string{reg, "hook: Notification " + noteIdlePrompt + " at " + factTime(h.idlePromptAt)}
+		return session.StatusIdleLong, []session.Fact{reg, fact("Reported idle", sourceHook, h.idlePromptAt)}
 	case e.Status == registryIdle:
 		// 6. idle (requirement "Idle and idle 60s+").
-		return session.StatusIdle, []string{reg}
+		return session.StatusIdle, []session.Fact{reg}
 	case e.Status == "":
-		return statusUnknown, []string{"registry: no status field"}
+		return statusUnknown, []session.Fact{fact("No status", sourceRegistry, time.Time{})}
 	default:
 		// A registry status the rules do not know, or waiting with no
 		// waitingFor, is passed through verbatim (requirement "Registry
 		// statuses without a rule pass through").
-		return e.Status, []string{reg}
+		return e.Status, []session.Fact{reg}
 	}
 }
 
@@ -112,37 +118,49 @@ func clearedAt(prev, e registryEntry) int64 {
 // on disk when present is true, or the last one seen live, or nil if none was
 // seen; written is when the transcript was last written, or zero if there is
 // none.
-func exitedStatus(e *registryEntry, present bool, written time.Time) (string, []string) {
-	var reg string
+func exitedStatus(e *registryEntry, present bool, written time.Time) (string, []session.Fact) {
+	var reg session.Fact
 	switch {
 	case e == nil:
-		reg = "registry: no entry names this session"
+		reg = fact("No entry for this session", sourceRegistry, time.Time{})
 	case present:
-		reg = fmt.Sprintf("registry: entry for pid %d has no live process", e.PID)
+		reg = fact(fmt.Sprintf("Process %d is not live", e.PID), sourceRegistry, time.Time{})
 	default:
-		reg = fmt.Sprintf("registry: entry for pid %d removed", e.PID)
+		reg = fact(fmt.Sprintf("Entry for process %d was removed", e.PID), sourceRegistry, time.Time{})
 	}
-	transcript := "transcript: none found"
+	transcript := fact("None found", sourceTranscript, time.Time{})
 	if !written.IsZero() {
-		transcript = "transcript: last written " + factTime(written)
+		transcript = fact("Last written", sourceTranscript, written)
 	}
-	return session.StatusExited, []string{reg, transcript}
+	return session.StatusExited, []session.Fact{reg, transcript}
 }
 
-// registryFact describes the registry's status of a session.
-func registryFact(e registryEntry) string {
-	since := factTime(msTime(e.StatusUpdatedAt))
-	if e.WaitingFor != "" {
-		return fmt.Sprintf("registry: status %q, waitingFor %q since %s", e.Status, e.WaitingFor, since)
+// registryFact describes the registry's status of a session, at the time it
+// last changed: the status with a capital first letter, then what it waits
+// for, if anything (design.md of issue #72, "Status and facts").
+func registryFact(e registryEntry) session.Fact {
+	text := capitalise(e.Status)
+	switch {
+	case e.WaitingFor == "":
+	case e.Status == registryWaiting:
+		text += " for " + e.WaitingFor
+	default:
+		text += ", waiting for " + e.WaitingFor
 	}
-	return fmt.Sprintf("registry: status %q since %s", e.Status, since)
+	return fact(text, sourceRegistry, msTime(e.StatusUpdatedAt))
 }
 
-// factTime writes a time in a status fact, in UTC so a fact does not depend
-// on the machine's time zone.
-func factTime(t time.Time) string {
-	if t.IsZero() {
-		return unknownTime
+// fact builds a status fact whose text ends with its source in brackets; at
+// is zero when the source recorded no time (draft ADR 0021).
+func fact(text, source string, at time.Time) session.Fact {
+	return session.Fact{Text: text + " (" + source + ")", At: at}
+}
+
+// capitalise writes s with a capital first letter.
+func capitalise(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return s
 	}
-	return t.UTC().Format(time.RFC3339)
+	return string(unicode.ToUpper(r)) + s[n:]
 }

@@ -121,15 +121,13 @@ const (
 type hookFacts struct {
 	// An open AskUserQuestion: set by a PreToolUse or PermissionRequest hook
 	// for that tool (requirement "Waiting on a question").
-	questionAt  time.Time
-	questionVia string // the hook event that set it
+	questionAt time.Time
 
 	// An open permission prompt: set by a PermissionRequest hook for any
 	// other tool, or by a permission_prompt Notification while no question
 	// or permission is open (requirement "Waiting on a permission").
 	permissionAt   time.Time
 	permissionTool string // empty when only the Notification was seen
-	permissionVia  string // the hook event, and the Notification type if any
 
 	idlePromptAt time.Time // requirement "Idle and idle 60s+"
 	needsInputAt time.Time // recorded under raw only (owner decision 8)
@@ -159,15 +157,15 @@ func hookFactsOf(records []hookRecord, cleared time.Time) hookFacts {
 			// permission_prompt Notification, for AskUserQuestion too; the
 			// tool name makes it a question (ADR 0008).
 			if f.questionAt.IsZero() {
-				f.questionAt, f.questionVia = r.ReceivedAt, r.Event
+				f.questionAt = r.ReceivedAt
 			}
 		case r.Event == hookPermissionRequest:
-			f.permissionAt, f.permissionTool, f.permissionVia = r.ReceivedAt, r.ToolName, r.Event
+			f.permissionAt, f.permissionTool = r.ReceivedAt, r.ToolName
 		case r.Event == hookNotification && r.NotificationType == notePermissionPrompt:
 			// The Notification names no tool, so it counts only when no
 			// question or permission is open already.
 			if f.questionAt.IsZero() && f.permissionAt.IsZero() {
-				f.permissionAt, f.permissionVia = r.ReceivedAt, r.Event+" "+r.NotificationType
+				f.permissionAt = r.ReceivedAt
 			}
 		}
 	}

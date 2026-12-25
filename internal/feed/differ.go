@@ -10,7 +10,7 @@ import (
 
 // factNotListed is the status fact of a session that ended because its
 // source stopped listing it (requirement "Every status carries its facts").
-const factNotListed = "source: no longer listed"
+const factNotListed = "No longer listed (source)"
 
 // Differ remembers the last emitted state of each session and turns each new
 // snapshot into the events to write. The zero value plus Machine is ready to
@@ -75,7 +75,7 @@ func (d *Differ) Next(sessions []session.Session, now time.Time) []Event {
 			continue
 		}
 		gone := old
-		gone.Status, gone.StatusFacts, gone.Live = session.StatusExited, []string{factNotListed}, false
+		gone.Status, gone.StatusFacts, gone.Live = session.StatusExited, []session.Fact{{Text: factNotListed}}, false
 		ev := FromSession(d.Machine, TypeEnded, gone, now)
 		ev.Changed = changedFields(old, gone)
 		out = append(out, ev)
@@ -111,7 +111,7 @@ func changedFields(a, b session.Session) []string {
 	add("name", a.Name != b.Name)
 	add("kind", a.Kind != b.Kind)
 	add("status", a.Status != b.Status)
-	add("status_facts", !slices.Equal(a.StatusFacts, b.StatusFacts))
+	add("status_facts", !slices.EqualFunc(a.StatusFacts, b.StatusFacts, session.Fact.Equal))
 	add("cwd", a.CWD != b.CWD)
 	add("branch", a.Branch != b.Branch)
 	add("activity", a.Activity.Action != b.Activity.Action || a.Activity.Target != b.Activity.Target ||

@@ -95,7 +95,7 @@ func statuses(evs []feed.Event) string {
 }
 
 func working(id string) session.Session {
-	return session.Session{ID: id, Agent: "fake", Status: session.StatusWorking, StatusFacts: []string{"registry: busy"}, Live: true}
+	return session.Session{ID: id, Agent: "fake", Status: session.StatusWorking, StatusFacts: []session.Fact{{Text: "Busy (registry)"}}, Live: true}
 }
 
 // The hub's socket has mode 0600 in a directory with mode 0700, also when the
@@ -215,13 +215,13 @@ func TestHubPublishesOnlyOnChange(t *testing.T) {
 	}
 
 	idle := working("s2")
-	idle.Status, idle.StatusFacts = session.StatusIdle, []string{"registry: idle"}
+	idle.Status, idle.StatusFacts = session.StatusIdle, []session.Fact{{Text: "Idle (registry)"}}
 	src.set(working("s1"), idle)
 	if got := statuses(receive(t, lines, "list after the change")); got != "s1=working s2=idle" {
 		t.Errorf("list after the change %q", got)
 	}
 	gone := idle
-	gone.Status, gone.StatusFacts, gone.Live = session.StatusExited, []string{"registry: no live entry"}, false
+	gone.Status, gone.StatusFacts, gone.Live = session.StatusExited, []session.Fact{{Text: "Process 1 is not live (registry)"}}, false
 	src.set(working("s1"), gone)
 	if got := statuses(receive(t, lines, "list after the exit")); got != "s1=working s2=exited" {
 		t.Errorf("list after the exit %q", got)

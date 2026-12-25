@@ -53,7 +53,7 @@ The daemon first writes one `snapshot` event per listed session, then one event 
 | `agent` | the adapter, `claude-code` |
 | `session_id`, `name`, `kind`, `pid`, `cwd`, `branch` | identity and context; `kind` is `interactive`, `headless` (`claude -p`) or Claude Code's own kind, such as `bg` |
 | `status` | `waiting: question`, `waiting: permission`, `waiting: <reason>`, `working`, `idle 60s+`, `idle`, `exited`, or the registry's own status |
-| `status_facts` | the observed facts behind `status`, each naming its source (registry, transcript or hook) |
+| `status_facts` | the observed facts behind `status`, each an object: `text` says the fact in plain words and ends with its source in brackets (`registry`, `transcript`, `hook`, or `source` when the adapter no longer lists the session); `at` is when the source recorded it, left out when it recorded none. For example `{"text": "Asked to use Bash (hook)", "at": "2026-10-17T18:11:24.69Z"}`. Read `at` for the time; `text` holds none. Before issue #72 each fact was a string, so a script that reads them as strings breaks (ADR 0021) |
 | `activity` | the latest tool call: `action`, `target`, `at`, `running` |
 | `started_at`, `last_activity_at` | session start; the later of the last registry status change and the last transcript record |
 | `subagents` | subagent transcripts the session has written |

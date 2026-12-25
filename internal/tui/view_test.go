@@ -11,7 +11,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
@@ -61,24 +60,25 @@ func TestEscapeInName(t *testing.T) {
 	}
 }
 
-// A newline in the activity takes no extra line (scenario "Newline in an
+// A newline in the activity takes no extra line: the list is the same as
+// without it, and the details show it as U+FFFD (scenario "Newline in an
 // activity").
 func TestNewlineInActivity(t *testing.T) {
 	evs := drawn()
 	evs[indexOf(evs, "hub-docs")].Activity.Target = "docs/\ndaemon.md"
-	screen := plain(listed(smallW, smallH, evs...))
-	if got := lineOf(screen, "hub-docs"); !strings.HasSuffix(got, "Edit docs/\uFFFDdaemon.md") {
-		t.Errorf("hub-docs row %q, want the newline as U+FFFD", got)
+	got, want := listRows(listed(smallW, smallH, evs...)), listRows(listed(smallW, smallH, drawn()...))
+	if !slices.Equal(got, want) {
+		t.Errorf("list with a newline in an activity %q, want %q", got, want)
 	}
-	lines := strings.Split(screen, "\n")
-	if i := slices.Index(lines, lineOf(screen, "hub-docs")); !strings.HasPrefix(lines[i+1], "   ~/work/aphelion · main") {
-		t.Errorf("the line after the hub-docs row is %q, want its folder", lines[i+1])
+	m := press(listed(smallW, smallH, evs...), "j", "j")
+	if d := joined(detailLines(m)); !strings.Contains(d, "Edit docs/\uFFFDdaemon.md") {
+		t.Errorf("details of hub-docs %q, want the newline as U+FFFD", d)
 	}
 }
 
-// No line is wider than the terminal, whatever its width, with long and
-// double-width fields (requirement "Rows fit the terminal", owner decision 4:
-// no smallest size).
+// No line is wider than the terminal, whatever its width and height, with
+// long and double-width fields, side by side and stacked (requirement "Rows
+// fit the terminal", owner decision 4 of issue #9: no smallest size).
 func TestNoLineWiderThanTerminal(t *testing.T) {
 	evs := drawn()
 	wide := strings.Repeat("漢字", 20)
@@ -86,71 +86,26 @@ func TestNoLineWiderThanTerminal(t *testing.T) {
 		SessionID: "f00d", Name: wide, Status: session.StatusWorking,
 		CWD: home + "/" + wide, Branch: strings.Repeat("long-branch-", 10),
 		Activity:    &session.Activity{Action: "Read", Target: wide},
-		StatusFacts: []string{wide + " " + strings.Repeat("x", 3*largeW)},
+		StatusFacts: []session.Fact{{Text: wide + " " + strings.Repeat("x", 3*largeW)}},
 	})
 	for w := 1; w <= largeW; w++ {
-		for _, sel := range []int{0, len(evs) - 1} {
-			m := listed(w, smallH, evs...)
-			m = press(m, slices.Repeat([]string{"j"}, sel)...)
-			for _, scr := range []string{m.screen(), press(m, "?").screen()} {
-				lines := strings.Split(scr, "\n")
-				if len(lines) != smallH {
-					t.Fatalf("width %d: %d lines, want %d", w, len(lines), smallH)
-				}
-				for i, l := range lines {
-					if ansi.StringWidth(l) > w {
-						t.Fatalf("width %d: line %d is %d cells wide: %q", w, i+1, ansi.StringWidth(l), ansi.Strip(l))
+		for _, h := range []int{1, 3, smallH} {
+			for _, sel := range []int{0, len(evs) - 1} {
+				m := listed(w, h, evs...)
+				m = press(m, slices.Repeat([]string{"j"}, sel)...)
+				for _, scr := range []string{m.screen(), press(m, "?").screen()} {
+					lines := strings.Split(scr, "\n")
+					if len(lines) != h {
+						t.Fatalf("%dx%d: %d lines, want %d", w, h, len(lines), h)
+					}
+					for i, l := range lines {
+						if ansi.StringWidth(l) > w {
+							t.Fatalf("%dx%d: line %d is %d cells wide: %q", w, h, i+1, ansi.StringWidth(l), ansi.Strip(l))
+						}
 					}
 				}
 			}
 		}
-	}
-}
-
-// At 80x24 a long branch ends in …, a long folder is shortened from the left
-// before the branch is cut, and a long activity gives way before the name;
-// all five fields stay shown (requirement "Each session takes two lines",
-// scenarios "Two lines per session", "Activity gives way first", "Folder gives
-// way first" and "Long branch at 80x24").
-func TestFieldsGiveWay(t *testing.T) {
-	long := strings.Repeat("deep/", 20)
-	ev := feed.Event{
-		SessionID: "a", Name: "the-name", Status: session.StatusWorking,
-		CWD: home + "/" + long + "end", Branch: "the-branch",
-		Activity: &session.Activity{Action: "Bash", Target: strings.Repeat("y", smallW)},
-	}
-	lines := strings.Split(plain(listed(smallW, smallH, ev)), "\n")
-	if want := "▸  the-name  working  Bash yyy"; !strings.HasPrefix(lines[1], want) || !strings.HasSuffix(lines[1], tail) {
-		t.Errorf("first line %q, want it to start %q and end in %q", lines[1], want, tail)
-	}
-	if !strings.HasPrefix(lines[2], "   "+tail) || !strings.HasSuffix(lines[2], "deep/end · the-branch") {
-		t.Errorf("second line %q, want the folder shortened from the left and the branch whole", lines[2])
-	}
-
-	ev.Branch = strings.Repeat("b", 2*smallW)
-	lines = strings.Split(plain(listed(smallW, smallH, ev)), "\n")
-	if !strings.HasSuffix(lines[2], tail) || ansi.StringWidth(lines[2]) != smallW {
-		t.Errorf("second line %q, want the branch cut with %q at %d cells", lines[2], tail, smallW)
-	}
-
-	// Narrower than the name: the activity keeps only its …, and the name
-	// gives way while the marks and the status stay whole.
-	const narrow = 20
-	ev.Name = "a-rather-long-session-name"
-	lines = strings.Split(plain(listed(narrow, smallH, ev)), "\n")
-	if want := "▸  a-ra…  working  " + tail; lines[1] != want {
-		t.Errorf("first line at %d columns %q, want %q", narrow, lines[1], want)
-	}
-}
-
-// The status word is drawn as the hub serves it, and a session without
-// activity shows none (requirement "Each row shows the session as the hub
-// serves it").
-func TestStatusVerbatimAndNoActivity(t *testing.T) {
-	ev := feed.Event{SessionID: "a", Name: "asks", Status: "waiting: input needed"}
-	lines := strings.Split(plain(listed(smallW, smallH, ev)), "\n")
-	if want := "▸! asks  waiting: input needed"; lines[1] != want {
-		t.Errorf("row %q, want %q, with the status unchanged and no activity", lines[1], want)
 	}
 }
 
@@ -228,8 +183,8 @@ func TestSelectionFollowsSession(t *testing.T) {
 	if got := selected(t, m); got != "b" || m.sel != 0 {
 		t.Errorf("selected %q on row %d, want b on the first row", got, m.sel)
 	}
-	if !strings.Contains(plain(m), "why b is waiting: question") {
-		t.Errorf("the facts of b are not shown:\n%s", plain(m))
+	if d := detailLines(m); d[0] != "b" || d[1] != "Waiting for your answer" {
+		t.Errorf("the details of b are not shown:\n%s", plain(m))
 	}
 
 	// B leaves: the session now at its position is selected.
@@ -270,12 +225,13 @@ func TestMarks(t *testing.T) {
 	for i, c := range cases {
 		evs = append(evs, feed.Event{SessionID: fmt.Sprint(i), Name: fmt.Sprint("s", i), Status: c.status})
 	}
-	screen := plain(listed(smallW, smallH*2, evs...))
-	if !strings.HasPrefix(screen, "aphelion · 10 sessions · 4 waiting ") {
-		t.Errorf("header %q, want it to count 4 waiting", lineOf(screen, "aphelion"))
+	m := listed(smallW, smallH*2, evs...)
+	if h := strings.Split(plain(m), "\n")[0]; !strings.HasPrefix(h, " aphelion  10 sessions · 4 waiting ") {
+		t.Errorf("header %q, want it to count 4 waiting", h)
 	}
+	rows := listRows(m)
 	for i, c := range cases {
-		row := lineOf(screen, fmt.Sprint("s", i, " "))
+		row := rows[slices.IndexFunc(m.rows, func(r row) bool { return r.name == fmt.Sprint("s", i) })]
 		// The waiting mark is the second cell, after the selection mark.
 		if got := []rune(row)[1] == []rune(markWaiting)[0]; got != c.waiting {
 			t.Errorf("%q row %q: waiting mark %t, want %t", c.status, row, got, c.waiting)
@@ -283,70 +239,26 @@ func TestMarks(t *testing.T) {
 		if got := strings.Contains(row, markCustom+c.status); got != c.custom {
 			t.Errorf("%q row %q: custom mark %t, want %t", c.status, row, got, c.custom)
 		}
-		if !strings.Contains(row, c.status) {
+		if !strings.Contains(row, strings.TrimPrefix(c.status, session.StatusWaitingPrefix)) {
 			t.Errorf("%q row %q does not show the status", c.status, row)
 		}
 	}
 }
 
-// Styles only add to the marks and words: a waiting row is bold, an exited
-// row dim, a custom status dim and the selected row reversed (owner
-// decisions 6 and 7, issue #9, 2026-12-25).
-func TestStyles(t *testing.T) {
-	m := listed(smallW, smallH, drawn()...)
-	lines := strings.Split(m.screen(), "\n")
-	bold, faint, reverse := lipgloss.NewStyle().Bold(true), lipgloss.NewStyle().Faint(true), lipgloss.NewStyle().Reverse(true)
-	cases := []struct {
-		name  string
-		line  string
-		style lipgloss.Style
-		text  string
-	}{
-		{"waiting", lines[3], bold, " ! review-53"},
-		{"exited", lines[11], faint, "   crashed"},
-		{"exited folder", lines[12], faint, "   ~/work/aphelion/.worktrees/56-port"},
-		{"custom", lines[7], faint, "? compacting"},
-		{"selected", lines[1], reverse.Bold(true), "▸! 9-tui-list"},
-	}
-	for _, c := range cases {
-		if want := c.style.Render(""); !strings.Contains(c.line, strings.TrimSuffix(want, ansi.ResetStyle)) {
-			t.Errorf("%s line %q lacks the style %q", c.name, c.line, want)
-		}
-		if !strings.Contains(ansi.Strip(c.line), c.text) {
-			t.Errorf("%s line %q lacks %q", c.name, ansi.Strip(c.line), c.text)
-		}
-	}
-	for _, i := range []int{5, 6} { // hub-docs, working: no style at all
-		if lines[i] != ansi.Strip(lines[i]) {
-			t.Errorf("working line %q is styled", lines[i])
-		}
-	}
-}
-
-// j shows the facts of the next session and not those of the one before,
-// and a fact wider than the terminal is shown whole over more lines
-// (requirement "The selected session shows why it has its status", scenarios
-// "Move the selection" and "Long fact at 80x24").
+// j shows the facts of the next session and not those of the one before
+// (requirement "The selected session shows why it has its status", scenario
+// "Move the selection"; requirement "The list and the selected session sit
+// side by side", scenario "Details follow the selection").
 func TestFacts(t *testing.T) {
-	m := listed(smallW, smallH, drawn()...)
-	long := `registry: status "waiting", waitingFor "permission prompt" since 2026-12-24T14:02:07Z`
-	if ansi.StringWidth(long) <= smallW {
-		t.Fatalf("the fact is %d cells, want it wider than %d", ansi.StringWidth(long), smallW)
-	}
-	screen := plain(m)
-	if !strings.Contains(strings.ReplaceAll(screen, "\n"+factIndent, " "), long) {
-		t.Errorf("the long fact is not shown whole:\n%s", screen)
-	}
-
-	m = press(m, "j")
-	screen = plain(m)
+	m := press(listed(smallW, smallH, drawn()...), "j")
+	d := joined(detailLines(m))
 	for _, f := range drawn()[indexOf(drawn(), "review-53")].StatusFacts {
-		if !strings.Contains(screen, f) {
-			t.Errorf("after j the fact %q of review-53 is not shown", f)
+		if !strings.Contains(d, f.Text) {
+			t.Errorf("after j the fact %q of review-53 is not shown", f.Text)
 		}
 	}
-	if strings.Contains(screen, "PermissionRequest") {
-		t.Errorf("after j a fact of 9-tui-list is still shown:\n%s", screen)
+	if strings.Contains(d, "9-tui-list") || strings.Contains(d, "Asked to use Bash") {
+		t.Errorf("after j the details still show 9-tui-list: %q", d)
 	}
 }
 
@@ -444,7 +356,7 @@ func TestQuit(t *testing.T) {
 // each line up to the gap before its description.
 func helpLabels(m Model) []string {
 	var out []string
-	for _, l := range strings.Split(plain(m), "\n")[1:] {
+	for _, l := range strings.Split(plain(m), "\n")[2:] { // below the header
 		if strings.TrimSpace(l) == "Marks" {
 			break
 		}

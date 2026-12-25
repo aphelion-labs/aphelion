@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"context"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -75,9 +76,11 @@ var keys = keyMap{
 // row is one session, with every string from the hub already cleaned.
 type row struct {
 	id                     string
-	name, status, activity string // status carries the custom mark
+	name, status, activity string    // status carries the custom mark
+	activityAt             time.Time // zero when the hub sent none
+	running                bool      // the latest action has no result yet
 	folder, branch         string
-	facts                  []string
+	facts                  []session.Fact
 	need                   int
 	started                time.Time
 }
@@ -89,14 +92,25 @@ type Model struct {
 	follow func() tea.Msg // follows the hub until the context ends
 	msgs   <-chan tea.Msg // what follow tells
 	home   string         // shown as ~ at the start of a folder
-	width  int
-	height int
-	state  state
-	rows   []row  // in the order of requirement "Rows are ordered by need"
-	sel    int    // index of the selected row
-	selID  string // session_id of the selected row
-	help   bool   // the key help is shown
-	err    error  // why the program stopped by itself
+	// clock is read when the screen is drawn, never on a timer (owner
+	// decision 5, issue #9). Times are shown in the zone of the time it
+	// returns: time.Now gives time.Local (draft ADR 0020).
+	clock func() time.Time
+	// light: the terminal reported a light background. Until it reports
+	// one, it counts as dark, as lipgloss does (draft ADR 0020).
+	light bool
+	// noColor: NO_COLOR is set to a value that is not empty
+	// (https://no-color.org). The colour profile turns colour off only for
+	// a true value such as 1 (design.md of change 72, "Context").
+	noColor bool
+	width   int
+	height  int
+	state   state
+	rows    []row  // in the order of requirement "Rows are ordered by need"
+	sel     int    // index of the selected row
+	selID   string // session_id of the selected row
+	help    bool   // the key help is shown
+	err     error  // why the program stopped by itself
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when
@@ -105,9 +119,11 @@ type Model struct {
 func New(ctx context.Context, sock, home string) Model {
 	msgs := make(chan tea.Msg)
 	return Model{
-		follow: func() tea.Msg { follow(ctx, sock, msgs); return nil },
-		msgs:   msgs,
-		home:   home,
+		follow:  func() tea.Msg { follow(ctx, sock, msgs); return nil },
+		msgs:    msgs,
+		home:    home,
+		clock:   time.Now,
+		noColor: os.Getenv("NO_COLOR") != "",
 	}
 }
 
@@ -126,8 +142,8 @@ func Run(sock, home string) error {
 	return nil
 }
 
-// Init starts following the hub.
-func (m Model) Init() tea.Cmd { return tea.Batch(m.follow, m.next) }
+// Init starts following the hub and asks the terminal for its background.
+func (m Model) Init() tea.Cmd { return tea.Batch(m.follow, m.next, tea.RequestBackgroundColor) }
 
 // next waits for what the hub's connection tells next.
 func (m Model) next() tea.Msg {
@@ -145,6 +161,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case tea.BackgroundColorMsg:
+		m.light = !msg.IsDark()
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, keys.quit):
@@ -228,12 +246,13 @@ func (m Model) newRow(ev feed.Event) row {
 			r.activity += " " + ev.Activity.Target
 		}
 		r.activity = clean(r.activity)
+		r.activityAt, r.running = ev.Activity.At, ev.Activity.Running
 	}
 	if m.home != "" && (ev.CWD == m.home || strings.HasPrefix(ev.CWD, m.home+"/")) {
 		r.folder = markHome + clean(strings.TrimPrefix(ev.CWD, m.home))
 	}
 	for _, f := range ev.StatusFacts {
-		r.facts = append(r.facts, clean(f))
+		r.facts = append(r.facts, session.Fact{Text: clean(f.Text), At: f.At})
 	}
 	if ev.StartedAt != nil {
 		r.started = *ev.StartedAt

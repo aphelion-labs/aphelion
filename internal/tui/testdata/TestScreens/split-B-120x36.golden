@@ -1,0 +1,36 @@
+ aphelion  6 sessions · 2 waiting                                                                        ? keys · q quit
+──────────────────────────────────────────┬─────────────────────────────────────────────────────────────────────────────
+ ! 9-tui-list                permission   │ Nightly dependency audit
+ ! review-53                 question     │ idle 60s+
+   hub-docs                  working      │
+   squash-fix                ? compacting │ Latest action
+▸  Nightly dependency audit  idle 60s+    │   24 Dec 09:11  Bash go list -m -u -json all | jq -r 'select(.Update !=
+   old-port-test             exited       │                 null) | …
+                                          │
+                                          │ Why
+                                          │   24 Dec 09:12  Idle (registry)
+                                          │   24 Dec 09:13  Reported idle (hook)
+                                          │
+                                          │ Folder
+                                          │   ~/work/aphelion
+                                          │
+                                          │ Branch
+                                          │   main
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │

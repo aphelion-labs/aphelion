@@ -2,6 +2,7 @@ package feed_test
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -82,8 +83,9 @@ func TestLineShapeAndUTCTimes(t *testing.T) {
 	at := time.Date(2026, 12, 23, 15, 30, 0, 0, zone)
 	s := session.Session{
 		ID: "s1", Agent: "test-agent", Name: "n", Kind: session.KindInteractive,
-		Status: session.StatusWorking, StatusFacts: []string{"registry: busy"}, PID: 42,
-		CWD: "/w", Branch: "main", StartedAt: at, LastActivityAt: at,
+		Status: session.StatusWorking, PID: 42,
+		StatusFacts: []session.Fact{{Text: "Busy (registry)", At: at}, {Text: "No status (registry)"}},
+		CWD:         "/w", Branch: "main", StartedAt: at, LastActivityAt: at,
 		Activity: session.Activity{Action: "Read", Target: "main.go", At: at, Running: true},
 		Raw:      map[string]any{"k": "v"},
 	}
@@ -107,12 +109,23 @@ func TestLineShapeAndUTCTimes(t *testing.T) {
 	}
 	want := "2026-12-23T10:00:00Z"
 	activity, _ := obj["activity"].(map[string]any)
+	facts, _ := obj["status_facts"].([]any)
+	if len(facts) != len(s.StatusFacts) {
+		t.Fatalf("status_facts = %v, want %d entries", obj["status_facts"], len(s.StatusFacts))
+	}
+	timed, _ := facts[0].(map[string]any)
 	for name, got := range map[string]any{
 		"ts": obj["ts"], "started_at": obj["started_at"],
 		"last_activity_at": obj["last_activity_at"], "activity.at": activity["at"],
+		"status_facts[0].at": timed["at"],
 	} {
 		if got != want {
 			t.Errorf("%s = %v, want %s", name, got, want)
 		}
+	}
+	// A fact with no recorded time has no at (requirement "Each fact carries
+	// its time as a field").
+	if untimed, _ := facts[1].(map[string]any); !maps.Equal(untimed, map[string]any{"text": "No status (registry)"}) {
+		t.Errorf("status_facts[1] = %v, want only its text", untimed)
 	}
 }

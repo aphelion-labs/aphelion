@@ -244,7 +244,7 @@ When no rule above matches a live session, its `status` SHALL be the registry's 
 #### Scenario: Unrecognised registry status
 
 - **WHEN** the registry says `status` `compacting` and no question or permission fact is open
-- **THEN** the status is `compacting`, with a registry fact
+- **THEN** the status is `compacting`, with the fact text `Compacting (registry)`
 
 #### Scenario: Waiting without a reason
 
@@ -254,7 +254,7 @@ When no rule above matches a live session, its `status` SHALL be the registry's 
 #### Scenario: No status field
 
 - **WHEN** a live registry entry has no `status`
-- **THEN** the status is `unknown`, with the fact `registry: no status field`
+- **THEN** the status is `unknown`, with the fact text `No status (registry)`
 
 ### Requirement: Working
 
@@ -338,17 +338,22 @@ A session with no live registry entry whose transcript was written within the re
 
 ### Requirement: Every status carries its facts
 
-Every feed event SHALL carry a non-empty `status_facts` list of human-readable strings, each naming its source (registry, transcript or hook) and the fact that produced or supports the status. Consumers SHALL NOT need to parse these strings.
+Every feed event SHALL carry a non-empty `status_facts` list of objects. The `text` of each SHALL say in plain words, useful words first, a fact that produced or supports the status, and SHALL end with its source in brackets: `registry`, `transcript`, `hook`, or `source` when the adapter no longer lists the session (owner decision, issue #72, 2026-12-25). Consumers SHALL NOT need to parse `text`.
 
 #### Scenario: Permission event
 
 - **WHEN** a session reads `waiting: permission` from a `PermissionRequest` hook for `Bash`
-- **THEN** its event's `status_facts` include a hook fact naming `PermissionRequest` and `Bash`
+- **THEN** its event's `status_facts` include an entry whose `text` is `Asked to use Bash (hook)` and whose `at` is the time the hook was received
+
+#### Scenario: Permission from the registry
+
+- **WHEN** the registry says `status` `waiting` with `waitingFor` `permission prompt`
+- **THEN** the session's `status_facts` include an entry with `text` `Waiting for permission prompt (registry)`
 
 #### Scenario: Exited event
 
-- **WHEN** a session reads `exited`
-- **THEN** its event's `status_facts` say which registry and transcript facts produced it
+- **WHEN** a session that its adapter still lists reads `exited`
+- **THEN** its event's `status_facts` hold one entry whose `text` ends in `(registry)` and one whose `text` ends in `(transcript)`, which say what produced it
 
 ### Requirement: Feed events follow the aphelion.session.v0 schema
 
@@ -363,7 +368,7 @@ Each feed line SHALL be one JSON object with `schema` `aphelion.session.v0` and 
 #### Scenario: UTC times
 
 - **WHEN** the machine's local time zone is not UTC
-- **THEN** `ts`, `started_at`, `last_activity_at` and `activity.at` are written in UTC
+- **THEN** `ts`, `started_at`, `last_activity_at`, `activity.at` and the `at` of every entry of `status_facts` are written in UTC
 
 ### Requirement: No message excerpt and no ticket number in the feed
 
@@ -479,3 +484,17 @@ The hook receiver SHALL answer a request whose `Content-Type` is not `applicatio
 
 - **WHEN** the receiver gets a hook with `Content-Type` `application/json; charset=utf-8`
 - **THEN** it answers with a success status and records it
+
+### Requirement: Each fact carries its time as a field
+
+Each entry of `status_facts` SHALL carry `at`, the time its source recorded for the fact, in UTC RFC 3339, and SHALL leave it out when the source recorded none. The entry's `text` SHALL hold no time (draft ADR 0021).
+
+#### Scenario: The time is a field
+
+- **WHEN** the registry says `status` `busy`, last changed at 2026-12-25T15:17:40Z
+- **THEN** the session's `status_facts` hold an entry with `text` `Busy (registry)` and `at` `2026-12-25T15:17:40Z`
+
+#### Scenario: No time recorded
+
+- **WHEN** a fact's source recorded no time
+- **THEN** its entry has no `at`, and its `text` holds no stand-in for the time

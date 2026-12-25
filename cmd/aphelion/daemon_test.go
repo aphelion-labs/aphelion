@@ -228,18 +228,24 @@ func TestDaemonReadErrorIsNoExit(t *testing.T) {
 	}
 	for i, ev := range events(t, out.String())[recordedSessions:] {
 		if i > 0 || ev.Type != feed.TypeEnded || ev.Name != "perm-demo" {
-			t.Errorf("line %d after the snapshot: %s %s %q", i+1, ev.Type, ev.Name, ev.StatusFacts)
+			t.Errorf("line %d after the snapshot: %s %s %v", i+1, ev.Type, ev.Name, ev.StatusFacts)
 		}
 	}
 }
 
-// Every event from the recorded inputs carries its facts (AC4, requirement
-// "Every status carries its facts").
+// Every event from the recorded inputs carries its facts, each ending with
+// its source in brackets (AC4, requirement "Every status carries its facts").
 func TestDaemonEventsCarryFacts(t *testing.T) {
 	claudeDir, hookDir := copyRecorded(t)
 	for _, ev := range events(t, runRecorded(t, claudeDir, hookDir)) {
 		if len(ev.StatusFacts) == 0 {
 			t.Errorf("session %s (%s): empty status_facts", ev.SessionID, ev.Status)
+		}
+		for _, f := range ev.StatusFacts {
+			if !strings.HasSuffix(f.Text, " (registry)") && !strings.HasSuffix(f.Text, " (transcript)") &&
+				!strings.HasSuffix(f.Text, " (hook)") && !strings.HasSuffix(f.Text, " (source)") {
+				t.Errorf("session %s: fact %q names no source", ev.SessionID, f.Text)
+			}
 		}
 	}
 }

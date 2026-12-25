@@ -1,4 +1,5 @@
-aphelion · daemon stopped                                        ? keys · q quit
+ aphelion  daemon stopped                                        ? keys · q quit
+────────────────────────────────────────────────────────────────────────────────
 
   The aphelion daemon stopped, so the sessions it listed are no longer
   shown.
@@ -8,7 +9,6 @@ aphelion · daemon stopped                                        ? keys · q qu
       aphelion daemon >/dev/null
 
   This screen shows the sessions by itself once the daemon is up.
-
 
 
 

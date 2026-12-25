@@ -1,4 +1,5 @@
-aphelion · no daemon                                             ? keys · q quit
+ aphelion  no daemon                                             ? keys · q quit
+────────────────────────────────────────────────────────────────────────────────
 
   No aphelion daemon is running on this machine, so there are no sessions
   to show.
@@ -8,7 +9,6 @@ aphelion · no daemon                                             ? keys · q qu
       aphelion daemon >/dev/null
 
   This screen shows the sessions by itself once the daemon is up.
-
 
 
 

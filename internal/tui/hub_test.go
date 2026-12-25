@@ -133,14 +133,14 @@ func TestListFollowsHub(t *testing.T) {
 	evs[docs].Status = session.StatusWaitingQuestion
 	h.publish(t, evs...)
 	screen := shot.waitText(t, "6 sessions · 3 waiting")
-	if line := lineOf(screen, "hub-docs"); !strings.Contains(line, " ! hub-docs") || !strings.Contains(line, "waiting: question") {
-		t.Errorf("hub-docs row %q, want it waiting: question with the waiting mark", line)
+	if line := lineOf(screen, "hub-docs"); !strings.Contains(line, " ! hub-docs") || !strings.Contains(line, "question") {
+		t.Errorf("hub-docs row %q, want it to read question with the waiting mark", line)
 	}
 
-	crashed := indexOf(evs, "crashed")
-	h.publish(t, append(evs[:crashed:crashed], evs[crashed+1:]...)...)
+	exited := indexOf(evs, "old-port-test")
+	h.publish(t, append(evs[:exited:exited], evs[exited+1:]...)...)
 	screen = shot.waitText(t, "5 sessions")
-	if strings.Contains(screen, "crashed") {
+	if strings.Contains(screen, "old-port-test") {
 		t.Errorf("the session that left is still shown:\n%s", screen)
 	}
 	quit(t, tm)
