@@ -1,0 +1,23 @@
+aphelion · daemon stopped                                        ? keys · q quit
+
+  The aphelion daemon stopped, so the sessions it listed are no longer
+  shown.
+
+  Start it again, for example in another terminal:
+
+      aphelion daemon >/dev/null
+
+  This screen shows the sessions by itself once the daemon is up.
+
+
+
+
+
+
+
+
+
+
+
+
+
