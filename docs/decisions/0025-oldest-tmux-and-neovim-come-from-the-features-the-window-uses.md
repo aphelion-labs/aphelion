@@ -26,25 +26,57 @@ ADR 0022 makes tmux and Neovim required for aphelion's window and leaves open "t
 
 ## Decision outcome
 
-Chosen option: 1, because the versions then follow from the code and nobody picks them.
+Chosen option: 1, because the versions then follow from the code and nobody picks them. The owner chose it on 2026-12-25 (issue #79, OD 3 of the change's design.md).
 
-The table below lists the features the window of #79 uses (design.md of the change, D1 to D5). The implementation of #79 fills in each version with its source and keeps the table in one place in the code, which the check of `aphelion tui` reads and `docs/tui.md` quotes. A later ticket that uses a new feature adds a row.
+**The oldest versions `aphelion tui` accepts are tmux 3.1 and Neovim 0.7.0.** tmux 3.1 is set by one feature: it is the first tmux that sizes a window to the terminal used last, which the window relies on when two terminals show it. Neovim 0.7.0 is set by three: `vim.keymap.set`, Lua autocommands with `vim.api.nvim_create_autocmd`, and `--server` with `--remote-expr`.
+
+The table lists every tmux and Neovim feature the window of #79 uses (design.md of the change, D1 to D5), the first version that has it, and where that version comes from. `CHANGES` is tmux's upstream changelog (https://raw.githubusercontent.com/tmux/tmux/master/CHANGES); a section is named by its heading, such as "FROM 3.0a TO 3.1". The oldest entries of `CHANGES`, from 2008 and 2009, are dated, not versioned, and sit under its last heading, "FROM 0.8 TO 0.9"; a feature named only there is given as "1.0 or earlier". Neovim's `news` files start with 0.9, so older Neovim versions come from the release notes on GitHub (https://github.com/neovim/neovim/releases) and from the help files at a release's tag. Where a changelog does not name a feature, the row says so and gives the oldest source file, at a release's tag, that has it; versions before that were not checked, which the row says too. Every source was read on 2026-12-25.
 
 | Program | Feature the window uses | First version | Source |
 |---|---|---|---|
-| tmux | `-S` socket path, `-f` configuration file | Open decision: filled from the changelog during #79 | upstream `CHANGES` |
-| tmux | `prefix None` and `unbind -a -T root` (no prefix, no default keys) | Open decision | upstream `CHANGES` |
-| tmux | `pane-border-status` and `pane-border-format` (the code's title) | Open decision | upstream `CHANGES` |
-| tmux | `status-format` (the key line) | Open decision | upstream `CHANGES` |
-| tmux | pane options with `set-option -p` (the kind of each pane) | Open decision | upstream `CHANGES` |
-| tmux | `if-shell -F` with format comparisons (keys that depend on the pane) | Open decision | upstream `CHANGES` |
-| tmux | `swap-pane`, `break-pane`, `resize-pane -Z` | Open decision | upstream `CHANGES` |
-| tmux | `set-clipboard on` | Open decision | upstream `CHANGES` |
-| Neovim | `--listen` and `--server` with `--remote-expr` | Open decision | Neovim `news` and `:help` |
-| Neovim | `vim.keymap.set` | Open decision | Neovim `news` and `:help` |
-| Neovim | `vim.schedule` and `vim.api` calls of the Lua | Open decision | Neovim `news` and `:help` |
+| tmux | `-S socket-path` and `-f file` (`-f /dev/null`) | 1.0 or earlier | `CHANGES` "FROM 0.8 TO 0.9" describes `-S` with `-L`; `-f` is not named there, and `tmux.c` at tag 1.0 takes both |
+| tmux | `$TMUX` names the server when neither `-L` nor `-S` is given (Neovim's Lua runs `tmux` through it) | 1.2 | `CHANGES` "FROM 1.1 TO 1.2" |
+| tmux | `new-session -d`, `attach-session`, `has-session`, `kill-server`, `set-option -g`, `remain-on-exit off` | 1.0 or earlier | `CHANGES` "FROM 0.8 TO 0.9", dated entries |
+| tmux | `new-session -x -y` (the size of a session started without a client) | 1.5 | `CHANGES` "FROM 1.4 TO 1.5" |
+| tmux | A program given as several arguments runs without a shell (`new-session`, `new-window`) | 2.0 | `CHANGES` "FROM 1.9a TO 2.0" ("understand multiple arguments"); that no shell runs then is from `man tmux` 3.6, "shell-command" |
+| tmux | `new-window -e` (a variable for the started program) | 3.0 | `CHANGES` "FROM 2.9 TO 3.0" |
+| tmux | `prefix None` | 2.2 | Not in `CHANGES`. `key-string.c` reads `None` at tag 2.2 and not at tag 2.1 |
+| tmux | `unbind-key -a -T root` (no default keys) | 2.1 | `-a`: `CHANGES` "FROM 1.3 TO 1.4"; key tables: "FROM 2.0 TO 2.1"; `cmd-unbind-key.c` takes `-T` at tag 2.1 |
+| tmux | `bind-key -n` (keys without a prefix) | 1.0 or earlier | Not in `CHANGES`; `cmd-bind-key.c` takes `-n` at tag 1.0 |
+| tmux | `if-shell -F` | 2.0 | `CHANGES` "FROM 1.9a TO 2.0" |
+| tmux | Formats `#{…}` with `#{?…}` conditionals | 1.6 | `CHANGES` "FROM 1.5 TO 1.6" |
+| tmux | `#{==:…}` comparisons | 2.4 | `CHANGES` "FROM 2.3 TO 2.4" |
+| tmux | User options `@name` | 1.8 | `CHANGES` "FROM 1.7 TO 1.8" |
+| tmux | Pane options with `set-option -p` (the kind and title of each pane) | 3.0 | `CHANGES` "FROM 2.9 TO 3.0" |
+| tmux | `status-format` (the key line) | 2.9 | `CHANGES` "FROM 2.8 TO 2.9" |
+| tmux | `status-style`, `pane-border-style`, `pane-active-border-style` (grey lines, the teal line of the focus) | 1.9 | `CHANGES` "FROM 1.8 TO 1.9" (the `-style` options) |
+| tmux | `pane-border-status top` and one global `pane-border-format` that reads a pane option (the code's title) | 2.3 | `CHANGES` "FROM 2.2 TO 2.3"; `options-table.c` has `pane-border-format` at tag 2.3 |
+| tmux | A colour such as `#26CEB4` in a style | 1.5 | `CHANGES` "FROM 1.4 TO 1.5" (mapped to the nearest of 256 colours); drawn as 24-bit colour from 2.2 where tmux knows the outer terminal has it, "FROM 2.1 TO 2.2" |
+| tmux | `new-window -d -P -F '#{pane_id}' -c <folder>` (a hidden window for each Neovim) | 1.9 | `-P` and pane ids: `CHANGES` "FROM 1.4 TO 1.5"; `-c`: "FROM 1.8 TO 1.9"; `-F` is not named in `CHANGES` for `new-window`, and `cmd-new-window.c` takes it at tag 1.7 |
+| tmux | `join-pane -h -s -t` (the first code beside the list) | 1.2 | `CHANGES` "FROM 1.1 TO 1.2"; `cmd-join-pane.c` takes `-h`, `-s`, `-t` at tag 1.2 |
+| tmux | `swap-pane -d -s -t` (show another session's code) | 1.5 or earlier | Not dated in `CHANGES`; `cmd-swap-pane.c` takes `-d`, `-s`, `-t` at tag 1.5 |
+| tmux | `break-pane -d -s` | 2.1 | `-d`: `cmd-break-pane.c` at tag 1.5; `-s`: not in `CHANGES`, `cmd-break-pane.c` takes it at tag 2.1 and not at 2.0 |
+| tmux | `select-pane -L`, `-R`, `-t`, leaving full screen when the focus moves | 2.2 | `-L`/`-R`: `CHANGES` "FROM 1.2 TO 1.3"; unzoom on `select-pane -LRUD`: "FROM 2.1 TO 2.2". That `-t` also unzooms is only implied by "FROM 3.0a TO 3.1", which adds `-Z` "to preserve zoomed state"; it is not dated for older versions |
+| tmux | `resize-pane -x` (the list's width) and `resize-pane -Z` (`alt-s`) | 1.8 | `CHANGES` "FROM 1.7 TO 1.8" |
+| tmux | `display-message -p` | 1.2 | `CHANGES` "FROM 1.1 TO 1.2" |
+| tmux | `list-panes -F` | 1.7 | `CHANGES` "FROM 1.6 TO 1.7" |
+| tmux | `set-clipboard on`: passes a program's OSC 52 copy on to the terminal | 2.6 | `CHANGES` "FROM 2.5 TO 2.6", which makes `on` one of three states: send copies out and accept them from programs inside |
+| tmux | `focus-events on` | 1.9 | `CHANGES` "FROM 1.7 TO 1.8" adds focus notifications without naming the option; `options-table.c` has `focus-events` at tag 1.9 and not at 1.8 |
+| tmux | A window is sized to the terminal used last (`window-size latest`, the default) | **3.1** | `CHANGES` "FROM 3.0a TO 3.1"; at tag 3.0 the default is `smallest` (`options-table.c`) |
+| Neovim | `--listen {addr}` | 0.3.0 or earlier | `runtime/doc/starting.txt` at tag v0.3.0; older versions not checked |
+| Neovim | `--cmd {command}` | 0.3.0 or earlier | `runtime/doc/starting.txt` at tag v0.3.0 (from Vim); older versions not checked |
+| Neovim | `--server {addr}` with `--remote-expr {expr}` (the quit question) | **0.7.0** | Release notes v0.7.0, "remote: add basic --remote support"; `runtime/doc/remote.txt` at tag v0.7.0 is the first to document `--server` |
+| Neovim | `vim.keymap.set` | **0.7.0** | Release notes v0.7.0, "lua: add vim.keymap" |
+| Neovim | `vim.api.nvim_create_autocmd` (`VimEnter`) | **0.7.0** | Release notes v0.7.0, "api: add api and lua autocmds" |
+| Neovim | `vim.schedule`, `vim.fn`, `vim.bo[buf]` | 0.5.0 | `runtime/doc/lua.txt` at tag v0.5.0; `vim.bo` takes a buffer number in `runtime/lua/vim/_meta.lua` at tag v0.5.0 |
+| Neovim | `vim.api.nvim_list_bufs`, `vim.api.nvim_buf_get_name` | 0.3.0 or earlier | `runtime/doc/api.txt` at tag v0.3.0; older versions not checked |
+| Neovim | `vim.fn.winnr('h')` and `vim.fn.winnr('l')` (is there a split to the left or right) | 0.4.0 | `runtime/doc/eval.txt` documents `{N}h` and `{N}l` at tag v0.4.0 and not at v0.3.0 |
+| Neovim | `vim.fn.system` with a list (runs `tmux` without a shell) | 0.3.0 or earlier | `runtime/doc/eval.txt` at tag v0.3.0: `{cmd}` "is treated exactly as in jobstart()"; older versions not checked |
+| Neovim | `vim.fn.json_encode` and `luaeval()` (the answer about unsaved files) | 0.3.0 or earlier | `runtime/doc/eval.txt` at tag v0.3.0; older versions not checked |
 
-When the implementation uses a feature that is not in the table, or does not use one that is, the table changes with it.
+Features the window does not use, because they would raise the oldest versions: in tmux, `new-session -e` (3.2, "FROM 3.1c TO 3.2"), `terminal-features` (3.2, same section) and `pane-border-format` set for one pane (3.3, "FROM 3.2a TO 3.3"); in Neovim, `vim.cmd.<command>` (0.8.0, release notes "lua: Allow vim.cmd to be indexed") and `vim.system` (0.10.0, `news-0.10.txt`).
+
+When the implementation uses a feature that is not in the table, or does not use one that is, the table changes with it, and so may the oldest versions. The code keeps the two versions in one place, which the check of `aphelion tui` reads and `docs/tui.md` quotes.
 
 ### Consequences
 
@@ -81,5 +113,6 @@ When the implementation uses a feature that is not in the table, or does not use
 - ADR 0022, "Open decisions"; ADR 0001.
 - Issue #79, "Open decisions".
 - Change folder `openspec/changes/79-tui-one-window-with-the-sessions-and-your-code-in-neovim/design.md`, OD 3.
-- tmux `CHANGES`: https://github.com/tmux/tmux/blob/master/CHANGES. Neovim news: https://neovim.io/doc/user/news.html (to be checked during #79).
+- tmux `CHANGES`: https://raw.githubusercontent.com/tmux/tmux/master/CHANGES, and tmux's source files at the tags named in the table (read 2026-12-25).
+- Neovim release notes: https://github.com/neovim/neovim/releases (v0.4.0 to v0.11.0), `runtime/doc/news-0.9.txt` to `news-0.11.txt`, and the help files at the tags named in the table (read 2026-12-25).
 - `tmux -V` reports `tmux 3.6` and `nvim --version` reports `NVIM v0.11.6` on megatron (checked 2026-12-25).

@@ -16,7 +16,7 @@ Issue #79 builds the first step of ADR 0022's window: the list of sessions on th
 
 - ADR 0022: one window, keys always visible, no unsaved edit lost without asking.
 - ADR 0020: four colour roles, every colour on top of a mark or word, `NO_COLOR` works.
-- No number that someone picks (ADR 0001).
+- No number that someone picks (ADR 0001); a number the owner chooses is the owner's decision.
 - The least that does #79, in a shape #10, #81 and #82 can extend.
 
 ## Considered options
@@ -48,9 +48,9 @@ When quitting asks:
 
 ## Decision outcome
 
-Chosen: option 1 in each group.
+Chosen: for the width, option 2, the owner's answer of 2026-12-25 on issue #79, which the proposal had not recommended; option 1 in each other group.
 
-- **Width.** The list's pane is as wide as its rows on screen need, their marks, the longest name, the widest status and one space, but at most half the window: the even split the owner chose for the list's two sides in #72. Past half, names give way. The code takes the rest. While no code is open the list takes the whole window, since an empty pane beside it would show nothing. Beside code, the details are always below the list.
+- **Width.** The list's pane is as wide as its rows on screen need, their marks, the longest name, the widest status and one space, but at most a third of the window, rounded down as #72 rounds half down. The third is the owner's choice. Past a third, names give way, each only in its own row. The code takes the rest. At 120 columns the list gets at most 40, so the longest name of the change's drawings, `Nightly dependency audit`, is cut there; at 200 a third is 66 and the 42 columns the rows need fit. While no code is open the list takes the whole window, since an empty pane beside it would show nothing. Beside code, the details are always below the list.
 - **Keys.** tmux's status line, the window's last line, names the keys aphelion claims in the pane with the focus: in the list `enter`, `ctrl-l`, `alt-s`, `?` and `q`; in the code `ctrl-h`, `ctrl-l` and `alt-s`, in normal mode. It is grey, stays in full screen, and changes with the focus without the list being told. Every key is defined once, and the tmux bindings, Neovim's mappings, the key help and the key line are made from that one table, which #82 later lets the user change.
 - **Focus.** The line around the pane with the focus is teal, one more use of teal's role "aphelion itself" in ADR 0020; the other lines are grey. Without colour the key line, which differs between the list and the code, shows where the focus is.
 - **Quitting.** `q` and `ctrl+c` in the list ask whenever a Neovim runs, name the sessions whose code is open and each unsaved file with its session, and quit on `y`; any other key keeps everything. With nothing open they quit at once. Quitting ends every Neovim and the tmux server, so nothing of the window runs afterwards. Closing the terminal is how to leave the window running.
@@ -58,10 +58,11 @@ Chosen: option 1 in each group.
 
 ### Consequences
 
-- Good, because the widths need no new number and the code gets every column the list does not need.
+- Good, because the code keeps at least two thirds of the window whatever the names, and gets every column the list does not need.
 - Good, because the keys are visible in every pane, also in full screen, without a line taken from the list or from Neovim.
 - Good, because one question covers "says what is still open" and "asks if an edit is unsaved" from the issue, and will also cover running agents when #10 adds them.
-- Bad, because a long name can still take half the window until it is cut.
+- Bad, because names that would fit in half the window are cut sooner; the selected session's name stays whole in the details below the list.
+- Bad, because the third is a number of its own, kept only by the owner's decision.
 - Bad, because quitting with code open always costs one more key.
 - Bad, because teal now has one use outside the list, which ADR 0020 must be read together with.
 
@@ -77,7 +78,7 @@ Chosen: option 1 in each group.
 - Good, because no new number, and it is the rule the list already follows for its own two sides.
 - Bad, because half is generous to a long name.
 
-### Width: rows, at most a third
+### Width: rows, at most a third (chosen by the owner, 2026-12-25)
 
 - Good, because the code keeps two thirds whatever the names.
 - Bad, because a third is a new number, and it cuts names that fit at a half.
@@ -134,7 +135,7 @@ Chosen: option 1 in each group.
 
 ## More information
 
-- Issue #79, description and the owner's comment of 2026-12-25.
+- Issue #79, description and the owner's comments of 2026-12-25, including the answer to OD 1: a third.
 - Change folder `openspec/changes/79-tui-one-window-with-the-sessions-and-your-code-in-neovim/design.md`, drawings A and B, D5 and OD 1.
 - ADR 0020 (draft), ADR 0022, draft ADR 0023.
 - Prototype: `~/DEV/aphelion-poc/07-one-window/README.md`, "Keys" and "Placeholder numbers" (2026-12-25).

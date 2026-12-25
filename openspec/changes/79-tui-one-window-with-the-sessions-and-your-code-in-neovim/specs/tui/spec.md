@@ -2,7 +2,7 @@
 
 ### Requirement: The window needs tmux and Neovim
 
-Before it starts anything, `aphelion tui` SHALL check that `tmux` and `nvim` are on `PATH` and are at least the versions that draft ADR 0025 gives (Open decision OD 3, design.md). When one of them is missing or older, it SHALL name each such program and the version it needs, say that the window needs it, exit with a status other than 0, and start nothing. `aphelion daemon` and every command other than `tui` SHALL need neither program (ADR 0022).
+Before it starts anything, `aphelion tui` SHALL check that `tmux` and `nvim` are on `PATH` and are at least the versions that draft ADR 0025 gives (owner decision, issue #79, 2026-12-25, OD 3). When one of them is missing or older, it SHALL name each such program and the version it needs, say that the window needs it, exit with a status other than 0, and start nothing. `aphelion daemon` and every command other than `tui` SHALL need neither program (ADR 0022).
 
 #### Scenario: No tmux
 
@@ -87,21 +87,31 @@ Every requirement of the session list that names the terminal, the screen or the
 
 ### Requirement: The list stands beside the code
 
-While the code of a session is open, the window SHALL show the list's pane on the left and the code on its right. The list's pane SHALL be as wide as its rows on screen need, their marks, the longest name and the widest status, and one space, but at most half the window's width, the even split of the requirement "The two sides share the width"; past half, the names SHALL give way first. The code SHALL take the rest. Open decision OD 1, design.md: this text follows its recommendation.
+While the code of a session is open, the window SHALL show the list's pane on the left and the code on its right. The list's pane SHALL be as wide as its rows on screen need, their marks, the longest name and the widest status, and one space, but at most a third of the window's width, rounded down; past that, the names SHALL give way first. The code SHALL take the rest. Owner decision, issue #79, 2026-12-25 (OD 1): the third is the owner's choice.
 
 #### Scenario: 120 by 36
 
 - **WHEN** the window is 120 by 36, the code of a session is open and the widest row of the list needs 41 columns
-- **THEN** the list's pane is 42 columns wide and the code takes the rest of the width
+- **THEN** the list's pane is 40 columns wide, the longest name ends in `…`, every status is whole, and the code takes the other 79 columns beside the line between the panes
+
+#### Scenario: 200 by 50
+
+- **WHEN** the window is 200 by 50, the code of a session is open and the widest row of the list needs 41 columns
+- **THEN** the list's pane is 42 columns wide, no name is cut, and the code takes the other 157 columns beside the line between the panes
 
 #### Scenario: A long name
 
 - **WHEN** the window is 120 by 36, the code of a session is open and one session's name makes its row need 70 columns
-- **THEN** the list's pane is 60 columns wide and that name ends in `…`
+- **THEN** the list's pane is 40 columns wide and that name ends in `…`
+
+#### Scenario: A long name on a wide window
+
+- **WHEN** the window is 200 by 50, the code of a session is open and one session's name makes its row need 70 columns
+- **THEN** the list's pane is 66 columns wide and that name ends in `…`
 
 ### Requirement: Without code the list takes the whole window
 
-While no code is open, the list's pane SHALL take the whole window above the key line (Open decision OD 1, design.md).
+While no code is open, the list's pane SHALL take the whole window above the key line (owner decision, issue #79, 2026-12-25, OD 1 of design.md).
 
 #### Scenario: No code open
 
@@ -115,7 +125,7 @@ The widths of the list's pane and the code SHALL follow each list from the hub a
 #### Scenario: A longer name arrives
 
 - **WHEN** the code of a session is open and the hub sends a list with a session whose name is longer than every name before
-- **THEN** the list's pane widens for it, up to half the window, with no key pressed
+- **THEN** the list's pane widens for it, up to a third of the window, with no key pressed
 
 ### Requirement: Enter opens the session's code in its own Neovim
 
@@ -138,12 +148,17 @@ The widths of the list's pane and the code SHALL follow each list from the hub a
 
 ### Requirement: A session's Neovim starts in its folder with no file
 
-A session's first `enter` SHALL start its Neovim in the session's folder `cwd` with no file named on its command line, as `nvim` alone would start in that folder. Open decision OD 2, design.md: this text follows its recommendation.
+A session's first `enter` SHALL start its Neovim in the session's folder `cwd` with no file named on its command line, as `nvim` alone would start in that folder (owner decision, issue #79, 2026-12-25, OD 2 of design.md). The window SHALL work in any folder: it SHALL NOT need git, a branch or a ticket (owner, issue #79, 2026-12-25).
 
 #### Scenario: No file named
 
 - **WHEN** the user opens the code of a session for the first time
 - **THEN** its Neovim's argument list is empty and its working folder is the session's `cwd`
+
+#### Scenario: A folder without git
+
+- **WHEN** a session's `cwd` is a folder that is not in a git repository, and the session has no branch, and the user opens its code
+- **THEN** its Neovim starts in that folder as for any other session, and the window names no missing repository, branch or ticket
 
 ### Requirement: Each opened session keeps its Neovim
 
@@ -161,7 +176,7 @@ Each session whose code was opened SHALL keep its own Neovim, running, until the
 
 ### Requirement: A session that cannot be opened says why
 
-When the selected session's folder does not exist, `enter` SHALL say that the session's folder is gone, name the folder, and start nothing. When the session's `machine` is not this machine's host name, `enter` SHALL say on which machine the session runs and that its code is not on this one, and start nothing (Open decision OD 4, design.md: this text follows its recommendation). The message SHALL stay in the list's pane until the next key.
+When the selected session's folder does not exist, `enter` SHALL say that the session's folder is gone, name the folder, and start nothing. When the session's `machine` is not this machine's host name, `enter` SHALL say on which machine the session runs and that its code is not on this one, and start nothing (owner decision, issue #79, 2026-12-25, OD 4 of design.md; a read-only live view of such a session comes with #61 and #55). The message SHALL stay in the list's pane until the next key.
 
 #### Scenario: Folder gone
 
@@ -341,7 +356,7 @@ No TUI code path SHALL write a file other than the socket of the window's tmux s
 
 ### Requirement: A copy in the window reaches the terminal
 
-aphelion's tmux server SHALL pass a copy that a program in the window makes with the terminal's clipboard escape sequence (OSC 52) on to the terminal that shows the window. aphelion SHALL NOT change the user's tmux to let the copy through when the window runs inside it (Open decision OD 5, design.md: this text follows its recommendation).
+aphelion's tmux server SHALL pass a copy that a program in the window makes with the terminal's clipboard escape sequence (OSC 52) on to the terminal that shows the window. aphelion SHALL NOT change the user's tmux to let the copy through when the window runs inside it (owner decision, issue #79, 2026-12-25, OD 5 of design.md: aphelion's server sets `set-clipboard on`).
 
 #### Scenario: Copy from Neovim
 
@@ -451,7 +466,7 @@ When the list's pane is narrower than 80 columns, or code is open beside the lis
 
 #### Scenario: Beside code on a wide window
 
-- **WHEN** the window is 200 by 50, code is open beside the list, and a long name makes the list's pane 90 columns wide
+- **WHEN** the window is 240 by 50, code is open beside the list, and a long name makes the list's pane 80 columns wide, a third of the window
 - **THEN** the details are below the list and not beside it
 
 ### Requirement: Colours follow the style guide
