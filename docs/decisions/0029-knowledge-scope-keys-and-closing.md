@@ -1,40 +1,53 @@
 ---
-title: "Knowledge base: one scope per repository, fixed key rules, and anyone may close a node on the record"
+title: "Knowledge belongs to a project of one or more repositories, links carry their repository, and any agent may close a note on the record (amends 0006)"
 status: proposed
 date: 2026-12-25
 deciders: product owner
 consulted: Claude, propose run for issue #3, 2026-12-25
 ---
 
-# 0029 Knowledge base: one scope per repository, fixed key rules, and anyone may close a node on the record
+# 0029 Knowledge belongs to a project of one or more repositories, links carry their repository, and any agent may close a note on the record (amends 0006)
 
 ## Context and problem statement
 
-ADR 0006 left three questions open: what one knowledge base covers (per repository, per project or org-wide), how canonical keys are normalised so that `file:watch.go` and `file:internal/daemon/watch.go` cannot drift apart, and who may supersede or retract another agent's decision. The hub runs inside the daemon and serves every repository on the machine (ADR 0017). `issue:7` and `file:main.go` mean different things in two repositories. Every caller of the hub is the user's own account, and the `agent` a caller names is not checked. What is the scope, what are the key rules, and who may close a node?
+ADR 0006 left three questions open: what one knowledge base covers, how names in links are made equal so that `watch.go` and `internal/daemon/watch.go` do not drift apart, and who may supersede or retract another agent's decision. ADR 0033 adds that a project may be one folder, one repository or several repositories, and left to issue #3 how repositories are grouped. An agent that builds a frontend should be able to find what its backend offers. At the same time `main.go` and `issue 7` mean something else in each repository, and knowledge must not leak to a repository that merely claims to belong.
 
 ## Decision drivers
 
-- Links from different agents must meet on one anchor, and links about different things must not.
-- Agents type keys; short keys get typed right more often.
-- The hub has no copy of the repository's files.
-- Nothing can be enforced that the hub cannot check.
+- Knowledge is shared where work is shared, and nowhere else.
+- Nothing has to be set up in a folder, with or without git, a git host or tickets (ADR 0033).
+- A downloaded repository is not trusted. Whatever a file in it says must not open the user's knowledge to it.
+- Links about one thing must meet, and links about different things must not.
+- Nothing can be enforced that the hub cannot check: every caller is the user's own account, and `agent` is what the caller says.
 - Every row says who wrote it (ADR 0006), and so should every close.
 
 ## Considered options
 
-Scope:
+What knowledge covers:
 
-1. Per repository: every node carries its repository as GitHub's `owner/name` in lowercase; keys are unique within it; calls stay inside it.
-2. One knowledge base per hub with repository-qualified keys where needed, searched across all repositories.
-3. Org-wide, with no repository.
+1. One repository.
+2. Everything on the hub.
+3. A project of one or more repositories.
 
-Key rules:
+Where the grouping is kept:
+
+1. In the hub, by one command in each repository.
+2. In a file in each repository.
+3. Guessed, for example from the owner of the remote address or a common parent folder.
+
+How a repository is recognised:
+
+1. By the place of its main working folder on the machine.
+2. By its remote address.
+3. By its first commit.
+
+Names in links:
 
 1. PoC 03: drop a leading `./` and `#`.
-2. Rules per prefix: cleaned repository-relative paths for `file:`, positive numbers for `issue:` and `pr:`, trimmed non-empty values for `symbol:`, `session:` and `entity:`.
-3. Option 2, and the hub checks that the file exists.
+2. A rule for each sort of name, with issues and pull requests as numbers.
+3. Tidy file paths, and take every other name as it is.
 
-Who may close:
+Who may close a node:
 
 1. Any caller, with the call's provenance recorded.
 2. Only a caller with the same `agent` as the writer.
@@ -42,65 +55,82 @@ Who may close:
 
 ## Decision outcome
 
-Proposed: scope 1, key rules 2 and closing 1. Each is open decision 4, 5 and 6 of the change folder for #3 until the owner answers.
+Covers 3, grouping 1, names 3 and closing 1 (owner, issue #3, 2026-12-25). Recognition 1 follows from the drivers and is proposed here.
 
-- Every node has a `scope`; canonical keys are unique per scope; a link between two scopes is refused. Search, the duplicate report and key lookups stay in the scope the call names.
-- `file:` keys are relative to the repository root, slash-separated and cleaned; absolute paths, paths that leave the root, and empty paths are refused. `issue:` and `pr:` are positive decimal numbers and accept a leading `#`. `symbol:`, `session:` and `entity:` are trimmed and must not be empty.
-- On every write, each new anchor comes back with the existing anchors of its kind whose keys contain its last path segment, so the agent sees `file:internal/daemon/watch.go` when it wrote `file:watch.go` and can link them. Nothing is merged.
-- Any caller may supersede or retract any node. A supersede is recorded on the `supersedes` edge with the call's provenance, and a retract in a retraction record with the call's provenance, so history shows who closed what.
-- Provenance on every node and edge: the caller gives `agent`, `session`, `branch`, `commit`, `ticket` and `source`; the hub adds `machine`. `agent` and `source` are required, and `session` unless the source is `import`.
+- A repository, or a folder without git, is a project of its own until the user runs `aphelion project join <project>` in it. Its notes come along. `aphelion project leave` undoes it.
+- The grouping is only in the hub's database. aphelion neither writes it to a repository nor reads it from one.
+- A repository is recognised by the path of its main working folder, so all its worktrees and subfolders belong to it. git's answer is checked twice: the folder must lie inside the working folder that git reports, and the repository must list that working folder among its own. Otherwise the folder stands for itself. A folder without git stands for itself only, not for the folders below it.
+- A second clone or a moved folder is a new repository until it is joined with `--as <name>`, which says that it is a copy of the one with that name.
+- Every thing that a link leads to carries its repository, added by the hub. A thing of another repository is reached by its id, or by a file path that leads there.
+- File paths are tidied: relative to the call's folder, cleaned, and then relative to the top of the repository that holds the file. A file outside the project keeps its full path. The file does not have to exist.
+- Every other name is stored exactly as given. New names come back with the similar ones that exist, and nothing is merged.
+- Any caller may supersede or retract any decision or note of its project. The *replaces* link and the retraction record carry the call's provenance.
+- Provenance (this amends ADR 0006): there is no `ticket` field, because a ticket is a thing that a note is about. The caller gives `agent`, `source`, and `session` unless the source is `import`; the hub adds machine, repository, branch and commit.
 
 ### Consequences
 
-- Good, because keys stay as short as in PoC 03, and two repositories never share an anchor by accident.
-- Good, because the rules refuse the commonest drifts without the file tree.
+- Good, because a frontend's agent finds what a backend's agent wrote, after one command in each.
+- Good, because it works in any folder with nothing set up.
+- Good, because a downloaded folder cannot name itself into a project.
 - Good, because a wrong close is visible and is undone by a new node, like any other fact.
-- Bad, because no rule can join `file:watch.go` and `file:internal/daemon/watch.go`; that rests on the agent reading the similar keys.
-- Bad, because a team with one project in several repositories cannot search across them yet.
+- Bad, because a second clone and a moved folder need the command once more.
+- Bad, because a name meant for the whole project, such as `JIRA-123`, is one thing in each repository that uses it. The answer to the write shows the other one, and a search finds the notes of both.
+- Bad, because no rule can join `watch.go` and `internal/daemon/watch.go` when an agent names the wrong folder; that rests on the similar names.
 - Bad, because any agent can close any node; until there is authentication (#55), the record is the only guard.
+- Bad, because any program of the user can call the hub and join a repository. The agent tools (#7) therefore do not offer it.
 
 ### Confirmation
 
-- Table tests cover every key rule, accepted and refused.
-- Tests show the same key in two scopes making two anchors, and a link across scopes refused.
-- Tests show the `supersedes` edge and the retraction record carrying the closing caller's provenance.
+- Tests with real git repositories cover subfolder, worktree, clone, submodule, no remote, no git, and the two false claims below.
+- Tests show the same file name in two repositories of one project making two things, and a note of one repository found from the other.
+- Tests show the *replaces* link and the retraction record carrying the closing caller's provenance.
 
 ## Pros and cons of the options
 
-### Per repository
+### One repository
 
-- Good, because short keys stay unambiguous, and "this repository only" is a filter.
-- Bad, because cross-repository search needs a later filter.
+- Good, because it needs no command.
+- Bad, because a frontend and its backend cannot share what they know.
 
-### One knowledge base per hub, qualified keys
+### Everything on the hub
 
-- Good, because one search sees every repository.
-- Bad, because agents type longer keys such as `issue:aphelion-labs/aphelion#7`, and every search mixes in other repositories.
+- Good, because one search sees everything.
+- Bad, because every project's agents read every other project's notes, a downloaded one's included.
 
-### Org-wide, no repository
+### A file in each repository
 
-- Bad, because `issue:7` of two repositories becomes one node.
+- Good, because a clone would already be grouped.
+- Bad, because a downloaded repository could claim to belong to a project and read its knowledge.
 
-### PoC 03's key rule
+### Guessing the group
 
-- Good, because it is the smallest.
-- Bad, because `a/./b` and `a/b`, or an absolute path, make separate anchors.
+- Bad, because a wrong guess opens knowledge silently.
 
-### Checking that the file exists
+### The remote address
 
-- Bad, because the hub does not know where each repository is checked out. The MCP server (#7) knows the session's folder and can relativise a path before it calls.
+- Good, because clones on every machine would be the same repository without a command.
+- Bad, because many repositories have none, and forks and mirrors have another.
+- Bad, because it is a line in the folder's git configuration, which a downloaded archive can bring along.
 
-### Only the writer may close
+### The first commit
 
-- Bad, because `agent` is whatever the caller says, so the check protects nothing.
+- Good, because it needs no remote and survives moving.
+- Bad, because every fork has the same one, so a changed copy of a public repository would read the original's knowledge.
+- Bad, because a folder without git has none.
 
-### Only a person may close
+### A rule for each sort of name
 
-- Bad, because the hub cannot tell a person from an agent on one machine, and stale decisions would wait for one.
+- Good, because it refuses obvious mistakes.
+- Bad, because it has to know every ticket system, and an issue such as `JIRA-123` is not a number (ADR 0033).
+
+### Only the writer, or only a person, may close
+
+- Bad, because `agent` is whatever the caller says, and the hub cannot tell a person from an agent, so the check protects nothing.
 
 ## More information
 
-- ADR 0006, open decisions on scope, key normaliser and who may supersede or retract.
-- PoC 03: `~/DEV/aphelion-poc/03-knowledge-graph/internal/kb/write.go` (`normalizeRef`) and `search.go` (`SimilarKeys`), 2026-10-15.
-- The 2026-10-15 research sketch used keys such as `issue:gh/org/repo#123` and a `scope` column (`research/2026-10-15-followup/knowledge-base.json`, checked 2026-12-25).
-- Change folder: `openspec/changes/3-knowledge-graph-schema-write-link-supersede-retract-and-keyword-search/design.md`, D2, open decisions 4 to 6.
+- Scratch test on 2026-12-25 with git 2.53: `git rev-parse` reports a folder as part of another repository when its `.git` is a file that points there, and when its git configuration sets `core.worktree` to it. In the first case that repository's `git worktree list` does not hold the folder; in the second the folder is not inside the reported working folder.
+- `git worktree list` and `git rev-parse`: https://git-scm.com/docs/git-worktree, https://git-scm.com/docs/git-rev-parse.
+- ADR 0006, open decisions on scope, key normaliser and who may supersede or retract; ADR 0033.
+- PoC 03: `~/DEV/aphelion-poc/03-knowledge-graph/internal/kb/write.go` (`normalizeRef`), 2026-10-15.
+- Change folder: `openspec/changes/3-knowledge-graph-schema-write-link-supersede-retract-and-keyword-search/design.md`, D2 and D3, owner decisions 4 to 6.

@@ -1,102 +1,143 @@
 ---
-title: "Knowledge base v1: PoC 03's kinds and edge types, and keyword search with no tuned weights"
+title: "Knowledge base: a short fixed list of labels beside free #tags, and a word search in steps; search by meaning runs on the user's machine (amends 0006)"
 status: proposed
 date: 2026-12-25
 deciders: product owner
 consulted: Claude, propose run for issue #3, 2026-12-25
 ---
 
-# 0030 Knowledge base v1: PoC 03's kinds and edge types, and keyword search with no tuned weights
+# 0030 Knowledge base: a short fixed list of labels beside free #tags, and a word search in steps; search by meaning runs on the user's machine (amends 0006)
 
 ## Context and problem statement
 
-ADR 0006 left open the final lists of node kinds and edge types (the 2026-10-15 research sketch was longer than PoC 03's) and PoC 03's retrieval numbers: BM25 column weights 3, 1 and 0.5, five similar notes on write, ten search results. PoC 03 also used numbers ADR 0006 does not name: word caps of 32 and 24 on queries, six shared terms, a candidate pool of `max(3k, 30)`, a default edge weight of 1, a list of English stop words, and a 5,000 ms busy timeout. Issue #3 brings keyword search only; vectors, fusion, hop expansion and the eval harness come later. Which types and numbers does keyword search need, and which can wait for measurement?
+ADR 0006 left open the lists of node kinds and edge types, and it searches with whole words joined to vectors from an outside service, Voyage AI or Cloudflare. It took over PoC 03's retrieval numbers as open decisions. On 2026-12-25 the owner found three things missing: how an agent's own labels are kept apart from aphelion's, a word search that is robust against typos and partial names, and a way to search by meaning that does not send the notes away. Which labels are fixed, how does a search find words, and what comes after it?
 
 ## Decision drivers
 
-- No number without a source (ADR 0001), and later additions justified by measurement (ADR 0006).
-- Every type in the schema should have a writer.
-- A write answer lands in the writing agent's context.
-- Query text must never break FTS5.
+- aphelion is used for any kind of project (ADR 0033), so a list made for one way of working does not fit.
+- A reader must see at once whether a word comes from aphelion or from an agent.
+- An agent does not know how a note is worded, and gives up when a search finds nothing.
+- An agent must know how good a match is, or it takes a wrong note for the answer.
+- No tuned number, because there is nothing yet to tune against.
+- The text of the notes stays on the user's machine unless the user decides otherwise.
 
 ## Considered options
 
-Kinds and edge types:
+Labels:
 
-1. PoC 03's lists.
-2. The research sketch's longer lists.
-3. PoC 03's lists plus `duplicates`.
+1. PoC 03's eight kinds and ten edge types.
+2. The longer list of the 2026-10-15 research sketch.
+3. A short fixed list, and free tags in a field of their own.
+4. Free labels only.
 
-Result counts:
+Word search:
 
-1. PoC 03's: ten search results unless the call asks, five similar nodes on write.
-2. One number for both.
-3. No default; every call gives a count.
+1. Whole words, any of them counts, ranked by BM25 (first version of issue #3).
+2. Pieces of three letters (FTS5's trigram index).
+3. Letters in the same order, as in a fuzzy finder.
+4. Each word in steps: whole word, beginning, one slip, parts; notes with all the words first.
 
-Stop words:
+Search by meaning:
 
-1. None.
-2. PoC 03's list of about 70 English function words, plus one-letter words.
-3. None, and a minimum BM25 score.
+1. An outside service, as ADR 0006 says.
+2. A small language model on the user's own machine.
+3. None.
 
 ## Decision outcome
 
-Proposed: lists 1, counts 1 and stop words 2. Each is open decision 7, 8 and 9 of the change folder for #3 until the owner answers. The counts are provisional until the eval harness measures recall.
+Labels 3, word search 4 and search by meaning 2 (owner, issue #3, 2026-12-25).
 
-- Kinds `note`, `decision` and `entity` are authored; `file`, `symbol`, `issue`, `pr` and `session` are anchors. Edge types are `touches_file`, `about_symbol`, `relates_issue`, `relates_pr`, `decided_in`, `supersedes`, `contradicts`, `depends_on`, `mentions` and `links_to`. The hub checks them in code rather than with SQL `CHECK` constraints, which SQLite cannot change without rebuilding the table.
-- Designed away, with nothing chosen in their place:
-  - BM25 column weights: FTS5's default of 1 for every column, until the eval harness can compare.
-  - Word caps on queries: none. On 2026-12-25 `modernc.org/sqlite` v1.60.1 (SQLite 3.53.4) answered an OR of 20,000 quoted words without error.
-  - Shared-terms cap and PoC 03's suffix stemmer: every shared word is listed as written.
-  - Candidate pool: search reads matches in rank order until it has enough; the pool only fed fusion.
-  - Busy timeout and read pool: one connection, and only the hub opens the file (ADR 0028).
-  - A gate that refuses a write until the agent resolves a strong duplicate: ADR 0006 lets the writing agent decide, and "strong" needs a threshold with no source.
-- Postponed: edge weights and the default weight of `link`, and the vectors table, to `knowledge-hybrid-search`, their first reader; an `aphelion kb` command, to its own ticket if wanted.
+### Labels and tags
+
+- Nodes are a *decision*, a *note* or a *thing*. Links are *replaces*, *contradicts*, *about*, *depends on* or *related to*. This list replaces the kinds and edge types that ADR 0006 names as examples.
+- **A label is on the list only if aphelion does something with it.** *note* and *related to* stand for everything else.
+- **A label without `#` comes from this fixed list. A tag with `#` was made up by an agent.** They are separate fields, they look different wherever aphelion shows them, and each tag records which agent added it. For example, a decision about payments has the label *decision* and the tags `#payments` and `#checkout`.
+- A new tag comes back with similar tags in use, so that an agent can reuse one. Nothing is merged.
+- The list is in one place in the code, which points to this record. Adding a label means adding what aphelion does with it, and amending this record.
+- A trial with 101 notes from seven kinds of projects found no missing label. One candidate, *open question*, has no behaviour yet, so it stays a tag.
+
+### Word search
+
+- Each word is looked up as a whole word (without capital letters, accents and English endings), then as the beginning of a word, then one slip away, then by its parts. The first step that finds it counts, and the answer names every step but the first. Words in no note are named.
+- A slip is one letter too many, missing, wrong, or swapped with its neighbour. Digits are never changed. A word of two characters gets no slip, because one slip is half of it; a single character is looked up as it is.
+- The parts of names, paths, and pairs of characters in scripts without spaces are kept in a hidden column of the index.
+- Notes with all the words come first. If there are none, the answer says that it holds only partial matches. Without an asked-for number it stops after the notes with all the words.
+- Several phrasings in one call are merged by the best place in any list. No constant is needed.
+- BM25 weighs every field the same. A note's age and use do not count: an old decision is valid until it is replaced.
+- 65 common English words are left out of a query.
+- An empty or partial answer says what to try next, and what a filter left out.
+- 10 results and 5 similar notes unless the call asks for another number. The hub has no maximum; the size of an answer is limited by the agent's tool (#7).
+
+### Search by meaning (built in #4)
+
+- It runs with a small language model on the user's own machine and is off until the user turns it on. An outside service stays possible, only if the user chooses it. This replaces "Embeddings: Voyage AI and Cloudflare Workers AI" in ADR 0006.
+- Merging by the best place in any list also takes the place of reciprocal rank fusion there, whose constant (k = 60) did no better in the experiment.
 
 ### Consequences
 
-- Good, because the only numbers left are two counts and a word list, each with an owner answer behind it.
-- Good, because a later ticket adds a type or a weight in a migration when it has a writer or a reader.
-- Bad, because ranking ignores where a word appears until the eval harness exists.
-- Bad, because the stop words are English only.
-- Bad, because a duplicate is recorded as `supersedes` or `links_to`, not as its own type.
+- Good, because three and five labels are few enough to choose right, and anything else fits a tag.
+- Good, because typos, partial names, accents and languages without spaces work with SQLite alone.
+- Good, because an agent sees which word was not found, and can ask again in other words.
+- Good, because by default no text of a note leaves the machine.
+- Bad, because a slip in a short word often leads to a different word. The answer names it, and it counts only when the word itself is in no note.
+- Bad, because a question in quite different words still finds nothing until #4, unless the agent asks in several wordings.
+- Bad, because endings and common words are known for English only.
+- Bad, because a second list of all words is kept beside the index.
 
 ### Confirmation
 
+- Tests cover a typo, a swap, a beginning, a partial file name, a part of an identifier, an accent, Japanese and Chinese, a number that is close to another, short words, several phrasings, and an empty and a partial answer.
+- A test runs the experiment's 43 questions and fails below its result, 38 with a right note among the first 3.
 - A test sends every FTS5 operator character and gets no error.
-- Tests check the default and asked-for result counts, and that a write's similar list never exceeds its count.
-- Review checks that each named constant cites this record or the owner's answer.
+- A test checks that labels are shown without `#` and tags with it, and that each tag names the agent that added it.
+- `docs/knowledge.md` explains the rule for `#` with an example.
 
 ## Pros and cons of the options
 
 ### PoC 03's lists
 
-- Good, because every type has a writer in this ticket: refs or `link`.
+- Good, because they were tried on this project.
+- Bad, because *issue*, *pr* and *symbol* are only useful to some projects, and its six types of link to such a thing all behave the same.
 
 ### The research sketch's lists
 
-- Bad, because `agent`, `question`, `digest`, `draft`, `implements`, `resolves`, `blocks`, `derived_from`, `relates_to` and `authored_in` have no writer yet.
+- Bad, because aphelion does nothing with most of them.
 
-### Adding `duplicates`
+### Free labels only
 
-- Good, because the duplicate report invites the agent to record one.
-- Bad, because `supersedes` already says the newer node replaces the older, and `links_to` covers the rest.
+- Good, because nothing is missing.
+- Bad, because aphelion cannot act on a word that every agent spells differently.
 
-### One count for both, or no default
+### Whole words, any of them
 
-- Bad, because one number makes either the write answer long or the search short, and no default moves the choice to every client.
+- Good, because it is the smallest.
+- Bad, because it found the right note for 30 of the 43 questions, against 38 with the steps, and could not say why something was not found.
 
-### No stop words
+### Pieces of three letters
 
-- Bad, because with OR a word such as "the" matches every node, so results and the similar list are padded with nodes that share only such words.
+- Good, because it finds the middle of a word.
+- Bad, because words that merely share pieces match too, and Chinese or Japanese words are often shorter than three characters.
 
-### A minimum score
+### Letters in the same order
 
-- Bad, because it needs a cut-off with no source.
+- Good, because people know it from file pickers, where names are short.
+- Bad, because a long note holds almost any short word's letters in order.
+
+### An outside service for meaning
+
+- Good, because its models are larger and need no memory here.
+- Bad, because it gets the text of the notes, needs an account, and does not work offline.
+
+### No search by meaning
+
+- Bad, because on 300 public questions the word search found the right post in 44% of cases, and together with a small model in 60%.
 
 ## More information
 
-- PoC 03: `~/DEV/aphelion-poc/03-knowledge-graph/internal/kb/store.go`, `search.go` and `text.go` (2026-10-15).
-- 2026-10-15 research sketch: `research/2026-10-15-followup/knowledge-base.json`, `nodes` and `edges` (checked 2026-12-25).
-- FTS5 `bm25()` weights and the trigram tokenizer: https://www.sqlite.org/fts5.html (checked 2026-12-25).
-- Change folder: `openspec/changes/3-knowledge-graph-schema-write-link-supersede-retract-and-keyword-search/design.md`, D3, open decisions 7 to 9, "Designed away or postponed".
+- Experiment and trial: `~/DEV/aphelion-poc/08-knowledge-search/` (`README.md`, `steps.py`, `label_notes.txt`), 2026-12-25. Notes, questions and labels were written by one agent, so the numbers are hints.
+- One slip as the usual typing error: F. J. Damerau, "A technique for computer detection and correction of spelling errors", 1964, over 80% of misspellings; read in secondary sources only.
+- Elasticsearch, `fuzziness: AUTO`, allows no slip in terms of up to two characters: https://www.elastic.co/guide/en/elasticsearch/reference/current/common-options.html (checked 2026-12-25).
+- Scripts without spaces: Unicode UAX #29, section 4, https://www.unicode.org/reports/tr29/, and UAX #14, class SA, https://www.unicode.org/reports/tr14/ (checked 2026-12-25).
+- FTS5 `bm25()`, `unicode61`, `remove_diacritics` and `fts5vocab`: https://www.sqlite.org/fts5.html (checked 2026-12-25).
+- PoC 03: `~/DEV/aphelion-poc/03-knowledge-graph/internal/kb/` (2026-10-15). Research sketch: `research/2026-10-15-followup/knowledge-base.json`.
+- Change folder: `openspec/changes/3-knowledge-graph-schema-write-link-supersede-retract-and-keyword-search/design.md`, D4 and D5, owner decisions 7 to 10.

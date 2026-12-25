@@ -1,125 +1,256 @@
 ## Purpose
 
-The knowledge base is the team's shared long-term memory: an agent-authored property graph of notes, decisions and the files, issues and sessions they concern, kept by the hub with provenance and full history, and searchable by keyword (ADR 0006).
+The knowledge base is the shared long-term memory of a project: decisions and notes that agents write, linked to each other and to the things they are about, kept by the hub with who wrote them and their full history, and found again by searching (ADR 0006).
 
 ## ADDED Requirements
 
 ### Requirement: Knowledge calls are served by the hub
 
-The hub SHALL serve the knowledge base on its Unix socket (ADR 0017) as JSON over HTTP: `POST /kb/write`, `POST /kb/link`, `POST /kb/supersede`, `POST /kb/retract`, `GET /kb/node`, `GET /kb/neighbors` and `GET /kb/search`. A refused call SHALL answer with a JSON object holding `error`, and with status 400 for invalid input, 404 for an unknown node and 409 for a conflict with the stored graph. The calls SHALL name no agent product (ADR 0009).
+The hub SHALL serve the knowledge base on its Unix socket (ADR 0017) as JSON over HTTP: `POST /kb/write`, `POST /kb/link`, `POST /kb/tag`, `POST /kb/supersede`, `POST /kb/retract`, `GET /kb/node`, `GET /kb/neighbors` and `GET /kb/search`. The calls SHALL name no agent product (ADR 0009).
 
 #### Scenario: Write and get over the socket
 
 - **WHEN** a client on the hub's socket writes a note and then gets it by its id
 - **THEN** both calls succeed and the node returned holds the title, body and tags written
 
+### Requirement: A refused call stores nothing and says why
+
+A refused call SHALL store nothing and SHALL answer with a JSON object holding `error`: with status 400 for invalid input, 404 for an unknown node, 409 for a conflict with what is stored, and 503 when knowledge is off (hub requirement "A strong message says that knowledge is off").
+
 #### Scenario: Invalid input
 
-- **WHEN** a client writes a node with an unknown kind
-- **THEN** the hub answers 400 with an `error` that names the kind, and stores nothing
+- **WHEN** a client writes a note without a title
+- **THEN** the hub answers 400 with an `error` that names the title, and stores nothing
 
 #### Scenario: Unknown node
 
 - **WHEN** a client gets an id that does not exist
 - **THEN** the hub answers 404
 
-### Requirement: Nodes are authored or anchors
+### Requirement: Every call works inside the project of its folder
 
-Every node SHALL have one kind. Authored kinds carry knowledge and are written by `write`; anchor kinds stand for a thing outside the knowledge base and are created only through refs. The lists of kinds are Open decision 7. Every node SHALL have an id that is unique in the database and that a client can pass wherever a node is named.
+Every call SHALL name the folder it is made for, and the hub SHALL find the project and the repository from it (hub requirement "Every folder belongs to one project"). A call SHALL NOT return, link or change a node of another project. A search SHALL cover all repositories of the project unless the call names one. Every node in an answer SHALL name its repository.
 
-#### Scenario: Authored node
+#### Scenario: Two repositories of one project
 
-- **WHEN** a client writes a node of an authored kind
-- **THEN** the answer holds the new node's id, and the node has that kind and status `active`
+- **WHEN** `shop-web` and `shop-api` are in the project `shop`, an agent in `shop-api` writes a note about its login route, and an agent in `shop-web` searches for it
+- **THEN** the note is a result and names `shop-api` as its repository
 
-#### Scenario: Anchor kind refused on write
+#### Scenario: Another project
 
-- **WHEN** a client writes a node whose kind is an anchor kind
-- **THEN** the hub answers 400 and stores nothing
+- **WHEN** a client gets, links or retracts by id a node that belongs to a different project than its folder
+- **THEN** the hub answers 404 and changes nothing
 
-### Requirement: Every node belongs to one scope
+#### Scenario: Folder without git
 
-What one knowledge base covers, its scope, is Open decision 4. Every node SHALL belong to one scope. Every write, link, supersede, retract and search SHALL name its scope, and so SHALL a get or neighbors call that names a node by canonical key. A call SHALL NOT read, link or close a node outside the scope it names. A canonical key SHALL be unique within its scope, not across scopes.
+- **WHEN** an agent in a folder without git writes a note about the file `chapter3/methods.tex` below it and searches for it
+- **THEN** the note is found, and the file is named `chapter3/methods.tex`
 
-#### Scenario: Same key, two scopes
+#### Scenario: No usable folder
 
-- **WHEN** one agent refs `issue:7` in one scope and another agent refs `issue:7` in a different scope
-- **THEN** the two writes create two different anchors
+- **WHEN** a call names no folder, a relative path or a folder that does not exist
+- **THEN** the hub answers 400 with an `error` that says so
 
-#### Scenario: Link across scopes refused
+### Requirement: A label comes from a fixed list and a tag with # was made up by an agent
 
-- **WHEN** a client links two nodes of different scopes
-- **THEN** the hub answers 400 and stores nothing
+Every node and every link SHALL have exactly one label, from aphelion's fixed list; an agent SHALL NOT be able to add one. A tag is a free word that an agent made up. Labels and tags SHALL be separate fields, and aphelion SHALL show every tag with a leading `#` and every label without: a label without `#` comes from the fixed list, a tag with `#` was made up by an agent (owner decision, issue #3, 2026-12-25; draft ADR 0030).
 
-### Requirement: Writes that ref the same thing meet on one anchor
+#### Scenario: Label and tags in an answer
 
-A write SHALL accept refs of the forms `file:<path>`, `symbol:<name>`, `issue:<n>`, `pr:<n>`, `session:<id>` and `entity:<name>`. For each ref the hub SHALL use the anchor with that canonical key in the scope, creating it if none exists, and SHALL add one edge from the new node to it: `touches_file`, `about_symbol`, `relates_issue`, `relates_pr`, `decided_in` and `mentions` respectively (PoC 03).
+- **WHEN** an agent writes a decision with the tag `payments` and a client gets it
+- **THEN** the answer holds `"label": "decision"` and `"tags": ["#payments"]`
 
-#### Scenario: Two agents, one file
+#### Scenario: Unknown label
 
-- **WHEN** agent A writes a decision with refs `file:internal/daemon/watch.go` and `issue:7`, and agent B later writes a note with ref `file:internal/daemon/watch.go`
-- **THEN** both nodes have a `touches_file` edge to the same anchor, and the scope holds one anchor with key `file:internal/daemon/watch.go`
+- **WHEN** a client writes a node with the label `incident`
+- **THEN** the hub answers 400, stores nothing, and the `error` lists the labels and says that a word of one's own goes into the tags
 
-#### Scenario: New anchor reported
+#### Scenario: Tag that reads like a label
 
-- **WHEN** a write refs a key that has no anchor yet
-- **THEN** the answer lists the edge to the new anchor and says that the anchor was created by this write
+- **WHEN** an agent writes a note with the tag `decision`
+- **THEN** the node's label is `note` and its tag is shown as `#decision`, and a search for the label `decision` does not return it
 
-#### Scenario: Same ref twice in one write
+### Requirement: Nodes are decisions, notes and things
 
-- **WHEN** one write lists the same ref twice
-- **THEN** it creates one anchor and one edge for it
+The labels of nodes SHALL be *decision*, for something that was decided; *thing*, for what decisions and notes are about, such as a file, a ticket of any system, a route, a person or a place; and *note*, for everything else and when a write names no label (owner decision, issue #3, 2026-12-25). Every node SHALL have an id that is unique in the database and that a client can pass wherever a node is named.
 
-### Requirement: Canonical keys are normalised
+#### Scenario: No label given
 
-The hub SHALL normalise every ref and every key a client passes by the rules of Open decision 5 before it looks an anchor up or creates one, and SHALL refuse a ref that the rules reject with status 400.
+- **WHEN** an agent writes a title and a body without a label
+- **THEN** the node has the label `note` and status `active`, and the answer holds its id
 
-#### Scenario: Spellings of one file
+### Requirement: Things are only names
 
-- **WHEN** two writes ref the same file with spellings that the rules of Open decision 5 treat as equal
-- **THEN** both writes reach the same anchor
+A thing SHALL have a name and no text. The hub SHALL create it when a link names it for the first time, and `write` SHALL create decisions and notes only. A thing is described by a note about it.
 
-#### Scenario: Ref refused
+#### Scenario: Writing a thing
 
-- **WHEN** a write holds a ref with an unknown prefix or an empty value
-- **THEN** the hub answers 400 and stores nothing
+- **WHEN** a client writes a node with the label `thing`
+- **THEN** the hub answers 400 and says to write a note about the thing
 
-### Requirement: Edges are typed and unique
+### Requirement: Links have one of five labels
 
-Every edge SHALL have a source node, a target node and one type from the list of Open decision 7. There SHALL be at most one edge for each source, type and target. An edge from a node to itself SHALL be refused.
+The labels of links SHALL be *replaces*, *contradicts*, *about*, *depends on* and *related to*, the last for everything else (owner decision, issue #3, 2026-12-25). There SHALL be at most one link for each source, label and target, and none from a node to itself.
 
 #### Scenario: Duplicate link
 
-- **WHEN** a client links `note-2 contradicts note-1` and the same edge already exists
-- **THEN** the hub answers 409 and the graph is unchanged
+- **WHEN** a client links `note-2 contradicts note-1` and the same link already exists
+- **THEN** the hub answers 409 and nothing changes
 
-#### Scenario: Unknown edge type
+#### Scenario: Unknown link label
 
-- **WHEN** a client links two nodes with a type that is not in the list
-- **THEN** the hub answers 400 and stores nothing
+- **WHEN** a client links two nodes with the label `duplicates`
+- **THEN** the hub answers 400, and the `error` lists the five labels
 
-#### Scenario: Self-loop
+#### Scenario: Link to itself
 
 - **WHEN** a client links a node to itself
 - **THEN** the hub answers 400 and stores nothing
 
-### Requirement: Every node and edge carries provenance
+### Requirement: Notes about the same thing meet
 
-Every node and edge written through the hub SHALL carry provenance: `agent`, `session`, `machine`, `branch`, `commit`, `ticket` and `source`, with `source` one of `agent`, `hook` or `import` (ADR 0006). The hub SHALL fill `machine` with the daemon's machine name, as in the feed. A call without `agent` or `source`, or without `session` when `source` is `agent` or `hook`, SHALL be refused.
+A write SHALL accept the files and the other names that the node is about, as two separate lists. For each, the hub SHALL use the thing with that name in the repository, creating it if there is none, and SHALL add one *about* link to it.
+
+#### Scenario: Two agents, one file
+
+- **WHEN** agent A writes a decision about the file `src/login.ts` and agent B later writes a note about the same file
+- **THEN** both nodes have an *about* link to the same thing, and the repository has one thing with that name
+
+#### Scenario: New thing reported
+
+- **WHEN** a write names a thing that does not exist yet
+- **THEN** the answer lists the link and says that the thing was created by this write
+
+#### Scenario: Same name twice in one write
+
+- **WHEN** one write names the same file twice, once as `src/login.ts` and once as `./src/login.ts`
+- **THEN** it creates one thing and one link for it
+
+### Requirement: Things carry their repository
+
+The hub SHALL add the repository to every thing by itself, so that `main.go` or `issue 7` of two repositories stay two things (owner decision, issue #3, 2026-12-25). A client links to a thing of another repository of the project by the thing's id, or for a file by a path that leads there.
+
+#### Scenario: Same file name in two repositories of a project
+
+- **WHEN** an agent in `shop-web` and an agent in `shop-api`, both in the project `shop`, each write a note about the file `src/main.ts`
+- **THEN** the notes link to two different things, each naming its repository, and a search for `main.ts` finds both notes
+
+#### Scenario: Thing of another repository
+
+- **WHEN** an agent in `shop-web` links its note to the id of a thing that belongs to `shop-api`
+- **THEN** the note and the notes of `shop-api` about that thing meet on it
+
+#### Scenario: Path into another repository of the project
+
+- **WHEN** an agent at the top of `shop-web` writes a note about `../shop-api/src/main.ts`, and both repositories are in the project `shop`
+- **THEN** the note links to the thing `src/main.ts` of `shop-api`
+
+### Requirement: File paths are tidied
+
+The hub SHALL tidy the path of a file so that different ways to write it lead to one thing: a relative path starts at the folder of the call, `.`, `..` and doubled slashes are resolved, and a path inside a repository of the project becomes relative to the top of that repository, the same for all its worktrees. Any other path SHALL be kept as a full path. The file does not have to exist.
+
+#### Scenario: Ways to write one file
+
+- **WHEN** notes are written from the subfolder `src` about `login.ts`, from the top of the repository about `./src//login.ts`, and from a worktree of the repository about the full path of its `src/login.ts`
+- **THEN** all three link to the same thing, named `src/login.ts`
+
+#### Scenario: File outside the project
+
+- **WHEN** an agent writes a note about the file `/etc/nginx/nginx.conf`, which is in no repository of the project
+- **THEN** the note is stored and the thing is named `/etc/nginx/nginx.conf`
+
+#### Scenario: Empty path
+
+- **WHEN** a write names an empty file path
+- **THEN** the hub answers 400 and stores nothing
+
+### Requirement: Every other name is taken as it is
+
+The hub SHALL store every name that is not a file path exactly as it was given. aphelion assumes no ticket system and no form for an issue, a route or a person (owner decision, issue #3, 2026-12-25; ADR 0033). Only an empty name SHALL be refused.
+
+#### Scenario: Any other name
+
+- **WHEN** an agent writes a note about `JIRA-123`, `route: GET /users` and `login flow`
+- **THEN** the note has *about* links to three things with exactly these names
+
+#### Scenario: Empty name
+
+- **WHEN** a write names a thing with white space only
+- **THEN** the hub answers 400 and stores nothing
+
+### Requirement: New things come with similar names
+
+For each thing that a call creates, the answer SHALL list existing things of the project whose names look alike, each with its repository: those that a search for the new name, or for the last part of a new file path, finds with all its words. It SHALL list at most as many as similar nodes (requirement "A write reports similar nodes and never merges"). Nothing SHALL be merged.
+
+#### Scenario: Short path for a known file
+
+- **WHEN** the thing `src/components/DatePicker.tsx` exists and a write from the top of the repository names the file `DatePicker.tsx`
+- **THEN** the write creates the thing `DatePicker.tsx` and lists `src/components/DatePicker.tsx` as a similar name
+
+#### Scenario: Other spelling of a name
+
+- **WHEN** the thing `login flow` exists and a write is about `Login Flow`
+- **THEN** the write creates the thing `Login Flow` and lists `login flow` as a similar name
+
+#### Scenario: Same name in another repository
+
+- **WHEN** `shop-api` has the thing `JIRA-123` and an agent in `shop-web` writes a note about `JIRA-123`
+- **THEN** the write creates a thing for `shop-web` and lists the one of `shop-api` with its id
+
+### Requirement: Tags are free and record who added them
+
+A write SHALL accept any number of tags, and `tag` SHALL add tags to a decision or note that exists. The hub SHALL store a tag in small letters, without a leading `#`, and with a hyphen for white space inside it. An empty tag SHALL be refused. Each tag SHALL carry the provenance of the call that added it. Adding a tag that the node already has SHALL change nothing.
+
+#### Scenario: Ways to write one tag
+
+- **WHEN** agents write notes with the tags `Payments`, `#payments` and ` payments `
+- **THEN** all three notes have the tag `#payments`
+
+#### Scenario: Tag added by another agent
+
+- **WHEN** agent claude writes a note with the tag `auth` and agent codex later adds the tag `security` to it
+- **THEN** getting the note shows `#auth` added by claude and `#security` added by codex
+
+### Requirement: New tags come with similar tags
+
+When a call uses a tag that no other node of the project has, the answer SHALL list the tags of the project that look alike, each with the number of nodes that have it, the most used first (owner decision, issue #3, 2026-12-25). Tags look alike when they share a word apart from its ending, when one is the beginning of the other, or when they are one slip apart. It SHALL list at most as many as similar nodes. Nothing SHALL be merged.
+
+#### Scenario: Similar tag in use
+
+- **WHEN** four notes have the tag `#auth` and an agent writes a note with the tag `authentication`
+- **THEN** the note has the tag `#authentication`, and the answer lists `#auth` with 4 nodes
+
+#### Scenario: Tag in use
+
+- **WHEN** an agent writes a note with a tag that other nodes of the project have
+- **THEN** the answer lists no similar tags for it
+
+### Requirement: Everything stored carries provenance
+
+Every node, link, tag and retraction SHALL carry `agent`, `session`, `machine`, `repository`, `branch`, `commit` and `source`, with `source` one of `agent`, `hook` or `import` (ADR 0006). There is no field for a ticket: a ticket is a thing that a note can be about (owner decision, issue #3, 2026-12-25; ADR 0033).
 
 #### Scenario: Write stamps everything it creates
 
-- **WHEN** an agent writes a note with two refs, one to an anchor that does not exist yet, and one link
-- **THEN** the note, the new anchor and all three edges carry the agent, session, branch, commit, ticket and source of that write, and the daemon's machine name
+- **WHEN** an agent writes a note with a tag, about a file that has no thing yet, and with one link to another note
+- **THEN** the note, the tag, the new thing and both links carry the agent, session and source of that write, the daemon's machine name, and the repository, branch and commit of the folder
+
+### Requirement: The hub fills in what it knows itself
+
+The caller SHALL give `agent` and `source`, and `session` unless `source` is `import`; a call that stores something without them SHALL be refused. The hub SHALL fill in the machine name as in the feed, and the repository, branch and commit of the call's folder. Branch and commit SHALL be empty where there is none.
+
+#### Scenario: Folder without git
+
+- **WHEN** an agent writes a note in a folder without git
+- **THEN** the note is stored with an empty branch and an empty commit
 
 #### Scenario: Missing provenance
 
 - **WHEN** a client writes a note without `agent`
 - **THEN** the hub answers 400 and stores nothing
 
-### Requirement: Nodes and edges have two time axes
+### Requirement: Nodes and links have two time axes
 
-Every node and edge SHALL carry valid time, `valid_from` and `valid_to`, for when the fact held, and transaction time, `recorded_at` and `expired_at`, for when the knowledge base held it (ADR 0006). The hub's clock SHALL set `recorded_at` and `expired_at`. A write MAY give `valid_from`, which otherwise is the write's `recorded_at`. Times SHALL be UTC RFC 3339.
+Every node and link SHALL carry valid time, `valid_from` and `valid_to`, for when the fact held, and transaction time, `recorded_at` and `expired_at`, for when the knowledge base held it (ADR 0006). The hub's clock SHALL set `recorded_at` and `expired_at`. A write MAY give `valid_from`, which otherwise is the write's `recorded_at`. Times SHALL be UTC RFC 3339.
 
 #### Scenario: Valid from in the past
 
@@ -133,134 +264,315 @@ Every node and edge SHALL carry valid time, `valid_from` and `valid_to`, for whe
 
 ### Requirement: A write is all or nothing
 
-A write SHALL store its node, every anchor its refs create, every edge of its refs and links, and the effect of a `supersedes` link in one transaction. If any part fails, the hub SHALL store none of it.
+A write SHALL store its node, its tags, every thing it creates, every link, and the effect of a *replaces* link in one transaction. If any part fails, the hub SHALL store none of it.
 
 #### Scenario: Failing link
 
-- **WHEN** a write has two valid refs, one of them to a new anchor, and a link to a node that does not exist
-- **THEN** the hub answers with an error, and the database holds no new node, no new anchor and no new edge
+- **WHEN** a write is about a new thing and has a link to a node that does not exist
+- **THEN** the hub answers 404, and the database holds no new node, thing, tag or link
 
-#### Scenario: Failing ref
+#### Scenario: Failing name
 
-- **WHEN** a write's second ref is refused by the key rules
-- **THEN** the anchor of its first ref was not created and the node was not stored
+- **WHEN** the second of two names in a write is empty
+- **THEN** the hub answers 400, and neither the first thing nor the node was stored
 
 ### Requirement: A write reports similar nodes and never merges
 
-Every write SHALL answer with the active authored nodes of its scope that are most like the new node by keyword search over its title, body and tags, excluding the new node. Each SHALL come with the terms the two share and any edges between them. The count is Open decision 8. A write SHALL never merge, change or delete another node because it is similar (ADR 0006).
+Every write SHALL answer with the active decisions and notes of the project that share words with the new one's title, body, tags and names, ranked like search results, each with the shared words and any links between the two. There SHALL be at most 5 unless the call asks for another number (owner decision, issue #3, 2026-12-25). A write SHALL never merge, change or delete another node because it is similar (ADR 0006).
 
 #### Scenario: Likely duplicate shown
 
-- **WHEN** a note about fsnotify missing events on NFS exists, and an agent writes a note saying inotify does fire on NFS for writes from the same host
-- **THEN** the write answer lists the fsnotify note among the similar nodes, with shared terms such as `nfs`
+- **WHEN** a note says that file events are missed on network folders, and an agent writes a note saying that file events do arrive on network folders for writes from the same machine
+- **THEN** the answer lists the older note among the similar nodes, with shared words such as `events` and `network`
 - **AND** both notes exist unchanged
 
 #### Scenario: Link already made
 
-- **WHEN** a write links `links_to` a node that also comes back as similar
-- **THEN** that similar node is listed with the edge `links_to`
+- **WHEN** a write links to a node as *related to* and that node also comes back as similar
+- **THEN** it is listed with the link *related to*
 
 #### Scenario: Closed nodes are not offered
 
-- **WHEN** the most similar node in the scope is superseded or retracted
+- **WHEN** the most similar node of the project is superseded or retracted
 - **THEN** it is not among the similar nodes
 
-### Requirement: A write reports anchors with similar keys
+#### Scenario: Another number
 
-For each anchor a write creates, the answer SHALL list existing anchors of the same kind in the scope whose key contains the last path segment of the new key, when that segment has at least three characters, the shortest string SQLite's trigram tokenizer matches. The count is that of Open decision 8. Nothing SHALL be merged.
+- **WHEN** a write asks for 2 similar nodes and 4 nodes share words with it
+- **THEN** the answer lists the 2 best
 
-#### Scenario: Short path for a known file
+### Requirement: Link adds a link between two nodes
 
-- **WHEN** an anchor `file:internal/daemon/watch.go` exists and a write refs `file:watch.go`
-- **THEN** the write creates the anchor `file:watch.go` and lists `file:internal/daemon/watch.go` as a similar key
-
-### Requirement: Link adds a typed edge
-
-`link` SHALL add one edge of a given type from a source node to a target node, each named by id or by canonical key. A link of type `supersedes` SHALL act as `supersede` with the source as the new node and the target as the old one.
+`link` SHALL add one link with a given label from one node to another. The target of an *about* link MAY be a file path or a name, which SHALL be treated as in a write. A link with the label *replaces* SHALL act as `supersede` with the source as the new node and the target as the old one.
 
 #### Scenario: Recording a contradiction
 
 - **WHEN** an agent links `note-11 contradicts note-8`
-- **THEN** the neighbors of `note-8` include the edge `note-11 -contradicts-> note-8` with the agent's provenance
+- **THEN** the neighbors of `note-8` include that link with the agent's provenance
 - **AND** both notes stay `active`
+
+#### Scenario: About a file, later
+
+- **WHEN** an agent links an existing note as *about* the file `src/login.ts`
+- **THEN** a search for `login.ts` finds the note
 
 ### Requirement: Supersede closes the old node
 
-`supersede old new` SHALL set the old node's status to `superseded`, its `valid_to` to the new node's `valid_from` (or to the time of the call when that is not later than the old node's `valid_from`), and its `expired_at` to the time of the call, and SHALL add the edge `new -supersedes-> old` (PoC 03). Superseding a node that is not `active` SHALL be refused with 409, and superseding a node by itself with 400.
+`supersede` SHALL set the old node's status to `superseded`, its `valid_to` to the new node's `valid_from` (or to the time of the call when that is not later than the old node's `valid_from`), and its `expired_at` to the time of the call, and SHALL add the link new *replaces* old. Superseding a node that is not `active` SHALL be refused with 409, and superseding a node by itself, or a thing, with 400.
 
 #### Scenario: Superseding a decision
 
 - **WHEN** `dec-3`, valid from 2026-10-02T15:10:00Z, supersedes `dec-1` in a call on 2026-10-02T15:10:00Z
-- **THEN** `dec-1` has status `superseded`, `valid_to` 2026-10-02T15:10:00Z and `expired_at` 2026-10-02T15:10:00Z, and the edge `dec-3 -supersedes-> dec-1` exists
+- **THEN** `dec-1` has status `superseded`, `valid_to` 2026-10-02T15:10:00Z and `expired_at` 2026-10-02T15:10:00Z, and the link `dec-3 replaces dec-1` exists
 
 #### Scenario: Already closed
 
 - **WHEN** a client supersedes a node that is already superseded or retracted
-- **THEN** the hub answers 409 and the graph is unchanged
+- **THEN** the hub answers 409 and nothing changes
 
 ### Requirement: Retract closes a node that was wrong
 
-`retract` SHALL set an active node's status to `retracted` and its `expired_at` to the time of the call, SHALL keep the node and its edges, and SHALL record the provenance of the retraction. Retracting a node that is not `active` SHALL be refused with 409, so that no closed interval is moved.
+`retract` SHALL set the status of an active decision or note to `retracted` and its `expired_at` to the time of the call, SHALL keep the node, its tags and its links, and SHALL record the provenance of the retraction. Retracting a node that is not `active` SHALL be refused with 409, so that no closed interval is moved, and retracting a thing with 400.
 
 #### Scenario: Retracting a wrong note
 
 - **WHEN** agent claude retracts `note-6` on 2026-09-28T10:05:00Z
-- **THEN** `note-6` has status `retracted` and `expired_at` 2026-09-28T10:05:00Z, its edges remain, and getting it shows that claude retracted it
+- **THEN** `note-6` has status `retracted` and `expired_at` 2026-09-28T10:05:00Z, its links remain, and getting it shows that claude retracted it
 
 #### Scenario: Retracting a superseded node
 
 - **WHEN** a client retracts a superseded node
 - **THEN** the hub answers 409 and the node's `expired_at` is unchanged
 
-### Requirement: Who may close a node
+### Requirement: Closing a node names what depended on it
 
-Which callers may supersede or retract a node written by another agent is Open decision 6. Whoever closes a node SHALL be recorded with the provenance of the call: on the `supersedes` edge for a supersede, and in the retraction record for a retract.
+The answer to a supersede, to a retract and to a write that replaces a node SHALL list the active nodes with a *depends on* link to the closed node, so that the agent can check whether they still hold. The hub SHALL NOT change them.
+
+#### Scenario: Decision that others rest on
+
+- **WHEN** `note-9 depends on dec-3`, and an agent writes a decision that replaces `dec-3`
+- **THEN** the answer names `note-9` as depending on the closed node, and `note-9` stays `active`
+
+### Requirement: Any agent may close a node, on the record
+
+Any caller SHALL be able to supersede or retract a decision or note of its project, whoever wrote it (owner decision, issue #3, 2026-12-25). Whoever closes a node SHALL be recorded with the provenance of the call: on the *replaces* link for a supersede, and in the retraction record for a retract.
 
 #### Scenario: Closing is attributed
 
 - **WHEN** agent codex supersedes a decision that agent claude wrote
-- **THEN** the history shows the decision as superseded, and the `supersedes` edge carries codex's provenance
+- **THEN** the history shows the decision as superseded, and the *replaces* link carries codex's provenance
 
 ### Requirement: Nothing is deleted
 
-No call SHALL delete a node, an edge or a retraction record, or change a node's title, body, tags, kind, scope, provenance or `recorded_at`. Supersede and retract SHALL change only the status, `valid_to` and `expired_at` of the node they close (ADR 0006).
+No call SHALL delete a node, a link, a tag or a retraction record, or change a node's title, body, label, provenance or `recorded_at`. Supersede and retract SHALL change only the status, `valid_to` and `expired_at` of the node they close (ADR 0006).
 
 #### Scenario: Supersede and retract keep every row
 
-- **WHEN** a test writes nodes and edges, supersedes one node and retracts another
-- **THEN** every node and edge row written is still in the database, with its title, body, tags and provenance unchanged
+- **WHEN** a test writes nodes, tags and links, supersedes one node and retracts another
+- **THEN** every node, tag and link written is still in the database, with its text and provenance unchanged
 
 ### Requirement: Get returns one node with its history
 
-`get` SHALL return one node named by id or by canonical key, whatever its status, with every field, its provenance, the node that superseded it if any, and the retraction record if any.
+`get` SHALL return one node named by its id, or a thing by its file path or name, whatever its status, with every field, its tags and who added each, its provenance, the node that superseded it if any, and the retraction record if any.
 
 #### Scenario: Get a superseded node
 
 - **WHEN** a client gets `dec-1` after `dec-3` superseded it
 - **THEN** the answer has status `superseded`, `valid_to` and `expired_at` set, and names `dec-3` as the node that superseded it
 
-#### Scenario: Get an anchor by key
+#### Scenario: Get a thing by its path
 
-- **WHEN** a client gets `file:internal/daemon/watch.go` in its scope
-- **THEN** the answer is that file anchor
+- **WHEN** a client gets the file `./src/login.ts` from the top of the repository, and notes about `src/login.ts` exist
+- **THEN** the answer is that thing
 
-### Requirement: Neighbors lists a node's edges
+### Requirement: Neighbors lists the links of a node
 
-`neighbors` SHALL list every edge that starts or ends at one node, optionally only those of one type, each with its provenance and the other node's id, kind, title or key, and status.
+`neighbors` SHALL list every link that starts or ends at one node, optionally only those with one label, each with its provenance and the other node's id, label, title or name, repository and status. A link whose other node is no longer in the project SHALL be left out.
 
 #### Scenario: Both directions
 
-- **WHEN** `note-11 -contradicts-> note-8` and `note-8 -touches_file-> file-2` exist and a client asks for the neighbors of `note-8`
-- **THEN** both edges are listed, each with `note-8`'s place in it
+- **WHEN** `note-11 contradicts note-8` and `note-8 about thing-2` exist and a client asks for the neighbors of `note-8`
+- **THEN** both links are listed, each with `note-8`'s place in it
 
-#### Scenario: One type
+#### Scenario: One label
 
-- **WHEN** a client asks for the neighbors of `note-8` of type `contradicts`
-- **THEN** only the `contradicts` edge is listed
+- **WHEN** a client asks for the neighbors of `note-8` with the label *contradicts*
+- **THEN** only that link is listed
 
-### Requirement: Keyword search cannot be broken by its query
+#### Scenario: Repository that left
 
-Search SHALL rank nodes by FTS5 BM25 over title, body and tags, kept up to date with every write. The hub SHALL split the query into words, quote each word and join them with OR, so that no character in the query is read as FTS5 syntax. Words left out of the query are those of Open decision 9. A query with no words left SHALL return no results and no error.
+- **WHEN** a note of `shop-web` is linked to a note of `shop-api`, and `shop-api` has left the project
+- **THEN** the neighbors of the note in `shop-web` do not hold that link
+
+### Requirement: Notes with all the words come first
+
+Search SHALL return the nodes that hold all the words of the query before the nodes that hold only some of them (owner decision, issue #3, 2026-12-25). When no node holds all the words, the answer SHALL say that the results are only partial matches. Every result that holds only some of the words SHALL name the ones it does not hold.
+
+#### Scenario: All words before some
+
+- **WHEN** one note holds `payment` and `webhook`, another repeats `payment` many times without `webhook`, and a client searches for `payment webhook` with a count of 10
+- **THEN** the first note comes before the second, and the second names `webhook` as the word it does not hold
+
+#### Scenario: Only partial matches
+
+- **WHEN** a client searches for `payment refund` and notes hold `payment` or `refund` but none holds both
+- **THEN** those notes are returned, and the answer says that no note holds all the words and that these are only partial matches
+
+### Requirement: Word order, age and use do not count
+
+Within the nodes that hold all the words, and within those that hold some, search SHALL rank by FTS5 BM25 with the same weight for every field, then by id. The order of the words in the query, a node's age and how often it was read SHALL NOT matter, because an old decision stays valid until it is replaced (owner decision, issue #3, 2026-12-25).
+
+#### Scenario: Word order
+
+- **WHEN** a note is titled "locale missing breaks the date picker in Safari" and a client searches for `Safari picker locale`
+- **THEN** the note is a result that holds all the words
+
+#### Scenario: Old decision
+
+- **WHEN** a decision written a year ago holds all the words and a note written today holds one of them
+- **THEN** the decision comes first
+
+### Requirement: Each word is looked up in steps
+
+Search SHALL look up each word of the query by itself and SHALL take the first step that finds it in any node of the project (owner decision, issue #3, 2026-12-25):
+
+1. *whole*: the word, whatever its capital letters, accents and English ending;
+2. *beginning*: a word that begins with it;
+3. *slip*: a word one typing slip away, with one letter too many, missing, wrong, or swapped with its neighbour;
+4. *parts*: the parts of a name, each looked up as a word of its own.
+
+#### Scenario: English ending
+
+- **WHEN** a note says "the lease expires after 30 minutes" and a client searches for `leases expired`
+- **THEN** the note is a result that holds all the words, and both words were found *whole*
+
+#### Scenario: Beginning of a word
+
+- **WHEN** a note says "the invoices are created at night" and a client searches for `invoi`
+- **THEN** the note is a result found by the *beginning* of `invoices`
+
+#### Scenario: Typo
+
+- **WHEN** a note is titled "newsletter goes out on Tuesday" and a client searches for `newsleter tuesday`
+- **THEN** the note is a result that holds all the words
+
+#### Scenario: Swapped letters
+
+- **WHEN** a note says "the upload needs a presigned link" and a client searches for `presinged`
+- **THEN** the note is a result found by a *slip*
+
+#### Scenario: Accent
+
+- **WHEN** one note says "café", another "cafe", and a client searches for `cafe` and then for `café`
+- **THEN** both searches return both notes, found *whole*
+
+#### Scenario: Exact word wins
+
+- **WHEN** one note holds `lease` and another `leave`, and a client searches for `lease`
+- **THEN** the note with `leave` is not a result
+
+### Requirement: The answer says how each word was found
+
+A search answer SHALL list every word of the query with the step that found it, or *none* when it is in no node of the project. For every step but *whole* it SHALL name the words that were used instead, as far as the returned results hold them (owner decision, issue #3, 2026-12-25).
+
+#### Scenario: Word used instead
+
+- **WHEN** a note is titled "newsletter goes out on Tuesday" and a client searches for `newsleter tuesday`
+- **THEN** the answer says that `newsleter` was found by a *slip* as `newsletter`, and `tuesday` *whole*
+
+#### Scenario: Word in no note
+
+- **WHEN** a client searches for `checkout kubernetes` and no node of the project holds a word like `kubernetes`
+- **THEN** the notes with `checkout` are returned as partial matches, and the answer lists `kubernetes` with *none*
+
+### Requirement: A looser step never changes a number
+
+The steps after *whole* SHALL NOT change a digit or add one to a number, because another digit makes another port, version or ticket. A word whose parts are all numbers, such as `1.2` or `2026-12-25`, SHALL NOT be looked up by its parts.
+
+#### Scenario: Another number
+
+- **WHEN** a note says "the test server listens on port 8080" and a client searches for `8081`, for `808` and for `port 8081`
+- **THEN** the first two find nothing, the third returns the note as a partial match, and all three list the number with *none*
+
+#### Scenario: Another version
+
+- **WHEN** a note says "needs version 1.27" and a client searches for `1.2`
+- **THEN** there is no result and `1.2` is listed with *none*
+
+### Requirement: Very short words are not guessed
+
+A word of one character SHALL be looked up *whole* only, because every word begins with some letter. A word of two characters SHALL NOT be looked up by a *slip*, because one slip is half of it and what is left does not tell which word was meant.
+
+#### Scenario: Two characters
+
+- **WHEN** a note holds the word `go`, no node holds a word that begins with `gp`, and a client searches for `gp`
+- **THEN** there is no result and `gp` is listed with *none*
+
+#### Scenario: One character
+
+- **WHEN** a note is titled "The plots are made with R" and another "Restart the server", and a client searches for `R`
+- **THEN** only the first note is a result
+
+### Requirement: Names and paths are found by their parts
+
+Search SHALL find a node by the names of the things it is about, and by the parts of the names in its title, body, tags and things: the words in `getUserById`, `order_total` or `date-picker`, and the folders and the last part of a file path. A name in the query SHALL count as found *whole* when a node holds its parts next to each other in the same order. What search stores for this SHALL NOT appear in an answer.
+
+#### Scenario: Part of a file name
+
+- **WHEN** a note is about the file `src/components/DatePicker.tsx`, its text does not name the file, and a client searches for `DatePicker.tsx`, for `picker` and for `components/date`
+- **THEN** each search returns the note
+
+#### Scenario: Part of an identifier
+
+- **WHEN** a note is titled "getUserById caches profiles" and a client searches for `getUser` and for `user profiles`
+- **THEN** each search returns the note with all words found
+
+#### Scenario: Other way to write a name
+
+- **WHEN** a note is titled "order_total is a number of cents" and a client searches for `orderTotal`
+- **THEN** the note is a result
+
+#### Scenario: Typo inside a name
+
+- **WHEN** a note is about the file `productService.ts` and a client searches for `produtcService.ts`
+- **THEN** the note is a result, and the answer says that the name was found by its *parts*
+
+### Requirement: Text without spaces between words is found
+
+In a script that is written without spaces between words, such as Chinese, Japanese and Thai, search SHALL find any run of characters that a node holds, and SHALL count it as found *whole*. A run that no node holds SHALL be looked up by its pairs of neighbouring characters, as its *parts*.
+
+#### Scenario: Query in Japanese
+
+- **WHEN** a note is titled "検索結果は更新日時の新しい順に並べる" and a client searches for `検索結果 並べる`
+- **THEN** the note is a result that holds all the words
+
+#### Scenario: Question in Japanese without spaces
+
+- **WHEN** the same note exists and a client searches for `検索結果はどの順に並べるか`
+- **THEN** the note is returned as a partial match, and the answer says that the text was found by its *parts*
+
+#### Scenario: One Chinese character
+
+- **WHEN** a note holds "头像上传" and a client searches for `像`
+- **THEN** the note is a result
+
+### Requirement: Common English words are left out of the query
+
+Search SHALL leave out of the query the English words that nearly every text holds, such as `the`, `how` and `with`, so that they do not count as words that a node lacks (owner decision, issue #3, 2026-12-25). The answer SHALL list them as *common*. A query of common words only SHALL return no results and no error, and the answer SHALL say why.
+
+#### Scenario: Question in a sentence
+
+- **WHEN** a note is titled "payment webhook must be safe to repeat" and a client searches for `what's the payment webhook?`
+- **THEN** the note is a result that holds all the words, and `what's` and `the` are listed as *common*
+
+#### Scenario: Only common words
+
+- **WHEN** a client searches for `how to do it`
+- **THEN** the answer has no results and no error, and says that the query holds only common words
+
+### Requirement: No query can break the search
+
+The hub SHALL treat every character of a query as text and never as FTS5 syntax.
 
 #### Scenario: Operator characters
 
@@ -272,10 +584,71 @@ Search SHALL rank nodes by FTS5 BM25 over title, body and tags, kept up to date 
 - **WHEN** a client searches for `*()"`
 - **THEN** the answer has no results and no error
 
-#### Scenario: Stemmed match
+### Requirement: One search can ask in several wordings
 
-- **WHEN** a note says "the lease expires after 30 minutes" and a client searches for `lease expired`
-- **THEN** the note is a result
+A search SHALL accept several phrasings of the same question, SHALL search each by itself, and SHALL answer with one list that holds each node once (owner decision, issue #3, 2026-12-25). The answer SHALL list the words of each phrasing with how they were found.
+
+#### Scenario: Other words for the same thing
+
+- **WHEN** a note is titled "Signing in goes through POST /api/v1/sessions" and a client searches in one call for `login endpoint` and `sign in route`
+- **THEN** the note is a result, although it holds no word of the first phrasing
+
+### Requirement: Several phrasings are merged by the best place
+
+Nodes that hold all the words of any phrasing SHALL come first. Within each of the two groups, the order SHALL be by a node's best place in any phrasing's list, then by its next best place, and so on, then by id.
+
+#### Scenario: Full match in one phrasing
+
+- **WHEN** node A holds all the words of the second phrasing, and node B is the first partial match of the first phrasing
+- **THEN** A comes before B
+
+#### Scenario: Found twice
+
+- **WHEN** node A is at place 2 in both lists, node B is at place 2 in one list and in no other, and neither holds all the words of a phrasing
+- **THEN** A comes before B
+
+### Requirement: An answer says what to try next
+
+A search answer SHALL suggest in plain words what to try next, for each of these that is true of it (owner decision, issue #3, 2026-12-25):
+
+- no node holds all the words, or the query holds only common words: other words, several phrasings in one call;
+- a filter of the call left out nodes that match: which filter, how many, and in which repositories;
+- there is no result, but the view hides nodes that match: the history;
+- there are more results: how to get them.
+
+#### Scenario: Nothing found
+
+- **WHEN** a client searches for `audio transcription` and no node of the project holds a word like these
+- **THEN** the answer has no results, lists both words with *none*, and suggests to ask in other words with several phrasings in one call
+
+#### Scenario: Left out by a filter
+
+- **WHEN** a client in `shop-web` searches for `login route` in the repository `shop-web` only, nothing there matches, and 3 notes of `shop-api` match
+- **THEN** the answer has no results, and says that 3 notes match in `shop-api` and that the search covers them without the filter
+
+#### Scenario: Only a closed note
+
+- **WHEN** the only note that matches was retracted
+- **THEN** the answer has no results, and suggests to search with history
+
+#### Scenario: Nothing to suggest
+
+- **WHEN** a search without filters returns every node that matches and one of them holds all the words
+- **THEN** the answer holds no suggestion
+
+### Requirement: A result shows what contradicts it
+
+Every search result SHALL list the active nodes that are tied to it by a *contradicts* link in either direction, with id and title, so that a contradiction is seen without asking for it (ADR 0006).
+
+#### Scenario: Contradicted note
+
+- **WHEN** `note-11 contradicts note-8`, both are active, and a search returns only `note-8`
+- **THEN** the result shows that `note-11` contradicts it, with the title of `note-11`
+
+#### Scenario: Contradiction that was closed
+
+- **WHEN** `note-11` was retracted
+- **THEN** a search that returns `note-8` does not show it as contradicted
 
 ### Requirement: Search shows what is valid now by default
 
@@ -303,60 +676,104 @@ Search SHALL offer three views. Current, the default: status `active`, no `valid
 
 ### Requirement: Hidden nodes are listed with the reason
 
-A search answer SHALL list the nodes that matched the query but were hidden by the view, best match first, each with the reason, such as superseded with the superseding node, retracted, not yet recorded, not yet valid, or no longer valid at T (PoC 03). The list SHALL hold no more nodes than the result count of the search.
+A search answer SHALL list the nodes that matched the query but were hidden by the view, in the order and number that the count rules give for results, each with the reason, such as superseded with the superseding node, retracted, not yet recorded, not yet valid, or no longer valid at T, and SHALL say how many there are.
 
 #### Scenario: Reason for a superseded node
 
 - **WHEN** the PoC 03 demo data is loaded and a client searches `lease expired` in the current view
 - **THEN** the hidden list holds "advisory path claims with 30-min lease" with the reason superseded by the decision that replaced it
 
-### Requirement: Search filters by kind
+### Requirement: Search returns decisions and notes unless asked for more
 
-Search SHALL return authored kinds only unless the call names kinds, and SHALL return every kind when the call asks for all.
+Search SHALL return decisions and notes, and only nodes with the named labels when the call names labels. A call MAY narrow the search to one repository of the project. A filter that matches nothing SHALL give an empty answer and not an error.
 
-#### Scenario: Default kinds
+#### Scenario: Default labels
 
-- **WHEN** a client searches for a word that is in a file anchor's key and in a note's title
-- **THEN** the note is a result and the anchor is not
+- **WHEN** a client searches for a word that is in a thing's name and in the title of a note
+- **THEN** the note is a result and the thing is not
 
 #### Scenario: Decisions only
 
-- **WHEN** a client searches with kind `decision`
+- **WHEN** a client searches with the label `decision`
 - **THEN** every result is a decision
 
-### Requirement: Search filters by file
+#### Scenario: One repository
 
-Search with a file SHALL return only nodes that have an edge, visible in the view, to a file anchor matching it: the anchor whose key is that file's canonical key, or otherwise every file anchor of the scope whose key contains the given text. The answer SHALL list the anchor keys it used, and SHALL be empty, not an error, when no anchor matches.
+- **WHEN** notes of `shop-web` and `shop-api` match and a client searches in the repository `shop-api` only
+- **THEN** every result is of `shop-api`
+
+### Requirement: Search can be narrowed to one thing
+
+A call MAY narrow the search to nodes about one thing, given as a file path or a name: the thing with exactly that name, or, when there is none, every thing of the project whose name holds the text as search finds it *whole* or by its *beginning*. The answer SHALL name the things it used.
 
 #### Scenario: One file (PoC 03 scene 4)
 
-- **WHEN** the PoC 03 demo data is loaded and a client searches `missed events` with file `internal/daemon/watch.go`
+- **WHEN** the PoC 03 demo data is loaded and a client searches `missed events` about the file `internal/daemon/watch.go` with a count of 10
 - **THEN** the results include the fsnotify and debounce notes and exclude the note about `GITHUB_TOKEN` events
 
 #### Scenario: Part of a path
 
-- **WHEN** a client searches with file `watch.go` and the only file anchor containing it is `file:internal/daemon/watch.go`
-- **THEN** the answer used that anchor and lists its key
+- **WHEN** a client searches about `watch.go` and the only thing whose name holds it is `internal/daemon/watch.go`
+- **THEN** the answer used that thing and names it
 
-### Requirement: Search returns a bounded number of results
+#### Scenario: Any other thing
 
-Search SHALL return at most the number of results a call asks for, best match first, and the number of Open decision 8 when the call does not ask.
+- **WHEN** two notes are about `JIRA-123`, one is about `JIRA-1234`, and a client searches about `JIRA-123`
+- **THEN** only the first two can be results
 
-#### Scenario: Default count
+#### Scenario: No such thing
 
-- **WHEN** more nodes match than the default count and the call names no count
-- **THEN** the answer holds exactly the default count of results
+- **WHEN** a client searches about `nothing.txt` and no thing has such a name
+- **THEN** the answer has no results and no error, and names no thing
 
-#### Scenario: Count asked for
+### Requirement: The caller decides how many results it gets
 
-- **WHEN** a call asks for 2 results and 5 nodes match
-- **THEN** the answer holds the 2 best matches
+Search SHALL return as many results as the call asks for, best first, and SHALL NOT have a maximum (owner decision, issue #3, 2026-12-25). When the call names no number, the answer SHALL hold at most 10, and SHALL end after the last node that holds all the words of a phrasing if there is one, so that partial matches do not fill it up.
 
-### Requirement: Search works without an embedder
+#### Scenario: Default number
 
-Search SHALL return keyword results with no embedder configured and no vector stored.
+- **WHEN** 14 nodes hold all the words and the call names no number
+- **THEN** the answer holds 10 results
 
-#### Scenario: No embedder
+#### Scenario: Partial matches do not fill up
 
-- **WHEN** the daemon runs with no embedder setting and a client searches for a word in a note's title
+- **WHEN** 2 nodes hold all the words, 30 hold some, and the call names no number
+- **THEN** the answer holds the 2
+
+#### Scenario: Large number
+
+- **WHEN** a call asks for 1,000 results and 1,200 nodes match
+- **THEN** the answer holds 1,000 results
+
+### Requirement: An answer says how to get the rest
+
+A search answer SHALL say how many nodes match, how many of them hold all the words, and, when there are more than it holds, from which place to ask for the rest. A call MAY start at any place. A number or a place that is not a whole number of at least 1 SHALL be refused with 400.
+
+#### Scenario: More full matches
+
+- **WHEN** 14 nodes hold all the words and the call names no number
+- **THEN** the answer says that 14 nodes match and hold all the words, and that the next ones start at place 11
+
+#### Scenario: More partial matches
+
+- **WHEN** 2 nodes hold all the words, 30 hold some, and the call names no number
+- **THEN** the answer says that 32 nodes match, that 2 of them hold all the words, and that the next ones start at place 3
+
+#### Scenario: Next page
+
+- **WHEN** a client asks the same question from place 11 with a count of 10
+- **THEN** the answer holds the results at places 11 to 20 of the same order
+
+#### Scenario: Not a number
+
+- **WHEN** a client asks for 0 or for `many` results
+- **THEN** the hub answers 400
+
+### Requirement: Search needs no language model and no network
+
+Search SHALL find nodes by their words with no language model configured, with nothing downloaded and without a network connection.
+
+#### Scenario: Nothing configured
+
+- **WHEN** the daemon runs with no setting for a language model or an outside service, and a client searches for a word in a note's title
 - **THEN** the note is a result
