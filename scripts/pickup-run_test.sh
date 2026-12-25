@@ -62,6 +62,9 @@ fake_gh() {
 # claude: does the steps in $AGENT_STEPS, in the worktree the driver starts it in.
 fake_claude() {
   local step
+  # Without this, claude -p stops a subagent that works for more than 10 minutes.
+  [ "${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-}" = 0 ] \
+    || { echo "fake claude: background work is capped" >&2; exit 1; }
   for step in $AGENT_STEPS; do
     case "$step" in
       commit) echo work >>work.txt; git add work.txt; git commit -q -m "feat: work" ;;
