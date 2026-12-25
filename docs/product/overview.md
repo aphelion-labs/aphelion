@@ -10,7 +10,7 @@ When several people each run several coding agents on one project, nobody sees t
 
 ## Who it is for
 
-Anyone who runs several coding agents, alone or in a team whose members sit at separate computers, each with their own agent plan. A project can span several repositories. Later the same team may include other agents such as opencode, or fully autonomous agents with no human in the loop [0009]. aphelion does not decide how a team plans or approves its work [0033].
+Anyone who runs several coding agents, alone or in a team whose members sit at separate computers, each with their own agent plan. A project can span several repositories [0033]. Later the same team may include other agents such as opencode, or fully autonomous agents with no human in the loop [0009]. aphelion does not decide how a team plans or approves its work [0033].
 
 ## What it does
 

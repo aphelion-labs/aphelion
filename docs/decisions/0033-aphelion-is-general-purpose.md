@@ -33,6 +33,7 @@ What may aphelion assume about the people and projects that use it?
 Chosen option: 1, because the owner decided it. Option 3 would still make everyone else start from our conventions.
 
 - aphelion works in any folder with an agent in it. It needs no git, no git host, no tickets, no specs, no branch names and no roles.
+- A project is one folder, one repository or several repositories that belong together, such as a frontend and its backend (owner, 2026-12-25). How repositories are grouped into a project is decided with #3. Until then every repository stands on its own.
 - What a project has is an extra. A git repository adds branches and changes; a project on GitHub adds its issues and pull requests; a branch that can be linked to an issue adds that link.
 - A missing extra is not an error. aphelion leaves out what it cannot know and says nothing about it, unless the user asked for exactly that.
 - No feature requires a field, a name or an order of work that only exists in one workflow. Agents and people may use their own names, for example for tickets of another system.
