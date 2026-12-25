@@ -53,6 +53,8 @@ The rule of 0001 about unexplained numbers still applies to the code of the prod
 
 - ADR 0015: "Work starts from a ticket" is removed. That a question never changes files or starts work stays, because it protects the asked person's machine and plan in any workflow.
 - ADR 0007: "ticket" in the list of sessions is an extra, as above. That aphelion keeps no ticket store stays.
+- ADR 0022: where it says a session's worktree, a session without git has its folder instead.
+- ADR 0005: the overlap view compares with the default branch of the repository, whatever its name. `main` there is this project's.
 - The drafts for #3 and #8 are corrected in their own pull requests.
 
 ### Consequences
