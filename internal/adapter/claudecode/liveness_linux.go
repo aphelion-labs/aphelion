@@ -22,6 +22,14 @@ const (
 	statStartTimeField = 22
 )
 
+// States of field 3 that mean the process no longer runs, though its stat is
+// still there: zombie and dead (proc(5), requirement "Liveness is checked
+// against the recorded process start").
+const (
+	stateZombie = "Z"
+	stateDead   = "X"
+)
+
 // procRoot is where Linux exposes /proc (requirement "Liveness is checked
 // against the recorded process start").
 const procRoot = "/proc"
@@ -30,10 +38,11 @@ const procRoot = "/proc"
 func ProcFS() fs.FS { return os.DirFS(procRoot) }
 
 // processLive reports whether a registry entry's process is running and is
-// still the process that wrote the entry: proc/<pid>/stat exists and, when
-// procStart is recorded, its starttime field equals procStart (requirement
-// "Liveness is checked against the recorded process start"). A crash can leave
-// a stale entry, and PIDs get reused. A stat line that cannot be parsed cannot
+// still the process that wrote the entry: proc/<pid>/stat exists, its state is
+// not zombie or dead and, when procStart is recorded, its starttime field
+// equals procStart (requirement "Liveness is checked against the recorded
+// process start"). A crash can leave a stale entry, a killed process can wait
+// to be reaped, and PIDs get reused. A stat line that cannot be parsed cannot
 // confirm procStart, so the entry is not live. A stat file that is there but
 // cannot be read says nothing, so that is an error.
 func processLive(proc fs.FS, pid int, procStart string) (bool, error) {
@@ -47,15 +56,17 @@ func processLive(proc fs.FS, pid int, procStart string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	s := string(b)
+	var fields []string // from statStateField on
+	if i := strings.LastIndexByte(s, ')'); i >= 0 {
+		fields = strings.Fields(s[i+1:])
+	}
+	if len(fields) > 0 && (fields[0] == stateZombie || fields[0] == stateDead) {
+		return false, nil
+	}
 	if procStart == "" {
 		return true, nil
 	}
-	s := string(b)
-	i := strings.LastIndexByte(s, ')')
-	if i < 0 {
-		return false, nil
-	}
-	fields := strings.Fields(s[i+1:])
 	idx := statStartTimeField - statStateField
 	return idx < len(fields) && fields[idx] == procStart, nil
 }
