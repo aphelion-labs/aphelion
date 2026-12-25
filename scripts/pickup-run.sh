@@ -260,6 +260,10 @@ fi
 # Never --bare: it skips the subscription login, hooks, skills and CLAUDE.md
 # (local/headless.md).
 log "running claude ($model) in $worktree, time limit $max_runtime"
+# By default claude -p stops a subagent 10 minutes after the last turn and drops
+# its work (https://code.claude.com/docs/en/headless.md). 0 is no cap: the time
+# limit ends a run that hangs (issue #68).
+export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
 set +e
 SECONDS=0
 # timeout moves claude to a process group of its own, which Ctrl-C and a closed
