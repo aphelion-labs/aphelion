@@ -78,7 +78,7 @@ The owner's answers of 2026-12-25 to the questions this record had left open:
 - Everything else needs neither: the daemon, the hub, and later the MCP tools. A machine that only runs agents needs only the binary.
 - **aphelion runs a tmux server of its own**, with no prefix key. It works inside and outside the user's tmux, and it cannot touch the user's tmux setup or sessions. The price is that a session in the user's own tmux cannot be moved into aphelion's window.
 - **Agents and editors keep running when the window closes**, and opening aphelion again returns to them. Quitting on purpose says what is still running and asks.
-- **No popup in the first version.** It opened the board over other work, and that work now happens inside aphelion.
+- **No popup.** It opened the board over other work, and that work now happens inside aphelion. It would also need a key in the user's own tmux setup, which aphelion no longer touches. For a glance from elsewhere, the status line in every Claude Code session stays.
 
 ### Open decisions
 
@@ -100,7 +100,7 @@ Left to the specs, each to be answered by the owner there:
 | The board as a view beside tmux and an editor | Replaced: the board, the code and the agent share one window |
 | Launch in a new tmux window | Replaced: the agent starts in aphelion's window |
 | Fallback without tmux | Replaced: tmux and Neovim are required for the window |
-| Popup | Dropped from the first version |
+| Popup | Dropped |
 | Jump to one's own session | Stands, for sessions started outside aphelion, on another key than `enter` |
 | tmux as a dependency for jump and popup | Extended: tmux and Neovim, for the whole window |
 | Agents first, read-only issues and pull requests, ask, status line, in-session tools, vim-style keys | Stand |
