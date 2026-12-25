@@ -1,47 +1,54 @@
 # Tasks
 
-Acceptance criteria (AC) are numbered in the order issue #8 lists them: AC1 the client only reads; AC2 repeat polls send the stored ETag and a 304 leaves the cache unchanged; AC3 a session on a numbered branch is shown working that issue; AC4 the reviewer bot's check appears with its conclusion (one check, `aphelion-review`, per the owner's comment of 2026-12-25 and ADR 0016, not one per persona); AC5 the cache survives a restart, subject to OD 4; AC6 polling pauses on a rate limit until the reset time. "OD n" is open decision n in design.md.
+Acceptance criteria (AC) are numbered in the order issue #8 lists them: AC1 the client only reads; AC2 repeat requests send the stored ETag and a `304` leaves the entries unchanged; AC3 a session on a branch with a leading issue number is shown working that issue; AC4 the check runs of a pull request appear with their conclusions, none treated differently; AC5 dropped by the owner on 2026-12-25 (nothing survives a restart); AC6 on a rate limit no request is sent until the reset time. "OD n" is decision n in design.md, "Owner decisions"; "D n" is a decision in design.md.
+
+Tests use an `httptest` server as GitHub, a fake clock, and a fake credential and `origin` lookup (D6). No test needs the network or a real credential.
 
 ## 1. Owner decisions
 
-- [ ] 1.1 Record the owner's answer to each of OD 1 to 5 in the spec delta, design.md and draft ADRs 0031 and 0032, as design.md "Open decisions" says for each answer; verify that no "Open decision" label is left on an answered one, that `openspec validate --strict` passes, and change the tasks below first if an answer differs from the recommendation
+- [x] 1.1 Record the owner's answers of 2026-12-25 to OD 1 to 5 and the general-purpose rule in the spec deltas, design.md and draft ADRs 0031 and 0032; verify that no "Open decision" label is left and that `openspec validate --strict` passes
 
-## 2. Read-only client (draft ADR 0031)
+## 2. Read-only client (D1, draft ADR 0031)
 
 - [ ] 2.1 Add `github.com/cli/go-gh/v2` at an exact version; verify go.mod pins it and `make build` passes with `CGO_ENABLED=0`, and record the binary's size before and after in the PR
-- [ ] 2.2 Add `internal/tickets` with the transport that refuses every method but `GET` before sending, and the client built on it with the credential of OD 5 (AC1); verify a test that sends `POST`, `PUT`, `PATCH`, `DELETE` and a go-gh GraphQL query and asserts an error each time and no request at the `httptest` server
-- [ ] 2.3 Find the credential of OD 5 and, without one, log that tickets are off and send nothing; verify tests with and without a credential in the environment, and that `GET /tickets` then answers an empty list while `GET /sessions` is unchanged
+- [ ] 2.2 Add `internal/tickets` with the transport that refuses every method but `GET` before sending, and the go-gh client built on it, with its disk cache off (AC1); verify a test that sends `POST`, `PUT`, `PATCH`, `DELETE` and a go-gh GraphQL query and asserts an error each time and no request at the server, and one that a redirect to another host carries no token
+- [ ] 2.3 Look up `gh`'s token at each check (OD 5, requirement "The credential is the one gh uses"); verify tests for `no_credential` without any request, for a token that appears between two fetches, and that after a `401` the token is in neither the answer nor the log
 
-## 3. Poller and cache (draft ADR 0031)
+## 3. Check (D2, draft ADR 0031)
 
-- [ ] 3.1 Poll the open issues and open pull requests of one repository page by page, following `Link` headers, one request at a time, skipping issue-list entries that are pull requests (requirement "The cache holds the open issues and pull requests"); verify tests against an `httptest` server with two pages, a pull request in the issue list, and a counter that fails if two requests are open at once
-- [ ] 3.2 Store an ETag, parsed page and next link per address, send `If-None-Match`, reuse the stored page on `304` and rebuild the repository's entries after the last page (AC2); verify a test where every page answers `304` and the cache and the watch output are unchanged, a test where only page 2 changes and an issue on it disappears, and a test that each repeat request carried the stored ETag
-- [ ] 3.3 Read the check runs of each open pull request's head commit, every page, with ETags, and drop the stored pages of pull requests no longer open (AC4); verify a test where `aphelion-review` has conclusion `failure`, one where a check is `in_progress` with no conclusion, and one where a new head commit replaces the checks
-- [ ] 3.4 Pause on a rate limit until `x-ratelimit-reset`, else `retry-after`, else one minute, and serve the cache unchanged meanwhile (AC6); verify tests with a fake clock for a primary limit with `403`, a secondary limit with `429` and `retry-after`, and a secondary limit with neither header, each asserting that no request reaches the server before the time
-- [ ] 3.5 On any other failure log it, keep the cache and try at the next poll; verify tests for a refused connection, a `500` and a `401`
-- [ ] 3.6 Poll a repository at once when it becomes tracked and then once per the interval of OD 3, named as a constant that cites OD 3's answer; verify a test with a fake clock and that golangci-lint's `mnd` passes
+- [ ] 3.1 Find the repository of a folder from `git -C <cwd> remote get-url origin` and go-gh's `repository.Parse`, comparing names without regard to case (requirements "Tickets are an extra" and "The repositories are those of the sessions"); verify tests against real temporary folders without git, without `origin`, with an `origin` on another host, with an SSH and an HTTPS address of one repository in different case, with a folder that no longer exists, and with no `git` on the path
+- [ ] 3.2 Read the open issues and open pull requests of a repository page by page, following `Link` headers, one request at a time, skipping issue-list entries that are pull requests; verify tests with two pages, a pull request in the issue list, and a counter that fails if two requests are open at once
+- [ ] 3.3 Read the check runs of each open pull request's head commit, every page (AC4); verify tests with a conclusion `failure`, with a check run `in_progress` and the conclusion `null`, and with a new head commit that replaces the check runs
+- [ ] 3.4 Keep the ETag, parsed page and next link of each address in memory, send `If-None-Match`, use the kept page on `304`, and swap in the repository's entries only after its last page (AC2); verify tests where every request answers `304` and only `checked_at` changes, where only one page changes, where issue 12 is closed between two checks and disappears, and where a check that fails half-way leaves the entries as they were
+- [ ] 3.5 Set `checked_at` to the time the repository's check began; verify a test in which the fake clock moves during the check
+- [ ] 3.6 Drop a repository's entries and pages when the hub serves no session in it; verify a test that the next answer does not hold it and no request is sent for it
 
-## 4. Join (draft ADR 0032)
+## 4. When a check runs and ends (D2, D3, draft ADR 0031)
 
-- [ ] 4.1 Add the branch rule (requirement "A branch names an issue by its leading number"); verify a table test with `12-show-blocked-reason`, `12`, `feat/12-blocked-reason`, `v2-cleanup` and `12abc`
-- [ ] 4.2 Find each session's repository as OD 1 says and track repositories accordingly; verify tests for a folder with a `github.com` remote, one on another host, one without git, and a session that leaves its repository's last place
-- [ ] 4.3 Join sessions to the issue their branch names and to the pull request whose head branch is theirs, and link each pull request to the issue its head branch names (AC3); verify tests for a session on `12-show-blocked-reason`, a folder named `12-…` on branch `main`, two sessions on one issue, a session in another repository with the same number, and a Dependabot branch with no link
+- [ ] 4.1 Run at most one check, let clients that ask meanwhile join it, and cancel it when its last client leaves (requirements "One check at a time" and "GitHub is asked only while a client looks"); verify tests with two fetches at once, a fetch and a follower at once, a client that leaves during the first of three requests, and no request at all when nobody asks
+- [ ] 4.2 While a client follows, check 60 seconds after the last check ended, with the 60 seconds as a constant that cites OD 3 (requirement "Checks repeat while a client follows"); verify tests with the fake clock for the check at once, for the second check, for a fetch in between that moves it, and for no request in the minutes after the last follower has left
+- [ ] 4.3 Pause all requests on a rate limit until `retry-after` or the `x-ratelimit-reset` time, the later when both are given, else for one minute, and answer at once meanwhile (AC6, requirements "Checks pause on a rate limit" and "A pause still answers"); verify tests for a primary limit with `403`, a secondary limit with `429` and `retry-after`, both headers at once, a secondary limit with neither, a `403` that is no rate limit, a fetch during the pause that sends no request, and a follower that gets its check at the end of the pause
+- [ ] 4.4 Answer with the last known entries, their time and the problem when GitHub does not answer or answers with an error (requirements "A failed check still answers" and "A request without an answer ends"); verify tests for a refused connection with and without earlier entries, a server that sends nothing for 10 seconds on the fake clock, a slow page that began in time and is accepted, a `404` for one of two repositories, a `401`, a `500`, and a later check that succeeds
 
-## 5. Hub calls
+## 5. Links (D4, draft ADR 0032)
 
-- [ ] 5.1 Serve `GET /tickets` at once with the fields of requirement "Clients can fetch the tickets"; verify a test against a real hub on a Unix socket that checks every field of an issue and a pull request, and the empty list before the first poll
-- [ ] 5.2 Serve `GET /tickets/watch` with the full list on every change of the cache or the join, nothing while nothing changes, and the newest list for a slow client (ADR 0017); verify tests for a label change, a session that starts on a ticket branch, a `304` poll that sends no line, and a client that stops reading
-- [ ] 5.3 Start the poller from `aphelion daemon`; verify a `cmd/aphelion` test with a fake GitHub that the hub serves tickets, listens only on its hook address, sends only `GET`s to the GitHub API (hub requirement "Hub runs inside the daemon with no network"), and that without a credential `/sessions` behaves as before
+- [ ] 5.1 Add the branch rule (requirement "A branch names an issue by its leading number"); verify a table test with `12-show-blocked-reason`, `12`, `feat/12-blocked-reason`, `v2-cleanup`, `12abc`, `012-x` and a number too large for an integer
+- [ ] 5.2 Add the closing-keyword rule on the text-only form of the pull request (requirements "The text of a pull request names issues by closing keywords" and "Closing keywords count where GitHub counts them"); verify a table test with all nine keywords, upper case, a colon, several issues, `fixes octo-org/other#12`, `prefixes #11`, `fixes 12`, `Fixes #13, #14`, `fixes #12abc`, a pull request that targets another branch and one without text, and a test that the list is requested with `Accept: application/vnd.github.text+json`
+- [ ] 5.3 Link pull requests to the open issues of the same repository that their branch or text names; verify tests for each scenario of "Pull requests link the issues they name", including a number that is a closed issue and one that is a pull request
+- [ ] 5.4 Join sessions to pull requests by head branch in the same repository, and to issues by their branch or their pull requests (AC3); verify tests for each scenario of the two requirements "Sessions work …", with a fork's `main`, a deleted fork, two sessions on one issue, a session without a branch, and a branch without a number whose pull request says "fixes #12"
 
-## 6. Restart (AC5, OD 4)
+## 6. Hub calls (D5)
 
-- [ ] 6.1 With OD 4 (a): verify a test that restarts the daemon and finds the tickets served again after the first poll, and that the only files written are the socket and the hook log. With OD 4 (b): replace this task, before coding, with the storage tasks the answer and #3's database need
+- [ ] 6.1 Serve `GET /tickets` with the fields of requirement "An answer holds the repositories and their tickets"; verify a test against a real hub on a Unix socket that checks every field of a repository, a problem, an issue and a pull request, empty lists that are not `null`, and a fetch before the first snapshot
+- [ ] 6.2 Serve `GET /tickets/watch` with the whole object after every change, nothing while nothing changes, and the newest object for a slow client (ADR 0017); verify tests for a check that changes only `checked_at`, a label change, a session that starts on a pull request's branch between two checks and gets a line without a request, a session in a new repository that starts a check, and a client that stops reading
+- [ ] 6.3 Connect the hub's session list to `internal/tickets` in `internal/daemon` and `cmd/aphelion`; verify a `cmd/aphelion` test with a fake GitHub that the daemon serves tickets, listens only on its hook address, sends only `GET`s to the GitHub API, writes only the socket and the hook log (OD 4, requirement "Tickets are never written to disk"), and asks again without an ETag after a restart
+- [ ] 6.4 Verify a `cmd/aphelion` test with a session in a folder without git and no credential: `/sessions` behaves as before, `/tickets` answers two empty lists, and the log says nothing about tickets (ADR 0033)
 
 ## 7. Documentation and checks
 
-- [ ] 7.1 Document in README.md what the tickets cache needs (the credential of OD 5, the repositories of OD 1) and that aphelion never writes to GitHub; verify the README's commands run as written
+- [ ] 7.1 Describe the two calls, their fields, the problems and what they need (`git`, an `origin` on `github.com`, a `gh` login) in `docs/daemon.md`, add the values to its table "Fixed values", and update the status in `README.md`; say that aphelion never writes to GitHub and works without all of it; verify each command in the text by running it
 - [ ] 7.2 Run `make check` and `go test -race ./...`; verify both pass and CI reports coverage
 
 ## Workflow follow-up
 
-- Archive the change in the same pull request with `/aphelion-sdlc:issue-finish 8` (ADR 0004).
+- Archive the change in the same pull request with `/aphelion-sdlc:issue-finish 8`.
