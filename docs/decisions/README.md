@@ -28,6 +28,8 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0022](0022-edit-code-inside-aphelion-in-neovim.md) | People edit code inside aphelion, in their own Neovim, beside their agents (amends 0007) | accepted |
 | [0026](0026-hook-log-directory-is-checked-before-use.md) | The hook log directory is checked to be private before the daemon uses it | proposed |
 | [0027](0027-hook-listener-checks-the-host-header.md) | The hook listener accepts only requests addressed to its own loopback address | proposed |
+| [0031](0031-hub-reads-github-with-a-get-only-client-and-conditional-polls.md) | The hub reads GitHub with a GET-only client and polls whole lists with an ETag per page | proposed |
+| [0032](0032-sessions-join-tickets-by-branch-in-their-folders-repository.md) | Sessions are joined to issues and pull requests by branch name, in the repository of the session's folder | proposed |
 | [0033](0033-aphelion-is-general-purpose.md) | aphelion is general purpose; how this project is built is not part of the product (amends 0005, 0007, 0015 and 0022) | accepted |
 
 ## Process
