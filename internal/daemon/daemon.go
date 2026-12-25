@@ -97,7 +97,10 @@ func Run(ctx context.Context, c Config) error {
 	case <-ctx.Done():
 		// run is not waited for: a write to a reader that has stalled never
 		// returns. A pipe takes a line of up to PIPE_BUF bytes whole or not at
-		// all, so the abandoned write leaves no partial line there.
+		// all, so the abandoned write leaves no partial line there; only a
+		// longer last line can be cut, a limit the owner accepted (OD 2 (a),
+		// issue #45; requirement "A stalled reader does not hold the daemon
+		// at exit").
 	}
 	// The hook address is freed last: closing the hub removes its socket file,
 	// which a daemon that already holds the address could have replaced.
