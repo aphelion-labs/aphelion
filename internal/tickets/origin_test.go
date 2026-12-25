@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -13,7 +14,9 @@ func gitRepo(t *testing.T, addr string) string {
 	dir := t.TempDir()
 	run := func(args ...string) {
 		t.Helper()
-		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = folderEnv(os.Environ())
+		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
@@ -72,6 +75,20 @@ func TestNoGitOnThePath(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if got := folderRepo(t, dir); got != "" {
 		t.Errorf("repository %q, want none", got)
+	}
+}
+
+// TestGitDirIsIgnored: a GIT_DIR in the daemon's environment, as git sets
+// for its hooks, does not give every folder its repository.
+func TestGitDirIsIgnored(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git on the path")
+	}
+	dir := gitRepo(t, "git@github.com:octo-org/octo-repo.git")
+	other := gitRepo(t, "git@github.com:octo-org/other.git")
+	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+	if got := folderRepo(t, dir); got != "octo-org/octo-repo" {
+		t.Errorf("repository %q, want octo-org/octo-repo", got)
 	}
 }
 

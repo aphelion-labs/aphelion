@@ -2,7 +2,9 @@ package tickets
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/cli/go-gh/v2/pkg/repository"
@@ -13,11 +15,23 @@ import (
 // (design.md D2, step 3). Any failure, such as no git, no repository, no
 // origin or a folder that is gone, is an error.
 func gitOrigin(ctx context.Context, dir string) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", "-C", dir, "remote", "get-url", "origin").Output()
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "remote", "get-url", "origin")
+	cmd.Env = folderEnv(os.Environ())
+	out, err := cmd.Output()
 	if err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// folderEnv leaves out the variables that point git at a repository other
+// than the one of the folder, such as the GIT_DIR that git sets for its
+// hooks; with them every folder would have the same origin.
+func folderEnv(env []string) []string {
+	return slices.DeleteFunc(env, func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return name == "GIT_DIR" || name == "GIT_WORK_TREE" || name == "GIT_COMMON_DIR"
+	})
 }
 
 // repoOf returns the repository that the remote address addr names, as
