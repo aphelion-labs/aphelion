@@ -39,8 +39,8 @@ Acceptance criteria (AC) are numbered in the order issue #9 lists them: AC1 teat
 
 ## 7. Integration checks
 
-- [ ] 7.1 Verify `make check` passes: `go test -race ./...`, golangci-lint with `mnd` (each named constant cites a spec requirement, an ADR or an owner answer), the file-length check and `openspec validate --strict`; and verify CI reports coverage for `internal/tui`
-- [ ] 7.2 Run the list by hand at 80x24 against a real daemon with live sessions, then stop and start the daemon; verify the screen matches drawings A, E and A again, and note the result in the pull request
+- [x] 7.1 Verify `make check` passes: `go test -race ./...`, golangci-lint with `mnd` (each named constant cites a spec requirement, an ADR or an owner answer), the file-length check and `openspec validate --strict`; and verify CI reports coverage for `internal/tui`
+- [x] 7.2 Run the list by hand at 80x24 against a real daemon with live sessions, then stop and start the daemon; verify the screen matches drawings A, E and A again, and note the result in the pull request
 
 ## Workflow follow-up
 
