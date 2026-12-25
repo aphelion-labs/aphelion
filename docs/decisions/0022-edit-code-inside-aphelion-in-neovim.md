@@ -155,6 +155,6 @@ Left to the specs, each to be answered by the owner there:
 - Owner statements, 2026-12-25, in the session that led to #77.
 - Prototype: `~/DEV/aphelion-poc/07-one-window/README.md` (2026-12-25), with its key clashes and placeholder numbers.
 - Zed, parallel agents: https://zed.dev/blog/parallel-agents. Superset: https://github.com/superset-sh/superset. herdr: https://github.com/herdrdev/herdr. None of the three pages mentions a view of teammates' agents or knowledge that is shared between them (checked 2026-12-25).
-- Neovim's interface for other programs: https://neovim.io/doc/user/remote.html, and `:help --listen` (checked 2026-12-25).
+- Neovim's interface for other programs: https://neovim.io/doc/user/remote/, and `:help --listen` (checked 2026-12-25).
 - Claude Code's keys: https://code.claude.com/docs/en/interactive-mode and https://code.claude.com/docs/en/keybindings (checked 2026-12-25).
 - ADR 0007 (changed by this record), ADR 0002, ADR 0008, ADR 0009, draft ADR 0020 (style guide, #72).
