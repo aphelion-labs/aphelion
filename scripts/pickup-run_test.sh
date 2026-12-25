@@ -59,9 +59,10 @@ fake_gh() {
     if type == "array" then map(asked) else asked end' <<<"$data" | jq -rc "$filter"
 }
 
-# claude: does the steps in $AGENT_STEPS, in the worktree the driver starts it in.
+# claude -p <prompt> ...: does the steps in $AGENT_STEPS, in the worktree the
+# driver starts it in.
 fake_claude() {
-  local step
+  local step prompt=$2
   # Without this, claude -p stops a subagent that works for more than 10 minutes.
   [ "${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-}" = 0 ] \
     || { echo "fake claude: background work is capped" >&2; exit 1; }
@@ -76,6 +77,10 @@ fake_claude() {
         git fetch -q origin main
         git rebase -q origin/main ;;
       draft-pr) echo true >"$CASE_DIR/draft" ;;
+      # An apply agent opens a PR only if the prompt says so.
+      draft-pr-if-told)
+        [[ $prompt == *"gh pr create --draft"* ]] || { echo "fake claude: not told to open a PR" >&2; exit 1; }
+        echo true >"$CASE_DIR/draft" ;;
       ready) echo false >"$CASE_DIR/draft" ;;
       label:*) gh issue edit "$issue" --add-label "status:${step#label:}" ;;
       crash) exit 1 ;;
@@ -107,7 +112,7 @@ fake_claude() {
 
 case "${0##*/}" in
   gh) fake_gh "$@"; exit ;;
-  claude) fake_claude; exit ;;
+  claude) fake_claude "$@"; exit ;;
 esac
 
 # --- harness -----------------------------------------------------------------
@@ -132,6 +137,9 @@ export HOME=$tmp GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 unset XDG_CONFIG_HOME
+# A pickup run that runs this test has it set, which would hide a driver that
+# does not set it.
+unset CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS
 
 # drive <mode> <agent steps>: one driver run in the current case.
 drive() {
@@ -167,8 +175,9 @@ run_case() {
   git -C "$clone" push -q origin main
 
   echo '["type:fix"]' >"$CASE_DIR/labels.json"
-  # An apply follows the propose run that left its worktree and draft PR.
-  if [ "$mode" = apply ]; then
+  # An apply follows the propose run that left its worktree and draft PR, unless
+  # the ticket needs no spec.
+  if [ "$mode" = apply ] && [ -z "${NO_SPEC:-}" ]; then
     drive propose "commit push draft-pr" >"$CASE_DIR/propose.log" 2>&1
   fi
   echo '["type:fix", "status:in-progress"]' >"$CASE_DIR/labels.json"
@@ -212,6 +221,8 @@ run_case "apply done after a rebase" \
 run_case "apply crashed, with a leftover status label" \
   apply "label:spec-review crash" 1 failed status:blocked 1
 # Bash exports an assignment before a function call to the commands it runs.
+NO_SPEC=1 run_case "apply without a propose run opens the PR itself" \
+  apply "commit push draft-pr-if-told ready label:in-review" 0 succeeded status:in-review 0
 APHELION_MAX_RUNTIME=$test_limit run_case "apply stopped at the time limit" \
   apply "commit hang" 1 blocked status:blocked 1 \
   "time limit of $test_limit.*stopped when asked.*Worktree left for inspection: \`[^\`]*/\.worktrees/$issue-fix-it\`"
