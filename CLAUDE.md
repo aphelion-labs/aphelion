@@ -1,6 +1,6 @@
 # aphelion: instructions for agents
 
-aphelion is a shared workspace for teams of coding agents: a per-machine daemon, a hub, a Bubble Tea TUI, MCP tools and a knowledge graph.
+aphelion is a general-purpose IDE and collaboration tool for people who work with coding agents: a per-machine daemon, a hub, a Bubble Tea TUI, MCP tools and a knowledge graph.
 It is written in Go and ships as one static binary (ADR 0002); the hub API is agent-neutral, Claude Code first (ADR 0009).
 Status: pre-alpha; README.md says what works today. docs/product/overview.md explains the product.
 
@@ -33,6 +33,7 @@ Before you design or write anything, read in this order:
 9. Workflow skills come from the `aphelion-sdlc` plugin in the aphelion-skills marketplace: `/issue-propose` (creates the change folder), `/issue-finish`, `/file-bug`, `/triage`. Their full names carry the plugin prefix, for example `/aphelion-sdlc:issue-propose`.
 10. When blocked, add the label `status:blocked` to the issue with a comment that says what is missing, then stop. Never guess.
 11. Write file content with the Edit and Write tools, not shell heredocs: the Bash guard reads the whole command text and denies text that looks like a hook bypass.
+12. The product is general purpose (ADR 0033). It works in any folder without git, a git host, tickets, specs or branch names; those only add to it. How this project is built (specs, ADRs, tickets, branch names, the reviewer bot) is never a reason for what the software does or requires.
 
 ## Commands
 
