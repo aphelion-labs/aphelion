@@ -1,0 +1,140 @@
+---
+title: "The window's layout, key line, focus and quitting"
+status: proposed
+date: 2026-12-25
+deciders: product owner
+consulted: Claude, propose run for issue #79, 2026-12-25
+---
+
+# 0024 The window's layout, key line, focus and quitting
+
+## Context and problem statement
+
+Issue #79 builds the first step of ADR 0022's window: the list of sessions on the left and the code of the opened session beside it. ADR 0022 leaves to the specs how the panes share the width, and asks that the keys special to aphelion are always on screen and that quitting never throws unsaved edits away without asking. ADR 0020 says how lists look, leaves how the focus between panes is shown to a later ticket, and asks for an ADR for every new use of a colour. This record decides those points for #79.
+
+## Decision drivers
+
+- ADR 0022: one window, keys always visible, no unsaved edit lost without asking.
+- ADR 0020: four colour roles, every colour on top of a mark or word, `NO_COLOR` works.
+- No number that someone picks (ADR 0001).
+- The least that does #79, in a shape #10, #81 and #82 can extend.
+
+## Considered options
+
+Width of the list beside the code (OD 1 of the change's design.md):
+
+1. As wide as its rows need, at most half the window; the whole window while no code is open.
+2. As 1, at most a third, as in the prototype.
+3. A fixed width.
+4. The width the user's Neovim asks for goes to the code, the rest to the list.
+
+Where the keys are shown:
+
+1. tmux's status line at the bottom of the window, by the kind of pane with the focus.
+2. The list's header, as in #72.
+3. A line inside each pane.
+
+How the focus is shown:
+
+1. The line around the pane with the focus in teal; the key line shows it without colour.
+2. tmux's default, a green line.
+3. No mark.
+
+When quitting asks:
+
+1. Whenever a Neovim runs; the question names what is open and every unsaved file.
+2. Only when an edit is unsaved.
+3. Never: refuse while an edit is unsaved, and a second key throws edits away, as the prototype's `ZQ`.
+
+## Decision outcome
+
+Chosen: option 1 in each group.
+
+- **Width.** The list's pane is as wide as its rows on screen need, their marks, the longest name, the widest status and one space, but at most half the window: the even split the owner chose for the list's two sides in #72. Past half, names give way. The code takes the rest. While no code is open the list takes the whole window, since an empty pane beside it would show nothing. Beside code, the details are always below the list.
+- **Keys.** tmux's status line, the window's last line, names the keys aphelion claims in the pane with the focus: in the list `enter`, `ctrl-l`, `alt-s`, `?` and `q`; in the code `ctrl-h`, `ctrl-l` and `alt-s`, in normal mode. It is grey, stays in full screen, and changes with the focus without the list being told. Every key is defined once, and the tmux bindings, Neovim's mappings, the key help and the key line are made from that one table, which #82 later lets the user change.
+- **Focus.** The line around the pane with the focus is teal, one more use of teal's role "aphelion itself" in ADR 0020; the other lines are grey. Without colour the key line, which differs between the list and the code, shows where the focus is.
+- **Quitting.** `q` and `ctrl+c` in the list ask whenever a Neovim runs, name the sessions whose code is open and each unsaved file with its session, and quit on `y`; any other key keeps everything. With nothing open they quit at once. Quitting ends every Neovim and the tmux server, so nothing of the window runs afterwards. Closing the terminal is how to leave the window running.
+- **`:q`.** When the user ends the Neovim on screen, its pane closes and the list takes the whole window again.
+
+### Consequences
+
+- Good, because the widths need no new number and the code gets every column the list does not need.
+- Good, because the keys are visible in every pane, also in full screen, without a line taken from the list or from Neovim.
+- Good, because one question covers "says what is still open" and "asks if an edit is unsaved" from the issue, and will also cover running agents when #10 adds them.
+- Bad, because a long name can still take half the window until it is cut.
+- Bad, because quitting with code open always costs one more key.
+- Bad, because teal now has one use outside the list, which ADR 0020 must be read together with.
+
+### Confirmation
+
+- Tests of the tui requirements "The list stands beside the code", "Without code the list takes the whole window", "One line shows aphelion's keys", "The key line names the keys of the pane with the focus", "The pane with the focus is marked", "Quitting asks and closes everything" and "An editor the user ends leaves its place".
+- The owner looks at the window in real terminals before the pull request of #79 is merged.
+
+## Pros and cons of the options
+
+### Width: rows, at most half
+
+- Good, because no new number, and it is the rule the list already follows for its own two sides.
+- Bad, because half is generous to a long name.
+
+### Width: rows, at most a third
+
+- Good, because the code keeps two thirds whatever the names.
+- Bad, because a third is a new number, and it cuts names that fit at a half.
+
+### Width: fixed
+
+- Bad, because it is a new number and ignores the rows.
+
+### Width: what Neovim asks for
+
+- Good, because the user's setup decides.
+- Bad, because most configurations do not set `textwidth`, so it often asks for nothing.
+
+### Keys: tmux's status line
+
+- Good, because tmux keeps it in every pane and in full screen.
+- Bad, because it takes one row of the window.
+
+### Keys: the list's header
+
+- Bad, because it is cut in the narrow column and hidden in full screen of the code.
+
+### Keys: a line in each pane
+
+- Bad, because it takes a row from each pane, and Neovim's pane would need aphelion to draw inside it.
+
+### Focus: teal line
+
+- Good, because it follows ADR 0020's roles and works without colour through the key line.
+- Bad, because it is a new use of a colour.
+
+### Focus: tmux's green
+
+- Bad, because green is not one of ADR 0020's roles.
+
+### Focus: no mark
+
+- Bad, because with two panes the user cannot see where the keys go.
+
+### Quitting: ask whenever a Neovim runs
+
+- Good, because the user always sees what closes.
+- Bad, because it costs one key even with nothing unsaved.
+
+### Quitting: ask only when unsaved
+
+- Good, because it is one key fewer.
+- Bad, because the list of what is open is seen only when something is unsaved.
+
+### Quitting: refuse, and a second key throws away
+
+- Good, because it is the prototype's behaviour.
+- Bad, because the issue asks that quitting asks, and a second key is one more to learn.
+
+## More information
+
+- Issue #79, description and the owner's comment of 2026-12-25.
+- Change folder `openspec/changes/79-tui-one-window-with-the-sessions-and-your-code-in-neovim/design.md`, drawings A and B, D5 and OD 1.
+- ADR 0020 (draft), ADR 0022, draft ADR 0023.
+- Prototype: `~/DEV/aphelion-poc/07-one-window/README.md`, "Keys" and "Placeholder numbers" (2026-12-25).

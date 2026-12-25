@@ -26,6 +26,9 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0020](0020-tui-style-guide.md) | TUI style guide: a list beside its details, four colour roles, and marks that work without colour | proposed |
 | [0021](0021-status-facts-carry-their-time-as-a-field.md) | Status facts carry their time as a field, inside aphelion.session.v0 | proposed |
 | [0022](0022-edit-code-inside-aphelion-in-neovim.md) | People edit code inside aphelion, in their own Neovim, beside their agents (amends 0007) | accepted |
+| [0023](0023-the-window-runs-its-own-tmux-server-and-drives-neovim-over-its-socket.md) | The window runs its own tmux server in the hub's folder and drives Neovim over its socket | proposed |
+| [0024](0024-the-windows-layout-key-line-focus-and-quitting.md) | The window's layout, key line, focus and quitting | proposed |
+| [0025](0025-oldest-tmux-and-neovim-come-from-the-features-the-window-uses.md) | The oldest tmux and Neovim that aphelion accepts come from the features the window uses | proposed |
 | [0026](0026-hook-log-directory-is-checked-before-use.md) | The hook log directory is checked to be private before the daemon uses it | proposed |
 | [0027](0027-hook-listener-checks-the-host-header.md) | The hook listener accepts only requests addressed to its own loopback address | proposed |
 | [0028](0028-hub-database-file-access-and-migrations.md) | The hub's database: one private SQLite file, changed by numbered migrations; one that cannot be used turns off only what needs it | proposed |

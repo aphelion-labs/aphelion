@@ -1,0 +1,112 @@
+---
+title: "The window runs its own tmux server in the hub's folder and drives Neovim over its socket"
+status: proposed
+date: 2026-12-25
+deciders: product owner
+consulted: Claude, propose run for issue #79, 2026-12-25
+---
+
+# 0023 The window runs its own tmux server in the hub's folder and drives Neovim over its socket
+
+## Context and problem statement
+
+ADR 0022 decides that one window holds the list of sessions and the user's own Neovim, that tmux arranges it on a server of aphelion's own with no prefix key, and that aphelion changes no file of the user's. Issue #79 builds the first step and adds rules: the tmux and Neovim sockets belong in a folder only the user can read, the user's tmux server is never contacted, and names, folders and branches from sessions must never be expanded by tmux, which can run commands. This record decides how aphelion starts and drives tmux and Neovim to meet them. The prototype `~/DEV/aphelion-poc/07-one-window/` showed the behaviour; its code is not reused.
+
+## Decision drivers
+
+- The issue's rules above, and ADR 0022.
+- No number that someone picks, also no timeout (ADR 0001).
+- Unsaved edits, cursors and undo survive showing another session (ADR 0022).
+- The least code; tmux and Neovim do the work (ADR 0022).
+
+## Considered options
+
+For the server and its sockets:
+
+1. A server on `-S $XDG_RUNTIME_DIR/aphelion/tmux.sock`, the hub's folder, with `-f /dev/null` and the settings given as tmux commands.
+2. A server named with `-L`, whose socket goes to tmux's own folder (`$TMUX_TMPDIR` or `/tmp/tmux-UID`), and a settings file.
+3. The user's own tmux server.
+
+For keeping a session's editor while another is shown:
+
+1. Each Neovim in a hidden tmux window of its own, swapped into the window when its session is opened.
+2. End the Neovim and restore it later from `:mksession`.
+3. One tmux window per session, each with its own copy of the list.
+
+For text from sessions:
+
+1. Double every `#` in a value that goes to tmux, and start every program as an argument list.
+2. Keep session text away from tmux altogether.
+
+## Decision outcome
+
+Chosen: option 1 in each group.
+
+- **Server.** Every tmux command of aphelion carries `-S $XDG_RUNTIME_DIR/aphelion/tmux.sock` and runs with `TMUX` and `TMUX_PANE` removed, so it cannot reach the user's server from inside it. The server starts with `-f /dev/null`, so no configuration file of the user's is read, and aphelion's settings are tmux commands on the same command line, so no settings file is written. The folder is the hub's, mode 0700 (hub requirement "Only the user's own account can reach the hub"); `aphelion tui` creates it when missing and refuses it when other accounts can use it. Without `XDG_RUNTIME_DIR` there is neither a hub nor a place for the sockets, so the window does not start.
+- **Editors.** Each session's Neovim runs in a hidden tmux window of its own. Opening the session swaps its pane into the window; the pane that was there goes to the hidden window and keeps running untouched. Only the list moves panes, so two keys never race.
+- **Neovim.** It starts in the session's folder as `nvim --listen <socket> --cmd <lua>`. The Lua is part of the aphelion binary and adds aphelion's keys after the user's configuration and a function that reports unsaved buffers. Each socket is named after the tmux pane that holds it, a number tmux chooses, so no file name comes from a session.
+- **Text from sessions.** Every value from the hub that goes to tmux has each `#` doubled, which tmux draws as one `#`, and every program is started as an argument list, never through a shell. Tests with `#(…)`, `#{…}` and `#[…]` in names and folders run against the real tmux.
+- **No clock.** Before quitting, the list asks every Neovim over its socket at once and shows the answers as they come; one that has not answered is named, and the user can still decide. Nothing waits a fixed time.
+
+### Consequences
+
+- Good, because the tmux socket and the Neovim sockets sit in one folder whose mode the hub already guarantees and the TUI checks.
+- Good, because nothing is written but sockets, and the user's tmux and Neovim configuration files are never opened for writing.
+- Good, because a running Neovim is shown again in about 25 ms, measured in the prototype (ADR 0022), with its edits, cursor and undo.
+- Good, because #10 can park agents the same way.
+- Bad, because every hidden Neovim keeps its memory until it ends or the user quits.
+- Bad, because doubling `#` must reach every place where session text goes to tmux; a new place needs a new test.
+- Bad, because `XDG_RUNTIME_DIR` is now required for the window, not only for the hub.
+
+### Confirmation
+
+- Tests of the tui requirements "The window runs on a tmux server of aphelion's own", "The sockets are in a folder only the user can read", "Socket names never come from sessions", "Text from sessions is only text to tmux", "Each opened session keeps its Neovim" and "The quit question waits for no clock", all on a tmux server of the test's own.
+- Review: no tmux call in the code without `-S`, and no `exec.Command` of a shell.
+
+## Pros and cons of the options
+
+### Server: `-S` in the hub's folder
+
+- Good, because both kinds of socket share one private folder that is already checked.
+- Bad, because `aphelion tui` must handle the folder's absence and wrong modes itself when the daemon has not run yet.
+
+### Server: `-L` in tmux's folder
+
+- Good, because tmux manages its own socket folder, which is also private.
+- Bad, because the Neovim sockets would live elsewhere, and a settings file would be written.
+
+### Server: the user's own
+
+- Bad, because ADR 0022 rules it out: aphelion would change the user's tmux.
+
+### Editors: hidden windows and swapping
+
+- Good, because Neovim never stops, so nothing is lost.
+- Bad, because the list must track which pane is where.
+
+### Editors: end and restore
+
+- Bad, because unsaved edits and undo are lost, which ADR 0022 forbids.
+
+### Editors: one window per session
+
+- Bad, because each window needs its own list, so the list runs once per session.
+
+### Text: doubled `#` and argument lists
+
+- Good, because it is one rule for every value, and tmux documents `##` as a literal `#`.
+- Bad, because it relies on knowing every place where tmux expands.
+
+### Text: no session text in tmux
+
+- Good, because nothing can be expanded.
+- Bad, because the code's title must name its session, and the start folder of a pane is given to tmux; both would need a second program between tmux and Neovim.
+
+## More information
+
+- Issue #79, description and the owner's comment of 2026-12-25.
+- Change folder `openspec/changes/79-tui-one-window-with-the-sessions-and-your-code-in-neovim/design.md`, D1 to D5.
+- ADR 0022; hub requirement "Only the user's own account can reach the hub"; draft ADR 0024 for the window's layout and keys.
+- `man tmux` (tmux 3.6, checked 2026-12-25): `-S socket-path`, `-f file`, `set-clipboard`, `swap-pane`, `break-pane`, formats and `##`.
+- Neovim `:help --listen`, `:help --remote-expr` and https://neovim.io/doc/user/remote/ (checked 2026-12-25).
+- Prototype: `~/DEV/aphelion-poc/07-one-window/README.md`, "How it works" (2026-12-25).
