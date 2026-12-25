@@ -10,13 +10,14 @@ consulted: Claude, propose run for issue #72, 2026-12-25
 
 ## Context and problem statement
 
-The first TUI screen, the session list of issue #9, shipped without colour and with two lines per session. Using it with real sessions showed that one long name takes the room from the activity in every row, and that the facts are hard to read. More screens are coming: the issues and pull requests panel (#60), the transcript (#61) and asking a session (#62). Issue #72 asks for the list's look and for a short style guide those screens can follow, so aphelion looks like one program. On 2026-12-25 the owner chose layout C of three drafts and gave the colour rules (issue #72 and its first comment). This ADR records those rules and the few choices needed to build them.
+The first TUI screen, the session list of issue #9, shipped without colour and with two lines per session. Using it with real sessions showed that one long name takes the room from the activity in every row, and that the facts are hard to read. More screens are coming: the issues and pull requests panel (#60), the transcript (#61) and asking a session (#62). Issue #72 asks for the list's look and for a short style guide those screens can follow, so aphelion looks like one program. On 2026-12-25 the owner chose layout C of three drafts, gave the colour rules (issue #72 and its first comment) and answered the decisions that the first draft of this ADR had left open. This ADR records those rules and the few choices needed to build them.
 
 ## Decision drivers
 
 - The owner's layout C and colour rules (issue #72, 2026-12-25).
 - Colour is never the only signal; the screen works with `NO_COLOR` (issue #72; tui requirements "Sessions waiting for the user stand out without colour" and "Statuses aphelion does not know are marked as custom").
 - Readable on dark and on light terminals (issue #72, acceptance criteria).
+- The list also works in the narrow column beside the user's code (ADR 0022).
 - No number someone has to choose; where one cannot be designed away, the owner chooses it (ADR 0001).
 - The least that does this (owner, issue #72).
 
@@ -28,7 +29,7 @@ For the layout, the owner chose among three drafts on 2026-12-25:
 2. B, grouped: sessions under headings, "Waiting for you" first; idle and finished ones take one line.
 3. C, split: one line per session on the left, the details of the selected one on the right.
 
-For the choices the owner's rules leave open, the options are under "Pros and cons of the options".
+For the choices the owner's rules left open, the options are under "Pros and cons of the options".
 
 ## Decision outcome
 
@@ -37,50 +38,60 @@ Chosen option: 3, C, split, because the owner chose it. The guide below is what 
 ### Layout
 
 - A header line, then a horizontal line, on every screen. The header has ` aphelion` and the screen's state on the left, and the key hint on the right, for example ` aphelion  6 sessions · 2 waiting` and `? keys · q quit`.
-- A screen with a list and details puts the list on the left, one line per item, and the details of the selected item on the right, after a vertical line. The list side is no wider than its rows need.
-- Open decision 1 (issue #72, design.md OD 1): how the width is shared between the two sides. Recommended: the list side as wide as its rows need, but at most half the screen.
-- Open decision 2 (issue #72, design.md OD 2): what the screen does when it is too narrow for two sides. Recommended: keep both sides and shorten as needed, with no smallest size (owner decision 4, issue #9).
-- The details side has a title (the item's name), the item's state, then groups under grey labels such as `Why`, `Latest action`, `Folder` and `Branch`, with a blank line between groups.
-- No decorative borders, no custom themes, no animations (owner, issue #72). The lines that separate the header and the two sides are structure, not decoration, and are grey.
+- A screen with a list and details has one line per item in the list, and the details of the selected item beside or below it.
+- **On 80 columns or more** the list is on the left and the details are on the right, after a vertical line. The list side is as wide as its rows on screen need, but at most half the screen; past half, names give way first (owner, 2026-12-25). 80 is the width of the acceptance criterion of #72, 80x24.
+- **On fewer than 80 columns** the details go below the list, after a horizontal line. The list takes the rows it needs, but at most half of the rows below the header, the same even split, and the details take the rest (owner, 2026-12-25).
+- There is no smallest size (owner decision 4, issue #9).
+- The details have a title (the item's name), the item's state, then groups under grey labels, with a blank line between groups. What the user decides on comes first and what can be lost comes last, because a short window loses the end: for a session `Latest action`, `Why`, `Folder`, `Branch` (owner, 2026-12-25).
+- No decorative borders, no custom themes, no animations (owner, issue #72). The lines that separate the header, the list and the details are structure, not decoration, and are grey.
+- ADR 0022 decides how the list, the user's code and the agent share one window. There the list is in a narrow column beside the code, and the details fit in the empty space under the list. This answers its open point "Where the details of a session go".
+
+This guide does not cover how the focus between panes is shown, which #60 decides, or text input, which #62 decides.
 
 ### Colour roles
 
 | Role | Colour | Used for, and nothing else |
 |---|---|---|
-| aphelion | teal: `#26CEB4`, from the logo, on dark backgrounds; Open decision 3 on light ones | the word `aphelion`, the selection's mark and name, the title of the details side |
-| Waiting for the user | the terminal's yellow (amber) | the `!` mark, the waiting count, the state of an item that waits for the user |
-| Quiet | the terminal's bright black (grey) | idle and finished items, folders, branches, labels, lines, the key hint |
+| aphelion | teal: `#26CEB4`, from the logo, on dark backgrounds; `#167969` on light ones | the word `aphelion`, the selection's mark and name, the title of the details |
+| Waiting for the user | the terminal's yellow (amber) | the `!` mark and the waiting count; on dark backgrounds also the state of an item that waits for the user |
+| Quiet | grey: the terminal's normal text colour with the faint attribute | idle and finished items in a list, folders, branches, labels, lines, the key hint |
 | Trouble | the terminal's red | a state that is wrong, such as no daemon, a stopped daemon or the hub being off |
 | Everything else | the terminal's normal colour | all other text, including a custom status |
 
-- Amber, grey and red come from the terminal's 16-colour theme, so they follow the user's theme (owner, issue #72). Only teal is a fixed colour.
-- A selected item keeps the colour of its state, so amber always means waiting.
-- Open decision 3 (issue #72, design.md OD 3): the darker teal for light backgrounds. Recommended: `#198574`, the logo's hue and saturation darkened to the first step with a contrast of 4.5:1 on white (WCAG 2, level AA for normal text).
+- Amber and red come from the terminal's 16-colour theme and grey from its normal text colour, so all three follow the user's theme (owner, issue #72). Only teal is a fixed colour.
+- The state of an item that waits for the user is bold. On a light background it is not amber but keeps the normal text colour, because yellow has a contrast of only 1.8 to 2.5:1 on most light themes (owner, 2026-12-25).
+- `#167969` is the logo's hue with a lightness of 28%. It keeps a contrast of at least 4.5:1 (WCAG 2, level AA for normal text) on white, Solarized Light, Catppuccin Latte and Gruvbox Light (owner, 2026-12-25).
+- A selected item keeps the look of its state, so amber always means waiting. Its name is teal and never faint.
 - Until the terminal reports its background, it counts as dark, as `lipgloss.HasDarkBackground` does.
-- With `NO_COLOR` set, no colour is drawn and the characters are the same.
+- With `NO_COLOR` set, no colour is drawn and the characters are the same. Bold and faint are not colours and stay.
 
 ### Marks and text
 
-- Every colour sits on top of a mark or word that carries the same meaning without colour: `▸` the selection, `!` waits for the user, `? ` before a word aphelion does not know. Bold may be added on top of a mark, as on a waiting row; faint and reverse video are not used.
+- Every colour sits on top of a mark or word that carries the same meaning without colour: `▸` the selection, `!` waits for the user, `? ` before a word aphelion does not know. Bold may be added on top of a mark, as on a waiting row. Faint is the grey of the table above and has no other use. Reverse video is not used.
 - Text from sessions is cleaned of control and bidirectional characters, and measured in terminal cells (tui requirement "Text from sessions cannot control the terminal").
-- A field that does not fit is shortened with `…`: a path from the left, everything else at the right. Prose, such as a status fact, wraps instead.
-- Nothing is cut without a sign. When a side is taller than the screen, its last line is `…`.
+- A field that does not fit is shortened with `…`: a path from the left, everything else at the right. Prose, such as a status fact, and the latest action wrap instead.
+- Nothing is cut without a sign: a view shows `…` where content is hidden. It stands on the last line when the rest is below, on the first line when the rest is above, as in a list that has scrolled or in a view that opens at its end (#61), and on both when both are true.
+- The selected item of a list is always visible, also when that leaves no row for a sign.
 - Times are shown in the machine's local time zone, as `15:04` on the current day and `2 Jan 15:04` on another day, before the text they belong to. The day is read when the screen is drawn; no timer redraws it.
 - Text that comes from the daemon, such as a fact, is shown as written and never parsed (daemon requirement "Every status carries its facts").
+- A state is shown as the hub serves it. Only a word that aphelion itself defines may be written out as a fixed phrase, one phrase for each word, and only in the details: `waiting: permission` as `Waiting for your permission` and `waiting: question` as `Waiting for your answer` (owner, 2026-12-25). This changes and infers no state, so ADR 0008 holds.
 
 ### Consequences
 
 - Good, because #60, #61 and #62 get one layout, four colour roles and one set of text rules, so a new screen needs no new style decision unless it needs a new role.
 - Good, because the user's theme decides amber, grey and red, so the screen fits light, dark and custom themes, and only teal is fixed.
 - Good, because the meaning survives `NO_COLOR`, colour blindness and monochrome terminals: every colour has a mark or word under it.
-- Bad, because the theme's yellow can be weak on some light themes. The `!` mark and bold still carry the meaning.
-- Bad, because a terminal that does not report its background gets the dark-background teal on a light background; the `▸` mark still shows the selection.
-- Bad, because the layout needs two answers from the owner (Open decisions 1 and 2) before it can be built.
+- Good, because the same list works full-screen and in the narrow column of ADR 0022.
+- Bad, because there are two layouts to draw and test, and the screen changes between them at 80 columns.
+- Bad, because the theme's yellow is weak on most light themes, so `!` and the waiting count are hard to see there. The bold row still carries the meaning.
+- Bad, because a light terminal that does not report its background gets the teal for dark backgrounds, with a contrast of 1.99:1 on white. The `▸` mark has the same weak teal, so what is left to show the selection is its shape.
+- Bad, because terminals draw faint differently, and one that ignores it shows grey text as normal text. That loses the quiet look but no meaning.
 
 ### Confirmation
 
-- Golden files of the session list without colour at 80x24 and 120x36, and with colour on a dark background, on a light background and with `NO_COLOR` (issue #72, acceptance criteria).
-- Tests that amber appears only on waiting marks, counts and states, and red only on trouble states.
+- Golden files of the session list without colour at 80x24, at 120x36 and in two windows narrower than 80 columns, and with colour on a dark background, on a light background and with `NO_COLOR` (issue #72, acceptance criteria).
+- Tests that amber appears only on waiting marks, counts and, on a dark background, states, and red only on trouble states.
+- The owner's session looks at the list in real terminals, dark and light, before the pull request of #72 is merged.
 - Review of each new screen against this ADR; a screen that needs a new colour role or a new mark needs a new ADR.
 
 ## Pros and cons of the options
@@ -98,12 +109,24 @@ Chosen option: 3, C, split, because the owner chose it. The guide below is what 
 ### Layout: C, split
 
 - Good, because the list shows only marks, names and states, so a long name shortens only itself, and the details have room for whole facts.
-- Bad, because the width must be shared between two sides (Open decisions 1 and 2).
+- Bad, because the width must be shared between two sides, and a narrow terminal needs a second layout.
+
+The options for sharing the width and for a narrow terminal are in design.md of the change, OD 1 and OD 2.
 
 ### Grey: the theme's bright black, or the faint attribute
 
-- Bright black, chosen: it is the grey of the 16-colour palette and follows the theme, as the owner asked for grey.
-- Faint: it needs no colour, but some terminals ignore it, and it is not a colour, which the owner's rules name.
+- Faint, chosen by the owner on 2026-12-25: it is made from the terminal's normal text colour, so it follows every theme. Some terminals ignore it and show normal text, which is fine.
+- Bright black: it is the grey of the 16-colour palette, but themes use it for other things. In the original Solarized Dark theme it is the background colour, so the text disappears; its contrast is 1.69:1 on Nord and 2.46:1 on Catppuccin Mocha.
+
+### A waiting state on a light background: amber, or bold in the normal text colour
+
+- Bold in the normal text colour, chosen by the owner on 2026-12-25: the word the user must read stays readable, and `!` and the count keep the amber.
+- Amber: the same look as on dark backgrounds, but at 1.8 to 2.5:1 on most light themes the most important word is the hardest to read.
+
+### Teal on light backgrounds: `#167969`, or `#198574`
+
+- `#167969`, chosen by the owner on 2026-12-25: 5.29:1 on white, 4.90 on Solarized Light, 4.67 on Catppuccin Latte and 4.66 on Gruvbox Light.
+- `#198574`: the first step of the logo's hue that reaches 4.5:1 on white (4.52:1), but 4.19, 3.99 and 3.98 on the other three.
 
 ### The selected row: teal mark and name, or the whole row in teal or reverse video
 
@@ -119,13 +142,14 @@ Chosen option: 3, C, split, because the owner chose it. The guide below is what 
 ### Background unknown: dark, light, or no teal
 
 - Dark, chosen: it is lipgloss's own default, so the TUI adds no rule of its own.
-- Light: the light teal on a dark terminal is the darker colour on a dark background, which reads worse than the reverse.
+- Light: a wrong guess would cost less contrast, because `#167969` has 3.97:1 on black and `#26CEB4` only 1.99:1 on white. But the TUI would need a rule of its own against the library's default.
 - No teal until the answer: the screen would change colour shortly after it opens.
 
 ## More information
 
 - Issue #72, description and the owner's comment of 2026-12-25 with the drawing of layout C (checked 2026-12-25).
-- Change folder: `openspec/changes/72-tui-colours-layout-and-a-style-guide/design.md`, drawings A to D, "Colours", OD 1 to OD 3.
+- Change folder: `openspec/changes/72-tui-colours-layout-and-a-style-guide/design.md`, drawings A to D, "Colours", "Answered decisions" OD 1 to OD 3.
+- ADR 0022, how the list, the code and the agent share a window.
 - `charm.land/lipgloss/v2` v2.1.1, `query.go`, `HasDarkBackground` returns dark when the terminal does not answer (checked 2026-12-25).
-- WCAG 2.2, success criterion 1.4.3, contrast minimum 4.5:1 for normal text. Contrast of `#26CEB4`: 1.99:1 on white, 10.57:1 on black; of `#198574`: 4.52:1 on white (computed 2026-12-25 with the WCAG relative-luminance formula).
-- NO_COLOR, https://no-color.org: a program that sees `NO_COLOR` adds no colour.
+- WCAG 2.2, success criterion 1.4.3, contrast minimum 4.5:1 for normal text. The contrasts in this ADR are computed with the WCAG relative-luminance formula from the published colours of each theme (2026-12-25); `#26CEB4` has 10.57:1 on black. The range for yellow on light themes comes with the owner's answer; Catppuccin Latte (2.31:1) and Gruvbox Light (2.19:1) are inside it, and Solarized Light (2.98:1) is above it.
+- NO_COLOR, https://no-color.org: a program that sees `NO_COLOR` with any value that is not empty adds no colour.

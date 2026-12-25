@@ -22,8 +22,8 @@ Every feed event carries `status_facts`, the observed facts behind its status (A
 
 ## Considered options
 
-1. Each fact becomes an object `{text, at}`: `text` a plain sentence that names its source and holds no time, `at` the UTC time the source recorded, left out when there is none. The schema name stays `aphelion.session.v0`.
-2. The daemon writes local times into the strings, for example `Registry says busy since 15:17`.
+1. Each fact becomes an object `{text, at}`: `text` says the fact in plain words, names its source and holds no time, `at` the UTC time the source recorded, left out when there is none. The schema name stays `aphelion.session.v0`.
+2. The daemon writes local times into the strings, for example `Busy since 15:17 (registry)`.
 3. A new top-level field, for example `status_since`, next to the strings.
 4. Option 1 under a new schema name, `aphelion.session.v1`.
 
@@ -33,7 +33,7 @@ Chosen option: 1, because it keeps every time in UTC and machine-readable, lets 
 
 - `status_facts` is a non-empty list of objects. `text` is required. `at` is optional and in UTC RFC 3339.
 - A fact with no recorded time leaves out `at`, instead of writing a stand-in such as `unknown time`.
-- The wording of the texts is in `openspec/changes/72-tui-colours-layout-and-a-style-guide/design.md`, "Facts". The golden feed fixtures pin it.
+- A text has the useful words first and its source in brackets at the end, for example `Asked to use Bash (hook)`, `Waiting for permission prompt (registry)` or `Busy (registry)` (owner, 2026-12-25). The whole wording is in `openspec/changes/72-tui-colours-layout-and-a-style-guide/design.md`, "Status and facts". The golden feed fixtures pin it.
 - The schema name stays `aphelion.session.v0`. The daemon, the hub and the TUI ship in one binary (ADR 0002), and nothing outside it reads the feed yet.
 
 ### Consequences
@@ -42,7 +42,7 @@ Chosen option: 1, because it keeps every time in UTC and machine-readable, lets 
 - Good, because the facts carry no time zone of their own, so they stay right when the hub carries them between machines.
 - Good, because `unknown time` goes: a missing time is a missing field.
 - Bad, because it changes the shape of a field inside `v0`. A script written against the pre-alpha feed that reads facts as strings breaks; `docs/daemon.md` says so.
-- Bad, because the sentences are English prose that tests compare, so a wording change regenerates the golden fixtures.
+- Bad, because the texts are English prose that tests compare, so a wording change regenerates the golden fixtures.
 
 ### Confirmation
 
