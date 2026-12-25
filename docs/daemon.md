@@ -16,9 +16,11 @@ Log lines and errors go to stderr. If another process already listens on the hoo
 - `/proc/<pid>/stat`, to check that a registry entry's process is live (Linux only for now).
 - The hook log, `$XDG_RUNTIME_DIR/aphelion/hooks/claude-code/<sessionId>.jsonl`. The daemon writes it from hooks and never prunes it. Without `XDG_RUNTIME_DIR` it is `aphelion-<uid>/hooks/claude-code/` under the system temp directory.
 
+At start the daemon creates each folder of the hook log, from `aphelion` or `aphelion-<uid>` down, with mode 0700. If one already exists and is a symbolic link, belongs to another user or is open to group or others, the daemon refuses to start and names it, for example `aphelion: hook log directory: /tmp/aphelion-1000 is owned by user 1001, not 1000` (draft ADR 0026). Another user on the machine can create that folder under the shared temp directory first. Remove the folder, with root's help if it is not yours, or set `XDG_RUNTIME_DIR`, which a systemd login does.
+
 ## Hooks
 
-The daemon listens on `127.0.0.1:18787` with no authentication and receives Claude Code `http` hooks at `POST /hooks/claude-code` (ADR 0014). It answers every hook with an empty 200, which Claude Code reads as no decision, so a hook never changes what a session does. A request whose `Content-Type` is not `application/json`, which Claude Code always sends, gets a 415 and is not recorded, so a web page cannot post hooks without a CORS preflight. Each record keeps only the time, event, session id, tool name and notification type; tool input and prompt text are never stored.
+The daemon listens on `127.0.0.1:18787` with no authentication and receives Claude Code `http` hooks at `POST /hooks/claude-code` (ADR 0014). It answers every hook with an empty 200, which Claude Code reads as no decision, so a hook never changes what a session does. A request whose `Content-Type` is not `application/json`, which Claude Code always sends, gets a 415 and is not recorded, so a web page cannot post hooks without a CORS preflight. The one hook URL that works is `http://127.0.0.1:18787/hooks/claude-code`: a request whose `Host` is not `127.0.0.1:18787`, `localhost:18787` included, gets a 421 and is not recorded, so a web page whose name is rebound to the loopback address cannot post hooks either (draft ADR 0027). A body over 10 MB (10,485,760 bytes) gets a 413 and is not recorded. Each record keeps only the time, event, session id, tool name and notification type; tool input and prompt text are never stored.
 
 Without hooks the daemon shows what the registry and transcripts support, and a pending `AskUserQuestion` may not show as `waiting: question` (ADR 0008). aphelion does not install hooks yet; to send them, add this to `~/.claude/settings.json`:
 
@@ -40,6 +42,8 @@ When the daemon is not running, Claude Code's hook requests are refused and the 
 
 A question or permission is over at the next `PostToolUse`, `PostToolUseFailure`, `Stop` or `UserPromptSubmit` hook, or once the registry shows a newer status that is not `waiting`. The daemon sees the registry only when it takes a snapshot, so a `busy` that comes and goes between two snapshots, or before the daemon starts, clears nothing: the session keeps its question or permission until the next of those hooks or statuses.
 
+If the clock is set back during a running turn, a question or permission asked later in that turn shows only if the registry reports it, until the registry's status next changes: its hook looks older than the status that began the turn. Questions and permissions after that change show as usual.
+
 ## The feed
 
 The daemon first writes one `snapshot` event per listed session, then one event per meaningful change: `started` for a new session, `updated` for a change, `ended` when a session exits or is no longer listed. A change only to `last_activity_at` or `raw` writes nothing. Every line is one JSON object with these fields (ADR 0009); times are UTC RFC 3339:
@@ -59,6 +63,8 @@ The daemon first writes one `snapshot` event per listed session, then one event 
 | `subagents` | subagent transcripts the session has written |
 | `changed` | on `updated` and `ended`, the fields that changed |
 | `raw` | Claude Code details: entrypoint, version, file paths, tmux pane |
+
+The daemon stops at once on Ctrl-C or SIGTERM, even when the program reading stdout has stopped reading. If it was then writing a line longer than `PIPE_BUF` (4096 bytes on Linux, pipe(7)), the reader finds only the start of that line, with no newline, so a reader must skip a last line that does not end in a newline. Every earlier line is whole.
 
 Golden examples of the feed are in [testdata/feed/claude-code/](../testdata/feed/claude-code/).
 

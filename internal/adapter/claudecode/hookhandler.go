@@ -2,8 +2,11 @@ package claudecode
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"mime"
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -17,6 +20,13 @@ type hookBody struct {
 	NotificationType string `json:"notification_type"`
 }
 
+// maxHookBody is the largest hook body the receiver reads, 10 MB read as
+// 10,485,760 bytes. Owner decisions on issue #45: 10 MB, about 20 times the
+// largest tool result in 208 local transcripts, to protect the daemon's
+// memory (2026-12-24), meaning 10 << 20 bytes (OD 3 (b), 2026-12-25);
+// requirement "Hook bodies are limited in size".
+const maxHookBody = 10 << 20
+
 // hookHandler receives Claude Code http hooks and appends one record per hook
 // to the session's hook log in dir (ADR 0014). The daemon mounts it at
 // POST /hooks/claude-code.
@@ -26,7 +36,7 @@ type hookHandler struct{ dir string }
 // reads as no decision, so a hook can never change what a session does. A
 // body that is not application/json, or has no session id or event name, is a
 // client error and is not recorded (requirement "Hook receiver never makes a
-// decision"). If the record cannot be written the answer is a server error,
+// decision"), and so is a body over maxHookBody, with 413. If the record cannot be written the answer is a server error,
 // which Claude Code treats as a non-blocking hook error.
 func (h hookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// A web page can post other types here without a CORS preflight
@@ -35,8 +45,18 @@ func (h hookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "expected Content-Type application/json", http.StatusUnsupportedMediaType)
 		return
 	}
+	body := http.MaxBytesReader(w, r.Body, maxHookBody)
 	var in hookBody
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.SessionID == "" || in.HookEventName == "" {
+	err := json.NewDecoder(body).Decode(&in)
+	if err == nil {
+		// What follows the object counts towards the limit too.
+		_, err = io.Copy(io.Discard, body)
+	}
+	if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+		http.Error(w, "hook body over "+strconv.Itoa(maxHookBody)+" bytes", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if err != nil || in.SessionID == "" || in.HookEventName == "" {
 		http.Error(w, "expected a Claude Code hook JSON object with session_id and hook_event_name", http.StatusBadRequest)
 		return
 	}

@@ -65,7 +65,7 @@ func Run(ctx context.Context, c Config) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	servers := []*http.Server{{Handler: hookMux(c.Sources)}}
+	servers := []*http.Server{{Handler: hookMux(ln.Addr().String(), c.Sources)}}
 	if hb != nil {
 		servers = append(servers, &http.Server{Handler: hb.Handler()})
 	}
@@ -97,7 +97,10 @@ func Run(ctx context.Context, c Config) error {
 	case <-ctx.Done():
 		// run is not waited for: a write to a reader that has stalled never
 		// returns. A pipe takes a line of up to PIPE_BUF bytes whole or not at
-		// all, so the abandoned write leaves no partial line there.
+		// all, so the abandoned write leaves no partial line there; only a
+		// longer last line can be cut, a limit the owner accepted (OD 2 (a),
+		// issue #45; requirement "A stalled reader does not hold the daemon
+		// at exit").
 	}
 	// The hook address is freed last: closing the hub removes its socket file,
 	// which a daemon that already holds the address could have replaced.
@@ -126,13 +129,24 @@ func serve(srv *http.Server, ln net.Listener, what string, served chan<- error, 
 }
 
 // hookMux mounts the hook handler of each source that receives hooks at
-// POST /hooks/<agent> (ADR 0014).
-func hookMux(sources []session.Source) *http.ServeMux {
+// POST /hooks/<agent> (ADR 0014). It refuses a request whose Host is not
+// exactly addr, the listener's own address, so that a web page whose name is
+// rebound to the loopback address cannot post hooks (requirement "Hooks are
+// accepted only at the receiver's own address", draft ADR 0027). The answer
+// is 421 Misdirected Request, the client error for a request this server is
+// not the one to answer (RFC 9110, section 15.5.20).
+func hookMux(addr string, sources []session.Source) http.Handler {
 	mux := http.NewServeMux()
 	for _, src := range sources {
 		if r, ok := src.(session.HookReceiver); ok {
 			mux.Handle(hookRoute+r.Agent(), r.HookHandler())
 		}
 	}
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != addr {
+			http.Error(w, "expected Host "+addr, http.StatusMisdirectedRequest)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
 }

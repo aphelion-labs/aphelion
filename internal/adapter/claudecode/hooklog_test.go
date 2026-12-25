@@ -1,10 +1,12 @@
 package claudecode
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -80,7 +82,10 @@ func TestHookFactsReplay(t *testing.T) {
 // TestAppendHookRecordRoundTrip writes records with the writer and reads them
 // back with the reader.
 func TestAppendHookRecordRoundTrip(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "hooks", "claude-code")
+	dir := filepath.Join(t.TempDir(), "aphelion", "hooks", "claude-code")
+	if err := PrepareHookDir(dir); err != nil {
+		t.Fatal(err)
+	}
 	want := []hookRecord{
 		{ReceivedAt: at(t, "2026-10-17T18:11:24.68Z"), Event: "PreToolUse", SessionID: "s1", ToolName: "Bash"},
 		{ReceivedAt: at(t, "2026-10-17T18:11:30.7Z"), Event: "Notification", SessionID: "s1", NotificationType: "permission_prompt"},
@@ -121,5 +126,105 @@ func TestDefaultHookDir(t *testing.T) {
 	want := filepath.Join(os.TempDir(), "aphelion-"+strconv.Itoa(os.Getuid()), "hooks", "claude-code")
 	if got := DefaultHookDir(); got != want {
 		t.Errorf("fallback: %q, want %q", got, want)
+	}
+}
+
+// tempHookDir points the system temp directory at a new folder, unsets
+// XDG_RUNTIME_DIR, and returns the hook log directory there and its top
+// folder, aphelion-<uid>.
+func tempHookDir(t *testing.T) (dir, top string) {
+	t.Helper()
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	dir = DefaultHookDir()
+	return dir, filepath.Dir(filepath.Dir(dir))
+}
+
+// wantRefused fails unless err is the refusal that names folder.
+func wantRefused(t *testing.T, err error, folder string) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), " "+folder+" ") {
+		t.Errorf("error %v, want one that names %s", err, folder)
+	}
+}
+
+// The scenario "First start", under XDG_RUNTIME_DIR and under the temp
+// directory: every folder is created with mode 0700, and a second start
+// accepts them.
+func TestPrepareHookDirFirstStart(t *testing.T) {
+	for _, xdg := range []bool{true, false} {
+		dir, top := tempHookDir(t)
+		if xdg {
+			t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+			dir = DefaultHookDir()
+			top = filepath.Dir(filepath.Dir(dir))
+		}
+		for range 2 {
+			if err := PrepareHookDir(dir); err != nil {
+				t.Fatalf("XDG_RUNTIME_DIR set %v: %v", xdg, err)
+			}
+		}
+		for _, d := range []string{top, filepath.Dir(dir), dir} {
+			st, err := os.Lstat(d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := st.Mode(); got != fs.ModeDir|0o700 {
+				t.Errorf("%s: mode %v, want a directory with mode 0700", d, got)
+			}
+		}
+	}
+}
+
+// The scenario "Folder made by another user": the folder is this user's, so
+// it is checked as another user would see it.
+func TestPrepareHookDirOtherOwner(t *testing.T) {
+	dir, top := tempHookDir(t)
+	if err := os.Mkdir(top, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	wantRefused(t, prepareHookDir(dir, os.Getuid()+1), top)
+	if es, err := os.ReadDir(top); err != nil || len(es) != 0 {
+		t.Errorf("wrote %v into %s (%v)", es, top, err)
+	}
+}
+
+// The scenario "Folder open to others with a planted link", item 1 of issue
+// #45: the daemon refuses the folder, and the link's target is unchanged.
+func TestPrepareHookDirOpenWithLink(t *testing.T) {
+	dir, _ := tempHookDir(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "victim")
+	const content = "the victim's file\n"
+	if err := os.WriteFile(target, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, hookLogName("5b0f2c1e-8a4d-4c6b-9e21-3f7a1d2c4b55"))); err != nil {
+		t.Fatal(err)
+	}
+	wantRefused(t, PrepareHookDir(dir), dir)
+	if got, err := os.ReadFile(target); err != nil || string(got) != content {
+		t.Errorf("link target holds %q (%v), want %q", got, err, content)
+	}
+}
+
+// The scenario "Folder is a symbolic link", to a directory the user owns.
+func TestPrepareHookDirLink(t *testing.T) {
+	dir, top := tempHookDir(t)
+	owned := filepath.Join(t.TempDir(), "owned")
+	if err := os.Mkdir(owned, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(owned, top); err != nil {
+		t.Fatal(err)
+	}
+	wantRefused(t, PrepareHookDir(dir), top)
+	if es, err := os.ReadDir(owned); err != nil || len(es) != 0 {
+		t.Errorf("wrote %v through the link (%v)", es, err)
 	}
 }

@@ -230,9 +230,7 @@ func TestDaemonHubRestartDropsGoneSession(t *testing.T) {
 	claudeDir, _ := copyRecorded(t)
 	// The hook log where the daemon keeps it with XDG_RUNTIME_DIR set.
 	hookDir := filepath.Join(runtimeDir, "aphelion", "hooks", "claude-code")
-	if err := os.CopyFS(hookDir, os.DirFS(filepath.Join(recorded, "hooks"))); err != nil {
-		t.Fatal(err)
-	}
+	copyHooks(t, hookDir)
 	runtimeBefore, claudeBefore := files(t, runtimeDir), files(t, claudeDir)
 
 	_, done, sock := startHub(t, claudeDir, hookDir, runtimeDir, recordedSessions)

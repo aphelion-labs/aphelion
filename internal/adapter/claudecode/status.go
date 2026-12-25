@@ -98,33 +98,38 @@ func statusOf(e registryEntry, question *toolCall, h hookFacts) (string, []sessi
 	}
 }
 
-// clearedAt is when the newest registry status seen that is not waiting
-// began, in unix ms: the one in e, or else the one remembered in prev, the
-// session's entry at the last snapshot. Facts older than it stay cleared when
-// the registry says waiting again (requirement "Waiting facts are cleared by
-// later observations"). A status that came and went between two snapshots was
-// never seen, so it clears nothing.
+// clearedAt is when the last registry status seen that is not waiting began,
+// in unix ms: the one in e, or else the one remembered in prev, the session's
+// entry at the last snapshot. Facts older than it stay cleared when the
+// registry says waiting again (requirement "Waiting facts are cleared by later
+// observations"). It is the last one seen, not the one with the latest time,
+// so a clock stepped back clears only until the next status change (owner
+// decision, 2026-12-25, issue #45). A status that came and went between two
+// snapshots was never seen, so it clears nothing.
 func clearedAt(prev, e registryEntry) int64 {
 	if e.Status == registryWaiting {
 		return prev.ClearedAt
 	}
-	return max(prev.ClearedAt, e.StatusUpdatedAt)
+	return e.StatusUpdatedAt
 }
 
 // exitedStatus is the status of a session with no live registry entry
 // (requirement "Exited sessions stay listed for a retention window"), with a
 // registry and a transcript fact (requirement "Every status carries its
-// facts", scenario "Exited event"). e is the session's registry entry, still
-// on disk when present is true, or the last one seen live, or nil if none was
-// seen; written is when the transcript was last written, or zero if there is
-// none.
-func exitedStatus(e *registryEntry, present bool, written time.Time) (string, []session.Fact) {
+// facts", scenarios "Exited event" and "Entry now names another session"). e
+// is the session's registry entry, still on disk when present is true, or the
+// last one seen live, or nil if none was seen; renamed is true when that
+// process's entry on disk now names another session; written is when the
+// transcript was last written, or zero if there is none.
+func exitedStatus(e *registryEntry, present, renamed bool, written time.Time) (string, []session.Fact) {
 	var reg session.Fact
 	switch {
 	case e == nil:
 		reg = fact("No entry for this session", sourceRegistry, time.Time{})
 	case present:
 		reg = fact(fmt.Sprintf("Process %d is not live", e.PID), sourceRegistry, time.Time{})
+	case renamed:
+		reg = fact(fmt.Sprintf("Entry for process %d now names another session", e.PID), sourceRegistry, time.Time{})
 	default:
 		reg = fact(fmt.Sprintf("Entry for process %d was removed", e.PID), sourceRegistry, time.Time{})
 	}

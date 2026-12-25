@@ -137,6 +137,11 @@ func runDaemon(ctx context.Context, args []string, stdout io.Writer, env daemonE
 		cmd.Usage()
 		return errors.New("daemon takes no arguments")
 	}
+	// The hook log directory is checked before anything is served
+	// (requirement "Hook log directory is private to the user").
+	if err := claudecode.PrepareHookDir(env.hookDir); err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	src := claudecode.NewSource(os.DirFS(env.claudeDir), env.claudeDir, env.proc, env.hookDir)

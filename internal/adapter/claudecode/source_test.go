@@ -3,6 +3,7 @@ package claudecode
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"net/http"
@@ -137,8 +138,9 @@ func TestSnapshotAfterRetention(t *testing.T) {
 }
 
 // TestSnapshotProcessExits is the scenario "Process exits": a live session's
-// registry entry disappears, it is listed as exited with one ended event, and
-// once the window passes it is dropped with no further event. An unregistered
+// registry entry disappears, it is listed as exited with one ended event and
+// no other event on every snapshot to the end of the window, and once the
+// window passes it is dropped with no further event. An unregistered
 // session is reported once as ended.
 func TestSnapshotProcessExits(t *testing.T) {
 	s, m := recordedSource(t, testHookDir)
@@ -156,6 +158,18 @@ func TestSnapshotProcessExits(t *testing.T) {
 	}
 	if evs[0].Name != "perm-demo" || evs[0].PID != 4266 {
 		t.Errorf("exited session lost its registry identity: %+v", evs[0])
+	}
+
+	// The window ends exitedRetention after testWritten; that instant is
+	// still inside it.
+	for now := at(t, testWithin); !now.After(at(t, testWritten).Add(exitedRetention)); now = now.Add(time.Second) {
+		list := s.mustSnapshot(t, now.Format(time.RFC3339))
+		if evs := d.Next(list, now); len(evs) != 0 {
+			t.Fatalf("at %s: events %+v", now, evs)
+		}
+		if !slices.ContainsFunc(list, func(s session.Session) bool { return s.ID == idPerm }) {
+			t.Fatalf("at %s: no longer listed", now)
+		}
 	}
 
 	list = s.mustSnapshot(t, testAfter)
@@ -176,7 +190,9 @@ func TestSnapshotReadErrorIsNoExit(t *testing.T) {
 		{name: "registry", claude: "sessions"},
 		{name: "one entry", claude: "sessions/4266.json"},
 		{name: "projects", claude: "projects"},
-		{name: "one project", claude: "projects/-home-dev-work-crashed"},
+		// A folder hides its own exited sessions (TestSnapshotSkipsBrokenProject),
+		// so this one holds only a live session's transcript.
+		{name: "one project", claude: "projects/-home-dev-work-perm-demo"},
 		{name: "process", proc: "4266/stat"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -204,6 +220,60 @@ func TestSnapshotReadErrorIsNoExit(t *testing.T) {
 	}
 }
 
+// unreadableProc makes the Source read /proc through a failFS, which fails
+// what its broken names, and records what the Source logs.
+func unreadableProc(t *testing.T, s *Source) (*failFS, *[]string) {
+	t.Helper()
+	proc := &failFS{FS: s.proc, err: errors.New("too many open files")}
+	s.proc = proc
+	var logged []string
+	s.logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	return proc, &logged
+}
+
+// TestSnapshotUnreadableProcess is the scenarios "Unreadable process" and
+// "Unreadable process does not stop the feed": a live session whose stat
+// stays unreadable stays live and is logged, and another session's changes
+// are still written.
+func TestSnapshotUnreadableProcess(t *testing.T) {
+	s, m := recordedSource(t, testHookDir)
+	proc, logged := unreadableProc(t, s)
+	d := feed.Differ{Machine: "test"}
+	d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin))
+
+	proc.broken = "4266/stat"
+	for i, status := range []string{registryIdle, registryBusy, registryIdle} {
+		setRegistry(t, m, "sessions/4301.json", map[string]any{"status": status})
+		list := s.mustSnapshot(t, testWithin)
+		evs := d.Next(list, at(t, testWithin))
+		if len(evs) != 1 || evs[0].SessionID != idWorker || evs[0].Type != feed.TypeUpdated {
+			t.Errorf("snapshot %d: events %+v", i, evs)
+		}
+		if i := slices.IndexFunc(list, func(s session.Session) bool { return s.ID == idPerm }); i < 0 || !list[i].Live {
+			t.Errorf("snapshot %d: unreadable session not listed live", i)
+		}
+	}
+	if len(*logged) == 0 || !strings.Contains((*logged)[0], "4266/stat") {
+		t.Errorf("logged %q", *logged)
+	}
+}
+
+// TestSnapshotUnreadableProcessNeverSeenLive is the scenario "Unreadable
+// process never seen live": an entry whose stat cannot be read from the first
+// snapshot is not listed, not even as exited, until it can be read.
+func TestSnapshotUnreadableProcessNeverSeenLive(t *testing.T) {
+	s, _ := recordedSource(t, testHookDir)
+	proc, _ := unreadableProc(t, s)
+	proc.broken = "4266/stat"
+	if got, ok := snapshot(t, s, testWithin)[idPerm]; ok {
+		t.Errorf("listed while unreadable: %q %v", got.Status, got.StatusFacts)
+	}
+	proc.broken = ""
+	if got := snapshot(t, s, testWithin)[idPerm]; !got.Live {
+		t.Errorf("readable again: %q, want live", got.Status)
+	}
+}
+
 // TestSnapshotSkipsForbiddenProject: a project folder of another user hides
 // only its own sessions.
 func TestSnapshotSkipsForbiddenProject(t *testing.T) {
@@ -211,6 +281,32 @@ func TestSnapshotSkipsForbiddenProject(t *testing.T) {
 	s := NewSource(claude, testDir, loadMapFS(t, "testdata/proc"), testHookDir)
 	if got := statuses(snapshot(t, s, testAfter)); !maps.Equal(got, liveStatuses) {
 		t.Errorf("statuses\n got %v\nwant %v", got, liveStatuses)
+	}
+}
+
+// TestSnapshotSkipsBrokenProject is the scenario "Project folder with a
+// lasting read error": the folder hides only its own sessions, the others'
+// changes are written, and the error is logged.
+func TestSnapshotSkipsBrokenProject(t *testing.T) {
+	s, m := recordedSource(t, testHookDir)
+	const broken = "projects/-home-dev-work-crashed"
+	s.claude = &failFS{FS: m, broken: broken, err: errors.New("input/output error")}
+	var logged []string
+	s.logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	d := feed.Differ{Machine: "test"}
+
+	d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin))
+	want := maps.Clone(liveStatuses)
+	want[idReused], want[idUnregistered] = session.StatusExited, session.StatusExited
+	if got := statuses(snapshot(t, s, testWithin)); !maps.Equal(got, want) {
+		t.Errorf("statuses\n got %v\nwant %v", got, want)
+	}
+	setRegistry(t, m, "sessions/4301.json", map[string]any{"status": registryIdle})
+	if evs := d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin)); len(evs) != 1 || evs[0].SessionID != idWorker {
+		t.Errorf("events %+v", evs)
+	}
+	if len(logged) == 0 || !strings.Contains(logged[0], broken) {
+		t.Errorf("logged %q", logged)
 	}
 }
 
@@ -316,6 +412,31 @@ func TestSnapshotClearedFactStaysCleared(t *testing.T) {
 	}
 }
 
+// TestSnapshotClockSteppedBack is the scenario "Clock stepped back": a
+// question asked after the status that followed the step is open, though an
+// earlier status carries a later time.
+func TestSnapshotClockSteppedBack(t *testing.T) {
+	hookDir := t.TempDir()
+	s, m := recordedSource(t, hookDir)
+	registry := func(status, hms string) {
+		t.Helper()
+		setRegistry(t, m, "sessions/4301.json", map[string]any{
+			"status": status, "statusUpdatedAt": at(t, "2026-10-17T"+hms+"Z").UnixMilli(),
+		})
+		snapshot(t, s, testWithin)
+	}
+	registry(registryIdle, "15:00:00")
+	registry(registryBusy, "14:05:00")
+	r := hook(t, "14:06:00", hookPreToolUse, askUserQuestionTool, "")
+	r.SessionID = idWorker
+	if err := appendHookRecord(hookDir, r); err != nil {
+		t.Fatal(err)
+	}
+	if got := snapshot(t, s, testWithin)[idWorker]; got.Status != session.StatusWaitingQuestion {
+		t.Errorf("status %q (facts %q), want %q", got.Status, got.StatusFacts, session.StatusWaitingQuestion)
+	}
+}
+
 // TestSnapshotExitAfterRetention: a session that exits when its transcript was
 // last written before the retention window, or never, is listed once as exited
 // with its registry and transcript facts, and then dropped.
@@ -372,6 +493,32 @@ func TestSnapshotExitAfterRetention(t *testing.T) {
 			}
 			if slices.ContainsFunc(list, func(s session.Session) bool { return s.ID == idPerm }) {
 				t.Error("still listed after the ended event")
+			}
+		})
+	}
+}
+
+// TestSnapshotEntryNamesAnotherSession is the scenario "Entry now names
+// another session": Claude Code gives a live process a new session id, for
+// example on /clear, and the old session ends saying so, inside the retention
+// window and after it.
+func TestSnapshotEntryNamesAnotherSession(t *testing.T) {
+	const idNew = "0d5e7f39-2c8a-4b16-9e43-7a1f6c2d8b05"
+	for _, now := range []string{testWithin, testAfter} {
+		t.Run(now, func(t *testing.T) {
+			s, m := recordedSource(t, testHookDir)
+			d := feed.Differ{Machine: "test"}
+			d.Next(s.mustSnapshot(t, now), at(t, now))
+
+			setRegistry(t, m, "sessions/4266.json", map[string]any{"sessionId": idNew})
+			evs := d.Next(s.mustSnapshot(t, now), at(t, now))
+			i := slices.IndexFunc(evs, func(ev feed.Event) bool { return ev.SessionID == idPerm })
+			if i < 0 || evs[i].Type != feed.TypeEnded {
+				t.Fatalf("events %+v", evs)
+			}
+			want := []session.Fact{{Text: "Entry for process 4266 now names another session (registry)"}, lastWritten(t)}
+			if !slices.EqualFunc(evs[i].StatusFacts, want, session.Fact.Equal) {
+				t.Errorf("facts\n got %v\nwant %v", evs[i].StatusFacts, want)
 			}
 		})
 	}

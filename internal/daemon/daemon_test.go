@@ -258,12 +258,79 @@ func (r *receiverSource) HookHandler() http.Handler {
 	})
 }
 
+// hookServer serves the hook routes of sources on a test listener, checking
+// Host against the address it listens on, as Run does.
+func hookServer(t *testing.T, sources ...session.Source) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(nil)
+	srv.Config.Handler = hookMux(srv.Listener.Addr().String(), sources)
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// Only a hook addressed to the listener's own address reaches its handler;
+// any other Host gets a client error and nothing is recorded, even with a
+// matching Origin (requirement "Hooks are accepted only at the receiver's own
+// address", scenarios "DNS rebinding", "Host names localhost" and "Own
+// address").
+func TestHookHostMustBeListenerAddr(t *testing.T) {
+	src := &receiverSource{agent: "claude-code", got: make(chan string, 1)}
+	srv := hookServer(t, src)
+	own := srv.Listener.Addr().String()
+	_, port, err := net.SplitHostPort(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const body = `{"session_id":"s1","hook_event_name":"Stop"}`
+	for _, c := range []struct {
+		host, origin string
+		accepted     bool
+	}{
+		{"attacker.example:" + port, "http://attacker.example:" + port, false},
+		{"localhost:" + port, "", false},
+		{own, "", true},
+	} {
+		req, err := http.NewRequest(http.MethodPost, srv.URL+"/hooks/claude-code", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = c.host
+		req.Header.Set("Content-Type", "application/json")
+		if c.origin != "" {
+			req.Header.Set("Origin", c.origin)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if c.accepted {
+			if resp.StatusCode/100 != 2 {
+				t.Errorf("Host %s: %d, want a 2xx", c.host, resp.StatusCode)
+			}
+			if got := receive(t, src.got, "hook body"); got != body {
+				t.Errorf("Host %s: handler got %q, want %q", c.host, got, body)
+			}
+			continue
+		}
+		if resp.StatusCode/100 != 4 {
+			t.Errorf("Host %s: %d, want a client error", c.host, resp.StatusCode)
+		}
+		// The handler records before it answers, so it would have sent by now.
+		select {
+		case got := <-src.got:
+			t.Errorf("Host %s: handler got %q, want nothing", c.host, got)
+		default:
+		}
+	}
+}
+
 // Each hook receiver is mounted at POST /hooks/<agent> (ADR 0014), and the
 // answer is an empty 2xx (requirement "Hook receiver never makes a decision").
 func TestHookRoute(t *testing.T) {
 	src := &receiverSource{agent: "claude-code", got: make(chan string, 1)}
-	srv := httptest.NewServer(hookMux([]session.Source{src, &fakeSource{}}))
-	defer srv.Close()
+	srv := hookServer(t, src, &fakeSource{})
 
 	body := `{"session_id":"s1","hook_event_name":"Stop"}`
 	resp, err := http.Post(srv.URL+"/hooks/claude-code", "application/json", strings.NewReader(body))

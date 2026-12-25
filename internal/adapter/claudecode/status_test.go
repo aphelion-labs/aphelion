@@ -298,19 +298,20 @@ func TestExitedStatus(t *testing.T) {
 	e := &registryEntry{PID: 4410}
 	wroteFact := fct(t, "Last written (transcript)", "18:11:40")
 	for _, c := range []struct {
-		e       *registryEntry
-		present bool
-		written time.Time
-		want    []session.Fact
+		e                *registryEntry
+		present, renamed bool
+		written          time.Time
+		want             []session.Fact
 	}{
-		{nil, false, written, []session.Fact{fct(t, "No entry for this session (registry)", ""), wroteFact}},
-		{e, true, written, []session.Fact{fct(t, "Process 4410 is not live (registry)", ""), wroteFact}},
-		{e, false, written, []session.Fact{fct(t, "Entry for process 4410 was removed (registry)", ""), wroteFact}},
-		{e, false, time.Time{}, []session.Fact{
+		{nil, false, false, written, []session.Fact{fct(t, "No entry for this session (registry)", ""), wroteFact}},
+		{e, true, false, written, []session.Fact{fct(t, "Process 4410 is not live (registry)", ""), wroteFact}},
+		{e, false, false, written, []session.Fact{fct(t, "Entry for process 4410 was removed (registry)", ""), wroteFact}},
+		{e, false, true, written, []session.Fact{fct(t, "Entry for process 4410 now names another session (registry)", ""), wroteFact}},
+		{e, false, false, time.Time{}, []session.Fact{
 			fct(t, "Entry for process 4410 was removed (registry)", ""), fct(t, "None found (transcript)", ""),
 		}},
 	} {
-		status, facts := exitedStatus(c.e, c.present, c.written)
+		status, facts := exitedStatus(c.e, c.present, c.renamed, c.written)
 		if status != session.StatusExited || !slices.EqualFunc(facts, c.want, session.Fact.Equal) {
 			t.Errorf("got %q %v, want exited %v", status, facts, c.want)
 		}

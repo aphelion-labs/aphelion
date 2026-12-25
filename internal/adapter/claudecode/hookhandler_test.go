@@ -90,6 +90,60 @@ func TestHookHandlerPermissionRequest(t *testing.T) {
 	}
 }
 
+// paddedHook is a valid Stop hook for s1 of exactly size bytes, padded with
+// tool input.
+func paddedHook(size int) string {
+	const prefix, suffix = `{"session_id":"s1","hook_event_name":"Stop","tool_input":"`, `"}`
+	return prefix + strings.Repeat("x", size-len(prefix)-len(suffix)) + suffix
+}
+
+// A body over maxHookBody, within the object or after it, gets 413 and is not
+// recorded, and the next hook is answered; one of exactly maxHookBody bytes is
+// recorded (requirement "Hook bodies are limited in size", scenarios "Body
+// over the limit" and "Large body within the limit").
+func TestHookHandlerBodyLimit(t *testing.T) {
+	dir := t.TempDir()
+	h := hookHandler{dir: dir}
+	for _, body := range []string{
+		paddedHook(maxHookBody + 1),
+		`{"session_id":"s1","hook_event_name":"Stop"}` + strings.Repeat(" ", maxHookBody),
+	} {
+		if w := postHook(t, h, body); w.Code != http.StatusRequestEntityTooLarge {
+			t.Errorf("body of %d bytes: answer %d, want 413", len(body), w.Code)
+		}
+	}
+	if es, _ := os.ReadDir(dir); len(es) != 0 {
+		t.Errorf("recorded %v", es)
+	}
+	if w := postHook(t, h, paddedHook(maxHookBody)); w.Code != http.StatusOK {
+		t.Errorf("body of exactly %d bytes: answer %d, want 200", maxHookBody, w.Code)
+	}
+	if got := readHookLog(os.DirFS(dir), "s1"); len(got) != 1 || got[0].Event != "Stop" {
+		t.Errorf("records %+v, want the one Stop", got)
+	}
+}
+
+// A hook whose log cannot be written gets 500, and the next hook is answered
+// and recorded (scenario "Hook log cannot be written").
+func TestHookHandlerLogNotWritable(t *testing.T) {
+	dir := t.TempDir()
+	// A folder where s1's log would be: no user, not even root, can open it
+	// for writing.
+	if err := os.Mkdir(filepath.Join(dir, hookLogName("s1")), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h := hookHandler{dir: dir}
+	if w := postHook(t, h, `{"session_id":"s1","hook_event_name":"Stop"}`); w.Code != http.StatusInternalServerError {
+		t.Errorf("answer %d, want 500", w.Code)
+	}
+	if w := postHook(t, h, `{"session_id":"s2","hook_event_name":"Stop"}`); w.Code != http.StatusOK {
+		t.Errorf("next hook: answer %d, want 200", w.Code)
+	}
+	if got := readHookLog(os.DirFS(dir), "s2"); len(got) != 1 {
+		t.Errorf("next hook: records %+v, want one", got)
+	}
+}
+
 // TestHookHandlerRejectsMalformed is the scenario "Malformed hook body".
 func TestHookHandlerRejectsMalformed(t *testing.T) {
 	dir := t.TempDir()
