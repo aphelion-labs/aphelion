@@ -20,6 +20,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -104,6 +105,24 @@ func TestDaemonHubServesFeed(t *testing.T) {
 			t.Errorf("session %s:\nhub    %v\nstdout %v", id, s, last[id])
 		}
 	}
+}
+
+// With neither tmux nor nvim on PATH, the daemon starts and serves its
+// sessions on the hub's socket (requirement "The window needs tmux and
+// Neovim", scenario "The daemon needs neither"; task 2.2).
+func TestDaemonNeedsNeitherTmuxNorNeovim(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	for _, p := range []string{"tmux", "nvim"} {
+		if _, err := exec.LookPath(p); err == nil {
+			t.Fatalf("%s is still on PATH", p)
+		}
+	}
+	claudeDir, hookDir := copyRecorded(t)
+	_, done, sock := startHub(t, claudeDir, hookDir, t.TempDir(), t.TempDir(), recordedSessions)
+	if got := fetchHub(t, sock); len(got) != recordedSessions {
+		t.Errorf("hub serves %d sessions, want %d", len(got), recordedSessions)
+	}
+	interrupt(t, done)
 }
 
 // Without XDG_RUNTIME_DIR the daemon logs that the hub is off, writes the
