@@ -79,10 +79,21 @@ fake_claude() {
       # Never exits on its own: the cases that use it set a time limit far
       # below $hang_seconds.
       hang) sleep "$hang_seconds" ;;
-      # Also ignores the request to stop; sleep inherits the ignored signal.
-      # exec, because uutils timeout sends the later SIGKILL to claude only,
-      # not its process group, and a child sleep would outlive the case.
-      hang-ignoring-term) trap '' TERM; exec sleep "$hang_seconds" ;;
+      # Also ignores the request to stop, and so does its child, which inherits
+      # the ignored signal. uutils timeout force-kills only claude.
+      hang-ignoring-term)
+        trap '' TERM
+        sleep "$hang_seconds" &
+        echo "$!" >"$CASE_DIR/child"
+        wait ;;
+      # Ctrl-C in the driver's terminal: it goes to the driver's process group.
+      # What claude starts must still see such a signal: bash cannot trap one that
+      # was ignored when it started, so this very test would fail in a run.
+      ctrl-c)
+        [ "$((0x$(awk '/^SigIgn/ { print $2 }' "/proc/$$/status") & 1 << (2 - 1)))" -eq 0 ] \
+          || { echo "fake claude: started with SIGINT ignored" >&2; exit 1; }
+        read -r _ _ _ _ group _ <"/proc/$(jq -r .pid "$CASE_DIR/clone/.git/aphelion/$issue.json")/stat"
+        kill -INT -- "-$group" ;;
       # Killed from outside, as an out-of-memory kill would be.
       killed) kill -KILL "$$" ;;
       *) echo "fake claude: unknown step $step" >&2; exit 1 ;;
@@ -160,12 +171,19 @@ run_case() {
   echo '["type:fix", "status:in-progress"]' >"$CASE_DIR/labels.json"
   : >"$CASE_DIR/comments"
 
-  drive "$mode" "$agent" >"$CASE_DIR/log" 2>&1 || rc=$?
+  # In a process group of its own, as pickup.sh and a terminal both start it.
+  set -m
+  drive "$mode" "$agent" >"$CASE_DIR/log" 2>&1 </dev/null &
+  set +m
+  wait "$!" || rc=$?
   got="exit $rc, state $(jq -r .status "$clone/.git/aphelion/$issue.json")"
   got="$got, labels $(jq -r 'map(select(startswith("status:"))) | join(" ")' "$CASE_DIR/labels.json")"
   got="$got, comments $(grep -c . "$CASE_DIR/comments" || true)"
   if [ -n "${8:-}" ] && grep -qE "$8" "$CASE_DIR/comments"; then
     got="$got, a comment matches $8"
+  fi
+  if [ -f "$CASE_DIR/child" ] && kill -KILL "$(cat "$CASE_DIR/child")" 2>/dev/null; then
+    got="$got, a process was left behind"
   fi
   if [ "$got" = "$want" ]; then
     echo "ok: $name"
@@ -199,6 +217,9 @@ APHELION_MAX_RUNTIME=$test_limit run_case "apply force-killed after the grace pe
   "time limit of $test_limit.*force-killed $test_grace later.*Worktree left for inspection: \`[^\`]*/\.worktrees/$issue-fix-it\`"
 run_case "apply killed before the time limit" \
   apply "killed" 1 failed status:blocked 1 "claude exited with status 137"
+# The limit only ends the case if Ctrl-C does not.
+APHELION_MAX_RUNTIME=5s run_case "apply stopped with Ctrl-C" \
+  apply "commit ctrl-c hang" 1 failed status:blocked 1 "stopped by a signal"
 run_case "propose done with a draft PR" \
   propose "commit push draft-pr label:spec-review" 0 succeeded status:spec-review 0
 run_case "propose blocked by the agent, no PR" \

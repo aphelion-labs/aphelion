@@ -23,7 +23,8 @@
 #   blocked    the agent labelled the issue status:blocked (its own comment says
 #              why, so the driver adds none), an apply left its PR a draft or
 #              without a new commit, or the run reached its time limit.
-#   failed     anything else, such as a claude error or a rebase conflict.
+#   failed     anything else, such as a claude error, a rebase conflict or
+#              Ctrl-C, which stops claude too.
 # Each end leaves exactly one status:* label on the issue.
 #
 # Environment:
@@ -36,9 +37,10 @@
 #                             an optional s, m, h or d suffix; default 4h (owner
 #                             decision, issue #66). At the limit claude is asked
 #                             to stop (SIGTERM) and force-killed 3m later
-#                             (kill_after below) if still running; the run then ends blocked.
+#                             (kill_after below) if still running, with the
+#                             processes it started; the run then ends blocked.
 #                             Processes that started their own session survive.
-#   APHELION_SKILL_NS      namespace of the skills plugin; default
+#   APHELION_SKILL_NS       namespace of the skills plugin; default
 #                             "aphelion-sdlc:", the plugin .claude/settings.json
 #                             enables. Plugin skills are invoked as
 #                             /<plugin>:<skill> (local/github-actions.md).
@@ -260,9 +262,23 @@ fi
 log "running claude ($model) in $worktree, time limit $max_runtime"
 set +e
 SECONDS=0
-(cd "$worktree" && timeout --kill-after="$kill_after" "$max_runtime" claude "${args[@]}") \
-  >"$run_dir/result.json" 2>"$run_dir/stderr.log"
-rc=$?
+# timeout moves claude to a process group of its own, which Ctrl-C and a closed
+# terminal do not reach. So it runs in the background, and a signal to this
+# script is passed on as a request to stop. set -m, or bash would start it with
+# SIGINT ignored, and so everything claude runs.
+set -m
+(cd "$worktree" && exec timeout --kill-after="$kill_after" "$max_runtime" claude "${args[@]}") \
+  >"$run_dir/result.json" 2>"$run_dir/stderr.log" </dev/null &
+claude_pid=$! stopped=0
+set +m
+trap 'stopped=1; kill -TERM "$claude_pid" 2>/dev/null' INT TERM HUP
+# A signal ends wait early, so wait until the process is really gone.
+while :; do
+  wait "$claude_pid"
+  rc=$?
+  kill -0 "$claude_pid" 2>/dev/null || break
+done
+trap - INT TERM HUP
 elapsed=$SECONDS
 set -e
 
@@ -270,6 +286,13 @@ result=$(jq -r '.result // empty' "$run_dir/result.json" 2>/dev/null || cat "$ru
 is_error=$(jq -r '.is_error // false' "$run_dir/result.json" 2>/dev/null || echo true)
 cost=$(jq -r '.total_cost_usd // empty' "$run_dir/result.json" 2>/dev/null || true)
 set_state "$(jq -n --argjson rc "$rc" --arg c "$cost" '{exit_code: $rc, cost_usd: $c}')"
+
+if [ "$stopped" -eq 1 ] || [ "$elapsed" -ge "$max_runtime_s" ]; then
+  # uutils timeout force-kills only claude. End what is left of its process
+  # group, which has timeout's pid, before the worktree is used again.
+  kill -KILL -- "-$claude_pid" 2>/dev/null || true
+fi
+[ "$stopped" -eq 0 ] || block "the run was stopped by a signal" "$result"
 
 # timeout(1) exits 124 when claude stopped when asked and 137 (128 + SIGKILL)
 # when it was force-killed. An out-of-memory kill also gives 137, so only a run
