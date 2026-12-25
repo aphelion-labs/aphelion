@@ -1,0 +1,76 @@
+package window
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// fakeProgram writes a program name into dir that prints out, as `tmux -V`
+// or `nvim --version` would.
+func fakeProgram(t *testing.T, dir, name, out string) {
+	t.Helper()
+	script := "#!/bin/sh\nprintf '%s\\n' '" + out + "'\n"
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The check takes each program at the version of draft ADR 0025 and refuses
+// it one version below, naming the program, what it found and what it
+// needs; a missing program is named as not on PATH (requirement "The window
+// needs tmux and Neovim"; draft ADR 0025, Confirmation).
+func TestCheckPrograms(t *testing.T) {
+	const (
+		tmuxOK = "tmux 3.1"
+		nvimOK = "NVIM v0.7.0"
+	)
+	for _, c := range []struct {
+		name       string
+		tmux, nvim string // what each prints; "" leaves it off PATH
+		want       []string
+		notWant    []string
+	}{
+		{name: "both at the minimum", tmux: tmuxOK, nvim: nvimOK},
+		{name: "newer, with suffixes", tmux: "tmux 3.1c", nvim: "NVIM v0.11.6"},
+		{name: "a tmux built from git", tmux: "tmux next-3.7", nvim: nvimOK},
+		{name: "tmux just below", tmux: "tmux 3.0a", nvim: nvimOK, want: []string{"tmux 3.1 or newer: found tmux 3.0a"}, notWant: []string{"Neovim"}},
+		{name: "nvim just below", tmux: tmuxOK, nvim: "NVIM v0.6.1", want: []string{"Neovim (nvim) 0.7.0 or newer: found NVIM v0.6.1"}, notWant: []string{"tmux 3.1"}},
+		{name: "no tmux", nvim: nvimOK, want: []string{"tmux 3.1 or newer: not found on PATH"}, notWant: []string{"Neovim"}},
+		{name: "no nvim", tmux: tmuxOK, want: []string{"Neovim (nvim) 0.7.0 or newer: not found on PATH"}, notWant: []string{"tmux 3.1"}},
+		{name: "neither", want: []string{"tmux 3.1 or newer: not found", "Neovim (nvim) 0.7.0 or newer: not found"}},
+		{name: "no version", tmux: "tmux master", nvim: nvimOK, want: []string{`cannot tell its version from "tmux master"`}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if c.tmux != "" {
+				fakeProgram(t, dir, "tmux", c.tmux)
+			}
+			if c.nvim != "" {
+				fakeProgram(t, dir, "nvim", c.nvim)
+			}
+			t.Setenv("PATH", dir)
+			err := New(t.TempDir()).CheckPrograms()
+			if c.want == nil {
+				if err != nil {
+					t.Fatalf("check refused: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("check passed, want an error")
+			}
+			for _, w := range c.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("error %q does not say %q", err, w)
+				}
+			}
+			for _, w := range c.notWant {
+				if strings.Contains(err.Error(), w) {
+					t.Errorf("error %q names %q, which is fine", err, w)
+				}
+			}
+		})
+	}
+}
