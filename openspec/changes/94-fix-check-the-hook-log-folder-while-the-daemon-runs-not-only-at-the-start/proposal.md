@@ -24,7 +24,7 @@ None.
 
 ### Modified Capabilities
 
-- `daemon`: the requirement "Hook log directory is private to the user" says the folder is opened once and checked before each use, with the scenario "Folder replaced while the daemon runs"; "Read errors do not end a session" says an unreadable project folder keeps the sessions it listed, with the scenario "Project folder unreadable for a moment".
+- `daemon`: the new requirement "Hook logs go only through the folder that was checked" says the folder is opened once and checked before each use, with the scenario "Folder replaced while the daemon runs"; the new requirement "An unreadable project folder keeps its sessions" has the scenario "Project folder unreadable for a moment"; "Read errors do not end a session" no longer says that such a folder hides its sessions.
 
 ## Impact
 

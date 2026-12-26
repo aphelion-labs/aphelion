@@ -115,8 +115,8 @@ func (s *Source) baseWatch() []string {
 // the sessions behind them would look ended; a process or a project folder
 // that cannot be read is logged and changes only its own sessions
 // (requirement "Read errors do not end a session"). It also fails if the hook
-// log directory is no longer private (requirement "Hook log directory is
-// private to the user").
+// log directory is no longer private (requirement "Hook logs go only through
+// the folder that was checked").
 func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -186,7 +186,7 @@ func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 		// those it listed at the last snapshot: they stay listed by their
 		// transcripts as last read until the window passes, so that one that
 		// ended is not reported as ended again once the folder can be read
-		// (requirement "Read errors do not end a session").
+		// (requirement "An unreadable project folder keeps its sessions").
 		files, err := readDir(s.claude, dir)
 		if err != nil {
 			s.logf("claude-code: %v", err)
