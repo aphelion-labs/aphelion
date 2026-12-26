@@ -77,15 +77,13 @@ func (k *KB) Link(ctx context.Context, req LinkRequest) (LinkResult, error) {
 			return invalid("%s cannot be linked to itself. Nothing was saved.", from.ID)
 		}
 		if label == Replaces {
-			reopened, err := closeBy(ctx, tx, sc, st, &dst, &from)
-			if err != nil {
+			if err := closeBy(ctx, tx, sc, st, &dst, &from); err != nil {
 				return err
 			}
 			c, err := closedNode(ctx, tx, sc, dst.key)
 			if err != nil {
 				return err
 			}
-			c.Reopened = reopened
 			res.Closed, dst = &c, c.Node
 		} else {
 			if err := addLink(ctx, tx, st, &from, label, &dst); err != nil {
@@ -225,52 +223,44 @@ func (k *KB) Supersede(ctx context.Context, req SupersedeRequest) (Closed, error
 		if err != nil {
 			return err
 		}
-		reopened, err := closeBy(ctx, tx, sc, st, &old, &nw)
-		if err != nil {
+		if err := closeBy(ctx, tx, sc, st, &old, &nw); err != nil {
 			return err
 		}
 		res, err = closedNode(ctx, tx, sc, old.key)
-		res.Reopened = reopened
 		return err
 	})
 	return res, err
 }
 
-// closeBy closes the active decision or note old, which the active node nw
-// replaces (requirement "Supersede closes the old node"; design.md of change
-// 106, D1). Its expired_at becomes the time of the call (D6), and its
-// valid_to the first that applies: its own valid_from if it starts after the
-// call, so that a plan changed before it began never holds (D3); nw's
-// valid_from if that is later than old's, so that old stays in force until nw
-// starts (draft ADR 0045); else the time of the call, so that no interval
-// ends before it starts. It adds the link nw replaces old, and returns the
-// nodes that closing old reopened.
-func closeBy(ctx context.Context, tx *sql.Tx, sc scope, st stamp, old, nw *Node) ([]Summary, error) {
+// closeBy closes the decision or note old, which nw replaces: both are
+// active, and old has started (requirement "Supersede closes the old node";
+// design.md of change 106, D1 and D3). Its valid_to becomes nw's valid_from,
+// so that it stays in force until nw starts (draft ADR 0045), or the time of
+// the call when that is not later than old's valid_from, so that no interval
+// ends before it starts, and its expired_at the time of the call (design.md
+// of change 3, D6). It adds the link nw replaces old.
+func closeBy(ctx context.Context, tx *sql.Tx, sc scope, st stamp, old, nw *Node) error {
 	switch {
 	case old.key == nw.key:
-		return nil, invalid("%s cannot supersede itself. Nothing was saved.", old.ID)
+		return invalid("%s cannot supersede itself. Nothing was saved.", old.ID)
 	case old.Label == Thing || nw.Label == Thing:
-		return nil, invalid("a thing is only a name and is never superseded or supersedes; supersede a decision or a note. Nothing was saved.")
+		return invalid("a thing is only a name and is never superseded or supersedes; supersede a decision or a note. Nothing was saved.")
 	case old.Status != Active:
-		return nil, supersededAgain(ctx, tx, sc, st, old)
-	case nw.Status != Active:
-		return nil, conflict("%s is %s, so it cannot replace another node. Nothing was changed.", nw.ID, nw.Status)
-	}
-	validTo := st.at
-	switch {
+		return closedAlready(ctx, tx, sc, st, old, "superseded")
 	case old.ValidFrom > st.at:
-		validTo = old.ValidFrom
-	case nw.ValidFrom > old.ValidFrom:
-		validTo = nw.ValidFrom
+		return notStarted(ctx, tx, sc, st, old)
+	case nw.Status != Active:
+		return conflict("%s is %s, so it cannot replace another node. Nothing was changed.", nw.ID, nw.Status)
+	}
+	validTo := nw.ValidFrom
+	if validTo <= old.ValidFrom {
+		validTo = st.at
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE nodes SET status = ?, valid_to = ?, expired_at = ? WHERE id = ?",
 		Superseded, validTo, st.at, old.key); err != nil {
-		return nil, err
+		return err
 	}
-	if err := insertLink(ctx, tx, st, nw.key, Replaces, old.key); err != nil {
-		return nil, err
-	}
-	return reopen(ctx, tx, sc, st, old)
+	return insertLink(ctx, tx, st, nw.key, Replaces, old.key)
 }
 
 // Retract closes an active decision or note that was wrong, keeps it with
@@ -295,7 +285,7 @@ func (k *KB) Retract(ctx context.Context, req RetractRequest) (Closed, error) {
 			return invalid("%s is a thing, which is only a name and is never retracted; retract a decision or a note. Nothing was saved.", n.ID)
 		case n.Status != Active:
 			// A closed interval is never moved.
-			return conflict("%s is %s already, so it cannot be retracted. Nothing was changed.", n.ID, n.Status)
+			return closedAlready(ctx, tx, sc, st, &n, "retracted")
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE nodes SET status = ?, expired_at = ? WHERE id = ?", Retracted, st.at, n.key); err != nil {
 			return err

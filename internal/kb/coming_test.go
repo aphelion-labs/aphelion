@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 // The times of the scenarios of a replacement that starts later: the day of
@@ -284,6 +285,42 @@ func TestNoticeLines(t *testing.T) {
 }
 
 // Requirement "A coming replacement comes with a statement at the top",
+// scenarios "Title with characters that nobody sees" and "Title in any
+// language": in a quoted title no character is left that a reader cannot see,
+// and what a reader sees is left as it is (D6).
+func TestQuotedTitle(t *testing.T) {
+	t.Parallel()
+	for title, want := range map[string]string{
+		"a\u3164b\uffa0c\u115fd":  `"a\u3164b\uffa0c\u115fd"`,     // Hangul fillers
+		"a\ufe0fb\U000e0100c":     `"a\ufe0fb\U000e0100c"`,        // variation selectors
+		"a\U000e0041\U000e007fb":  `"a\U000e0041\U000e007fb"`,     // tag characters
+		"a\u034fb\u2060c\ufeffd":  `"a\u034fb\u2060c\ufeffd"`,     // joiners that join nothing
+		`a\ufe0f"`:                `"a\\ufe0f\""`,                 // an escape that a title only spells
+		"\u2764\ufe0f \U0001f680": "\"\u2764\\ufe0f \U0001f680\"", // the heart stays, its selector is spelled out
+	} {
+		if got := quoted(title); got != want {
+			t.Errorf("%+q: %s, want %s", title, got, want)
+		}
+	}
+	for _, title := range []string{
+		"Zahlung per Überweisung, 5 €", "Оплата картой", "결제는 카드로", "支払いはカードで", "الدفع بالبطاقة", "भुगतान कार्ड से", "ชำระด้วยบัตร",
+		"cafe\u0301", "🚀 ship it 👍🏽",
+	} {
+		if got := quoted(title); got != `"`+title+`"` {
+			t.Errorf("%q: %s, want it as it is", title, got)
+		}
+	}
+	// Everything that Unicode calls default ignorable, from the properties
+	// that the definition is derived from.
+	ignorable := []*unicode.RangeTable{unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector}
+	for r := range unicode.MaxRune + 1 {
+		if unicode.In(r, ignorable...) && strings.ContainsRune(quoted(string(r)), r) {
+			t.Errorf("%U is not escaped", r)
+		}
+	}
+}
+
+// Requirement "A coming replacement comes with a statement at the top",
 // scenario "No coming replacement", and requirement "Search shows what is
 // valid now by default", scenario "Replacement valid from the past".
 func TestReplacementValidFromThePast(t *testing.T) {
@@ -303,101 +340,87 @@ func TestReplacementValidFromThePast(t *testing.T) {
 }
 
 // Requirement "Supersede closes the old node", scenarios "Old node that has
-// not started" and "Second replacement planned" (D3, D4).
-func TestSupersedeBeforeTheStart(t *testing.T) {
+// not started" and "Second replacement planned": no call replaces a node that
+// has not started, or one whose replacement has not started, and each refusal
+// says what to do, which then works (D3, D4).
+func TestRefusedWhileAReplacementIsPlanned(t *testing.T) {
 	t.Parallel()
 	s := newShop(t, false)
-	s.clock.set(t, callDay)
+	ctx := context.Background()
+	old, nw := s.plan(t, s.web, s.web)
 	dec7 := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "returns within a month", ValidFrom: "2027-02-01T00:00:00Z"}).Node.ID
-	dec8 := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "returns within a week"}).Node.ID
-	if c := s.supersede(t, s.web, dec7, dec8); c.Node.ValidTo != "2027-02-01T00:00:00Z" || c.Node.ExpiredAt != callDay {
-		t.Errorf("%s: %+v, want valid_to 2027-02-01T00:00:00Z", dec7, c.Node)
+	dec30 := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "Use DuckDB", ValidFrom: "2027-02-01T00:00:00Z"}).Node.ID
+	before := s.dump(t)
+	again := func(node string) error {
+		_, err := s.kb.Supersede(ctx, SupersedeRequest{Folder: s.web, Caller: codex, Old: node, New: dec30})
+		return err
 	}
-	for _, now := range []string{callDay, "2027-02-01T00:00:00Z", "2027-03-01T00:00:00Z"} {
-		s.clock.set(t, now)
-		if res := s.find(t, "returns"); len(res.Results) != 1 || res.Results[0].ID != dec8 || res.Notice != "" {
-			t.Errorf("at %s: %q, notice %q; want only %s", now, titles(res.Results), res.Notice, dec8)
-		}
+	link := func(node string) error {
+		_, err := s.kb.Link(ctx, LinkRequest{Folder: s.web, Caller: codex, From: dec30, Label: Replaces, To: node})
+		return err
+	}
+	write := func(node string) error {
+		_, err := s.kb.Write(ctx, WriteRequest{Folder: s.web, Caller: codex, Label: Decision, Title: "Use MariaDB", Links: []LinkTo{{Label: Replaces, To: node}}})
+		return err
+	}
+	for name, call := range map[string]func(string) error{"supersede": again, "link": link, "write": write} {
+		t.Run(name, func(t *testing.T) {
+			refused(t, call(nw), http.StatusConflict, nw+" starts only on 2027-01-25", "Retract it instead, which leaves "+old+" in force, and then replace "+old+".")
+			refused(t, call(dec7), http.StatusConflict, dec7+" starts only on 2027-02-01", "Retract it instead.")
+			refused(t, call(old), http.StatusConflict, "by "+nw+", which starts on 2027-01-25", "Retract "+nw+" first", "then "+old+" can be superseded")
+		})
+	}
+	_, err := s.kb.Retract(ctx, RetractRequest{Folder: s.web, Caller: codex, Node: old})
+	refused(t, err, http.StatusConflict, "by "+nw+", which starts on 2027-01-25", "Retract "+nw+" first", "then "+old+" can be retracted")
+	if after := s.dump(t); !reflect.DeepEqual(before, after) {
+		t.Error("a refused call changed the database")
 	}
 
-	s.clock.set(t, callDay)
-	old, nw := s.plan(t, s.web, s.web)
-	dec30 := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "Use DuckDB"}).Node.ID
-	before := s.dump(t)
-	_, err := s.kb.Supersede(context.Background(), SupersedeRequest{Folder: s.web, Caller: codex, Old: old, New: dec30})
-	refused(t, err, http.StatusConflict, nw, "2027-01-25", "Supersede or retract "+nw)
-	_, err = s.kb.Link(context.Background(), LinkRequest{Folder: s.web, Caller: codex, From: dec30, Label: Replaces, To: old})
-	refused(t, err, http.StatusConflict, nw, "2027-01-25")
-	if after := s.dump(t); !reflect.DeepEqual(before, after) {
-		t.Error("a refused second replacement changed the database")
+	s.retract(t, nw)
+	s.supersede(t, s.web, old, dec30)
+	if by := s.get(t, s.web, old).Replacement; by == nil || by.Node == nil || by.Node.ID != dec30 {
+		t.Errorf("%s is to be replaced by %+v, want %s", old, by, dec30)
 	}
 }
 
-// Requirement "A replacement that ends before it starts leaves the old node
-// in force", scenarios "Retracted before its start", "Replaced before its
-// start" (by supersede, link and write) and "Replaced again" (D4).
-func TestReplacementEndsBeforeItStarts(t *testing.T) {
+// Requirement "A replacement that is retracted before it starts leaves the
+// old node in force", scenarios "Retracted before its start" and "Replaced
+// again" (D4), and requirement "Hidden nodes are listed with the reason",
+// scenario "Planned decision that was retracted".
+func TestReplacementRetractedBeforeItStarts(t *testing.T) {
 	t.Parallel()
-	ways := map[string]func(t *testing.T, s *shop, nw string) Closed{
-		"retract": func(t *testing.T, s *shop, nw string) Closed { return s.retract(t, nw) },
-		"supersede": func(t *testing.T, s *shop, nw string) Closed {
-			dec30 := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "Use DuckDB", ValidFrom: "2027-02-01T00:00:00Z"}).Node.ID
-			return s.supersede(t, s.web, nw, dec30)
-		},
-		"link": func(t *testing.T, s *shop, nw string) Closed {
-			dec30 := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "Use DuckDB", ValidFrom: "2027-02-01T00:00:00Z"}).Node.ID
-			return *s.link(t, LinkRequest{Folder: s.web, From: dec30, Label: Replaces, To: nw}).Closed
-		},
-		"write": func(t *testing.T, s *shop, nw string) Closed {
-			return s.write(t, WriteRequest{
-				Folder: s.web, Label: Decision, Title: "Use DuckDB", ValidFrom: "2027-02-01T00:00:00Z",
-				Links: []LinkTo{{Label: Replaces, To: nw}},
-			}).Closed[0]
-		},
+	s := newShop(t, false)
+	old, nw := s.plan(t, s.web, s.web)
+	s.clock.set(t, "2027-01-10T00:00:00Z")
+	c := s.retract(t, nw)
+	if len(c.Reopened) != 1 || c.Reopened[0].ID != old || c.Reopened[0].Status != Active {
+		t.Errorf("reopened %+v, want %s", c.Reopened, old)
 	}
-	for way, end := range ways {
-		t.Run(way, func(t *testing.T) {
-			t.Parallel()
-			s := newShop(t, false)
-			old, nw := s.plan(t, s.web, s.web)
-			s.clock.set(t, "2027-01-10T00:00:00Z")
-			c := end(t, s, nw)
-			if len(c.Reopened) != 1 || c.Reopened[0].ID != old || c.Reopened[0].Status != Active {
-				t.Errorf("reopened %+v, want %s", c.Reopened, old)
-			}
-			if way != "retract" && c.Node.ValidTo != start {
-				t.Errorf("%s has valid_to %s, want %s", nw, c.Node.ValidTo, start)
-			}
-			n := s.get(t, s.web, old).Node
-			if n.Status != Active || n.ValidTo != "" || n.ExpiredAt != "" {
-				t.Errorf("%s: %+v, want active with empty valid_to and expired_at", old, n)
-			}
-			if s.count(t, "links WHERE label = ?", Replaces) < 1 {
-				t.Error("the replaces link is gone")
-			}
-			for _, now := range []string{"2027-01-10T00:00:00Z", start, "2027-02-01T00:00:00Z", "2027-03-01T00:00:00Z"} {
-				s.clock.set(t, now)
-				res := s.find(t, "postgres sqlite")
-				for _, r := range res.Results {
-					if r.ID == nw {
-						t.Errorf("at %s a current search returns %s", now, nw)
-					}
-				}
-				if res = s.find(t, "postgres"); len(res.Results) != 1 || res.Results[0].ID != old ||
-					res.Results[0].Replacement != nil || res.Notice != "" {
-					t.Errorf("at %s: %+v, notice %q; want %s without a replacement", now, res.Results, res.Notice, old)
-				}
-				if g := s.get(t, s.web, nw); g.Notice != "" || g.Replaces != nil || g.Replacement != nil {
-					t.Errorf("at %s get %s: %+v", now, nw, g)
-				}
-			}
+	n := s.get(t, s.web, old).Node
+	if n.Status != Active || n.ValidTo != "" || n.ExpiredAt != "" {
+		t.Errorf("%s: %+v, want active with empty valid_to and expired_at", old, n)
+	}
+	if s.count(t, "links WHERE label = ?", Replaces) != 1 {
+		t.Error("the replaces link is gone")
+	}
+	for _, now := range []string{"2027-01-10T00:00:00Z", start, "2027-02-01T00:00:00Z"} {
+		s.clock.set(t, now)
+		res := s.find(t, "database")
+		if len(res.Results) != 1 || res.Results[0].ID != old || res.Results[0].Replacement != nil || res.Notice != "" {
+			t.Errorf("at %s: %+v, notice %q; want %s without a replacement", now, res.Results, res.Notice, old)
+		}
+		if len(res.Hidden.Results) != 1 || res.Hidden.Results[0].ID != nw || res.Hidden.Results[0].Reason != Retracted {
+			t.Errorf("at %s: hidden %+v; want %s as retracted", now, res.Hidden.Results, nw)
+		}
+		if g := s.get(t, s.web, nw); g.Notice != "" || g.Replaces != nil || g.Replacement != nil {
+			t.Errorf("at %s get %s: %+v", now, nw, g)
+		}
+	}
 
-			dec31 := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "Use MariaDB"}).Node.ID
-			s.supersede(t, s.web, old, dec31)
-			if by := s.get(t, s.web, old).SupersededBy; by == nil || by.Node == nil || by.Node.ID != dec31 {
-				t.Errorf("replaced again: superseded by %+v, want %s", by, dec31)
-			}
-		})
+	dec31 := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "Use MariaDB"}).Node.ID
+	s.supersede(t, s.web, old, dec31)
+	if by := s.get(t, s.web, old).SupersededBy; by == nil || by.Node == nil || by.Node.ID != dec31 {
+		t.Errorf("replaced again: superseded by %+v, want %s", by, dec31)
 	}
 }
 

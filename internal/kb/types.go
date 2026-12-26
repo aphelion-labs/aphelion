@@ -183,9 +183,9 @@ type Replacement struct {
 // Closed is a node that a call closed, how, and the active nodes of the
 // project that depend on it (requirement "Closing a node names what depended
 // on it"). Link is the replaces link of a supersede, Retraction the record of
-// a retract, and Reopened the nodes that the closed node was to replace and
-// that are active again because it ended before it started (requirement "A
-// replacement that ends before it starts leaves the old node in force").
+// a retract, and Reopened the nodes that a node retracted before its start was
+// to replace and that are active again (requirement "A replacement that is
+// retracted before it starts leaves the old node in force").
 type Closed struct {
 	Node       Node        `json:"node"`
 	Link       *Link       `json:"link,omitempty"`

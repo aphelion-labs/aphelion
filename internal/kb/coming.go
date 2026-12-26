@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"strings"
+	"unicode"
 )
 
 // A replacement that starts later leaves the old node in force until then
@@ -89,8 +91,7 @@ func replacesOf(ctx context.Context, tx *sql.Tx, sc scope, m Node, now string) (
 // node that replaces it, in the order in which the first of the two appears
 // in the answer, each pair once (requirement "A coming replacement comes with
 // a statement at the top"). It is built with the answer and never stored.
-// Each title is quoted with %q, so that no title can end its line or seem to
-// (D6).
+// Each title is quoted, so that no title can end its line or seem to (D6).
 type notice struct {
 	seen  map[[2]string]bool
 	lines []string
@@ -122,52 +123,92 @@ func (b *notice) line(oldID, oldTitle string, nw *Summary, from string) {
 	}
 	b.seen[pair] = true
 	if nw == nil {
-		b.lines = append(b.lines, fmt.Sprintf("%[1]s %[2]q is replaced on %[3]s by a node that is no longer in this project. "+
+		b.lines = append(b.lines, fmt.Sprintf("%[1]s %[2]s is replaced on %[3]s by a node that is no longer in this project. "+
 			"Until then %[1]s holds. If what you make is still used on or after %[3]s, tell your user about the change.",
-			oldID, oldTitle, shownTime(from)))
+			oldID, quoted(oldTitle), shownTime(from)))
 		return
 	}
-	b.lines = append(b.lines, fmt.Sprintf("%[1]s %[2]q is replaced by %[3]s %[4]q on %[5]s. "+
+	b.lines = append(b.lines, fmt.Sprintf("%[1]s %[2]s is replaced by %[3]s %[4]s on %[5]s. "+
 		"Until then %[1]s holds, so do not build %[3]s early. If what you make is still used on or after %[5]s, "+
 		"make it right for %[3]s as well, and tell your user about the change.",
-		oldID, oldTitle, nw.ID, nw.Title, shownTime(from)))
+		oldID, quoted(oldTitle), nw.ID, quoted(nw.Title), shownTime(from)))
 }
 
 func (b *notice) String() string { return strings.Join(b.lines, "\n") }
 
-// supersededAgain is the refusal to supersede old, which is not active. When
-// old is in force because the node that replaces it has not started, it
-// names that node and its start: a node has one planned replacement at a
-// time, which is changed by superseding or retracting that node (D4).
-func supersededAgain(ctx context.Context, tx *sql.Tx, sc scope, st stamp, old *Node) error {
-	r, err := replacementOf(ctx, tx, sc, *old, st.at)
+// quoted is title between double quotes, with every character escaped that
+// could end the quotes or that a reader cannot see (D6). strconv.Quote
+// escapes quotes, backslashes and what strconv.IsPrint rejects: every control,
+// format, private and unassigned character, and every space but the ASCII one.
+// It keeps the invisible characters that Unicode counts as letters and marks,
+// such as Hangul fillers and variation selectors. Those are the rest of the
+// property Default_Ignorable_Code_Point, which Unicode derives from format
+// characters and the two properties below
+// (https://www.unicode.org/Public/17.0.0/ucd/DerivedCoreProperties.txt).
+func quoted(title string) string {
+	var b strings.Builder
+	for _, r := range strconv.Quote(title) {
+		if unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
+			b.WriteString(strings.Trim(strconv.QuoteRuneToASCII(r), "'"))
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// closedAlready is the refusal to close n, which is not active, by the call
+// that would make it what. When n is in force because the node that replaces
+// it has not started, it names that node and its start, and what to do first:
+// a node has one planned replacement at a time (design.md of change 106, D4).
+func closedAlready(ctx context.Context, tx *sql.Tx, sc scope, st stamp, n *Node, what string) error {
+	r, err := replacementOf(ctx, tx, sc, *n, st.at)
 	switch {
 	case err != nil:
 		return err
 	case r == nil:
-		return conflict("%s is %s already, so it cannot be superseded. Nothing was changed.", old.ID, old.Status)
+		return conflict("%s is %s already, so it cannot be %s. Nothing was changed.", n.ID, n.Status, what)
 	case r.Node == nil:
 		return conflict("%s is superseded already by a node that is no longer in this project, which starts on %s; "+
-			"until then %s holds, and it has one planned replacement at a time. Nothing was changed.", old.ID, shownTime(r.From), old.ID)
+			"until then %s holds and cannot be %s. Nothing was changed.", n.ID, shownTime(r.From), n.ID, what)
 	}
-	return conflict("%s is superseded already by %s, which starts on %s; until then %s holds, and it has one planned replacement at a time. "+
-		"Supersede or retract %s instead. Nothing was changed.", old.ID, r.Node.ID, shownTime(r.From), old.ID, r.Node.ID)
+	return conflict("%[1]s is superseded already by %[2]s, which starts on %[3]s; until then %[1]s holds. "+
+		"Retract %[2]s first, which leaves %[1]s in force; then %[1]s can be %[4]s. Nothing was changed.",
+		n.ID, r.Node.ID, shownTime(r.From), what)
+}
+
+// notStarted is the refusal to replace old before its valid_from, which says
+// what to do instead (design.md of change 106, D3).
+func notStarted(ctx context.Context, tx *sql.Tx, sc scope, st stamp, old *Node) error {
+	waiting, err := replacesOf(ctx, tx, sc, *old, st.at)
+	if err != nil {
+		return err
+	}
+	ids := make([]string, len(waiting))
+	for i, r := range waiting {
+		ids[i] = r.Node.ID
+	}
+	then := ""
+	if len(ids) > 0 {
+		then = fmt.Sprintf(", which leaves %[1]s in force, and then replace %[1]s", strings.Join(ids, " and "))
+	}
+	return conflict("%s starts only on %s, and a node cannot be superseded before it starts. Retract it instead%s. Nothing was changed.",
+		old.ID, shownTime(old.ValidFrom), then)
 }
 
 // reopen makes active again, with an empty valid_to and expired_at, each
-// node that m was to replace when a call closes m before its valid_from:
-// each node whose latest replaces link comes from m and that is still
-// superseded. The replaces link stays. It returns those of the project.
-// Closing m from its start on changes no other node (requirement "A
-// replacement that ends before it starts leaves the old node in force").
+// node that m was to replace when a retract closes m before its valid_from
+// (requirement "A replacement that is retracted before it starts leaves the
+// old node in force"). Until then each of them is superseded by m, because a
+// node that has a planned replacement can neither be superseded again nor
+// retracted (design.md of change 106, D4). The replaces links stay. It
+// returns the nodes of the project. Retracting m from its start on changes no
+// other node.
 func reopen(ctx context.Context, tx *sql.Tx, sc scope, st stamp, m *Node) ([]Summary, error) {
 	if st.at >= m.ValidFrom {
 		return nil, nil
 	}
-	keys, err := keyColumn(ctx, tx, `SELECT n.id FROM links l JOIN nodes n ON n.id = l.dst
-		WHERE l.src = ? AND l.label = ? AND n.status = ?
-		AND l.id = (SELECT max(id) FROM links WHERE dst = n.id AND label = ?) ORDER BY l.id`,
-		m.key, Replaces, Superseded, Replaces)
+	keys, err := keyColumn(ctx, tx, "SELECT dst FROM links WHERE src = ? AND label = ? ORDER BY id", m.key, Replaces)
 	if err != nil {
 		return nil, err
 	}
