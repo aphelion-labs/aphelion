@@ -38,6 +38,9 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0032](0032-link-sessions-to-pull-requests-by-head-branch-and-to-issues-by-number-or-keyword.md) | Sessions are linked to pull requests by head branch, and to issues by the branch's number or GitHub's closing keywords | proposed |
 | [0033](0033-aphelion-is-general-purpose.md) | aphelion is general purpose; how this project is built is not part of the product (amends 0005, 0007, 0015 and 0022) | accepted |
 | [0034](0034-names-in-links-and-closing-notes.md) | Links carry their repository, file paths are tidied and other names kept, and any agent may close a note on the record (amends 0006) | proposed |
+| [0035](0035-agents-started-in-the-window-send-hooks-over-a-private-socket.md) | Agents started in the window send their hooks through a command over a private socket, not to the TCP port (amends 0014) | proposed |
+| [0036](0036-how-the-window-starts-an-agent-and-knows-it.md) | How the window starts an agent, where, with which flags, and how it knows it afterwards | proposed |
+| [0037](0037-the-agents-place-keys-and-end.md) | The agent's place below its code, its keys, alt-n, and how an agent ends | proposed |
 | [0043](0043-one-keyboard-map-kept-by-a-test-and-shown-on-github-pages.md) | One keyboard map, kept in step with the keys by a test and shown on GitHub Pages | proposed |
 | [0044](0044-only-alt-keys-belong-to-aphelion-in-an-agent.md) | In an agent only alt keys belong to aphelion: `alt-w` goes to the list, `alt-g` switches between code and agent (amends 0022) | accepted |
 | [0045](0045-a-replacement-that-starts-later-leaves-the-old-decision-in-force.md) | A replacement that starts later leaves the old decision in force until then, and the answer says so at the top | proposed |
