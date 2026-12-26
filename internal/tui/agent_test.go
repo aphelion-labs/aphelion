@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -228,5 +230,86 @@ func TestEnterStartsAgent(t *testing.T) {
 	}
 	if got := rowsNamed(m, Clean(f.agents[0].Name)); len(got) != 1 || !strings.HasSuffix(got[0], statusAgentOpen) {
 		t.Errorf("the agent's rows are %q:\n%s", got, plain(m))
+	}
+}
+
+// selectRow selects the row named name.
+func selectRow(t *testing.T, m Model, name string) Model {
+	t.Helper()
+	i := slices.IndexFunc(m.rows, func(r row) bool { return r.name == name })
+	if i < 0 {
+		t.Fatalf("no row %s:\n%s", name, plain(m))
+	}
+	m.sel, m.selID = i, m.rows[i].id
+	return m
+}
+
+// startOn presses a on the row named name, replaces the folder with folder
+// unless it is "", presses enter, and runs the start.
+func startOn(t *testing.T, m Model, name, folder string) Model {
+	t.Helper()
+	m = press(selectRow(t, m, name), "a")
+	if folder != "" {
+		m = typeIn(press(m, "ctrl+u"), folder)
+	}
+	m, cmd := enter(m)
+	return update(m, started(t, cmd))
+}
+
+// a on the session of an ended agent with another folder starts a new
+// agent in a place of its own and leaves the ended one as it is; with the
+// folder kept, also through a symbolic link, the new agent takes the ended
+// one's place, with its arguments in that folder; a on the session of a
+// running agent starts in a place of its own (requirement "An ended agent
+// is started again in its place", scenarios "Started again" and "Another
+// folder"; task 5.3).
+func TestEndedAgentStartedAgain(t *testing.T) {
+	dir, other := t.TempDir(), t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	m, f := withAgent(t, dir)
+	m = update(m, listMsg(hub.List{Sessions: []feed.Event{agentOf("s-a", "review", fakeAgentPid, dir)}}))
+	f.agents[0].Dead = true
+	m = update(m, listMsg(hub.List{}))
+	ended := f.agents[0]
+
+	m = startOn(t, m, "review", other)
+	if len(f.starts) != 2 || len(f.restarts) != 0 || f.starts[1].Folder != other || f.agents[0] != ended {
+		t.Fatalf("a in another folder: starts %v, restarts %v, the ended agent %+v", f.starts, f.restarts, f.agents[0])
+	}
+	m = startOn(t, m, "review", link)
+	if len(f.starts) != 2 || len(f.restarts) != 1 {
+		t.Fatalf("a with the folder kept: %d starts and %d restarts, want the ended agent started again", len(f.starts), len(f.restarts))
+	}
+	r := f.restarts[0]
+	if want := []string{f.starts[0].argv[0], "--settings", "{}"}; r.Folder != link || !slices.Equal(r.argv, want) || f.agents[0].Pane != ended.Pane || f.agents[0].Dead {
+		t.Errorf("started %q in %q, the agent now %+v; want %q in %q in pane %s", r.argv, r.Folder, f.agents[0], want, link, ended.Pane)
+	}
+	if got := rowsNamed(m, "link"); len(got) != 1 || !strings.HasSuffix(got[0], statusAgentOpen) {
+		t.Errorf("the new agent's rows are %q:\n%s", got, plain(m))
+	}
+	startOn(t, m, "link", "")
+	if len(f.starts) != 3 || len(f.restarts) != 1 {
+		t.Errorf("a on a running agent: %d starts and %d restarts, want a place of its own", len(f.starts), len(f.restarts))
+	}
+}
+
+// The pane of an ended agent goes once the Neovim above it has ended, and
+// its row with it; while that Neovim runs, it stays (requirement "An agent
+// that ended keeps its last screen", scenario "Put away"; task 5.3).
+func TestEndedAgentPutAway(t *testing.T) {
+	m, f := withAgent(t, "/src/app")
+	f.agents[0].Dead = true
+	m = update(m, tea.WindowSizeMsg{Width: largeW, Height: largeH})
+	if len(f.putAway) != 0 || !slices.Equal(rowsNamed(m, "app"), []string{"app " + statusAgentEnded}) {
+		t.Fatalf("with its Neovim running, the ended agent is put away %v and its rows are %q", f.putAway, rowsNamed(m, "app"))
+	}
+	pane := f.agents[0].Pane
+	f.editors = nil
+	m = update(m, tea.WindowSizeMsg{Width: largeW, Height: largeH})
+	if !slices.Equal(f.putAway, []string{pane}) || rowsNamed(m, "app") != nil {
+		t.Errorf("once its Neovim ended, put away %v and rows %q, want %s and none", f.putAway, rowsNamed(m, "app"), pane)
 	}
 }

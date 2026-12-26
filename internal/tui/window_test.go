@@ -41,16 +41,20 @@ type fakeWindow struct {
 	ends    []endCall       // each call of End
 	kills   []window.Editor // each call of Kill
 	killErr error           // what Kill and KillAgent return
+	closed  int             // calls of Close
+	hidden  int             // calls of HideTitle
+	agents  []window.Agent
+	starts  []startCall // each call of StartAgent
+	evened  int         // calls of EvenAgent
+	agentAt []string    // the session of each call of ShowAgent
+	wholes  int         // calls of Whole
+	said    []string    // each text of Say
 	// agentEnds and agentKills: each call of EndAgent and of KillAgent.
 	agentEnds, agentKills []window.Agent
-	closed                int // calls of Close
-	hidden                int // calls of HideTitle
-	agents                []window.Agent
-	starts                []startCall // each call of StartAgent
-	evened                int         // calls of EvenAgent
-	agentAt               []string    // the session of each call of ShowAgent
-	wholes                int         // calls of Whole
-	said                  []string    // each text of Say
+	// restarts: each call of RestartAgent; putAway: the pane of each call
+	// of PutAway.
+	restarts []startCall
+	putAway  []string
 }
 
 func (f *fakeWindow) ShowAgent(id string, _ int) error {
@@ -88,6 +92,21 @@ func (f *fakeWindow) StartAgent(ses window.Session, argv []string, listW int) er
 	f.agents = append(f.agents, window.Agent{Session: ses, Pane: pane, Pid: fakeAgentPid + len(f.starts) - 1})
 	f.editors = append(f.editors, window.Editor{Session: ses, Pane: "%c" + strconv.Itoa(len(f.starts))})
 	f.code = true
+	return nil
+}
+
+func (f *fakeWindow) RestartAgent(a window.Agent, ses window.Session, argv []string, listW int) error {
+	f.restarts = append(f.restarts, startCall{ses, argv, listW})
+	i := slices.IndexFunc(f.agents, func(o window.Agent) bool { return o.Pane == a.Pane })
+	ses.ID = "\x00agent " + a.Pane
+	f.agents[i] = window.Agent{Session: ses, Pane: a.Pane, Pid: fakeAgentPid + len(f.starts) + len(f.restarts)}
+	f.code = true
+	return nil
+}
+
+func (f *fakeWindow) PutAway(a window.Agent) error {
+	f.putAway = append(f.putAway, a.Pane)
+	f.agents = slices.DeleteFunc(f.agents, func(o window.Agent) bool { return o.Pane == a.Pane })
 	return nil
 }
 

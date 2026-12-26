@@ -30,6 +30,12 @@ type Window interface {
 	// ses, below a new Neovim there, shows both beside the list with its
 	// pane listW columns wide, and moves the focus to the agent.
 	StartAgent(ses window.Session, argv []string, listW int) error
+	// RestartAgent starts argv in the pane of the ended agent a, below the
+	// same Neovim, in the folder of ses, shows both beside the list with its
+	// pane listW columns wide, and moves the focus to the agent.
+	RestartAgent(a window.Agent, ses window.Session, argv []string, listW int) error
+	// PutAway closes the pane of the ended agent a.
+	PutAway(a window.Agent) error
 	// Agents lists the agents that the window started.
 	Agents() ([]window.Agent, error)
 	// AssignAgent gives the agent a to the session ses.

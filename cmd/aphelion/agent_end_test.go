@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/aphelion-labs/aphelion/internal/session"
@@ -233,4 +234,156 @@ func TestQuitAgentAndHangingNeovim(t *testing.T) {
 	tuiExits(t, user)
 	gone(t, pid)
 	e.nothingRuns(t)
+}
+
+// byeFirst is a script for onStart: the first stand-in prints nothing until
+// it gets SIGUSR1, and then prints bye, the only line of its screen, and
+// ends; the stand-ins after it are as withStandIn makes them.
+func byeFirst(s fakeAgent) string {
+	first := `"` + s.records + `/first"`
+	return "if [ ! -e " + first + " ]; then\n" +
+		"  : > " + first + "\n" +
+		"  trap 'echo bye; exit 0' USR1\n" +
+		"  while :; do IFS= read -r line; done\n" +
+		"fi\n"
+}
+
+// byeNow makes the first stand-in, of process pid, print bye and end, and
+// waits until the pane below the code shows that it has ended.
+func byeNow(t *testing.T, priv tmuxServer, pid string) {
+	t.Helper()
+	n, err := strconv.Atoi(pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(n, syscall.SIGUSR1); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the agent has ended", func() (bool, string) {
+		out := priv.format(agentPane, "#{pane_pid} #{pane_dead}")
+		return out == pid+" 1", out
+	})
+}
+
+// The agent prints bye as its only line and ends: its pane still shows bye
+// and its title says ended, and its row reads what the hub says, exited,
+// and then agent ended; a and enter on its session with the folder kept
+// start a new stand-in in that folder in the ended agent's place, below
+// the same Neovim with its unsaved edit (requirements "An agent that ended
+// keeps its last screen", scenario "Ended", "The agent's title names its
+// session", scenario "Ended", and "An ended agent is started again in its
+// place", scenario "Started again"; AC6, task 5.3).
+func TestEndedAgentStartedAgain(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	a := withStandIn(t, e)
+	onStart(t, e, byeFirst(a))
+	h := serveHub(t, e)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "0 sessions")
+	folder := e.folder(t, "app")
+	pid := startAgentIn(t, a, user, priv, folder)
+	place, nvim, sock := priv.format(agentPane, "#{pane_id}"), priv.format(codePane, "#{pane_pid}"), codeSocket(e, priv)
+	ses := waitingSession(t, "s", "review", session.StatusWorking, pid, folder, 0)
+	publish(t, h, ses)
+	rowReads(t, priv, "review", "working")
+	agentTitleLine(t, user, agentTitle("review"))
+
+	byeNow(t, priv, pid)
+	if got := strings.TrimRight(priv.run("capture-pane", "-p", "-t", agentPane), "\n"); got != "bye" {
+		t.Errorf("the ended agent's pane shows %q, want only bye", got)
+	}
+	agentTitleLine(t, user, " review · agent ended ")
+	ses.Status = session.StatusExited
+	publish(t, h, ses)
+	rowReads(t, priv, "review", "exited")
+	publish(t, h)
+	rowReads(t, priv, "review", "agent ended")
+
+	mustExpr(t, e, sock, "setline(1, 'edited-line')")
+	again := startAgentIn(t, a, user, priv, "")
+	agentRuns(t, e, priv, a, again, folder)
+	if got := priv.format(agentPane, "#{pane_id}"); got != place {
+		t.Errorf("the new agent runs in pane %s, want the ended agent's %s", got, place)
+	}
+	if got := priv.format(codePane, "#{pane_pid}"); got != nvim {
+		t.Errorf("above the new agent runs %s, want the same Neovim %s", got, nvim)
+	}
+	if got := mustExpr(t, e, sock, "&modified"); got != "1" {
+		t.Error("the Neovim above the new agent lost its unsaved edit")
+	}
+	agentTitleLine(t, user, agentTitle("app"))
+}
+
+// With the agent of session app ended, a and another folder start a new
+// agent below a new Neovim there, and the ended agent stays as it was:
+// enter on app shows its last screen. Then :q in app's Neovim closes the
+// ended agent's pane too, and the list takes the whole window (requirements
+// "An ended agent is started again in its place", scenario "Another
+// folder", and "An agent that ended keeps its last screen", scenario "Put
+// away"; AC6, task 5.3). A hub runs and lists nothing, so that the list
+// hears of a Neovim out of sight that ends only through tmux: without a
+// daemon, it also looks again when a file in the hub's folder, such as that
+// Neovim's socket, goes.
+func TestEndedAgentElsewhereAndPutAway(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	a := withStandIn(t, e)
+	onStart(t, e, byeFirst(a))
+	serveHub(t, e)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "0 sessions")
+	pid := startAgentIn(t, a, user, priv, e.folder(t, "app"))
+	place, nvim := priv.format(agentPane, "#{pane_id}"), priv.format(codePane, "#{pane_pid}")
+	byeNow(t, priv, pid)
+
+	other := e.folder(t, "other")
+	agentRuns(t, e, priv, a, startAgentIn(t, a, user, priv, other), other)
+	if got := priv.format(codePane, "#{pane_pid}"); got == nvim {
+		t.Error("the agent in another folder runs below the ended agent's Neovim")
+	}
+	if got := priv.format(place, "#{pane_dead}"); got != "1" {
+		t.Errorf("the ended agent's pane is dead %q, want 1", got)
+	}
+
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	typeKeys(user, "k", "k", "Enter") // app is the first row
+	waitUntil(t, "the ended agent below app's code", func() (bool, string) {
+		out := priv.format(agentPane, "#{pane_id}") + " " + priv.format(codePane, "#{pane_pid}")
+		return out == place+" "+nvim, out
+	})
+	if ok, saw := priv.shows(agentPane, "bye")(); !ok {
+		t.Errorf("the ended agent's pane shows\n%s\nwant bye", saw)
+	}
+	focusIs(t, priv, "1")
+	typeKeys(user, "-l", ":q")
+	typeKeys(user, "Enter")
+	waitUntil(t, "the ended agent's pane closes and the list takes the whole window", func() (bool, string) {
+		out := priv.run("list-panes", "-a", "-F", "#{pane_id}") + "\n" + priv.format("aphelion:0", "#{window_panes}")
+		return !strings.Contains(out+"\n", place+"\n") && strings.HasSuffix(out, "\n1"), out
+	})
+
+	// Out of sight: the agent of third ends, other is shown, and third's
+	// Neovim ends; its agent's pane closes too.
+	startAgentIn(t, a, user, priv, e.folder(t, "third"))
+	place, sock := priv.format(agentPane, "#{pane_id}"), codeSocket(e, priv)
+	typeKeys(user, "-l", "end")
+	typeKeys(user, "Enter")
+	waitUntil(t, "the agent of third has ended", func() (bool, string) {
+		out := priv.format(place, "#{pane_dead}")
+		return out == "1", out
+	})
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	typeKeys(user, "k", "k", "Enter") // other is the first row
+	waitUntil(t, "third out of sight", func() (bool, string) {
+		out := priv.format(place, "#{window_index}")
+		return out != "0", out
+	})
+	if out, err := nvimExpr(e, sock, "execute('qa!')"); err == nil {
+		t.Logf("third's Neovim answered %q as it quit", out)
+	}
+	waitUntil(t, "the ended agent of third closes out of sight", func() (bool, string) {
+		out := priv.run("list-panes", "-a", "-F", "#{pane_id}")
+		return !strings.Contains(out+"\n", place+"\n"), out
+	})
 }

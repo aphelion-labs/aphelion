@@ -64,13 +64,14 @@ const cursorMark = "\x1b_aphelion-cursor\x1b\\"
 type folderAsk struct {
 	line textinput.Model
 	why  string
+	of   string // the id of the session selected when a was pressed, or ""
 }
 
 // startMsg asks to start the agent's program, found on PATH at program, in
-// the folder dir, which the user may enter. Only enter in the folder
-// question sends it (requirement "aphelion starts no agent without a key
-// press").
-type startMsg struct{ dir, program string }
+// the folder dir, which the user may enter, for the question asked on the
+// session of, or "". Only enter in the folder question sends it
+// (requirement "aphelion starts no agent without a key press").
+type startMsg struct{ dir, program, of string }
 
 // askFolder shows the folder question, filled in. The line is the library's
 // text field, without its ctrl-v, which would run a clipboard program, and
@@ -86,7 +87,7 @@ func (m Model) askFolder() Model {
 	line.SetValue(text)
 	line.CursorEnd() // the end of a path says the most
 	m.help = false
-	m.folder = &folderAsk{line: line, why: why}
+	m.folder = &folderAsk{line: line, why: why, of: m.selID}
 	return m
 }
 
@@ -186,8 +187,9 @@ func (m Model) startIn() (Model, tea.Cmd) {
 		m.folder = &f
 		return m, nil
 	}
+	of := m.folder.of
 	m.folder = nil
-	return m, func() tea.Msg { return startMsg{dir: dir, program: program} }
+	return m, func() tea.Msg { return startMsg{dir: dir, program: program, of: of} }
 }
 
 // path is the folder that text names, or why it names none: ~ alone and ~/

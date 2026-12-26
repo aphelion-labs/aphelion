@@ -126,6 +126,45 @@ func (s Server) StartAgent(ses Session, argv []string, listW int) error {
 	return nil
 }
 
+// RestartAgent starts argv, as StartAgent does, in the pane of the ended
+// agent a, below the same Neovim, which keeps its buffers, in the folder
+// of ses, shows both beside the list, with the list's pane listW columns
+// wide, and moves the focus to the agent (requirement "An ended agent is
+// started again in its place"; design.md of change 10, D5 and OD 8). The
+// two then have the session id placeID and the name of ses, as after
+// StartAgent, until the hub lists the new agent's session.
+func (s Server) RestartAgent(a Agent, ses Session, argv []string, listW int) error {
+	if len(argv) < minArgv {
+		return errors.New("an agent starts with a program and at least one argument, never through a shell")
+	}
+	eds, err := s.Editors()
+	if err != nil {
+		return err
+	}
+	ses.ID = placeID(a.Pane)
+	start := agentStart(a.Pane, ses, argv)
+	code := ""
+	for _, e := range eds {
+		if e.ID == a.ID {
+			code = e.Pane
+			c := ses
+			c.Folder = e.Folder
+			start = append(append(start, ";"), belongs(code, c)...)
+		}
+	}
+	if err := s.show(code, a.Pane, a.Pane, listW, start); err != nil {
+		return fmt.Errorf("start the agent in %s again: %w", ses.Name, err)
+	}
+	return nil
+}
+
+// PutAway closes the pane of the agent a, if its program has still ended,
+// once the Neovim above it has ended (requirement "An agent that ended
+// keeps its last screen", scenario "Put away").
+func (s Server) PutAway(a Agent) error {
+	return s.run("if-shell", "-F", "-t", a.Pane, "#{pane_dead}", "kill-pane -t "+a.Pane)
+}
+
 // agentStart are the tmux commands that start argv in the agent's pane, in
 // the folder of ses, given through optFolder as Neovim's is and each argument
 // through argument, so that neither a shell nor tmux's formats read the

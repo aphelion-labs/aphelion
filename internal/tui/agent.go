@@ -2,7 +2,9 @@ package tui
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
@@ -26,17 +28,56 @@ const startAgentFailed = "Cannot start the agent in %s: %v"
 // "One key asks for a folder and starts an agent there"). Until the hub
 // lists its session, the agent's name is the last element of its folder
 // (requirement "The agent's title names its session"). Only the adapter's
-// arguments go on its command line (D7).
+// arguments go on its command line (D7). When the agent of the session on
+// which a was pressed has ended and the folder is that agent's, the new
+// agent takes its place, below the same Neovim (requirement "An ended agent
+// is started again in its place"; OD 8).
 func (m Model) start(s startMsg) Model {
 	ses := window.Session{Name: Clean(filepath.Base(s.dir)), Folder: s.dir}
 	argv := append([]string{s.program}, m.agentArgs...)
-	if err := m.win.StartAgent(ses, argv, m.listWidth()); err != nil {
+	var err error
+	if a, ok := m.endedAgent(s); ok {
+		err = m.win.RestartAgent(a, ses, argv, m.listWidth())
+	} else {
+		err = m.win.StartAgent(ses, argv, m.listWidth())
+	}
+	if err != nil {
 		m.note = fmt.Sprintf(startAgentFailed, m.shortFolder(s.dir), err)
 		return m
 	}
 	m.code = true
 	m.setList(m.evs) // its row
 	return m
+}
+
+// endedAgent returns the ended agent of the session on which a was pressed
+// for s, when s starts in its folder: the same folder on disk, also when
+// one of the two names it through a symbolic link, as the folder of a
+// session that the agent reports can (design.md of change 10, D1).
+func (m Model) endedAgent(s startMsg) (window.Agent, bool) {
+	if s.of == "" {
+		return window.Agent{}, false
+	}
+	agents, err := m.win.Agents()
+	if err != nil {
+		return window.Agent{}, false
+	}
+	for _, a := range agents {
+		if a.ID == s.of && a.Dead && sameFolder(a.Folder, s.dir) {
+			return a, true
+		}
+	}
+	return window.Agent{}, false
+}
+
+// sameFolder says whether a and b name the same folder on disk.
+func sameFolder(a, b string) bool {
+	fa, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	fb, err := os.Stat(b)
+	return err == nil && os.SameFile(fa, fb)
 }
 
 // What alt-n says in place of the key line (requirement "alt-n on a session
@@ -132,6 +173,15 @@ func (m *Model) matchAgents(evs []feed.Event, eds []window.Editor) (map[string]b
 	ids := make(map[string]bool, len(agents))
 	var rows []row
 	for _, a := range agents {
+		if a.Dead && !slices.ContainsFunc(eds, func(e window.Editor) bool { return e.ID == a.ID }) {
+			// The Neovim above the ended agent has ended: the agent's pane
+			// goes, and its row with it (requirement "An agent that ended
+			// keeps its last screen", scenario "Put away").
+			if err := m.win.PutAway(a); err != nil {
+				m.note = err.Error()
+			}
+			continue
+		}
 		ses := a.Session
 		if ev, ok := m.agentSession(a, evs); ok {
 			ses = window.Session{ID: ev.SessionID, Name: Clean(ev.Name), Folder: a.Folder}

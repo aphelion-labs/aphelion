@@ -163,13 +163,15 @@ func TestQuitAgentKillFails(t *testing.T) {
 	}
 }
 
-// With no Neovim and only an agent that has ended, q quits at once and
-// closes the window, whose pane of the ended agent would keep it open
-// (requirement "Quitting asks and closes everything").
+// With no Neovim and only an agent that has ended, before the list has put
+// its pane away, q quits at once and closes the window, which that pane
+// would keep open (requirement "Quitting asks and closes everything").
 func TestQuitEndedAgentOnly(t *testing.T) {
-	f := &fakeWindow{width: smallW, code: true, agents: []window.Agent{endedAgent}}
-	next, cmd := inWindow(f, smallW, smallH, drawn()...).Update(keyPress("q"))
-	m := next.(Model)
+	f := &fakeWindow{width: smallW, code: true}
+	m := inWindow(f, smallW, smallH, drawn()...)
+	f.agents = []window.Agent{endedAgent}
+	next, cmd := m.Update(keyPress("q"))
+	m = next.(Model)
 	if cmd == nil || !reflect.DeepEqual(cmd(), tea.Quit()) || m.asking != nil {
 		t.Fatal("q with only an ended agent does not quit at once")
 	}
