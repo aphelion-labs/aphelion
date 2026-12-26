@@ -38,7 +38,7 @@ func hubLists(id, status string, pid int) feed.Event {
 // sent evs.
 func withCode(eds []window.Editor, evs ...feed.Event) (Model, *fakeWindow) {
 	f := &fakeWindow{width: largeW, code: true, editors: eds}
-	m := Model{home: home, clock: clockAt(now), win: f, host: thisHost}
+	m := answered(Model{home: home, clock: clockAt(now), win: f, host: thisHost})
 	m = update(m, tea.WindowSizeMsg{Width: largeW, Height: largeH})
 	return update(m, listMsg(hub.List{Sessions: evs})), f
 }

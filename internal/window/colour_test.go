@@ -4,6 +4,7 @@ package window
 
 import (
 	"fmt"
+	"image/color"
 	"io"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/sys/unix"
 )
 
@@ -34,7 +36,7 @@ func needTmux(t *testing.T) {
 // onPty starts cmd on a new pseudo terminal of the test's own, which shows
 // nothing and answers none of tmux's questions, as a terminal that tmux does
 // not recognise: tmux then knows of the client only what its terminfo entry,
-// COLORTERM and -T say. It returns a function that ends the client, as when
+// COLORTERM and -2 say. It returns a function that ends the client, as when
 // its terminal closes.
 func onPty(t *testing.T, cmd *exec.Cmd) (closeTerminal func()) {
 	t.Helper()
@@ -99,22 +101,37 @@ func countLines(out string) int {
 	return n
 }
 
-// trueColourIs fails the test when TrueColour does not say want.
-func trueColourIs(t *testing.T, s Server, want bool, when string) {
+// paletteIs fails the test when Palette does not say want.
+func paletteIs(t *testing.T, s Server, want bool, when string) {
 	t.Helper()
-	got, err := s.TrueColour()
+	got, err := s.Palette()
 	if err != nil || got != want {
-		t.Errorf("%s: TrueColour is %v, %v; want %v", when, got, err, want)
+		t.Errorf("%s: Palette is %v, %v; want %v", when, got, err, want)
 	}
 }
 
-// tmux knows of each terminal whether it shows 24-bit colour, and the window
-// takes it as true only while every terminal attached does: from COLORTERM,
-// which aphelion tui passes on as -T RGB, also to tmux before 3.6, which does
-// not read COLORTERM. The hooks wake AwaitClients on each attach and each
-// departure, and a terminal that left is no longer counted (draft ADR 0050;
-// issue #123).
-func TestTrueColourOfEachClient(t *testing.T) {
+// A grey of the palette reaches tmux as the palette's colour, which no tmux
+// on the way to the terminal rounds, another colour as it is, and none as
+// tmux's default (requirement "Grey is for what is quiet"; draft ADR 0050).
+func TestStyle(t *testing.T) {
+	for want, c := range map[string]color.Color{
+		"fg=colour247": ansi.IndexedColor(247),
+		"fg=#26ceb4":   color.RGBA{R: 0x26, G: 0xce, B: 0xb4, A: 0xff},
+		"default":      nil,
+	} {
+		if got := style(c); got != want {
+			t.Errorf("the style of %v is %q, want %q", c, got, want)
+		}
+	}
+}
+
+// The window has the palette's 256 colours only while every terminal that
+// shows it has them, as its environment says, also where its terminfo entry
+// has fewer. The hooks wake AwaitClients on each attach and each departure,
+// and a terminal that left is no longer counted (requirement "Quiet text
+// falls back to the normal text colour", scenario "Sixteen colours"; draft
+// ADR 0050).
+func TestPaletteOfEachTerminal(t *testing.T) {
 	needTmux(t)
 	dir, err := os.MkdirTemp("", "aphw") // short: a socket path has at most 108 bytes (man 7 unix)
 	if err != nil {
@@ -124,36 +141,39 @@ func TestTrueColourOfEachClient(t *testing.T) {
 	s := New(dir)
 	t.Cleanup(func() { _ = s.run("kill-server") })
 
-	t.Setenv("TERM", "xterm-256color") // a terminfo entry without RGB, as most terminals have
-	t.Setenv("COLORTERM", "truecolor")
-	first := onPty(t, s.Command(append(rgbFlag(), startArgs([]string{"cat"})...)...))
-	clientsAre(t, s, 1)
-	trueColourIs(t, s, true, "one terminal with COLORTERM=truecolor")
-
+	t.Setenv("NO_COLOR", "")
 	t.Setenv("COLORTERM", "")
-	second := onPty(t, s.Command(append(rgbFlag(), "attach-session", "-t", sessionName)...))
-	if err := s.AwaitClients(); err != nil {
-		t.Fatal(err)
+	t.Setenv("TERM", "xterm-256color")
+	first := onPty(t, s.Command(append(paletteFlag(), startArgs([]string{"cat"})...)...))
+	clientsAre(t, s, 1)
+	paletteIs(t, s, true, "one terminal with 256 colours")
+
+	attach := func() (closeTerminal func()) {
+		t.Helper()
+		closeTerminal = onPty(t, s.Command(append(paletteFlag(), "attach-session", "-t", sessionName)...))
+		if err := s.AwaitClients(); err != nil {
+			t.Fatal(err)
+		}
+		return closeTerminal
 	}
+	t.Setenv("TERM", "xterm") // 8 colours in its terminfo entry
+	second := attach()
 	clientsAre(t, s, 2)
-	trueColourIs(t, s, false, "a second terminal without COLORTERM")
+	paletteIs(t, s, false, "a second terminal with fewer colours")
 
 	second()
 	if err := s.AwaitClients(); err != nil {
 		t.Fatal(err)
 	}
-	trueColourIs(t, s, true, "once the terminal without COLORTERM has left")
+	paletteIs(t, s, true, "once the terminal with fewer colours has left")
 
 	first()
 	if err := s.AwaitClients(); err != nil {
 		t.Fatal(err)
 	}
-	trueColourIs(t, s, false, "no terminal")
+	paletteIs(t, s, false, "no terminal")
 
-	t.Setenv("COLORTERM", "24BIT")
-	onPty(t, s.Command(append(rgbFlag(), "attach-session", "-t", sessionName)...))
-	if err := s.AwaitClients(); err != nil {
-		t.Fatal(err)
-	}
-	trueColourIs(t, s, true, "a terminal with COLORTERM=24BIT")
+	t.Setenv("COLORTERM", "truecolor")
+	attach()
+	paletteIs(t, s, true, "a terminal with 24-bit colour in COLORTERM and TERM=xterm")
 }

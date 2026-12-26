@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Teal is the only fixed colour (draft ADR 0020, "Colour roles"): the logo's
@@ -53,54 +54,49 @@ func (m Model) colour(c color.Color) lipgloss.Style {
 	return plainStyle.Foreground(c)
 }
 
+// The greys of the 256-colour palette, 232 to 255, from #080808 to #EEEEEE.
+// A terminal shows them as xterm does unless its user changed them, whether
+// it has 24-bit colour or not, and a tmux between passes them on as they are
+// (draft ADR 0050).
+const (
+	firstGrey ansi.IndexedColor = 232
+	greys     ansi.IndexedColor = 24
+)
+
 // grey draws what is quiet (requirement "Grey is for what is quiet"): in
-// greyOf the terminal's colours with true colour once the terminal has
-// reported both, else in the normal text colour (requirement "Quiet text
-// falls back to the normal text colour"; design D2 and D3 of change 84).
+// greyOf the terminal's colours once the terminal has reported both and has
+// 256 colours, in the window as the window says (askPalette), else in the
+// normal text colour (requirement "Quiet text falls back to the normal text
+// colour").
 func (m Model) grey() lipgloss.Style {
-	if m.profile != colorprofile.TrueColor || m.text == nil || m.background == nil {
+	if m.profile < colorprofile.ANSI256 || m.win != nil && !m.palette || m.text == nil || m.background == nil {
 		return plainStyle
 	}
-	return m.colour(greyOf(m.text, m.background))
+	g := greyOf(m.text, m.background)
+	if g == nil {
+		return plainStyle
+	}
+	return m.colour(g)
 }
 
-// greyOf walks from text towards bg in sRGB, one 8-bit step at a time, and
-// returns the last colour with a contrast of at least minContrast with bg;
-// text itself when it has less (design D1 of change 84). The number of steps
-// is the largest difference of the two in one channel.
-func greyOf(text, bg color.Color) color.RGBA {
-	t, b := rgbaOf(text), rgbaOf(bg)
-	grey := t
-	if contrast(t, b) < minContrast {
-		return grey
-	}
-	n := steps(t, b)
-	for i := 1; i <= n; i++ {
-		c := towards(t, b, i, n)
-		if contrast(c, b) < minContrast {
-			break
+// greyOf is the grey of the palette with the least contrast with bg that is
+// at least minContrast and less than the contrast of text, or nil when there
+// is none (draft ADR 0050).
+func greyOf(text, bg color.Color) color.Color {
+	b := rgbaOf(bg)
+	var quietest color.Color
+	least := contrast(rgbaOf(text), b)
+	for i := range greys {
+		g := firstGrey + i
+		if c := contrast(rgbaOf(g), b); c >= minContrast && c < least {
+			quietest, least = g, c
 		}
-		grey = c
 	}
-	return grey
+	return quietest
 }
 
 // rgbaOf is c with 8 bits per channel.
 func rgbaOf(c color.Color) color.RGBA { return color.RGBAModel.Convert(c).(color.RGBA) }
-
-// steps is the largest difference between a and b in one channel.
-func steps(a, b color.RGBA) int {
-	d := func(x, y uint8) int { return max(int(x)-int(y), int(y)-int(x)) }
-	return max(d(a.R, b.R), d(a.G, b.G), d(a.B, b.B))
-}
-
-// towards is step i of n from a to b, each channel rounded to 8 bits.
-func towards(a, b color.RGBA, i, n int) color.RGBA {
-	ch := func(x, y uint8) uint8 {
-		return uint8(math.Round(float64(x) + float64(int(y)-int(x))*float64(i)/float64(n)))
-	}
-	return color.RGBA{R: ch(a.R, b.R), G: ch(a.G, b.G), B: ch(a.B, b.B), A: a.A}
-}
 
 // luminance is the WCAG 2 relative luminance of c.
 func luminance(c color.RGBA) float64 {

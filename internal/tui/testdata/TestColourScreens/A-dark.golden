@@ -1,24 +1,24 @@
- [38;2;38;206;180maphelion[m  6 sessions · [33m2 waiting[m                                [38;2;150;156;167m? keys · q quit[m
-[38;2;150;156;167m────────────────────────────────────────┬───────────────────────────────────────[m
-[38;2;38;206;180m▸[m[1;33m![m [1;38;2;38;206;180m9-tui-list[m              [1;33mpermission[m   [38;2;150;156;167m│[m [38;2;38;206;180m9-tui-list[m
- [1;33m![m [1mreview-53[m               [1;33mquestion[m     [38;2;150;156;167m│[m [1;33mWaiting for your permission[m
-   hub-docs                working      [38;2;150;156;167m│[m
-   squash-fix              ? compacting [38;2;150;156;167m│[m [38;2;150;156;167mLatest action, no result yet[m
-   [38;2;150;156;167mNightly dependency au…[m  [38;2;150;156;167midle 60s+[m    [38;2;150;156;167m│[m   14:02  Bash go test
-   [38;2;150;156;167mold-port-test[m           [38;2;150;156;167mexited[m       [38;2;150;156;167m│[m          ./internal/tui/... -run
-                                        [38;2;150;156;167m│[m          TestScreens -count=1
-                                        [38;2;150;156;167m│[m
-                                        [38;2;150;156;167m│[m [38;2;150;156;167mWhy[m
-                                        [38;2;150;156;167m│[m   14:02  Asked to use Bash (hook)
-                                        [38;2;150;156;167m│[m   14:02  Waiting for permission prompt
-                                        [38;2;150;156;167m│[m          (registry)
-                                        [38;2;150;156;167m│[m
-                                        [38;2;150;156;167m│[m [38;2;150;156;167mFolder[m
-                                        [38;2;150;156;167m│[m   [38;2;150;156;167m…work/aphelion/.worktrees/9-tui-list[m
-                                        [38;2;150;156;167m│[m
-                                        [38;2;150;156;167m│[m [38;2;150;156;167mBranch[m
-                                        [38;2;150;156;167m│[m   [38;2;150;156;167m9-tui-live-list-of-the-sessions-on-…[m
-                                        [38;2;150;156;167m│[m
-                                        [38;2;150;156;167m│[m
-                                        [38;2;150;156;167m│[m
-                                        [38;2;150;156;167m│[m
+ [38;2;38;206;180maphelion[m  6 sessions · [33m2 waiting[m                                [38;5;247m? keys · q quit[m
+[38;5;247m────────────────────────────────────────┬───────────────────────────────────────[m
+[38;2;38;206;180m▸[m[1;33m![m [1;38;2;38;206;180m9-tui-list[m              [1;33mpermission[m   [38;5;247m│[m [38;2;38;206;180m9-tui-list[m
+ [1;33m![m [1mreview-53[m               [1;33mquestion[m     [38;5;247m│[m [1;33mWaiting for your permission[m
+   hub-docs                working      [38;5;247m│[m
+   squash-fix              ? compacting [38;5;247m│[m [38;5;247mLatest action, no result yet[m
+   [38;5;247mNightly dependency au…[m  [38;5;247midle 60s+[m    [38;5;247m│[m   14:02  Bash go test
+   [38;5;247mold-port-test[m           [38;5;247mexited[m       [38;5;247m│[m          ./internal/tui/... -run
+                                        [38;5;247m│[m          TestScreens -count=1
+                                        [38;5;247m│[m
+                                        [38;5;247m│[m [38;5;247mWhy[m
+                                        [38;5;247m│[m   14:02  Asked to use Bash (hook)
+                                        [38;5;247m│[m   14:02  Waiting for permission prompt
+                                        [38;5;247m│[m          (registry)
+                                        [38;5;247m│[m
+                                        [38;5;247m│[m [38;5;247mFolder[m
+                                        [38;5;247m│[m   [38;5;247m…work/aphelion/.worktrees/9-tui-list[m
+                                        [38;5;247m│[m
+                                        [38;5;247m│[m [38;5;247mBranch[m
+                                        [38;5;247m│[m   [38;5;247m9-tui-live-list-of-the-sessions-on-…[m
+                                        [38;5;247m│[m
+                                        [38;5;247m│[m
+                                        [38;5;247m│[m
+                                        [38;5;247m│[m

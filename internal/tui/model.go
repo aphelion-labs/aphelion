@@ -12,6 +12,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
@@ -117,17 +118,14 @@ type Model struct {
 	// one, it counts as dark, as lipgloss does (draft ADR 0020).
 	light bool
 	// text and background: the colours the terminal reported, nil until it
-	// does; the grey is made from them (design D2 of change 84).
+	// does; the grey is chosen by them (greyOf).
 	text, background color.Color
+	// palette: in the window, whether every terminal that shows it has 256
+	// colours; false until the window has said so (draft ADR 0050).
+	palette bool
 	// profile: the colour profile Bubble Tea reports when it starts, unknown
-	// until then (design D3 of change 84), and in the window the one that
-	// setTrueColour sets.
+	// until then (design D3 of change 84).
 	profile colorprofile.Profile
-	// detected: the colour profile of the list's own environment, as Bubble
-	// Tea detects it; wanted: the profile the list draws with in the window
-	// once the window has said whether its terminals show 24-bit colour,
-	// unknown until then (setTrueColour; draft ADR 0050).
-	detected, wanted colorprofile.Profile
 	// noColor: NO_COLOR is set to a value that is not empty
 	// (https://no-color.org). The colour profile turns colour off only for
 	// a true value such as 1 (design.md of change 72, "Context").
@@ -208,9 +206,6 @@ func Run(sock, home string, win Window, agent session.Starter, aphelion string) 
 	defer cancel()
 	m := New(ctx, sock, home)
 	m.win, m.host = win, host
-	// As Bubble Tea detects it, from its output and environment, which are
-	// these by default.
-	m.detected = colorprofile.Detect(os.Stdout, os.Environ())
 	m.agent, m.agentArgs = agent.StartCommand(aphelion)
 	// The window's tmux server started the list in the folder in which
 	// aphelion tui ran; without it, the folder question is filled in empty.
@@ -239,11 +234,10 @@ func (m Model) finish() error {
 }
 
 // Init starts following the hub and asks the terminal for its text colour
-// and its background (design D2 of change 84), and in the window whether its
-// terminals show 24-bit colour (draft ADR 0050).
+// and its background, and in the window for what else decides its colours
+// (askColours, awaitClients and reportTheme).
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.follow, m.next, m.paneExit, m.trueColour, m.awaitClients,
-		tea.RequestForegroundColor, tea.RequestBackgroundColor)
+	return tea.Batch(m.follow, m.next, m.paneExit, m.askColours, m.awaitClients, m.reportTheme)
 }
 
 // paneExitMsg says that a pane of the window has gone because its program
@@ -275,6 +269,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.handle(msg)
 	cmds := append(slices.Clip(next.waits), cmd)
 	next.waits = nil
+	if _, pressed := msg.(tea.KeyPressMsg); pressed && next.unanswered() {
+		cmds = append(cmds, next.askColours)
+	}
 	return next, tea.Batch(cmds...)
 }
 
@@ -287,19 +284,8 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		m.arrange()
 		m.evenAgent()
 	case tea.ColorProfileMsg:
-		changed := m.profile != colorprofile.Unknown && m.profile != msg.Profile
 		m.profile = msg.Profile
 		m.paint()
-		switch {
-		case m.wanted != colorprofile.Unknown && m.profile != m.wanted: // such as Bubble Tea's first, late
-			return m, profile(m.wanted)
-		case changed && m.win != nil: // else what is drawn already keeps the colours of the profile before
-			return m, tea.ClearScreen
-		}
-	case trueColourMsg:
-		return m.setTrueColour(bool(msg))
-	case clientsMsg:
-		return m.clientsChanged()
 	case tea.ForegroundColorMsg:
 		m.text = msg.Color
 		m.paint()
@@ -307,6 +293,13 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		m.light = !msg.IsDark()
 		m.background = msg.Color
 		m.paint()
+	case paletteMsg:
+		m.palette = bool(msg)
+		m.paint()
+	case clientsMsg:
+		return m.clientsChanged()
+	case uv.DarkColorSchemeEvent, uv.LightColorSchemeEvent: // tmux's answer to reportTheme
+		return m, m.askColours
 	case tea.KeyPressMsg:
 		m.note = ""
 		switch {

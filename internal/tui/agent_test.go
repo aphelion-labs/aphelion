@@ -21,7 +21,7 @@ import (
 func withAgent(t *testing.T, folder string) (Model, *fakeWindow) {
 	t.Helper()
 	f := &fakeWindow{width: largeW}
-	m := Model{home: home, clock: clockAt(now), win: f, host: thisHost}
+	m := answered(Model{home: home, clock: clockAt(now), win: f, host: thisHost})
 	m = update(m, tea.WindowSizeMsg{Width: largeW, Height: largeH})
 	m.here, m.agent, m.agentArgs = "/", agentName, []string{"--settings", "{}"}
 	bin := standIn(t)
