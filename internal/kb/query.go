@@ -250,7 +250,11 @@ func isRun(w []rune) bool {
 
 // phrase quotes s as an FTS5 phrase, so that every character of a query is
 // text and never FTS5 syntax (requirement "No query can break the search").
-func phrase(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
+// FTS5 ends an expression at a NUL, also inside quotes (fts5ExprGetToken in
+// fts5_expr.c). To the tokenizer a NUL only separates words, as a space does.
+func phrase(s string) string { return `"` + phraseEscapes.Replace(s) + `"` }
+
+var phraseEscapes = strings.NewReplacer(`"`, `""`, "\x00", " ")
 
 // beginnings returns the words of the project that begin with the last of
 // toks, each as a phrase after the others: in a name of several parts only
