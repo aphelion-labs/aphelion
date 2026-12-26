@@ -87,4 +87,4 @@ How it is built is in the change folder of issue #106, design.md: a replacement 
 
 - Experiment, reported on issue #106: 276 sessions of Claude agents (Haiku, Sonnet, Opus). Saying nothing: 0 of 15 busy sessions took the change into account. One plain line: 25 of 30. Fields plus a statement at the top: 29 of 30. The difference between the forms can be chance; every form is better than nothing. Being busy made no difference. Building the new decision too early happened once in 255. Not shown: sessions much beyond 70,000 tokens, and agents other than Claude.
 - ADR 0006 (two time axes; nothing is deleted).
-- Change folder: `openspec/changes/106-fix-knowledge-a-decision-can-disappear-when-it-is-replaced-the-wrong-way-and-smaller-gaps/design.md`.
+- Change folder: `openspec/changes/archive/2026-12-26-106-fix-knowledge-a-decision-can-disappear-when-it-is-replaced-the-wrong-way-and-smaller-gaps/design.md`.
