@@ -124,9 +124,13 @@ func newWindowEnv(t *testing.T) *windowEnv {
 	t.Cleanup(func() {
 		// Runs last of the test's cleanups, after its tmux servers ended:
 		// the process with a Neovim's buffers, which its TUI started, can
-		// outlive the server (window.Server.Close says why).
-		for _, pid := range running(t, base) {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+		// outlive the server (window.Server.Close says why). The folder goes
+		// once they are gone, so that none writes into it again.
+		for pids := running(t, base); len(pids) > 0; pids = running(t, base) {
+			for _, pid := range pids {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+			time.Sleep(pollEvery)
 		}
 		_ = os.RemoveAll(base)
 		longestTest = max(longestTest, time.Since(testStarted))

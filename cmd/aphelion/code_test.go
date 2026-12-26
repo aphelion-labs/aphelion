@@ -307,6 +307,8 @@ func TestSessionTextEndsNoCommand(t *testing.T) {
 			t.Errorf("the quit question does not name %q:\n%s", text, open)
 		}
 	}
+	priv.run("send-keys", "-t", listPane, "y")
+	e.nothingRuns(t)
 }
 
 // enter starts the selected session's Neovim in its folder, a folder outside
