@@ -20,6 +20,36 @@ func dbPath(t *testing.T) string {
 	return Path(t.TempDir(), "")
 }
 
+// The database is the file at the path, also when the path holds characters
+// that mean something in SQLite's file names and URIs (requirement "Only the
+// user's own account can read the database").
+func TestPathWithSpecialCharacters(t *testing.T) {
+	for _, name := range []string{"a?b", "a?mode=memory", "a#b", "a%41b", "a b", "file:a", "caf\xe9"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := Path(filepath.Join(dir, name), "")
+			d := openOK(t, path, migrations)
+			exec(t, d.db, "INSERT INTO repositories (folder, project, name) VALUES ('/a', 'shop', 'a')")
+			if err := d.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if data := readFile(t, path); !bytes.HasPrefix(data, []byte("SQLite format 3")) {
+				t.Errorf("%q holds %d bytes and is no database", path, len(data))
+			}
+			if got := mode(t, path); got != filePerm {
+				t.Errorf("mode of %q is %o, want %o", path, got, filePerm)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(entries) != 1 {
+				t.Errorf("%q holds %v, want only %q", dir, entries, name)
+			}
+		})
+	}
+}
+
 // openOK opens path with migs and fails the test if the database is off.
 func openOK(t *testing.T, path string, migs []string) *DB {
 	t.Helper()

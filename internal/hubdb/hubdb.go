@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,7 +67,9 @@ func open(path string, migs []string) *DB {
 	if err := prepare(path); err != nil {
 		return &DB{path: path, off: placeOff(path, err)}
 	}
-	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
+	// As a URI with the path escaped, because the driver cuts a plain path at
+	// its first "?".
+	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: path}).EscapedPath()+"?_pragma=foreign_keys(1)")
 	if err != nil {
 		return &DB{path: path, off: placeOff(path, err)}
 	}
