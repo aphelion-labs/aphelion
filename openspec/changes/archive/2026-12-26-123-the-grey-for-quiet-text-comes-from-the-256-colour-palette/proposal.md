@@ -11,7 +11,7 @@ The first way tried in pull request #124 was to ask tmux whether the terminal ha
 ## What Changes
 
 - The grey is one of the 24 greys of the 256-colour palette, 232 to 255, and is sent as that palette colour. A terminal with 24-bit colour and one with 256 colours show the same grey, and a tmux between has nothing to round, so nobody has to know which of the two the terminal is. As before it is the quietest grey with at least 4.5:1 with the terminal's background, and never louder than the text. It is no longer tinted by the theme.
-- On a terminal with 256 colours quiet text is therefore grey, where it was the normal text colour (owner, OD 1, issue #84, 2026-12-25). With 16 colours and with `NO_COLOR` it stays the normal text colour. In the window, tmux says which terminals have 256 colours.
+- On a terminal with 256 colours quiet text is therefore grey, where it was the normal text colour (owner, OD 1, issue #84, 2026-12-25). The owner confirmed this change on issue #123 on 2026-12-26. With 16 colours and with `NO_COLOR` it stays the normal text colour. In the window, tmux says which terminals have 256 colours.
 - When a terminal shows the window or leaves it, the list asks for the terminal's colours again, so the grey and the teal are right after the window was closed and opened elsewhere. Over a slow connection it asks once more when tmux knows the answer.
 - Draft ADR 0050 records this, draft ADR 0020 and draft ADR 0025 follow it, and so does `docs/tui.md`.
 

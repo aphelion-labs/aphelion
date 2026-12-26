@@ -90,7 +90,7 @@ The grey is as quiet as before, at most 5.23:1 over all 1,329 themes, but it is 
 - Bad, because in the user's own tmux on a terminal with 16 colours, that tmux says 256 and turns the grey into the theme's bright black. The user's tmux is never asked, so aphelion cannot know.
 - Bad, because with tmux 3.4 to 3.5a over a slow connection quiet text is normal text until the first key press in the list, and a background that changes while the window stays open is not noticed before the window is opened again; from 3.7 on tmux reports a change only between dark and light.
 - Bad, because two terminals that show the window at once get one grey, by the colours of the first (`window_pane_get_fg` and `window_get_bg_client` of tmux).
-- **Open decision:** tmux 3.2a to 3.3a do not tell a pane the colours of its terminal (draft ADR 0025), so with them quiet text stays normal text in every terminal. Whether aphelion should ask the terminal itself before it opens the window, which means to wait for an answer that may not come, is for the owner.
+- tmux 3.2a to 3.3a do not tell a pane the colours of its terminal (draft ADR 0025), so with them quiet text stays normal text in every terminal. Asking the terminal before the window opens would mean to wait for an answer that may not come; the owner decided against it (issue #123, 2026-12-26).
 
 ### Confirmation
 
