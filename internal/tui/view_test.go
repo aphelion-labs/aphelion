@@ -32,11 +32,11 @@ func TestClean(t *testing.T) {
 		{"plain", "go test ./...", "go test ./..."},
 	}
 	for _, c := range cases {
-		if got := clean(c.in); got != c.want {
-			t.Errorf("%s: clean(%q) = %q, want %q", c.name, c.in, got, c.want)
+		if got := Clean(c.in); got != c.want {
+			t.Errorf("%s: Clean(%q) = %q, want %q", c.name, c.in, got, c.want)
 		}
 	}
-	if w := ansi.StringWidth(clean("漢字")); w != 4 {
+	if w := ansi.StringWidth(Clean("漢字")); w != 4 {
 		t.Errorf("width of two double-width characters %d, want 4 cells", w)
 	}
 	if got := cut("漢字漢字", 5); ansi.StringWidth(got) > 5 || !strings.HasSuffix(got, tail) {

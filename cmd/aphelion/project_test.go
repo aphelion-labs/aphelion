@@ -195,6 +195,79 @@ func TestProjectRefusals(t *testing.T) {
 	}
 }
 
+// A folder whose name is not valid UTF-8 is refused by the command, before
+// JSON turns the bad byte into U+FFFD, the name of another folder here (ADR
+// 0029).
+func TestProjectRefusesBadNames(t *testing.T) {
+	code := t.TempDir()
+	bad, api := filepath.Join(code, "caf\xe9"), filepath.Join(code, "shop-api")
+	for _, dir := range []string{bad, api} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(api, filepath.Join(code, "caf\uFFFD")); err != nil {
+		t.Fatal(err)
+	}
+	projectDaemon(t, t.TempDir())
+	projectOK(t, api, "join", "shop")
+	want := `caf\xe9" is not valid UTF-8`
+	projectFails(t, bad, []string{"join", "evil"}, want)
+	projectFails(t, bad, []string{"leave"}, want)
+	projectFails(t, api, []string{"join", "../caf\xe9"}, want)
+	if got := projectOK(t, api, "leave"); !strings.HasPrefix(got, "Left project shop.") {
+		t.Errorf("leave in shop-api printed %q, want that it was still in shop", got)
+	}
+}
+
+// evilName is a folder's name that would erase a line of the terminal and
+// write its own.
+const evilName = "x\x1b[2K\r\n\u202Eshop"
+
+// harmless checks that text shows evilName without its control characters.
+func harmless(t *testing.T, what, text string) {
+	t.Helper()
+	if strings.ContainsAny(text, "\x1b\r\u202E") || !strings.Contains(text, "x\uFFFD[2K\uFFFD\uFFFD\uFFFDshop") {
+		t.Errorf("%s printed %q, want the name with U+FFFD for each control character", what, text)
+	}
+}
+
+// Names cannot control the terminal, in what the command prints and in its
+// errors (ADR 0029).
+func TestProjectNamesCannotControlTheTerminal(t *testing.T) {
+	code := t.TempDir()
+	first, second := filepath.Join(code, "a", evilName), filepath.Join(code, "b", evilName)
+	for _, dir := range []string{first, second} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	projectDaemon(t, t.TempDir())
+	harmless(t, "join", projectOK(t, first, "join", evilName))
+	_, err := runProjectIn(t, second, "join", evilName)
+	if err == nil {
+		t.Fatal("join with a taken name succeeded")
+	}
+	harmless(t, "a refusal", err.Error())
+	projectOK(t, second, "join", evilName, "--as", "y")
+	harmless(t, "leave", projectOK(t, first, "leave"))
+	harmless(t, "leave again", projectOK(t, first, "leave"))
+	harmless(t, "the last leave", projectOK(t, second, "leave"))
+}
+
+// Nor in the daemon's log (ADR 0029).
+func TestDaemonLogCannotControlTheTerminal(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), evilName)
+	path := hubdb.Path(dataDir, "")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("not a database, but long enough to be read as one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	harmless(t, "the log", projectDaemon(t, dataDir).String())
+}
+
 // Without a daemon the command fails and says that aphelion daemon has to
 // run (scenario "No daemon").
 func TestProjectNoDaemon(t *testing.T) {

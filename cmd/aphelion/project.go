@@ -19,6 +19,7 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/daemon"
 	"github.com/aphelion-labs/aphelion/internal/project"
+	"github.com/aphelion-labs/aphelion/internal/tui"
 )
 
 // projectUsage is the help text of aphelion project (requirements "One
@@ -80,7 +81,7 @@ func runProject(args []string, stdout io.Writer) error {
 		if j.Created {
 			verb, holds = "Created", "It holds"
 		}
-		if _, err := fmt.Fprintf(stdout, "%s project %s. %s %s:\n", verb, j.Project, holds, repositories(len(j.Repositories))); err != nil {
+		if _, err := fmt.Fprintf(stdout, "%s project %s. %s %s:\n", verb, tui.Clean(j.Project), holds, repositories(len(j.Repositories))); err != nil {
 			return err
 		}
 		return printRepositories(stdout, j.Repositories)
@@ -96,11 +97,11 @@ func runProject(args []string, stdout io.Writer) error {
 		}
 		switch {
 		case !l.Left:
-			_, err = fmt.Fprintf(stdout, "%s is a project of its own already. Nothing was changed.\n", l.Project)
+			_, err = fmt.Fprintf(stdout, "%s is a project of its own already. Nothing was changed.\n", tui.Clean(l.Project))
 		case len(l.Repositories) == 0:
-			_, err = fmt.Fprintf(stdout, "Left project %s. It holds no repository now.\n", l.Project)
+			_, err = fmt.Fprintf(stdout, "Left project %s. It holds no repository now.\n", tui.Clean(l.Project))
 		default:
-			if _, err = fmt.Fprintf(stdout, "Left project %s. It now holds %s:\n", l.Project, repositories(len(l.Repositories))); err == nil {
+			if _, err = fmt.Fprintf(stdout, "Left project %s. It now holds %s:\n", tui.Clean(l.Project), repositories(len(l.Repositories))); err == nil {
 				err = printRepositories(stdout, l.Repositories)
 			}
 		}
@@ -120,13 +121,14 @@ func repositories(n int) string {
 
 // printRepositories prints one line per repository, its name and folder,
 // with the folders aligned as in the example of design.md of change 98, D2.
+// Names are cleaned, so they cannot control the terminal (ADR 0029).
 func printRepositories(w io.Writer, repos []project.Repository) error {
 	width := 0
 	for _, r := range repos {
 		width = max(width, utf8.RuneCountInString(r.Name))
 	}
 	for _, r := range repos {
-		if _, err := fmt.Fprintf(w, "  %-*s   %s\n", width, r.Name, r.Folder); err != nil {
+		if _, err := fmt.Fprintf(w, "  %-*s   %s\n", width, tui.Clean(r.Name), tui.Clean(r.Folder)); err != nil {
 			return err
 		}
 	}
@@ -134,8 +136,12 @@ func printRepositories(w io.Writer, repos []project.Repository) error {
 }
 
 // callHub posts req as JSON to path on the hub's socket sock and decodes
-// the answer into ans. An error the hub answers is returned as it is.
-func callHub(sock, path string, req, ans any) error {
+// the answer into ans. An error the hub answers is returned with its names
+// cleaned.
+func callHub(sock, path string, req project.Request, ans any) error {
+	if err := req.Check(); err != nil {
+		return err
+	}
 	if sock == "" {
 		return errors.New("XDG_RUNTIME_DIR is not set, so there is no hub: aphelion daemon has to run with it set")
 	}
@@ -164,7 +170,7 @@ func callHub(sock, path string, req, ans any) error {
 		if err := json.NewDecoder(resp.Body).Decode(&e); err != nil || e.Error == "" {
 			return fmt.Errorf("the hub answered %s", resp.Status)
 		}
-		return errors.New(e.Error)
+		return errors.New(tui.Clean(e.Error))
 	}
 	return json.NewDecoder(resp.Body).Decode(ans)
 }

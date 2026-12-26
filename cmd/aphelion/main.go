@@ -162,7 +162,13 @@ func runDaemon(ctx context.Context, args []string, stdout io.Writer, env daemonE
 	src := claudecode.NewSource(os.DirFS(env.claudeDir), env.claudeDir, env.proc, env.hookDir)
 	return daemon.Run(ctx, daemon.Config{
 		Sources: []session.Source{src}, Out: stdout, Machine: env.machine, Now: env.now,
-		Logf: log.Printf, HookAddr: env.hookAddr, HubSocket: env.hubSocket, HubDB: env.hubDB, Tickets: env.tickets,
+		Logf: logClean, HookAddr: env.hookAddr, HubSocket: env.hubSocket, HubDB: env.hubDB, Tickets: env.tickets,
 		Coalesce: env.coalesce, Rescan: env.rescan,
 	})
+}
+
+// logClean logs a message in which names cannot control the terminal (ADR
+// 0029).
+func logClean(format string, args ...any) {
+	log.Print(tui.Clean(fmt.Sprintf(format, args...)))
 }

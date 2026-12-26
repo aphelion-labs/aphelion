@@ -437,11 +437,11 @@ func (m Model) helpLines() []string {
 	return lines
 }
 
-// clean replaces every control character (Unicode category Cc) and every
+// Clean replaces every control character (Unicode category Cc) and every
 // bidirectional formatting character in s with U+FFFD, so text from a session
-// cannot move the cursor, change colours or break the layout (requirement
+// or the name of a folder cannot move the cursor, change colours or break the layout (requirement
 // "Text from sessions cannot control the terminal").
-func clean(s string) string {
+func Clean(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
 			return unicode.ReplacementChar

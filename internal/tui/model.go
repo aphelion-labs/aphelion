@@ -250,8 +250,8 @@ func (m *Model) setList(evs []feed.Event) {
 // newRow cleans every string of ev that the screen shows.
 func (m Model) newRow(ev feed.Event) row {
 	r := row{
-		id: ev.SessionID, name: clean(ev.Name), status: clean(ev.Status),
-		folder: clean(ev.CWD), branch: clean(ev.Branch), need: need(ev.Status),
+		id: ev.SessionID, name: Clean(ev.Name), status: Clean(ev.Status),
+		folder: Clean(ev.CWD), branch: Clean(ev.Branch), need: need(ev.Status),
 	}
 	if r.need == needCustom {
 		r.status = markCustom + r.status
@@ -261,14 +261,14 @@ func (m Model) newRow(ev feed.Event) row {
 		if ev.Activity.Target != "" {
 			r.activity += " " + ev.Activity.Target
 		}
-		r.activity = clean(r.activity)
+		r.activity = Clean(r.activity)
 		r.activityAt, r.running = ev.Activity.At, ev.Activity.Running
 	}
 	if m.home != "" && (ev.CWD == m.home || strings.HasPrefix(ev.CWD, m.home+"/")) {
-		r.folder = markHome + clean(strings.TrimPrefix(ev.CWD, m.home))
+		r.folder = markHome + Clean(strings.TrimPrefix(ev.CWD, m.home))
 	}
 	for _, f := range ev.StatusFacts {
-		r.facts = append(r.facts, session.Fact{Text: clean(f.Text), At: f.At})
+		r.facts = append(r.facts, session.Fact{Text: Clean(f.Text), At: f.At})
 	}
 	if ev.StartedAt != nil {
 		r.started = *ev.StartedAt
