@@ -21,9 +21,9 @@ Acceptance criteria (AC) are numbered in the order issue #7 lists them: AC1 the 
 ## 4. The calling session (D6, D7; draft ADR 0049)
 
 - [x] 4.1 Give the adapter a way to match a calling process to a session, and for Claude Code use the parent's `pid` among the sessions of this machine that have not ended, then `CLAUDE_CODE_SESSION_ID`; verify tests for the three scenarios of "The calling session is found from the agent's process", with a fake hub list
-- [ ] 4.2 Make every call for the folder that the server was started in, read once at its start; verify the scenarios of "Every call is made for the folder the server was started in", with a hub that lists the session with another `cwd`
-- [ ] 4.3 Without a session, answer reads and refuse writes without sending them to the hub; verify the two scenarios of "Without a known session writes are refused"
-- [ ] 4.4 Leave folder, session, agent and source out of every input schema and refuse unknown properties (AC1); verify a test in which an agent in a downloaded folder sends `folder` naming a repository of `shop`, and gets a file `../shop-api/src/main.ts`, and reads nothing of `shop` ("No tool takes a folder, a session or an agent")
+- [x] 4.2 Make every call for the folder that the server was started in, read once at its start; verify the scenarios of "Every call is made for the folder the server was started in", with a hub that lists the session with another `cwd`
+- [x] 4.3 Without a session, answer reads and refuse writes without sending them to the hub; verify the two scenarios of "Without a known session writes are refused"
+- [x] 4.4 Leave folder, session, agent and source out of every input schema and refuse unknown properties (AC1); verify a test in which an agent in a downloaded folder sends `folder` naming a repository of `shop`, and gets a file `../shop-api/src/main.ts`, and reads nothing of `shop` ("No tool takes a folder, a session or an agent")
 
 ## 5. Tools (D2 to D5; draft ADRs 0047 and 0048)
 
