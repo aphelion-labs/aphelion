@@ -82,14 +82,14 @@ type part struct {
 	of    string // the field that holds owner, "" for the answer itself
 	key   string // the field of owner that holds it
 	entry bool   // a text that is an entry of the list in key
-	kept  bool   // whole while anything else can be shortened
+	kept  bool   // one of kept, or in one
 }
 
-// kept are the fields that stay whole while anything else can be shortened:
-// what the hub says to the agent, which node or session something is, and
-// who wrote it when (design.md, D4, "What stays"; requirements "The
-// statement about a coming replacement stays at the top" and "An answer says
-// who wrote each note").
+// kept are the fields that stay whole while one item of each list and the
+// start of each text fit beside them: what the hub says to the agent, which
+// node or session something is, and who wrote it when (design.md, D4, "What
+// stays"; requirements "The statement about a coming replacement stays at
+// the top" and "An answer says who wrote each note").
 var kept = map[string]bool{
 	"notice": true, "words": true, "next": true, "id": true, "session_id": true,
 	"written_by": true, "provenance": true, "recorded_at": true,
@@ -137,18 +137,28 @@ type fitting struct {
 // list, then texts, and what stays whole only if nothing else is enough.
 // self is the node that the answer shows with everything, as get does.
 func fit(v *value, self string) ([]byte, error) {
-	f := &fitting{root: v, self: self}
-	if b := f.encode(); len(b) <= maxAnswer {
-		return b, nil
-	}
-	if f.notice = v.get("notice"); f.notice != nil {
+	f := &fitting{root: v, self: self, notice: v.get("notice"), nodes: map[string]bool{}}
+	if f.notice != nil {
 		f.lines = strings.Split(f.notice.text, "\n")
-		f.nodes = f.ids(false)
 	}
 	each(v, part{}, false, func(p part) {
-		s, how := f.say(p)
+		p.full = escapedLen(p.text)
+		p.size = p.full
+		if p.key == "id" {
+			f.nodes[p.text] = true
+		}
+		if p.kind == '"' && p.full <= len(goesOn) {
+			p.says = p.full // saying that it goes on always takes more
+			return
+		}
+		// The largest numbers that the sentence can have.
+		all := len(p.items) + len(p.text)
+		s, how := f.say(p, all+p.more, p.before+all+1)
 		p.says = escapedLen(s+" "+how) + len(`"",`)
 	})
+	if f.length() <= maxAnswer {
+		return f.encode(), nil
+	}
 	for _, all := range []bool{false, true} {
 		if f.shorten(all) {
 			return f.encode(), nil
@@ -158,7 +168,9 @@ func fit(v *value, self string) ([]byte, error) {
 }
 
 // shorten shortens the lists and texts of the answer until it fits, and
-// reports whether it does. What stays whole it touches only if all is set.
+// reports whether it does. What stays whole it touches only if all is set;
+// without all it fails when one item of each list and the start of each text
+// do not fit beside that, so that an agent always gets on in a long body.
 func (f *fitting) shorten(all bool) bool {
 	var lists, texts []part
 	each(f.root, part{}, false, func(p part) {
@@ -173,24 +185,24 @@ func (f *fitting) shorten(all bool) bool {
 	// A text that does not fit even beside the least of everything else is
 	// cut in any case. So its start is all that counts for the lists, and it
 	// pushes no other item out.
+	each(f.root, part{}, false, func(p part) { p.keep, p.size = len(p.text), p.full })
 	showStart(texts)
 	f.root.measure()
 	f.showItems(lists, 0)
 	showStart(texts)
-	least := len(f.encode())
-	var long []part
+	least := f.length()
+	if !all && least > maxAnswer {
+		return false // what stays leaves no room for the start of the rest
+	}
 	for _, t := range texts {
-		if t.long = t.keep < len(t.text) && least-t.says+escapedLen(t.text[t.keep:]) > maxAnswer; t.long {
-			long = append(long, t)
-		} else {
-			t.keep = len(t.text)
+		if t.long = t.keep < len(t.text) && least-t.says-t.size+t.full > maxAnswer; !t.long {
+			t.keep, t.size = len(t.text), t.full
 		}
 	}
 	f.root.measure()
 	items := most(func(n int) bool {
 		f.showItems(lists, n)
-		showStart(long)
-		return len(f.encode()) <= maxAnswer
+		return f.length() <= maxAnswer
 	})
 	// If one item of each list is too much, every text gives, else only the
 	// long ones.
@@ -203,19 +215,14 @@ func (f *fitting) shorten(all bool) bool {
 	})
 	n := most(func(n int) bool {
 		showBytes(give, n)
-		return len(f.encode()) <= maxAnswer
+		return f.length() <= maxAnswer
 	})
-	if n < 0 {
-		showStart(give)
-		return items >= 0
-	}
 	showBytes(give, n)
-	return true
+	return n >= 0
 }
 
 // most is the largest n up to maxAnswer for which fits holds, or -1. fits
-// holds for every n below one for which it holds, but for the few bytes by
-// which the numbers in cut differ in length; it held for the n returned.
+// holds for every n below one for which it holds.
 func most(fits func(n int) bool) int {
 	return sort.Search(maxAnswer+1, func(n int) bool { return !fits(n) }) - 1
 }
@@ -260,20 +267,21 @@ func showBytes(texts []part, n int) {
 // characters (requirement "A long text comes in parts"), and all of it when
 // saying what is left out would take more.
 func (v *value) showText(n int) {
-	size, left := 0, 0
-	v.keep = 0
+	v.keep, v.size = len(v.text), v.full
+	if v.full <= n {
+		return
+	}
+	keep, size := 0, 0
 	for i, r := range v.text {
-		if size += escapedRuneLen(r); size > n {
+		l := escapedRuneLen(r)
+		if size+l > n {
 			break
 		}
-		v.keep = i + utf8.RuneLen(r)
+		keep, size = i+utf8.RuneLen(r), size+l
 	}
-	for _, r := range v.text[v.keep:] {
-		if left += escapedRuneLen(r); left > v.says {
-			return
-		}
+	if v.full-size > v.says {
+		v.keep, v.size = keep, size
 	}
-	v.keep = len(v.text)
 }
 
 // follow keeps of notice the lines about nodes that are still in the answer.
@@ -284,40 +292,57 @@ func (f *fitting) follow() {
 	if f.notice == nil {
 		return
 	}
-	shown := f.ids(true)
+	shown := map[string]bool{}
+	each(f.root, part{}, true, func(p part) {
+		if p.key == "id" {
+			shown[p.text] = true
+		}
+	})
 	var lines []string
 	for _, l := range f.lines {
 		if id, _, _ := strings.Cut(l, " "); shown[id] || !f.nodes[id] {
 			lines = append(lines, l)
 		}
 	}
-	f.notice.text = strings.Join(lines, "\n")
-	f.notice.keep, f.notice.gone = len(f.notice.text), len(lines) == 0
-}
-
-// ids is the ids of the nodes in the answer, only of those shown if shown is
-// set.
-func (f *fitting) ids(shown bool) map[string]bool {
-	out := map[string]bool{}
-	each(f.root, part{}, shown, func(p part) {
-		if p.key == "id" {
-			out[p.text] = true
-		}
-	})
-	return out
+	n := f.notice
+	n.text, n.gone = strings.Join(lines, "\n"), len(lines) == 0
+	n.full = escapedLen(n.text)
+	n.keep, n.size = len(n.text), n.full
+	if n.long {
+		n.showText(n.says)
+	}
 }
 
 // noCall is the last sentence of cut when one before it names no call.
 const noCall = "Where no call is named here, none shows the rest."
 
+// inPart reports whether something of p was left out.
+func (p part) inPart() bool {
+	return p.shown+p.keep < len(p.items)+len(p.text) || p.more > 0
+}
+
+// length is how many bytes encode writes: exactly when nothing was left out,
+// and else at most, as if noCall were in cut and every sentence had the
+// largest numbers.
+func (f *fitting) length() int {
+	f.root.measure()
+	n := f.root.now - len(",")
+	cut := 0
+	each(f.root, part{}, true, func(p part) {
+		if p.inPart() {
+			cut += p.says
+		}
+	})
+	if cut > 0 {
+		n += len(`,"cut":[]`) + cut + len(`"",`) + len(noCall)
+	}
+	return n
+}
+
 // encode is the answer as it is shown now, followed by the field cut when
-// something was left out (design.md, D4), or more than maxAnswer bytes when
-// it is larger.
+// something was left out (design.md, D4).
 func (f *fitting) encode() []byte {
 	b := f.root.encode()
-	if len(b) > maxAnswer {
-		return b
-	}
 	cut := &value{kind: '['}
 	say := func(s string) {
 		cut.items = append(cut.items, &value{kind: '"', text: s, keep: len(s)})
@@ -325,10 +350,11 @@ func (f *fitting) encode() []byte {
 	}
 	unnamed := false
 	each(f.root, part{}, true, func(p part) {
-		if p.shown+p.keep == len(p.items)+len(p.text) && p.more == 0 {
+		if !p.inPart() {
 			return
 		}
-		s, how := f.say(p)
+		held := p.shown + p.keep
+		s, how := f.say(p, len(p.items)+len(p.text)-held+p.more, p.before+held+1)
 		if how == "" {
 			unnamed = true
 		} else {
@@ -378,13 +404,14 @@ var rests = map[string]rest{
 	"shared":          {"word that %[1]s shares", "words that %[1]s shares", "Use get with id %[1]s to read its text."},
 }
 
-// say is the sentence of cut for p, which the answer holds in part, and how
-// to get the rest, or "" (requirements "An answer that was cut says how to
-// get the rest" and "A long text comes in parts").
-func (f *fitting) say(p part) (s, how string) {
+// say is the sentence of cut for p, of which left items or bytes were left
+// out, the first of them at the place next, and how to get the rest, or ""
+// (requirements "An answer that was cut says how to get the rest" and "A
+// long text comes in parts").
+func (f *fitting) say(p part, left, next int) (s, how string) {
 	id := nodeID(p.owner)
 	if p.kind == '"' {
-		return f.sayText(p, id)
+		return f.sayText(p, id, left, next)
 	}
 	r, ok := rests[p.of+"."+p.key]
 	if !ok {
@@ -396,14 +423,13 @@ func (f *fitting) say(p part) (s, how string) {
 	case !ok || id == "" && strings.Contains(r.how, "%[1]s"):
 		r = rest{one: "entry of " + p.key, many: "entries of " + p.key}
 	}
-	left := len(p.items) - p.shown + p.more
 	what, were, them := r.many, "were", "them"
 	if left == 1 {
 		what, were, them = r.one, "was", "it"
 	}
 	s = fmt.Sprintf("%d more %s %s left out to keep the answer small.", left, named(what, id), were)
 	if p.page != nil {
-		return s, fmt.Sprintf("Ask again with start %d to get %s.", p.before+p.shown+1, them)
+		return s, fmt.Sprintf("Ask again with start %d to get %s.", next, them)
 	}
 	return s, named(r.how, id, them)
 }
@@ -420,8 +446,11 @@ func named(s string, args ...any) string {
 // more room for them than an answer about many nodes.
 var shownByGet = map[string]bool{"title": true, "name": true, "repository": true, "tags": true}
 
+// goesOn is how the sentence about each text ends.
+const goesOn = " goes on for %d more bytes."
+
 // sayText is say for a text of the node or session id.
-func (f *fitting) sayText(p part, id string) (s, how string) {
+func (f *fitting) sayText(p part, id string, left, next int) (s, how string) {
 	what := "The " + p.key
 	if p.entry {
 		what = "An entry in " + p.key
@@ -429,11 +458,11 @@ func (f *fitting) sayText(p part, id string) (s, how string) {
 	if id != "" {
 		what += " of " + id
 	}
-	s = fmt.Sprintf("%s goes on for %d more bytes.", what, len(p.text)-p.keep)
+	s = what + fmt.Sprintf(goesOn, left)
 	switch {
 	case p.owner.get("id") == nil || id == "":
 	case p.key == "body":
-		how = fmt.Sprintf("Use get with id %s and body_start %d to read on.", id, p.before+p.keep+1)
+		how = fmt.Sprintf("Use get with id %s and body_start %d to read on.", id, next)
 	case shownByGet[p.key] && id != f.self:
 		how = fmt.Sprintf("Use get with id %s to see as much of it as fits.", id)
 	}

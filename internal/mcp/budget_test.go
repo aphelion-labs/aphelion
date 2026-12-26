@@ -19,6 +19,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
+	"github.com/aphelion-labs/aphelion/internal/kb"
 	agentsession "github.com/aphelion-labs/aphelion/internal/session"
 )
 
@@ -175,15 +176,23 @@ func TestManySessions(t *testing.T) {
 }
 
 // Same requirement, scenario "Answer within the budget": all of it, and no
-// cut.
+// cut, up to the last byte.
 func TestAnswerWithinTheBudget(t *testing.T) {
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
-	h.seed(t, folder, map[string]any{"title": "Refunds take five days"})
+	id := h.seed(t, folder, map[string]any{"title": "Refunds take five days", "body": "x"})
 	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
 	v, _ := within(t, cs, "search", map[string]any{"q": []string{"refunds"}})
 	if _, ok := v["cut"]; ok || len(results(v)) != 1 {
 		t.Errorf("search: %v, want the one result and no cut", v)
+	}
+	_, short := within(t, cs, "get", map[string]any{"id": id})
+	for _, want := range []int{10_000, 10_001} {
+		id := h.seed(t, folder, map[string]any{"title": "Refunds take five days", "body": strings.Repeat("x", want-len(short)+1)})
+		v, text := within(t, cs, "get", map[string]any{"id": id})
+		if whole := len(cutOf(v)) == 0; whole != (want == 10_000) || whole && len(text) != want {
+			t.Errorf("get of %d bytes: %d bytes, cut %q; want a cut only above 10,000", want, len(text), cutOf(v))
+		}
 	}
 }
 
@@ -244,6 +253,29 @@ func TestReadingALongBody(t *testing.T) {
 	}
 	if read.String() != body30k {
 		t.Errorf("the parts together have %d bytes, not the stored body of %d", read.Len(), len(body30k))
+	}
+}
+
+// Same requirement, and "Answers stay within 10,000 bytes": however much of
+// the answer is taken by what stays, here a branch of up to 12,000 bytes, get
+// shows some of the body, so that body_start gets on.
+func TestABodyAlwaysGoesOn(t *testing.T) {
+	const step = 40 // test data: less than what the start of the body takes
+	for n := 0; n <= 12_000; n += step {
+		b, _ := json.Marshal(kb.GetResult{Node: kb.Node{
+			ID: "note-1", Body: strings.Repeat("\U000e0041", 1000), Provenance: kb.Provenance{Branch: strings.Repeat("b", n)},
+		}})
+		v, err := parse(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := fit(v, "note-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := parse(out); err != nil || len(out) > 10_000 || got.get("node").get("body").text == "" {
+			t.Errorf("get with a branch of %d bytes: %d bytes (%v), want some of the body: %.300s", n, len(out), err, out)
+		}
 	}
 }
 
@@ -360,6 +392,7 @@ func TestLongErrorKeepsEscapesWhole(t *testing.T) {
 // scenarios "Things of a folder" and "Many tags": a note about 300 files
 // with 300 tags, all that is left out reached the way cut says.
 func TestLongListsAndTheirRest(t *testing.T) {
+	t.Parallel()  // it makes some hundred calls
 	const n = 300 // test data: the files of a folder, some 13,000 bytes
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
@@ -490,7 +523,7 @@ func TestWriteThatSharesManyWords(t *testing.T) {
 }
 
 // Requirement "Answers stay within 10,000 bytes", scenario "What stays":
-// the words of a search stay while anything else can be shortened, and give
+// the words of a search stay while the result's long body is cut, and give
 // way when they alone are too much.
 func TestManyWordsInASearch(t *testing.T) {
 	folder := realDir(t, t.TempDir())

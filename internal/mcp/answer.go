@@ -32,9 +32,12 @@ type value struct {
 	more   int   // the items after the last one here that the tool did not ask for again
 	page   *rest // names the items of a list that the tool goes on in with start; nil for another list
 
-	// How many bytes it takes, for budget.go.
-	says       int  // of a list or a text, the sentence of cut about it
-	own, whole int  // as JSON, without and with the items of the lists in it
+	// How many bytes it takes as JSON, for budget.go, which tries many ways to
+	// shorten an answer and so counts instead of writing each.
+	full, size int  // the characters of a text, all and those that the answer holds
+	says       int  // of a list or a text, the sentence of cut about it at most
+	now        int  // as it is shown, with a comma after it, as the next two
+	own, whole int  // without and with the items of the lists in it
 	long       bool // a text that does not fit beside the least of everything else
 }
 
@@ -131,33 +134,41 @@ func (v *value) goesOn(start int, one, many string) {
 	v.before, v.page = max(start, 1)-1, &rest{one: one, many: many}
 }
 
-// measure sets how many bytes v and everything in it take as JSON, with the
-// comma after them.
+// measure sets now, own and whole of v and everything in it, from the size
+// of each text. The names of the hub's fields hold nothing that is escaped.
 func (v *value) measure() {
-	n := len(v.raw)
+	n := len(v.raw) + len(",")
 	switch v.kind {
-	case '{':
-		n = len("{}")
-	case '[':
-		n = len("[]")
+	case '{', '[':
+		n += len("{}")
 	case '"':
-		n = len(`""`) + escapedLen(v.text[:v.keep])
+		n += len(`""`) + v.size
 	}
-	v.own, v.whole = n+len(","), n+len(",")
+	v.now, v.own, v.whole = n, n, n
 	for i, k := range v.keys {
 		e := v.vals[i]
+		if e.gone {
+			continue
+		}
 		e.measure()
-		name := len(`"":`) + escapedLen(k)
-		v.own, v.whole = v.own+name+e.own, v.whole+name+e.whole
+		name := len(`"":`) + len(k)
+		v.now, v.own, v.whole = v.now+name+e.now, v.own+name+e.own, v.whole+name+e.whole
 	}
-	for _, e := range v.items {
+	for i, e := range v.items {
 		e.measure()
 		v.whole += e.whole
+		if i < v.shown {
+			v.now += e.now
+		}
+	}
+	for _, sum := range []*int{&v.now, &v.own, &v.whole} {
+		if *sum > n {
+			*sum -= len(",") // none after the last one
+		}
 	}
 }
 
-// encode writes v as the answer shows it. Nothing larger than maxAnswer is
-// ever sent, so soon after that many bytes it stops.
+// encode writes v as the answer shows it.
 func (v *value) encode() []byte {
 	var b bytes.Buffer
 	v.write(&b)
@@ -165,9 +176,6 @@ func (v *value) encode() []byte {
 }
 
 func (v *value) write(b *bytes.Buffer) {
-	if b.Len() > maxAnswer {
-		return
-	}
 	switch v.kind {
 	case '{':
 		b.WriteByte('{')
@@ -205,9 +213,7 @@ func (v *value) write(b *bytes.Buffer) {
 func writeText(b *bytes.Buffer, s string) {
 	b.WriteByte('"')
 	for _, r := range s {
-		if writeRune(b, r); b.Len() > maxAnswer {
-			break
-		}
+		writeRune(b, r)
 	}
 	b.WriteByte('"')
 }
@@ -254,8 +260,7 @@ func tidyError(s string) string {
 	return b.String()
 }
 
-// escapedRuneLen is how many bytes writeRune writes for r. It is counted for
-// every character of a large answer, many times, so it writes nothing.
+// escapedRuneLen is how many bytes writeRune writes for r.
 func escapedRuneLen(r rune) int {
 	switch {
 	case r == '"' || r == '\\' || r == '\n' || r == '\r' || r == '\t':
@@ -267,14 +272,11 @@ func escapedRuneLen(r rune) int {
 	}
 }
 
-// escapedLen is how many bytes writeText writes for s, without the quotes,
-// or more than maxAnswer when it is longer than that.
+// escapedLen is how many bytes writeText writes for s, without the quotes.
 func escapedLen(s string) int {
 	n := 0
 	for _, r := range s {
-		if n += escapedRuneLen(r); n > maxAnswer {
-			break
-		}
+		n += escapedRuneLen(r)
 	}
 	return n
 }

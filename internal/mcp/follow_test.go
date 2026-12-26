@@ -14,9 +14,10 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// mustStay are the fields that stay whole while anything else can be cut:
-// what the hub says to the agent, which node or session something is, and
-// who wrote it when (requirement "Answers stay within 10,000 bytes").
+// mustStay are the fields that stay whole while one item of each list and
+// the start of each text fit beside them: what the hub says to the agent,
+// which node or session something is, and who wrote it when (requirement
+// "Answers stay within 10,000 bytes").
 var mustStay = map[string]bool{
 	"notice": true, "words": true, "next": true, "id": true, "session_id": true,
 	"written_by": true, "provenance": true, "recorded_at": true,
@@ -100,7 +101,7 @@ func nodesIn(v *value, out map[string]bool) map[string]bool {
 }
 
 // leastOf is about how many bytes v takes with one item of each list, each
-// text shown or cut in whatever is shorter, and all that must stay.
+// text whole or its start and the sentence about it, and all that must stay.
 func leastOf(v *value) int {
 	held := map[string]bool{}
 	var size func(v *value, stay bool) int
@@ -118,7 +119,7 @@ func leastOf(v *value) int {
 		case v.kind == '"' && stay:
 			n += escapedLen(v.text)
 		case v.kind == '"':
-			n += min(escapedLen(v.text), oneSentence)
+			n += min(escapedLen(v.text), 2*oneSentence)
 		case v.kind == '[' && !stay && len(v.items) > 1:
 			return n + oneSentence + size(v.items[0], stay)
 		}
@@ -216,6 +217,9 @@ func (f *follower) compare(got, want *value, at cutAt, stay bool) {
 		f.cuts = append(f.cuts, at)
 		if stay && f.keepAll {
 			f.errorf("%s has %d bytes of %d, but has to stay whole", at.path, len(got.text), len(want.text))
+		}
+		if f.c.tool == "get" && at.path == "node.body" && got.text == "" {
+			f.errorf("get shows nothing of the body, so an agent does not get on in it")
 		}
 		if f.least+escapedLen(want.text) <= maxAnswer {
 			f.short = at.path

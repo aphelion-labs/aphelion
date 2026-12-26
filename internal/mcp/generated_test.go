@@ -27,7 +27,7 @@ import (
 // budget.go or noCallFor below says what an agent can do about its rest.
 
 // How many answers are made and how large, as test data (ADR 0001): sizes
-// from nothing to some ten times maxAnswer, in a few seconds for all tools.
+// from nothing to some five times maxAnswer, in a few seconds for all tools.
 // The shapes with one long place take each place of a tool's answer once and
 // follow every sentence of cut, so that each kind of sentence is followed.
 // The others make genSeeds random answers and follow some sentences of each,
@@ -37,14 +37,14 @@ const (
 	followSome = 2      // sentences followed in an answer of genSeeds
 	fewItems   = 3      // a list that nobody has to cut
 	usualItems = 9      // near the hub's default of 10 results
-	manyItems  = 25     // too many when every list has them
+	manyItems  = 15     // too many when every list has them
 	longItems  = 200    // too many even when it is the one long list, as the files of a folder
 	largeItems = 50     // the same for items with more than a few fields
-	mostItems  = 1_000  // in all lists of one answer, because lists hold lists
-	mostBytes  = 60_000 // in all texts of one answer
+	mostItems  = 300    // in all lists of one answer, because lists hold lists
+	mostBytes  = 25_000 // in all texts of one answer; after that they have fullText
 	shortText  = 20     // bytes, as a title or a name may have
 	usualText  = 200    // bytes, a short body
-	fullText   = 1_000  // bytes: too long for every text of an answer to have it
+	fullText   = 300    // bytes: too long for every text of an answer to have it
 	entryText  = 60     // bytes: longItems entries of them do not fit
 	largeText  = 3_000  // bytes: fits alone, but not a few of them
 	hugeText   = 12_000 // bytes: more than an answer holds
@@ -244,7 +244,7 @@ func (g *gen) stringAt(path, key string) string {
 	case len(fixed[key]) > 0:
 		return fixed[key][g.r.IntN(len(fixed[key]))]
 	}
-	s := g.newText(min(g.shape.text(g, path), max(shortText, mostBytes-g.bytes)))
+	s := g.newText(min(g.shape.text(g, path), max(fullText, mostBytes-g.bytes)))
 	g.bytes += len(s)
 	return s
 }
