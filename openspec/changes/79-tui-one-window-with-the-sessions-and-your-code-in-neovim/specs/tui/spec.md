@@ -496,7 +496,7 @@ One command SHALL open aphelion's window with a full-screen list of the sessions
 
 ### Requirement: Without a daemon the screen says how to start one
 
-When nothing answers on the hub's socket, the screen SHALL say that no aphelion daemon runs on this machine, SHALL show the command `aphelion daemon` that starts one, and SHALL show no session; only rows of open code stay (requirement "Open code keeps a row"). When `XDG_RUNTIME_DIR` is not set, `aphelion tui` SHALL say that the hub is off because `XDG_RUNTIME_DIR` is not set, and SHALL start no window, because the window's sockets belong in the same folder (requirement "The sockets are in a folder only the user can read").
+When nothing answers on the hub's socket, the screen SHALL say that no aphelion daemon runs on this machine, SHALL show the command `aphelion daemon` that starts one, and SHALL show no session, only rows of open code (requirement "Open code keeps a row"). When `XDG_RUNTIME_DIR` is not set, `aphelion tui` SHALL say that the hub is off for that reason, and SHALL start no window, because its sockets belong in that folder (requirement "The sockets are in a folder only the user can read").
 
 #### Scenario: Start before the daemon
 
@@ -660,7 +660,7 @@ When the hub's connection ends, the TUI SHALL at once stop showing the sessions 
 
 ### Requirement: Grey is for what is quiet
 
-Grey SHALL mark idle and exited rows, rows of open code without a listed session, folders, branches, labels, lines and the key hint. It SHALL be a mix of the terminal's text colour and its background colour, as close to the background as a contrast of at least 4.5:1 with the background allows (owner decision, issue #84, 2026-12-25; WCAG 2, level AA for normal text, as for the teal of draft ADR 0020). It SHALL NOT be the faint attribute, which some terminals draw darker, nor the terminal's bright black.
+Grey SHALL mark idle, exited and `code open` rows, folders, branches, labels, lines and the key hint. It SHALL be a mix of the terminal's text colour and its background colour, as close to the background as a contrast of at least 4.5:1 with the background allows (owner decision, issue #84, 2026-12-25; WCAG 2, level AA for normal text, as for the teal of draft ADR 0020). It SHALL NOT be the faint attribute, which some terminals draw darker, nor the terminal's bright black.
 
 #### Scenario: Grey on a light background
 
