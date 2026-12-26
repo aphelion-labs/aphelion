@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -222,6 +223,7 @@ func TestRecogniseFile(t *testing.T) {
 		{"file that exists", filepath.Join(web, "README.md"), filepath.Join(web, "README.md"), web, web},
 		{"file that does not exist", filepath.Join(web, "src", "login.ts"), filepath.Join(web, "src", "login.ts"), web, web},
 		{"folders that do not exist", filepath.Join(web, "src", "a", "b", "c.ts"), filepath.Join(web, "src", "a", "b", "c.ts"), web, web},
+		{"more folders than any disk has", web + strings.Repeat("/ab", 1<<20), web + strings.Repeat("/ab", 1<<20), web, web},
 		{"not cleaned", web + "/./src//x/../login.ts", filepath.Join(web, "src", "login.ts"), web, web},
 		{"in a worktree", filepath.Join(fix, "src", "login.ts"), filepath.Join(fix, "src", "login.ts"), web, fix},
 		{"through a link into another repository", filepath.Join(web, "api", "src", "main.ts"), filepath.Join(api, "src", "main.ts"), api, api},

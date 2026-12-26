@@ -48,12 +48,17 @@ func RecogniseFile(path string) (file, stands, stop string, err error) {
 		return "", "", "", fmt.Errorf("%q is not an absolute path", path)
 	}
 	path = filepath.Clean(path)
-	dir := filepath.Dir(path)
-	for dir != filepath.Dir(dir) {
-		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+	// From the top down, because a path that names very many folders ends
+	// at the first that does not exist.
+	dir := string(filepath.Separator)
+	for i := 1; i < len(path); i++ {
+		if path[i] != filepath.Separator {
+			continue
+		}
+		if info, err := os.Stat(path[:i]); err != nil || !info.IsDir() {
 			break
 		}
-		dir = filepath.Dir(dir)
+		dir = path[:i]
 	}
 	resolved, stands, stop, err := recogniseDir(dir)
 	if err != nil {
