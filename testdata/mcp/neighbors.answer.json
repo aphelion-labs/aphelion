@@ -1,0 +1,62 @@
+{
+  "node": {
+    "id": "dec-1",
+    "label": "decision",
+    "title": "Refunds take five days",
+    "repository": "notes",
+    "status": "active"
+  },
+  "links": [
+    {
+      "from": "dec-1",
+      "label": "about",
+      "to": "thing-2",
+      "valid_from": "<time>",
+      "valid_to": "",
+      "recorded_at": "<time>",
+      "expired_at": "",
+      "provenance": {
+        "agent": "claude-code",
+        "session": "s-1",
+        "machine": "ana-laptop",
+        "repository": "notes",
+        "branch": "",
+        "commit": "",
+        "source": "agent"
+      },
+      "other": {
+        "id": "thing-2",
+        "label": "thing",
+        "name": "src/refund.ts",
+        "file": true,
+        "repository": "notes",
+        "status": "active"
+      }
+    },
+    {
+      "from": "note-3",
+      "label": "depends on",
+      "to": "dec-1",
+      "valid_from": "<time>",
+      "valid_to": "",
+      "recorded_at": "<time>",
+      "expired_at": "",
+      "provenance": {
+        "agent": "claude-code",
+        "session": "s-1",
+        "machine": "ana-laptop",
+        "repository": "notes",
+        "branch": "",
+        "commit": "",
+        "source": "agent"
+      },
+      "other": {
+        "id": "note-3",
+        "label": "note",
+        "title": "Refunds wait for the bank",
+        "repository": "notes",
+        "status": "active"
+      }
+    }
+  ]
+}

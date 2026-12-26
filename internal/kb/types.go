@@ -280,9 +280,9 @@ type SearchResult struct {
 	Next         []string   `json:"next"`
 }
 
-// Result is a node that a search found: the things it is about, the words
-// of the query that it does not hold in the phrasing where it has its best
-// place, and the active nodes that contradict it. In the history view a
+// Result is a node that a search found: who wrote it, the things it is
+// about, the words of the query that it does not hold in the phrasing where
+// it has its best place, and the active nodes that contradict it. In the history view a
 // closed node is marked with what superseded it or when it was retracted. In
 // every view a node in force carries its replacement that has not started,
 // and that node the nodes it replaces (requirement "A node in force shows the
@@ -296,6 +296,7 @@ type Result struct {
 	Name           string        `json:"name,omitempty"`
 	File           bool          `json:"file,omitempty"`
 	Body           string        `json:"body,omitempty"`
+	WrittenBy      WrittenBy     `json:"written_by"`
 	About          []NodeRef     `json:"about"`
 	Missing        []string      `json:"missing"`
 	ContradictedBy []NodeRef     `json:"contradicted_by"`
@@ -305,6 +306,16 @@ type Result struct {
 	Replaces       []Replacement `json:"replaces,omitempty"`
 
 	key int64
+}
+
+// WrittenBy is who wrote a node and At, when the hub recorded it, as a
+// search shows it (requirement "A search result says who wrote it"; design.md
+// of change 7, D5). Session is left out when the node was stored without one;
+// get answers with the whole provenance.
+type WrittenBy struct {
+	Agent   string `json:"agent"`
+	Session string `json:"session,omitempty"`
+	At      string `json:"at"`
 }
 
 // NodeRef names a node by its id and its title, or a thing by its name.

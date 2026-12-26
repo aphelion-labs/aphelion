@@ -5,6 +5,7 @@
 //	aphelion tui         show the live list of this machine's sessions
 //	aphelion project     put this repository into a project or take it out
 //	aphelion hook <agent>  send one agent hook from stdin to the daemon
+//	aphelion mcp         serve the agent tools over MCP on stdin and stdout
 package main
 
 import (
@@ -47,6 +48,7 @@ commands:
   tui       show the live list of this machine's sessions until you press q
   project   put this repository into a project, or take it out again
   hook      send one agent hook from stdin to the daemon (agents run it)
+  mcp       serve the agent tools over MCP on stdin and stdout (agents run it)
 `
 
 func main() {
@@ -83,6 +85,8 @@ func run(args []string, stdout io.Writer) error {
 	case "hook":
 		runHook(rest, os.Stdin)
 		return nil
+	case "mcp":
+		return runMCP(context.Background(), rest)
 	default:
 		top.Usage()
 		return fmt.Errorf("unknown command %q", cmd)

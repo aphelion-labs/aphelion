@@ -1,0 +1,32 @@
+{
+  "link": {
+    "from": "note-3",
+    "label": "contradicts",
+    "to": "dec-1",
+    "valid_from": "<time>",
+    "valid_to": "",
+    "recorded_at": "<time>",
+    "expired_at": "",
+    "provenance": {
+      "agent": "claude-code",
+      "session": "s-1",
+      "machine": "ana-laptop",
+      "repository": "notes",
+      "branch": "",
+      "commit": "",
+      "source": "agent"
+    },
+    "other": {
+      "id": "dec-1",
+      "label": "decision",
+      "title": "Refunds take five days",
+      "repository": "notes",
+      "status": "active"
+    }
+  },
+  "similar": {
+    "nodes": [],
+    "names": [],
+    "tags": []
+  }
+}

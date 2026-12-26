@@ -456,7 +456,8 @@ func (s *search) result(ctx context.Context, k int64, best int, marks bool) (Res
 	r := Result{
 		ID: n.ID, Label: n.Label, Tags: n.Tags, Repository: n.Repository,
 		Title: n.Title, Name: n.Name, File: n.File, Body: n.Body,
-		Missing: []string{}, key: k,
+		WrittenBy: WrittenBy{Agent: n.Provenance.Agent, Session: n.Provenance.Session, At: n.RecordedAt},
+		Missing:   []string{}, key: k,
 	}
 	p, l := s.phrasings[best], s.lists[best]
 	for i, w := range p.words {

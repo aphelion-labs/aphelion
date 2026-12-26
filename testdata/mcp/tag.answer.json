@@ -1,0 +1,23 @@
+{
+  "node": "note-3",
+  "tags": [
+    {
+      "tag": "#bank",
+      "recorded_at": "<time>",
+      "provenance": {
+        "agent": "claude-code",
+        "session": "s-1",
+        "machine": "ana-laptop",
+        "repository": "notes",
+        "branch": "",
+        "commit": "",
+        "source": "agent"
+      }
+    }
+  ],
+  "similar": {
+    "nodes": [],
+    "names": [],
+    "tags": []
+  }
+}

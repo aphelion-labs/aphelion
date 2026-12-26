@@ -1,0 +1,39 @@
+{
+  "node": {
+    "id": "note-3",
+    "label": "note",
+    "title": "Refunds wait for the bank",
+    "body": "A refund starts only when the bank approves it.",
+    "tags": [
+      "#bank"
+    ],
+    "repository": "notes",
+    "status": "retracted",
+    "valid_from": "<time>",
+    "valid_to": "",
+    "recorded_at": "<time>",
+    "expired_at": "<time>",
+    "provenance": {
+      "agent": "claude-code",
+      "session": "s-1",
+      "machine": "ana-laptop",
+      "repository": "notes",
+      "branch": "",
+      "commit": "",
+      "source": "agent"
+    }
+  },
+  "retraction": {
+    "recorded_at": "<time>",
+    "provenance": {
+      "agent": "claude-code",
+      "session": "s-1",
+      "machine": "ana-laptop",
+      "repository": "notes",
+      "branch": "",
+      "commit": "",
+      "source": "agent"
+    }
+  },
+  "dependents": []
+}

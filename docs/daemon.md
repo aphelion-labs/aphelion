@@ -82,7 +82,7 @@ Without `XDG_RUNTIME_DIR`, for example under `cron`, the hub is off: the daemon 
 
 The hub speaks plain HTTP. Eight calls under `/kb/` write and search the knowledge that agents share, such as `POST /kb/write` and `GET /kb/search` ([knowledge.md](knowledge.md)). Two calls put a repository into a project and take it out again, `POST /projects/join` and `POST /projects/leave` ([projects.md](projects.md)). Two calls serve the [tickets](#tickets), and two serve the sessions:
 
-- `GET /sessions` answers with `{"sessions": [...]}`: every session the daemon lists now, each as the last feed event written for it, unchanged. An empty list means there are no sessions; a request made before the daemon's first snapshot waits for it.
+- `GET /sessions` answers with `{"sessions": [...]}`: every session the daemon lists now, each as the last feed event written for it, unchanged. An empty list means there are no sessions; a request made before the daemon's first snapshot waits for it. With `folder`, the absolute path of a folder, it holds only the sessions whose `cwd` is in that folder's [project](projects.md); a session whose folder cannot be read, for example because it was deleted, is left out, and a `folder` that cannot be used is answered with 400 and an `error`.
 - `GET /sessions/watch` stays open and sends the same object at once and again after every change, one per line. A client that reads slowly gets the newest list next and skips the ones in between.
 
 ```sh

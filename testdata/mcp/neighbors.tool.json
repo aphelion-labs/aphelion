@@ -1,0 +1,42 @@
+{
+  "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+  },
+  "description": "List what is linked to one decision, note or thing of the project's knowledge base: every link in both directions, with its label and with the title and status of what is at the other end. Use it before you replace or retract something, to see what depends on it, and with a file, to see every decision and note about that file. A replaces link counts from its valid_from on, so until then the old one still holds; one with an expired_at is a plan that was dropped. It shows titles only: for a text, use get with its id. To find something by words, use search.",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "file": {
+        "description": "A thing by its file path, instead of an id.",
+        "type": "string"
+      },
+      "id": {
+        "description": "An id, such as dec-1, note-4 or thing-2. Give exactly one of id, file and name.",
+        "type": "string"
+      },
+      "label": {
+        "description": "Only links with this label.",
+        "enum": [
+          "replaces",
+          "contradicts",
+          "about",
+          "depends on",
+          "related to"
+        ],
+        "type": "string"
+      },
+      "name": {
+        "description": "A thing by its other name, such as Stripe, instead of an id.",
+        "type": "string"
+      },
+      "start": {
+        "description": "Where to go on, as cut or next in the answer before said.",
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "name": "neighbors"
+}
