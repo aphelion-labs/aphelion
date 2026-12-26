@@ -35,7 +35,10 @@ var (
 	KeyNext = Key{Names: []string{"j", "↓"}, Tea: []string{"j", "down"}, Help: "next session"}
 	KeyPrev = Key{Names: []string{"k", "↑"}, Tea: []string{"k", "up"}, Help: "previous session"}
 	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open the session's code", List: "open"}
-	KeyLeft = Key{
+	// KeyAgent asks for a folder and starts an agent there, in the list only
+	// (owner decision, issue #10, 2026-12-26, OD 2; draft ADR 0036).
+	KeyAgent = Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start an agent in a folder"}
+	KeyLeft  = Key{
 		Names: []string{"ctrl-h"}, Vim: "<C-h>", Split: "h", Edge: []string{"select-pane", "-t", listPane}, Code: moveText,
 	}
 	KeyRight = Key{
@@ -56,7 +59,7 @@ var (
 
 // Keys is every key of the window, in the order of the help and the key
 // line.
-var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyLeft, KeyRight, KeyList, KeyFull, KeyHelp, KeyQuit}
+var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyLeft, KeyRight, KeyList, KeyFull, KeyHelp, KeyQuit}
 
 // keySep stands between the keys of the key line, as between the parts of
 // the list's header (drawings A and B of the change's design.md).

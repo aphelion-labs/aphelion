@@ -304,9 +304,10 @@ func TestKeyHelp(t *testing.T) {
 		{"list", list, []string{"j  ↓", "k  ↑", "?", "q  ctrl+c"}},
 		{
 			"in the window", inWindow(&fakeWindow{width: smallW, code: true}, smallW, smallH, drawn()...),
-			[]string{"j  ↓", "k  ↑", "enter", "ctrl-l", "alt-w", "alt-s", "?", "q  ctrl+c"},
+			[]string{"j  ↓", "k  ↑", "enter", "a", "ctrl-l", "alt-w", "alt-s", "?", "q  ctrl+c"},
 		},
 		{"no list", noList, []string{"?", "q  ctrl+c"}},
+		{"empty list in the window", inWindow(&fakeWindow{width: smallW}, smallW, smallH), []string{"a", "?", "q  ctrl+c"}},
 	} {
 		got := helpLabels(press(c.m, "?"))
 		if !slices.Equal(got, c.labels) {

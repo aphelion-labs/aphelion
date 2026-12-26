@@ -326,13 +326,25 @@ func (m Model) paneQuestion() (lines []string, asks bool) {
 	return append(lines, prompt...), true
 }
 
-// questionOver is the quit question over the whole pane when it does not
-// fit in the place of the details, w cells wide and room lines high; nil
-// when it fits there or is not shown.
+// questionOver is the quit question or the folder question over the whole
+// pane when it does not fit in the place of the details, w cells wide and
+// room lines high; nil when it fits there or is not shown.
 func (m Model) questionOver(w, room int) []string {
-	if m.asking == nil || len(m.wholeQuestion(w)) <= room {
+	if m.asking == nil && m.folder == nil || len(m.inPlace(w)) <= room {
 		return nil
+	}
+	if m.folder != nil {
+		return m.folderPane()
 	}
 	lines, _ := m.paneQuestion()
 	return lines
+}
+
+// inPlace is the question that is shown, w cells wide, in the place of the
+// details.
+func (m Model) inPlace(w int) []string {
+	if m.folder != nil {
+		return m.folderLines(w)
+	}
+	return m.wholeQuestion(w)
 }

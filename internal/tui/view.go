@@ -120,17 +120,40 @@ var marks = [][2]string{
 	{markCustom + "word", "a status aphelion does not know, shown as the agent reported it"},
 }
 
-// View draws the whole screen in the alternate screen.
+// View draws the whole screen in the alternate screen, with the terminal's
+// cursor in the line of the folder question while it is shown.
 func (m Model) View() tea.View {
-	v := tea.NewView(m.screen())
+	s, cur := m.frame()
+	v := tea.NewView(s)
 	v.AltScreen = true
+	v.Cursor = cur
 	return v
 }
 
 // screen draws exactly height lines, none wider than width.
 func (m Model) screen() string {
+	s, _ := m.frame()
+	return s
+}
+
+// frame is the screen, and the terminal's cursor where a line holds
+// cursorMark, or nil.
+func (m Model) frame() (string, *tea.Cursor) {
+	lines := m.lines()
+	var cur *tea.Cursor
+	for y, l := range lines {
+		if i := strings.Index(l, cursorMark); i >= 0 {
+			lines[y] = l[:i] + l[i+len(cursorMark):]
+			cur = tea.NewCursor(min(ansi.StringWidth(l[:i]), m.width-cursorW), y)
+		}
+	}
+	return strings.Join(lines, "\n"), cur
+}
+
+// lines draws exactly height lines, none wider than width.
+func (m Model) lines() []string {
 	if m.width <= 0 || m.height <= 0 {
-		return ""
+		return nil
 	}
 	var lines []string
 	switch {
@@ -138,10 +161,10 @@ func (m Model) screen() string {
 		lines = m.helpLines()
 	case m.hasList():
 		lines = m.listLines()
-	case m.asking != nil: // no list, so the question takes the body's place
+	case m.asking != nil || m.folder != nil: // no list, so the question takes the body's place
 		head := m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
 		if lines = m.questionOver(m.width, m.height-len(head)); lines == nil {
-			lines = slices.Concat(head, m.wholeQuestion(m.width))
+			lines = slices.Concat(head, m.inPlace(m.width))
 		}
 	default:
 		lines = m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
@@ -154,7 +177,7 @@ func (m Model) screen() string {
 	for len(lines) < m.height {
 		lines = append(lines, "")
 	}
-	return strings.Join(lines, "\n")
+	return lines
 }
 
 // body is the text of the screen without a list, w cells wide.
@@ -360,8 +383,8 @@ func (m Model) details(w, room int) []string {
 	if room <= 0 {
 		return nil
 	}
-	if m.asking != nil { // it fits, or it has the whole pane (questionOver)
-		return m.wholeQuestion(w)
+	if m.asking != nil || m.folder != nil { // it fits, or it has the whole pane (questionOver)
+		return m.inPlace(w)
 	}
 	if m.note != "" { // a note stands in place of the details
 		return wrap(m.note, w, "", "")

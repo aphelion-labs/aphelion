@@ -66,16 +66,17 @@ func need(status string) int {
 }
 
 // keyMap holds every key the TUI answers to; the help is drawn from it.
-type keyMap struct{ next, prev, open, code, list, full, help, quit key.Binding }
+type keyMap struct{ next, prev, open, agent, code, list, full, help, quit key.Binding }
 
 // keys are the keys of requirement "Keys", and no others (owner decision 8,
 // issue #9, 2026-12-25), from the window's table of keys; enter, ctrl-l and
-// alt-s only in the window (issue #79), and alt-w (issue #111). tmux takes
-// alt-w and alt-s before the list sees them, so their bindings match no key.
+// alt-s only in the window (issue #79), alt-w (issue #111), and a in the
+// window (issue #10). tmux takes alt-w and alt-s before the list sees them,
+// so their bindings match no key.
 var keys = keyMap{
 	next: binding(window.KeyNext), prev: binding(window.KeyPrev), open: binding(window.KeyOpen),
-	code: binding(window.KeyRight), list: binding(window.KeyList), full: binding(window.KeyFull),
-	help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
+	agent: binding(window.KeyAgent), code: binding(window.KeyRight), list: binding(window.KeyList),
+	full: binding(window.KeyFull), help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
 }
 
 // binding is the list's binding of k, with its names in the help.
@@ -150,6 +151,16 @@ type Model struct {
 	// everything" and "Quitting lets each Neovim end by itself").
 	asking  *question
 	closing bool
+	// folder is the folder question while it is shown, in place of the
+	// details (requirement "The folder is edited in one line").
+	folder *folderAsk
+	// here is the folder in which aphelion tui opened the window, or ""
+	// (requirement "The folder question is filled in").
+	here string
+	// agent is the program of the agent that a, then enter, starts, looked
+	// up on PATH; its adapter names it (requirement "The adapter says how
+	// its agent starts").
+	agent string
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when
@@ -177,6 +188,9 @@ func Run(sock, home string, win Window) error {
 	defer cancel()
 	m := New(ctx, sock, home)
 	m.win, m.host = win, host
+	// The window's tmux server started the list in the folder in which
+	// aphelion tui ran; without it, the folder question is filled in empty.
+	m.here, _ = os.Getwd()
 	final, err := tea.NewProgram(m).Run()
 	if err != nil {
 		return err
@@ -238,12 +252,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case m.asking != nil:
 			return m.answerKey(msg)
+		case m.folder != nil:
+			return m.folderKey(msg)
 		case key.Matches(msg, keys.quit):
 			return m.quitKey()
 		case key.Matches(msg, keys.help):
 			m.help = !m.help
 		case m.win != nil && key.Matches(msg, keys.code): // also without a list
 			m.focusCode()
+		case m.win != nil && key.Matches(msg, keys.agent): // also without a list
+			m = m.askFolder()
 		case !m.hasList():
 		case key.Matches(msg, keys.next):
 			m.move(1)
@@ -251,6 +269,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.move(-1)
 		case m.win != nil && key.Matches(msg, keys.open):
 			m = m.open()
+		}
+	case tea.PasteMsg:
+		if m.folder != nil {
+			m = m.paste(msg)
 		}
 	case listMsg:
 		m.state = listing
@@ -282,10 +304,13 @@ func (m Model) hasList() bool { return len(m.rows) > 0 }
 // the help.
 func (m Model) active() []key.Binding {
 	if m.hasList() && m.win != nil {
-		return []key.Binding{keys.next, keys.prev, keys.open, keys.code, keys.list, keys.full, keys.help, keys.quit}
+		return []key.Binding{keys.next, keys.prev, keys.open, keys.agent, keys.code, keys.list, keys.full, keys.help, keys.quit}
 	}
 	if m.hasList() {
 		return []key.Binding{keys.next, keys.prev, keys.help, keys.quit}
+	}
+	if m.win != nil {
+		return []key.Binding{keys.agent, keys.help, keys.quit}
 	}
 	return []key.Binding{keys.help, keys.quit}
 }
