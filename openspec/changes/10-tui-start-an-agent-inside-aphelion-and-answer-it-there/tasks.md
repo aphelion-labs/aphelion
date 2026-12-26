@@ -15,7 +15,7 @@ One check can only be done by a person with a real agent, so it is not a task he
 
 - [x] 2.1 Serve the hook handler also on `$XDG_RUNTIME_DIR/aphelion/hooks.sock`, mode 0600, only while the hub is on; replace a socket file left behind, as the hub does; skip the `Host` check there and keep it on the TCP listener (AC2, OD 1; draft ADR 0035); verify tests for a `PermissionRequest` hook over the socket (recorded), the socket's and folder's modes, a socket file left behind, no socket without `XDG_RUNTIME_DIR`, and the existing `Host` tests on TCP plus `Host` `localhost` accepted on the socket
 - [x] 2.2 Add `aphelion hook <agent>`: check that the hub's folder is the user's own with mode 0700, read standard input up to the hook body limit, send it to the socket, write nothing to standard output and exit 0 in every case (AC2, D8); verify tests for a forwarded `PreToolUse` hook for `AskUserQuestion`, no daemon, no `XDG_RUNTIME_DIR` and a folder of mode 0777 with a listener in it (each: exit 0, no output, and neither that listener nor one on a stand-in for the TCP address sees a connection), a body over the limit, and a refused body
-- [ ] 2.3 Update `docs/daemon.md`: the hook socket, `aphelion hook`, and that agents started in the window need no pasted hooks; verify by review against the daemon delta spec
+- [x] 2.3 Update `docs/daemon.md`: the hook socket, `aphelion hook`, and that agents started in the window need no pasted hooks; verify by review against the daemon delta spec
 
 ## 3. The folder question and starting an agent
 

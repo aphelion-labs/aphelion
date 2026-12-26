@@ -22,7 +22,13 @@ At start the daemon creates each folder of the hook log, from `aphelion` or `aph
 
 The daemon listens on `127.0.0.1:18787` with no authentication and receives Claude Code `http` hooks at `POST /hooks/claude-code` (ADR 0014). It answers every hook with an empty 200, which Claude Code reads as no decision, so a hook never changes what a session does. A request whose `Content-Type` is not `application/json`, which Claude Code always sends, gets a 415 and is not recorded, so a web page cannot post hooks without a CORS preflight. The one hook URL that works is `http://127.0.0.1:18787/hooks/claude-code`: a request whose `Host` is not `127.0.0.1:18787`, `localhost:18787` included, gets a 421 and is not recorded, so a web page whose name is rebound to the loopback address cannot post hooks either (draft ADR 0027). A body over 10 MB (10,485,760 bytes) gets a 413 and is not recorded. Each record keeps only the time, event, session id, tool name and notification type; tool input and prompt text are never stored.
 
-Without hooks the daemon shows what the registry and transcripts support, and a pending `AskUserQuestion` may not show as `waiting: question` (ADR 0008). aphelion does not install hooks yet; to send them, add this to `~/.claude/settings.json`:
+While the hub is on, the daemon also receives hooks on the Unix socket `$XDG_RUNTIME_DIR/aphelion/hooks.sock`, beside the hub's, with mode 0600 in the same folder of mode 0700, so no other account except root can connect (draft ADR 0035). It serves `POST /hooks/claude-code` there with the same handler, limit and hook log; the `Host` check is left out, because no web page can reach a Unix socket. A socket file left by a daemon that was killed is replaced at start. Without `XDG_RUNTIME_DIR` there is no hook socket, and hooks arrive only on `127.0.0.1:18787`.
+
+`aphelion hook claude-code` is the hook command for that socket. It reads one hook body from stdin and sends it to `hooks.sock`, and to nothing else: no other folder, no TCP address and no proxy. It sends only when `$XDG_RUNTIME_DIR/aphelion/` is a real folder of your own with mode 0700, and never a body over 10 MB. Whatever happens, also without a daemon, it writes nothing and exits 0, so Claude Code reads no decision from it. A hook it does not send is lost, as an `http` hook is while no daemon runs.
+
+Agents started in aphelion's window get these hooks as `command` hooks that run `aphelion hook claude-code`, given with `--settings`, so they need no pasted hooks and no file of yours changes ([tui.md](tui.md)). If you pasted the `http` hooks below as well, each hook of such an agent is recorded twice, which changes no status.
+
+Without hooks the daemon shows what the registry and transcripts support, and a pending `AskUserQuestion` may not show as `waiting: question` (ADR 0008). aphelion does not install hooks yet; to send them from sessions started elsewhere, add this to `~/.claude/settings.json`:
 
 ```json
 {
@@ -195,7 +201,7 @@ Without `HOME` the daemon still starts when nothing else needs it, that is when 
 
 ## Fixed values
 
-These are the owner's answers to the open decisions of issues #1, #2, #3 and #8, and GitHub's own limits; the daemon has no flags to change them.
+These are the owner's answers to the open decisions of issues #1, #2, #3, #8 and #10, and GitHub's own limits; the daemon has no flags to change them.
 
 | Value | Setting |
 |---|---|
@@ -204,6 +210,7 @@ These are the owner's answers to the open decisions of issues #1, #2, #3 and #8,
 | How long exited sessions stay listed | 2 min |
 | Hook address | `127.0.0.1:18787`, no authentication |
 | Hub socket | `$XDG_RUNTIME_DIR/aphelion/hub.sock`, off without `XDG_RUNTIME_DIR` (issue #2) |
+| Hook socket | `$XDG_RUNTIME_DIR/aphelion/hooks.sock`, while the hub is on (issue #10) |
 | Hub database | `$XDG_DATA_HOME/aphelion/hub.db`, else `~/.local/share/aphelion/hub.db`; folder 0700, files 0600 (issue #3) |
 | Knowledge search results, similar nodes on a write | 10 and 5 unless the call asks for another number, with no maximum (issue #3) |
 | Hook log | under `$XDG_RUNTIME_DIR`, never pruned |
