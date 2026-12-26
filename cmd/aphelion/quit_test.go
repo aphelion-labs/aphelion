@@ -37,8 +37,11 @@ func tuiExits(t *testing.T, user tmuxServer) {
 		out, _ := user.try("display-message", "-p", "-t", userPane, "#{pane_dead}")
 		return out == "1", out
 	})
-	if got := user.format(userPane, "#{pane_dead_status} #{alternate_on}"); got != "0 0" {
-		t.Errorf("aphelion tui exited with status and alternate screen %q, want 0 0", got)
+	if ok, saw := user.shows(userPane, exitedWith+"0")(); !ok {
+		t.Errorf("want %q on the terminal, which shows:\n%s", exitedWith+"0", saw)
+	}
+	if user.format(userPane, "#{alternate_on}") != "0" {
+		t.Error("aphelion tui left the terminal on the alternate screen")
 	}
 }
 

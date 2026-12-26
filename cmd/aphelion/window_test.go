@@ -226,7 +226,8 @@ func TestTUIInsideUsersTmux(t *testing.T) {
 	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
 	calls := e.logTmux(t, "exec '"+tmux+"' \"$@\"")
 	attached := filepath.Join(e.base, "attached.log")
-	e.write(t, filepath.Join("home", ".tmux.conf"),
+	// The user's tmux would rename its window after the program in it by itself.
+	e.write(t, filepath.Join("home", ".tmux.conf"), "set-option -g automatic-rename off\n"+
 		"set-hook -g client-attached \"run-shell 'echo #{client_pid} >> "+attached+"'\"\n", 0o600)
 	user := startUser(t, e, tmux, "sh")
 	priv := e.privateServer(t, tmux)

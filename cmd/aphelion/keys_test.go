@@ -266,7 +266,9 @@ func TestNoColour(t *testing.T) {
 
 // The line above the code shows the session's name, cut with … when it does
 // not fit (requirement "The code's title names its session", scenario
-// "Title"; task 4.5).
+// "Title"; task 4.5). Up to 3.5a, tmux draws two cells of the line between
+// the panes after the title, from 3.6 on none (screen_redraw_make_pane_status
+// in screen-redraw.c), so the line may go on after the ….
 func TestCodeTitle(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -285,7 +287,7 @@ func TestCodeTitle(t *testing.T) {
 	openCode(t, e, priv)
 	waitUntil(t, "the long title is cut with …", func() (bool, string) {
 		got := title()
-		return strings.HasSuffix(got, "…") && strings.Contains(got, "9-xxx") && !strings.Contains(got, long), got
+		return strings.HasSuffix(strings.TrimRight(got, "─"), "…") && strings.Contains(got, "9-xxx") && !strings.Contains(got, long), got
 	})
 }
 

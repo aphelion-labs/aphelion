@@ -2,9 +2,9 @@ package main
 
 // Helpers for the tests of aphelion's window (issue #79): the built binary,
 // an environment of the test's own, tmux servers of the test's own, and a
-// wait that ends at the test's deadline. Every test of the window runs on
-// tmux servers of its own with its own HOME and XDG_RUNTIME_DIR (issue #79,
-// definition of done).
+// wait that ends when the test run's deadline is near. Every test of the
+// window runs on tmux servers of its own with its own HOME and
+// XDG_RUNTIME_DIR (issue #79, definition of done).
 
 import (
 	"errors"
@@ -30,7 +30,7 @@ import (
 
 // pollEvery is how often a test looks again at a condition it waits for.
 // It changes only how soon the test notices, never whether it passes: the
-// wait ends at the test's own deadline (waitUntil).
+// wait ends near the test run's own deadline (waitUntil).
 const pollEvery = 10 * time.Millisecond
 
 // The size of the stand-in terminal: drawing A of the change's design.md.
@@ -104,8 +104,19 @@ type windowEnv struct {
 	tuiEnv                   []string // more variables for `aphelion tui`, such as NO_COLOR=1
 }
 
+// What waitUntil knows of the window tests, which run one after the other.
+var (
+	testStarted time.Time     // when the running test made its environment
+	longestTest time.Duration // the longest a test took from then until its programs had ended
+	outOfTime   bool          // a wait has ended because the test run's deadline was near
+)
+
 func newWindowEnv(t *testing.T) *windowEnv {
 	t.Helper()
+	if outOfTime {
+		t.Skip("skipped: an earlier test failed waiting until the test run's deadline was near")
+	}
+	testStarted = time.Now()
 	base, err := os.MkdirTemp("", "aph")
 	if err != nil {
 		t.Fatal(err)
@@ -118,6 +129,7 @@ func newWindowEnv(t *testing.T) *windowEnv {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
 		_ = os.RemoveAll(base)
+		longestTest = max(longestTest, time.Since(testStarted))
 	})
 	e := &windowEnv{
 		base: base, home: filepath.Join(base, "home"), runtime: filepath.Join(base, "run"), bin: filepath.Join(base, "bin"),
@@ -268,21 +280,27 @@ func (s tmuxServer) shows(target, text string) func() (bool, string) {
 	}
 }
 
-// waitUntil polls cond until it holds and fails the test when the test's
-// deadline (go test -timeout) comes first. It has no time limit of its own:
-// how long tmux and Neovim take to start depends on the machine, and only
-// the test's own limit says how long is too long. cond also returns what it
-// saw, for the failure message.
+// waitUntil polls cond until it holds and fails the test when the test
+// run's deadline (go test -timeout) is near. It has no time limit of its
+// own: how long tmux and Neovim take to start depends on the machine, and
+// only the run's own limit says how long is too long. At the deadline
+// itself, go test ends without saying what the test waited for and without
+// ending the test's programs, so the wait leaves time to end them: as long
+// as the longest test before took as a whole, or as this one took to get to
+// this wait, which for the first test includes building aphelion. cond also
+// returns what it saw, for the failure message.
 func waitUntil(t *testing.T, what string, cond func() (bool, string)) {
 	t.Helper()
+	toEnd := max(longestTest, time.Since(testStarted))
 	deadline, limited := t.Deadline()
 	for {
 		ok, saw := cond()
 		if ok {
 			return
 		}
-		if limited && time.Now().After(deadline) {
-			t.Fatalf("%s: not by the test's deadline; last saw:\n%s", what, saw)
+		if limited && time.Until(deadline) <= toEnd {
+			outOfTime = true
+			t.Fatalf("%s: not before the test run's deadline was near; last saw:\n%s", what, saw)
 		}
 		select {
 		case <-t.Context().Done():
@@ -352,6 +370,21 @@ func codeSession(t *testing.T, id, name, cwd string) feed.Event {
 // sets, to show that the user's own configuration loads.
 const testNvimVar = "aphelion_test_config"
 
+// exitedWith stands before the exit status that tuiInShell prints.
+const exitedWith = "aphelion tui exited with status "
+
+// tuiInShell is a program for the user's tmux: a shell that runs `aphelion tui`
+// with the variables env, each NAME=value, and then prints its exit status
+// on the terminal, for tuiExits. The user's tmux is not asked for it: up to
+// 3.5a, a tmux built with utempter, as Ubuntu 24.04's 3.4 is, can miss that
+// a program has ended and then never knows its status (tmux 3.6 sends
+// itself SIGCHLD after utempter_remove_record in server-fn.c).
+func tuiInShell(t *testing.T, env []string) []string {
+	t.Helper()
+	program := append([]string{"sh", "-c", `"$@"; echo "` + exitedWith + `$?"`, "sh", "env"}, env...)
+	return append(program, aphelionBinary(t), "tui")
+}
+
 // openWindow runs `aphelion tui`, with the variables of e.tuiEnv, in a
 // session of the user's tmux of width by height, with a Neovim
 // configuration under the test's HOME, and waits until the list shows the
@@ -362,8 +395,7 @@ func openWindow(t *testing.T, e *windowEnv, tmux, width, height, first string) (
 	e.write(t, filepath.Join("home", ".config", "nvim", "init.lua"), "vim.g."+testNvimVar+" = 1\n"+e.nvimInit, 0o600)
 	user = newServer(t, e, tmux, filepath.Join(e.base, "user.sock"))
 	priv = e.privateServer(t, tmux)
-	program := append(append([]string{"env"}, e.tuiEnv...), aphelionBinary(t), "tui")
-	user.run(append([]string{"new-session", "-d", "-s", "user", "-x", width, "-y", height, "--"}, program...)...)
+	user.run(append([]string{"new-session", "-d", "-s", "user", "-x", width, "-y", height, "--"}, tuiInShell(t, e.tuiEnv)...)...)
 	waitUntil(t, "the list shows "+first, priv.shows(listPane, first))
 	return user, priv
 }

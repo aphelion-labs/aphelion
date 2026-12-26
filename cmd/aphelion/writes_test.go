@@ -46,10 +46,10 @@ func TestTUIWritesOnlyItsSockets(t *testing.T) {
 	e := newWindowEnv(t)
 	dirs := map[string]string{"HOME": e.home, "XDG_RUNTIME_DIR": e.runtime, "working folder": e.folder(t, "cwd")}
 	vars := []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR"}
-	program := []string{"env"}
+	var env []string
 	for _, v := range vars {
 		dirs[v] = e.folder(t, v)
-		program = append(program, v+"="+dirs[v])
+		env = append(env, v+"="+dirs[v])
 	}
 	a, b := e.folder(t, "a"), e.folder(t, "b")
 	evs := []feed.Event{codeSession(t, "a", "session-a", a), codeSession(t, "b", "session-b", b)}
@@ -59,7 +59,7 @@ func TestTUIWritesOnlyItsSockets(t *testing.T) {
 	user.run(append([]string{
 		"new-session", "-d", "-s", "user", "-x", termWidth, "-y", termHeight, "-c", dirs["working folder"],
 		"--",
-	}, append(program, aphelionBinary(t), "tui")...)...)
+	}, tuiInShell(t, env)...)...)
 	keepDeadPanes(user)
 	waitUntil(t, "the list shows two sessions", priv.shows(listPane, "2 sessions"))
 	publish(t, h, evs[1:]...)
