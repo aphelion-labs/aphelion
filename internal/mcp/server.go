@@ -90,6 +90,11 @@ func enum(values ...string) []any {
 	return e
 }
 
+// readOnly marks the tools that only read, sessions, search, get and
+// neighbors (requirement "Read tools are marked as reading only"; design.md,
+// D2).
+var readOnly = &sdk.ToolAnnotations{ReadOnlyHint: true}
+
 // atLeastOne is the minimum of every whole number in a schema, as the hub
 // reads a count or a start (design.md, D3, "The fields"; kb.ParsePlace).
 var atLeastOne = jsonschema.Ptr(1.0)
