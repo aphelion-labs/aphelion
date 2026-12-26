@@ -83,7 +83,7 @@ Chosen: for the width, option 2, the owner's answer of 2026-12-25 on issue #79, 
 - Bad, because quitting with code open always costs one more key.
 - Bad, because a Neovim that hangs costs a second `y`; good, because no Neovim that could end is killed.
 - Good, because every Neovim that ends keeps its history, and one that hangs costs the others nothing; bad, because quitting takes as long as the Neovims together take to end.
-- Bad, because no program in the window gets `alt-w`, such as zsh's and Emacs's copy (design.md of change 111, D2).
+- Bad, because no program in the window gets `alt-w`, such as zsh's and Emacs's copy, or Claude Code's key for the word `ultracode`, for which ADR 0022 left `alt-w` unused. The owner accepts that (issue #111, 2026-12-26), because Backspace dismisses the word too (design.md of change 111, D2).
 - Bad, because teal now has one use outside the list, which ADR 0020 must be read together with.
 
 ### Confirmation

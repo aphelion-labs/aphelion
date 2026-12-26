@@ -38,7 +38,8 @@ See proposal.md, "Why". The owner decided on issue #111 (2026-12-26) that `alt-w
 | zsh, emacs mode | `copy-region-as-kill` | zsh's `Doc/Zsh/zle.yo`: "copy-region-as-kill (ESC-W ESC-w) (unbound) (unbound)"; zsh is not installed here |
 | Emacs | `kill-ring-save`, copy the region | GNU Emacs manual, "Other Kill Commands"; Emacs is not installed here |
 | tmux | `copy-pipe-and-cancel` in the `copy-mode` (emacs) table, nothing in the root table | checked: `tmux -f /dev/null list-keys`; aphelion's server unbinds the copy-mode tables (`settings` in `window.go`), and the user's tmux has no root binding for it |
-| Claude Code, opencode | no default | their documentation, checked by the owner on 2026-12-26 |
+| Claude Code | dismisses or restores the word `ultracode` in the current prompt; lost, and accepted by the owner, because Backspace right after the word dismisses it too | code.claude.com/docs/en/keybindings and /workflows, checked 2026-12-26 |
+| opencode | no default | opencode.ai/docs/keybinds and the program 2.5.1, checked 2026-12-26 |
 
 The cost: no program in the window gets `alt-w` any more, so zsh's and Emacs's copy and a user's own `<M-w>` mapping in Neovim do not work there. As with `alt-s`, `Esc` followed by `w` within the server's escape-time of 10 ms counts as `alt-w` (draft ADR 0023, "Server"; `TestEscapeThenS` shows that a typist's `Esc` and next key are two keys).
 
