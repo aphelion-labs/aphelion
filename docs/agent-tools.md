@@ -34,15 +34,22 @@ Give the absolute path of `aphelion` if it is not on your `PATH`. Keep the name 
 
 aphelion writes none of these lines for you. Each tool is named in full, never with `mcp__aphelion__*`, so that a tool that a later version adds does not run without a question before you decide it.
 
-**opencode** gets the server with this entry in its configuration, for example `~/.config/opencode/opencode.json`:
+**opencode** gets the server in every project with this line:
+
+```sh
+opencode mcp add aphelion --global -- aphelion mcp
+```
+
+It writes the same as this entry under `mcp.servers` in opencode's configuration:
 
 ```json
 {
   "mcp": {
-    "aphelion": {
-      "type": "local",
-      "command": ["aphelion", "mcp"],
-      "enabled": true
+    "servers": {
+      "aphelion": {
+        "type": "local",
+        "command": ["aphelion", "mcp"]
+      }
     }
   }
 }
