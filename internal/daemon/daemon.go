@@ -13,6 +13,7 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/hub"
 	"github.com/aphelion-labs/aphelion/internal/session"
+	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
 
 // HookAddr is the hook listener's address: loopback only and no
@@ -34,8 +35,11 @@ type Config struct {
 	Logf      func(format string, args ...any) // non-fatal errors
 	HookAddr  string
 	HubSocket string // the hub's Unix socket, from HubSocket; "" turns the hub off
-	Coalesce  time.Duration
-	Rescan    time.Duration
+	// Tickets replaces what the hub's tickets reach outside the process; its
+	// zero value means GitHub, gh's token, git and the system clock.
+	Tickets  tickets.Options
+	Coalesce time.Duration
+	Rescan   time.Duration
 }
 
 // Run serves the hook listener and the hub, and writes the feed of every
@@ -61,7 +65,9 @@ func Run(ctx context.Context, c Config) error {
 			return fmt.Errorf("hub: %w", err)
 		}
 		c.Logf("hub on %s", c.HubSocket)
-		hb = hub.New()
+		// The tickets look for nothing until a client asks (requirement
+		// "Tickets are an extra").
+		hb = hub.New(tickets.New(c.Tickets))
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

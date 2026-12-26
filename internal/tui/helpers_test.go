@@ -20,6 +20,7 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/hub"
 	"github.com/aphelion-labs/aphelion/internal/session"
+	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
 
 // waitFor bounds how long a test waits for the screen to change.
@@ -318,7 +319,7 @@ func serve(t *testing.T, sock string, evs ...feed.Event) *testHub {
 	if err := os.Chmod(sock, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h := &testHub{Hub: hub.New(), srv: &http.Server{}}
+	h := &testHub{Hub: hub.New(tickets.New(tickets.Options{})), srv: &http.Server{}}
 	h.srv.Handler = h.Handler()
 	h.publish(t, evs...)
 	go func() { _ = h.srv.Serve(ln) }()

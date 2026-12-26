@@ -16,6 +16,7 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/hub"
+	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
 
 const (
@@ -47,7 +48,7 @@ func publish(t *testing.T, h *hub.Hub, evs ...feed.Event) {
 
 func serve(t *testing.T) (*hub.Hub, string) {
 	t.Helper()
-	h := hub.New()
+	h := hub.New(tickets.New(tickets.Options{}))
 	srv := httptest.NewServer(h.Handler())
 	t.Cleanup(srv.Close)
 	return h, srv.URL
@@ -196,7 +197,7 @@ func TestFetchBeforeFirstList(t *testing.T) {
 
 // A request that waits for the first list ends when the client goes away.
 func TestFetchBeforeFirstListCancelled(t *testing.T) {
-	h := hub.New()
+	h := hub.New(tickets.New(tickets.Options{}))
 	ctx, cancel := context.WithCancel(context.Background())
 	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/sessions", nil)
 	done := make(chan struct{})
