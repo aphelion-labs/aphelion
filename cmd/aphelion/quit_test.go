@@ -52,13 +52,14 @@ func asks(t *testing.T, priv tmuxServer) {
 	waitUntil(t, "the quit question", priv.shows(listPane, askedYes))
 }
 
-// lineAfter says whether the list's pane shows a line with text after the
-// line label.
+// lineAfter says whether the quit question in the list's pane shows text in
+// its part label, which an empty line ends.
 func lineAfter(priv tmuxServer, label, text string) func() (bool, string) {
 	return func() (bool, string) {
 		out, _ := priv.try("capture-pane", "-p", "-t", listPane)
 		_, after, ok := strings.Cut(out, label)
-		return ok && strings.Contains(after, text), out
+		part, _, _ := strings.Cut(after, "\n\n")
+		return ok && strings.Contains(part, text), out
 	}
 }
 

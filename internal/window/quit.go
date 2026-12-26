@@ -3,6 +3,7 @@ package window
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,7 +17,7 @@ import (
 
 // Editor is one Neovim of the window.
 type Editor struct {
-	Name   string // the name of its session, as the code's title shows it
+	Name   string // the name of its session
 	Socket string // the path of its socket
 	Pid    int    // the id of its process with the buffers; 0 until Neovim has recorded it
 }
@@ -25,7 +26,7 @@ type Editor struct {
 // those out of sight (requirement "Quitting asks and closes everything").
 func (s Server) Editors() ([]Editor, error) {
 	out, err := s.Command("list-panes", "-s", "-t", sessionName,
-		"-F", "#{pane_id} #{"+optPid+"} #{"+optSession+"} #{"+optTitle+"}").Output()
+		"-F", "#{pane_id} #{"+optPid+"} #{"+optSession+"} #{"+optName+"}").Output()
 	if err != nil {
 		return nil, fmt.Errorf("ask tmux for the panes: %w", err)
 	}
@@ -33,10 +34,14 @@ func (s Server) Editors() ([]Editor, error) {
 	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
 		pane, rest, _ := strings.Cut(line, " ")
 		pid, rest, _ := strings.Cut(rest, " ")
-		id, title, _ := strings.Cut(rest, " ")
+		id, inHex, _ := strings.Cut(rest, " ")
 		if id != "" { // only a Neovim's pane has a session
 			n, _ := strconv.Atoi(pid) // empty until Neovim has recorded it
-			eds = append(eds, Editor{Name: strings.ReplaceAll(title, "##", "#"), Socket: s.editorSocket(pane), Pid: n})
+			name, err := hex.DecodeString(inHex)
+			if err != nil {
+				return nil, fmt.Errorf("the name of the session in pane %s: %w", pane, err)
+			}
+			eds = append(eds, Editor{Name: string(name), Socket: s.editorSocket(pane), Pid: n})
 		}
 	}
 	return eds, nil

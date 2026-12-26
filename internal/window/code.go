@@ -26,23 +26,32 @@ const (
 	codePane    = shownWindow + ".1"
 )
 
-// Pane options of each Neovim's pane: the session it belongs to, written in
-// hex so that no character of a session's id means anything to tmux, and
-// the title the line above the code shows (requirement "The code's title
-// names its session"), and the id of the Neovim process with the buffers,
-// which Neovim stores itself (Aphelion.record of editor.lua; requirement
-// "Nothing of the window runs after quitting").
+// Pane options of each Neovim's pane: the id and the name of the session it
+// belongs to, written in hex so that tmux gives them back as they are (3.4
+// prints $ as \$); the title the line above the code shows (requirement "The
+// code's title names its session"); and the id of the Neovim process with
+// the buffers, which Neovim stores itself (Aphelion.record of editor.lua;
+// requirement "Nothing of the window runs after quitting").
 const (
 	optSession = "@aphelion_session"
+	optName    = "@aphelion_name"
 	optTitle   = "@aphelion_title"
 	optPid     = "@aphelion_pid"
 )
 
-// literal doubles each # in s, which tmux draws and expands as one #, so
-// that tmux takes text from a session as text, never as a format, a style
-// or a command (design.md D4, requirement "Text from sessions is only text
-// to tmux").
-func literal(s string) string { return strings.ReplaceAll(s, "#", "##") }
+// literal is the argument that tmux takes as exactly the text s from a
+// session (design.md D4, requirement "Text from sessions is only text to
+// tmux"): each # is doubled, which tmux draws and expands as one #, so s is
+// never a format, a style or a command; and a last ; gets a \ before it,
+// without which it ends the tmux command, also in an argument of its own
+// (cmd_parse_from_arguments in tmux's cmd-parse.y).
+func literal(s string) string {
+	s = strings.ReplaceAll(s, "#", "##")
+	if rest, ok := strings.CutSuffix(s, ";"); ok {
+		s = rest + `\;`
+	}
+	return s
+}
 
 // Layout reports the width of the window, whether code is shown beside the
 // list, and whether one pane fills the window (requirement "alt-s is full
@@ -135,6 +144,7 @@ func (s Server) startEditor(id, name, cwd string) (string, error) {
 	err = s.run("respawn-pane", "-k", "-t", pane, "-c", literal(cwd),
 		"--", "nvim", "--listen", sock, "--cmd", s.editorCmd(pane), ";",
 		"set-option", "-p", "-t", pane, optSession, hex.EncodeToString([]byte(id)), ";",
+		"set-option", "-p", "-t", pane, optName, hex.EncodeToString([]byte(name)), ";",
 		"set-option", "-p", "-t", pane, optTitle, literal(name))
 	if err != nil {
 		_ = s.run("kill-pane", "-t", pane)

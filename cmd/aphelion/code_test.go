@@ -5,6 +5,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -258,6 +259,53 @@ func TestQuitEditorThenEnter(t *testing.T) {
 	openCode(t, e, priv)
 	if got := priv.format(codePane, "#{pane_pid}"); got == pid {
 		t.Errorf("enter after :q shows process %s again, want a new Neovim", pid)
+	}
+}
+
+// oddTexts are names, and names of folders, whose first or last characters
+// mean something to tmux: a last ; ends a command, also in an argument of
+// its own, unless a \ stands before it (cmd_parse_from_arguments in
+// cmd-parse.y). tmux 3.4 also prints $ before a letter as \$.
+var oddTexts = []string{
+	"proj;", `x\;`, ";", `\;`, `x\\;`, `x\`, "x;y;", "-g", "--", "~", "$HOME", "{x}", "}", "%H", "a,b", "#", "x#;", "'q", `"q`, "漢;",
+}
+
+// Each of oddTexts, as the name of a session and of its folder, is exactly
+// that text: in the code's title, as the Neovim's working folder and in the
+// quit question, which names every session whose code is open (requirement
+// "Text from sessions is only text to tmux").
+func TestSessionTextEndsNoCommand(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	folders := e.folder(t, "odd")
+	var evs []feed.Event
+	for i, text := range oddTexts {
+		evs = append(evs, codeSession(t, fmt.Sprintf("%02d", i), text, e.folder(t, filepath.Join("odd", text))))
+	}
+	serveHub(t, e, evs...)
+	const wide, high = "200", "100" // room for each session in the list and in the quit question
+	user, priv := openWindow(t, e, tmux, wide, high, oddTexts[0])
+	for i, text := range oddTexts {
+		sock := codeAfter(t, e, priv, func() {
+			if i > 0 {
+				priv.run("send-keys", "-t", listPane, "j")
+			}
+			priv.run("send-keys", "-t", listPane, "Enter")
+		})
+		if got, want := mustExpr(t, e, sock, "getcwd()"), filepath.Join(folders, text); got != want {
+			t.Errorf("the code of %q is in %q, want %q", text, got, want)
+		}
+		waitUntil(t, fmt.Sprintf("the title shows %q", text), func() (bool, string) {
+			top, _, _ := strings.Cut(user.run("capture-pane", "-p", "-t", userPane), "\n")
+			return strings.Contains(top, "─ "+text+" ─") || strings.HasSuffix(top, "─ "+text), top
+		})
+	}
+	asks(t, priv)
+	_, open, _ := strings.Cut(priv.run("capture-pane", "-p", "-t", listPane), "Code open\n")
+	for _, text := range oddTexts {
+		if !strings.Contains(open, "\n  "+text+"\n") && !strings.HasPrefix(open, "  "+text+"\n") {
+			t.Errorf("the quit question does not name %q:\n%s", text, open)
+		}
 	}
 }
 
