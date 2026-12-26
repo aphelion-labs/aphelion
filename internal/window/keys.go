@@ -24,8 +24,13 @@ type Key struct {
 const moveText = "move between splits and the list (normal mode)"
 
 // The keys of the window (requirements "Keys", "ctrl-l moves from the list
-// to the code", "ctrl-h and ctrl-l in Neovim go through its splits first"
-// and "alt-s is full screen and back"; ADR 0022).
+// to the code", "ctrl-h and ctrl-l in Neovim go through its splits first",
+// "alt-w goes to the list from anywhere" and "alt-s is full screen and
+// back"; ADR 0022). tmux takes alt-w before the pane in front, so it works
+// whatever that pane does (owner decision, issue #111, 2026-12-26).
+// select-pane on the pane that has the focus already returns before it
+// touches full screen (cmd_select_pane_exec in tmux's cmd-select-pane.c,
+// 3.2 to 3.6), so alt-w in the list changes nothing, also in full screen.
 var (
 	KeyNext = Key{Names: []string{"j", "↓"}, Tea: []string{"j", "down"}, Help: "next session"}
 	KeyPrev = Key{Names: []string{"k", "↑"}, Tea: []string{"k", "up"}, Help: "previous session"}
@@ -37,6 +42,10 @@ var (
 		Names: []string{"ctrl-l"}, Tea: []string{"ctrl+l"}, Vim: "<C-l>", Split: "l",
 		Help: "move to the code", List: "code", Code: moveText,
 	}
+	KeyList = Key{
+		Names: []string{"alt-w"}, Tmux: []string{"M-w", "select-pane", "-t", listPane},
+		Help: "move to the list from the code, whatever runs there", Code: "list",
+	}
 	KeyFull = Key{
 		Names: []string{"alt-s"}, Tmux: []string{"M-s", "resize-pane", "-Z"},
 		Help: "show the pane with the focus over the whole window, and back", List: "full screen", Code: "full screen",
@@ -47,7 +56,7 @@ var (
 
 // Keys is every key of the window, in the order of the help and the key
 // line.
-var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyLeft, KeyRight, KeyFull, KeyHelp, KeyQuit}
+var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyLeft, KeyRight, KeyList, KeyFull, KeyHelp, KeyQuit}
 
 // keySep stands between the keys of the key line, as between the parts of
 // the list's header (drawings A and B of the change's design.md).

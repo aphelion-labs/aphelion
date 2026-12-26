@@ -66,15 +66,15 @@ func need(status string) int {
 }
 
 // keyMap holds every key the TUI answers to; the help is drawn from it.
-type keyMap struct{ next, prev, open, code, full, help, quit key.Binding }
+type keyMap struct{ next, prev, open, code, list, full, help, quit key.Binding }
 
 // keys are the keys of requirement "Keys", and no others (owner decision 8,
 // issue #9, 2026-12-25), from the window's table of keys; enter, ctrl-l and
-// alt-s only in the window (issue #79). tmux takes alt-s before the list
-// sees it, so its binding matches no key.
+// alt-s only in the window (issue #79), and alt-w (issue #111). tmux takes
+// alt-w and alt-s before the list sees them, so their bindings match no key.
 var keys = keyMap{
 	next: binding(window.KeyNext), prev: binding(window.KeyPrev), open: binding(window.KeyOpen),
-	code: binding(window.KeyRight), full: binding(window.KeyFull),
+	code: binding(window.KeyRight), list: binding(window.KeyList), full: binding(window.KeyFull),
 	help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
 }
 
@@ -282,7 +282,7 @@ func (m Model) hasList() bool { return len(m.rows) > 0 }
 // the help.
 func (m Model) active() []key.Binding {
 	if m.hasList() && m.win != nil {
-		return []key.Binding{keys.next, keys.prev, keys.open, keys.code, keys.full, keys.help, keys.quit}
+		return []key.Binding{keys.next, keys.prev, keys.open, keys.code, keys.list, keys.full, keys.help, keys.quit}
 	}
 	if m.hasList() {
 		return []key.Binding{keys.next, keys.prev, keys.help, keys.quit}

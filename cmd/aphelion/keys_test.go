@@ -21,10 +21,11 @@ import (
 // userPane is the pane of the user's tmux that shows the window.
 const userPane = "user:0.0"
 
-// The key line's texts of the drawings A and B of the change's design.md.
+// The key line's texts of the drawings A and B of the change's design.md,
+// with alt-w in the code (change 111).
 const (
 	listKeys = "enter open · ctrl-l code · alt-s full screen · ? keys · q quit"
-	codeKeys = "ctrl-h ctrl-l move between splits and the list (normal mode) · alt-s full screen"
+	codeKeys = "ctrl-h ctrl-l move between splits and the list (normal mode) · alt-w list · alt-s full screen"
 )
 
 // userConfigCtrlH maps ctrl-h in normal and insert mode in the test's

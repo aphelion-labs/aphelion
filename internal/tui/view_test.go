@@ -304,7 +304,7 @@ func TestKeyHelp(t *testing.T) {
 		{"list", list, []string{"j  ↓", "k  ↑", "?", "q  ctrl+c"}},
 		{
 			"in the window", inWindow(&fakeWindow{width: smallW, code: true}, smallW, smallH, drawn()...),
-			[]string{"j  ↓", "k  ↑", "enter", "ctrl-l", "alt-s", "?", "q  ctrl+c"},
+			[]string{"j  ↓", "k  ↑", "enter", "ctrl-l", "alt-w", "alt-s", "?", "q  ctrl+c"},
 		},
 		{"no list", noList, []string{"?", "q  ctrl+c"}},
 	} {
@@ -322,12 +322,13 @@ func TestKeyHelp(t *testing.T) {
 		if c.name != "no list" {
 			base = press(base, "j")
 		}
-		// tmux takes alt-s before the list (TestFullScreen of
-		// cmd/aphelion), and ctrl-l moves the focus out of the list.
+		// tmux takes alt-s and alt-w before the list (TestFullScreen and
+		// TestHangingNeovimAltWAndQuit of cmd/aphelion), alt-w doing
+		// nothing in the list, and ctrl-l moves the focus out of the list.
 		for _, label := range got {
 			for _, name := range strings.Split(label, colGap) {
 				name = cmp.Or(map[string]string{"↓": "down", "↑": "up", "ctrl-l": "ctrl+l"}[name], name)
-				if name == "alt-s" {
+				if name == "alt-s" || name == "alt-w" {
 					continue
 				}
 				f, _ := base.win.(*fakeWindow)

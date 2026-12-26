@@ -10,15 +10,16 @@ import (
 
 // The key line names, for the list, enter, ctrl-l, alt-s, ? and q, and for
 // the code ctrl-h, ctrl-l and alt-s with normal mode, as the last lines of
-// drawings A and B (requirement "The key line names the keys of the pane
-// with the focus"; task 4.1).
+// drawings A and B, and alt-w in the code only (requirement "The key line
+// names the keys of the pane with the focus"; task 4.1 of change 79, task
+// 1.2 of change 111).
 func TestKeyLine(t *testing.T) {
 	for _, c := range []struct {
 		text func(Key) string
 		want string
 	}{
 		{func(k Key) string { return k.List }, "enter open · ctrl-l code · alt-s full screen · ? keys · q quit"},
-		{func(k Key) string { return k.Code }, "ctrl-h ctrl-l move between splits and the list (normal mode) · alt-s full screen"},
+		{func(k Key) string { return k.Code }, "ctrl-h ctrl-l move between splits and the list (normal mode) · alt-w list · alt-s full screen"},
 	} {
 		if got := keyLine(c.text); got != c.want {
 			t.Errorf("key line %q, want %q", got, c.want)
@@ -26,8 +27,10 @@ func TestKeyLine(t *testing.T) {
 	}
 }
 
-// tmux binds exactly the keys of the table that tmux handles, and Neovim's
-// mappings are those of the table's keys that Neovim takes (task 4.1).
+// tmux binds exactly the keys of the table that tmux handles, alt-w to the
+// list's pane and alt-s to full screen, and Neovim's mappings are those of
+// the table's keys that Neovim takes (task 4.1 of change 79, task 1.1 of
+// change 111).
 func TestKeysFromTable(t *testing.T) {
 	var binds [][]string
 	for _, c := range settings() {
@@ -35,7 +38,10 @@ func TestKeysFromTable(t *testing.T) {
 			binds = append(binds, c)
 		}
 	}
-	if want := [][]string{{"bind-key", "-n", "M-s", "resize-pane", "-Z"}}; !slices.EqualFunc(binds, want, slices.Equal) {
+	if want := [][]string{
+		{"bind-key", "-n", "M-w", "select-pane", "-t", "aphelion:0.0"},
+		{"bind-key", "-n", "M-s", "resize-pane", "-Z"},
+	}; !slices.EqualFunc(binds, want, slices.Equal) {
 		t.Errorf("tmux binds %q, want %q", binds, want)
 	}
 	cmd := New("/run/x").editorCmd("%1")
