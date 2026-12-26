@@ -1,0 +1,99 @@
+{
+  "node": {
+    "id": "note-3",
+    "label": "note",
+    "title": "Refunds wait for the bank",
+    "body": "A refund starts only when the bank approves it.",
+    "tags": [],
+    "repository": "notes",
+    "status": "active",
+    "valid_from": "<time>",
+    "valid_to": "",
+    "recorded_at": "<time>",
+    "expired_at": "",
+    "provenance": {
+      "agent": "claude-code",
+      "session": "s-1",
+      "machine": "ana-laptop",
+      "repository": "notes",
+      "branch": "",
+      "commit": "",
+      "source": "agent"
+    }
+  },
+  "links": [
+    {
+      "from": "note-3",
+      "label": "about",
+      "to": "thing-4",
+      "valid_from": "<time>",
+      "valid_to": "",
+      "recorded_at": "<time>",
+      "expired_at": "",
+      "provenance": {
+        "agent": "claude-code",
+        "session": "s-1",
+        "machine": "ana-laptop",
+        "repository": "notes",
+        "branch": "",
+        "commit": "",
+        "source": "agent"
+      },
+      "other": {
+        "id": "thing-4",
+        "label": "thing",
+        "name": "Stripe",
+        "repository": "notes",
+        "status": "active"
+      },
+      "created": true
+    },
+    {
+      "from": "note-3",
+      "label": "depends on",
+      "to": "dec-1",
+      "valid_from": "<time>",
+      "valid_to": "",
+      "recorded_at": "<time>",
+      "expired_at": "",
+      "provenance": {
+        "agent": "claude-code",
+        "session": "s-1",
+        "machine": "ana-laptop",
+        "repository": "notes",
+        "branch": "",
+        "commit": "",
+        "source": "agent"
+      },
+      "other": {
+        "id": "dec-1",
+        "label": "decision",
+        "title": "Refunds take five days",
+        "repository": "notes",
+        "status": "active"
+      }
+    }
+  ],
+  "closed": [],
+  "similar": {
+    "nodes": [
+      {
+        "id": "dec-1",
+        "label": "decision",
+        "title": "Refunds take five days",
+        "repository": "notes",
+        "status": "active",
+        "shared": [
+          "Refunds",
+          "bank",
+          "refund"
+        ],
+        "links": [
+          "depends on"
+        ]
+      }
+    ],
+    "names": [],
+    "tags": []
+  }
+}

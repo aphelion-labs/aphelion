@@ -1,0 +1,15 @@
+{
+  "sessions": [
+    {
+      "schema": "aphelion.session.v0",
+      "ts": "<time>",
+      "machine": "ana-laptop",
+      "type": "snapshot",
+      "agent": "claude-code",
+      "session_id": "s-1",
+      "status": "working",
+      "cwd": "<folder>",
+      "subagents": 0
+    }
+  ]
+}
