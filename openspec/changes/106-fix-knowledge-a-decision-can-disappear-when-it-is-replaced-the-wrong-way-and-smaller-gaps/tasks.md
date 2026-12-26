@@ -6,7 +6,7 @@
 
 ## 2. Times of a supersede
 
-- [x] 2.1 `closeBy` sets `valid_to` to the new node's `valid_from` if that is later than the old one's, else to the old one's own `valid_from` if it starts after the call, else to the time of the call (D3). Verify: tests for the scenarios "Replacement that starts later" and "Old node that has not started".
+- [x] 2.1 `closeBy` sets `valid_to` to the old node's own `valid_from` if it starts after the call, else to the new node's `valid_from` if that is later than the old one's, else to the time of the call (D3). Verify: tests for the scenarios "Replacement that starts later" and "Old node that has not started".
 - [x] 2.2 A second supersede of a node whose replacement has not started answers 409 with an `error` that names that replacement and its start and says to supersede or retract it instead (D4). Verify: test for "Second replacement planned".
 
 ## 3. Views

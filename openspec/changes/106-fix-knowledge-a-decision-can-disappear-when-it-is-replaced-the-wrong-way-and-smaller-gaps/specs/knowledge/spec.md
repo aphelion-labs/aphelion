@@ -2,7 +2,7 @@
 
 ### Requirement: Supersede closes the old node
 
-`supersede` SHALL set the old node's status to `superseded`, its `expired_at` to the time of the call, and its `valid_to` to the new node's `valid_from` if that is later than the old one's; else to the old one's own `valid_from` if it starts after the call, and else to the time of the call. It SHALL add the link new *replaces* old. Either node not `active` SHALL be refused with 409, a node by itself or a thing with 400.
+`supersede` SHALL set the old node's status to `superseded`, its `expired_at` to the time of the call, and its `valid_to` to the old node's own `valid_from` if it starts after the call; else to the new node's `valid_from` if that is later than the old one's, and else to the time of the call. It SHALL add the link new *replaces* old. Either node not `active` SHALL be refused with 409, a node by itself or a thing with 400.
 
 #### Scenario: Superseding a decision
 
