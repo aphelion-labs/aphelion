@@ -223,3 +223,94 @@ type NeighborsResult struct {
 	Node  Summary `json:"node"`
 	Links []Edge  `json:"links"`
 }
+
+// SearchRequest is a search: one or more phrasings of a question, the view,
+// and the filters (design.md of change 3, D7). Count and Start are places
+// counted from 1; 0 is the default, 10 results from the first place.
+type SearchRequest struct {
+	Folder     string   `json:"folder"`
+	Q          []string `json:"q"`     // one for each phrasing
+	View       string   `json:"view"`  // current (also ""), as_of or history
+	At         string   `json:"at"`    // RFC 3339, for as_of
+	Labels     []string `json:"label"` // "" for decisions and notes
+	Repository string   `json:"repository"`
+	File       string   `json:"file"` // nodes about one file
+	Name       string   `json:"name"` // nodes about one other thing
+	Count      int      `json:"count"`
+	Start      int      `json:"start"`
+}
+
+// SearchResult is the answer to a search. Matches counts every node that the
+// view and the filters let through, WithAllWords those of them that hold all
+// the words of a phrasing; NextStart, if not 0, is the place of the next
+// result. Things are the things that File or Name stood for, Words how each
+// word of each phrasing was found, and Next what to try next.
+type SearchResult struct {
+	Project      string     `json:"project"`
+	Matches      int        `json:"matches"`
+	WithAllWords int        `json:"with_all_words"`
+	Results      []Result   `json:"results"`
+	NextStart    int        `json:"next_start,omitempty"`
+	Things       []NodeRef  `json:"things,omitempty"`
+	Words        []Phrasing `json:"words"`
+	Hidden       HiddenList `json:"hidden"`
+	Next         []string   `json:"next"`
+}
+
+// Result is a node that a search found: the things it is about, the words
+// of the query that it does not hold in the phrasing where it has its best
+// place, and the active nodes that contradict it. In the history view a
+// closed node is marked with what superseded it or when it was retracted.
+type Result struct {
+	ID             string        `json:"id"`
+	Label          string        `json:"label"`
+	Tags           []string      `json:"tags"`
+	Repository     string        `json:"repository"`
+	Title          string        `json:"title,omitempty"`
+	Name           string        `json:"name,omitempty"`
+	File           bool          `json:"file,omitempty"`
+	Body           string        `json:"body,omitempty"`
+	About          []NodeRef     `json:"about"`
+	Missing        []string      `json:"missing"`
+	ContradictedBy []NodeRef     `json:"contradicted_by"`
+	SupersededBy   *SupersededBy `json:"superseded_by,omitempty"`
+	RetractedAt    string        `json:"retracted_at,omitempty"`
+
+	key int64
+}
+
+// NodeRef names a node by its id and its title, or a thing by its name.
+type NodeRef struct {
+	ID    string `json:"id"`
+	Title string `json:"title,omitempty"`
+	Name  string `json:"name,omitempty"`
+}
+
+// Phrasing is how each word of one phrasing was found.
+type Phrasing struct {
+	Q     string      `json:"q"`
+	Words []WordFound `json:"words"`
+}
+
+// WordFound is one word of a phrasing, the step that found it, and for
+// every step but whole the words used instead that the results hold.
+type WordFound struct {
+	Word  string   `json:"word"`
+	Found string   `json:"found"`
+	As    []string `json:"as,omitempty"`
+}
+
+// HiddenList is the nodes that matched but that the view hides, counted and
+// listed as results are, each with the reason (requirement "Hidden nodes are
+// listed with the reason").
+type HiddenList struct {
+	Matches int            `json:"matches"`
+	Results []HiddenResult `json:"results"`
+}
+
+// HiddenResult is a hidden node and why the view hides it: superseded,
+// retracted, not yet recorded, not yet valid or no longer valid.
+type HiddenResult struct {
+	Result
+	Reason string `json:"reason"`
+}

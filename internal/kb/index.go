@@ -96,19 +96,35 @@ func column(ctx context.Context, tx *sql.Tx, q string, args ...any) ([]string, e
 // a query and the notes are always treated alike and no Unicode library is
 // added (D5). The temporary tables belong to the one connection.
 func fold(ctx context.Context, tx *sql.Tx, text string) ([]string, error) {
-	for _, q := range []string{
-		"CREATE VIRTUAL TABLE IF NOT EXISTS temp.fold USING fts5 (text, tokenize = '" + foldTokenizer + "')",
-		"CREATE VIRTUAL TABLE IF NOT EXISTS temp.fold_words USING fts5vocab (temp, fold, row)",
-		"DELETE FROM temp.fold",
-	} {
-		if _, err := tx.ExecContext(ctx, q); err != nil {
-			return nil, err
-		}
-	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO temp.fold (text) VALUES (?)", text); err != nil {
+	if err := putFold(ctx, tx, text); err != nil {
 		return nil, err
 	}
 	return column(ctx, tx, "SELECT term FROM temp.fold_words")
+}
+
+// tokens returns every word of text as fold folds it, repeated ones too, in
+// the order of the text: the search needs the last part of a name (D5).
+func tokens(ctx context.Context, tx *sql.Tx, text string) ([]string, error) {
+	if err := putFold(ctx, tx, text); err != nil {
+		return nil, err
+	}
+	return column(ctx, tx, "SELECT term FROM temp.fold_tokens ORDER BY offset")
+}
+
+// putFold makes text the one row of the temporary table of fold and tokens.
+func putFold(ctx context.Context, tx *sql.Tx, text string) error {
+	for _, q := range []string{
+		"CREATE VIRTUAL TABLE IF NOT EXISTS temp.fold USING fts5 (text, tokenize = '" + foldTokenizer + "')",
+		"CREATE VIRTUAL TABLE IF NOT EXISTS temp.fold_words USING fts5vocab (temp, fold, row)",
+		"CREATE VIRTUAL TABLE IF NOT EXISTS temp.fold_tokens USING fts5vocab (temp, fold, instance)",
+		"DELETE FROM temp.fold",
+	} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, "INSERT INTO temp.fold (text) VALUES (?)", text)
+	return err
 }
 
 // hiddenText is the hidden column of a node: what the tokenizer misses (D5).
@@ -166,40 +182,53 @@ func camelParts(w []rune) []string {
 // another script as a word of its own: a change between such a script and
 // another one separates words, so API is found in APIの設計 (D5).
 func scriptParts(w []rune) []string {
-	var runs, others [][]rune
+	var out, others []string
+	for _, s := range segments(w) {
+		if s.run {
+			out = append(out, strings.Join(append(pairsOf(s.text), string(s.text[len(s.text)-1])), " "))
+		} else {
+			others = append(others, string(s.text))
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return append(out, others...)
+}
+
+// segment is a piece of a word: a run of a script without spaces, or a
+// piece in other scripts.
+type segment struct {
+	text []rune
+	run  bool
+}
+
+// segments cuts w where it changes between a script without spaces and
+// another one, in the order of w (D5).
+func segments(w []rune) []segment {
+	var out []segment
 	start, inRun := 0, false
 	for i, r := range w {
 		run := isNoSpace(r) || (inRun && joinsRun(r))
 		if i > 0 && run != inRun {
-			if inRun {
-				runs = append(runs, w[start:i])
-			} else {
-				others = append(others, w[start:i])
-			}
+			out = append(out, segment{w[start:i], inRun})
 			start = i
 		}
 		inRun = run
 	}
-	if inRun {
-		runs = append(runs, w[start:])
-	} else {
-		others = append(others, w[start:])
-	}
-	if len(runs) == 0 {
-		return nil
-	}
-	var out []string
-	for _, run := range runs {
-		var pairs []string
-		for i := 0; i+pair <= len(run); i++ {
-			pairs = append(pairs, string(run[i:i+pair]))
-		}
-		out = append(out, strings.Join(append(pairs, string(run[len(run)-1])), " "))
-	}
-	for _, o := range others {
-		out = append(out, string(o))
+	if len(w) > 0 {
+		out = append(out, segment{w[start:], inRun})
 	}
 	return out
+}
+
+// pairsOf returns each pair of neighbouring characters of a run.
+func pairsOf(run []rune) []string {
+	var pairs []string
+	for i := 0; i+pair <= len(run); i++ {
+		pairs = append(pairs, string(run[i:i+pair]))
+	}
+	return pairs
 }
 
 func isNoSpace(r rune) bool { return unicode.In(r, noSpace...) }

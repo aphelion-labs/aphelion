@@ -25,27 +25,38 @@ func (k *KB) Get(ctx context.Context, req NodeRequest) (GetResult, error) {
 		if res.Tagged, err = tagRecords(ctx, tx, n.key); err != nil {
 			return err
 		}
-		if n.Status == Superseded {
-			l, err := replacedBy(ctx, tx, n.key)
-			if err != nil {
-				return err
-			}
-			res.SupersededBy = &SupersededBy{At: n.ExpiredAt, Note: goneNote}
-			if l != nil {
-				by, ok, err := nodeIn(ctx, tx, sc, l.src)
-				if err != nil {
-					return err
-				}
-				if ok {
-					s := by.summary()
-					res.SupersededBy.Node, res.SupersededBy.Note = &s, ""
-				}
-			}
+		if res.SupersededBy, err = supersededBy(ctx, tx, sc, n); err != nil {
+			return err
 		}
 		res.Retraction, err = retraction(ctx, tx, n.key)
 		return err
 	})
 	return res, err
+}
+
+// supersededBy names the node of the project that superseded n, at n's
+// expired_at, or says that it is no longer in the project; nil if n is not
+// superseded.
+func supersededBy(ctx context.Context, tx *sql.Tx, sc scope, n Node) (*SupersededBy, error) {
+	if n.Status != Superseded {
+		return nil, nil
+	}
+	l, err := replacedBy(ctx, tx, n.key)
+	if err != nil {
+		return nil, err
+	}
+	by := &SupersededBy{At: n.ExpiredAt, Note: goneNote}
+	if l != nil {
+		other, ok, err := nodeIn(ctx, tx, sc, l.src)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			s := other.summary()
+			by.Node, by.Note = &s, ""
+		}
+	}
+	return by, nil
 }
 
 // Neighbors returns every link that starts or ends at one node of the
