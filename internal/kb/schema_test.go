@@ -45,6 +45,7 @@ func (s *shop) nodeRows(t *testing.T) map[int64]nodeRow {
 // valid_to and expired_at of the node they close; every other row is still
 // there, unchanged.
 func TestNothingIsDeleted(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	ctx := context.Background()
 	dec1 := s.write(t, WriteRequest{

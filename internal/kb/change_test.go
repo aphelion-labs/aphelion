@@ -22,6 +22,7 @@ func (s *shop) link(t *testing.T, req LinkRequest) LinkResult {
 // Requirement "Link adds a link between two nodes", scenario "Recording a
 // contradiction", and requirement "Links have one of five labels".
 func TestLink(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	n8 := s.note(t, s.web, "the cart is kept for a week")
 	n11 := s.note(t, s.web, "the cart is emptied every night")
@@ -70,6 +71,7 @@ func TestLink(t *testing.T) {
 // Scenario "About a file, later", and an about link to a name: the thing
 // is created once, and its name is found in the index.
 func TestLinkAbout(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	note := s.note(t, s.web, "sessions are checked twice")
 	res := s.link(t, LinkRequest{Folder: s.web, From: note, Label: About, File: "./src/login.ts"})
@@ -93,6 +95,7 @@ func TestLinkAbout(t *testing.T) {
 // Requirement "Tags are free and record who added them", scenario "Tag
 // added by another agent" (AC1).
 func TestTag(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	note := s.write(t, WriteRequest{Folder: s.web, Title: "tokens are signed", Tags: []string{"auth"}}).Node.ID
 	s.clock.set(t, "2026-10-02T10:00:00Z")
@@ -148,6 +151,7 @@ func TestTag(t *testing.T) {
 // write with a replaces link. Each is attributed to the closing caller
 // (requirement "Any agent may close a node, on the record").
 func TestSupersede(t *testing.T) {
+	t.Parallel()
 	ways := map[string]func(t *testing.T, s *shop, old, nw string) Closed{
 		"supersede": func(t *testing.T, s *shop, old, nw string) Closed {
 			c, err := s.kb.Supersede(context.Background(), SupersedeRequest{Folder: s.web, Caller: codex, Old: old, New: nw})
@@ -212,6 +216,7 @@ func wantSuperseded(t *testing.T, s *shop, c Closed, old, nw, validTo, expiredAt
 // valid_from is not later than the old one's, so that no interval ends
 // before it starts (D6).
 func TestSupersedeKeepsIntervalsInOrder(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	old := s.write(t, WriteRequest{Folder: s.web, Title: "old", ValidFrom: "2026-10-05T00:00:00Z"}).Node.ID
 	nw := s.write(t, WriteRequest{Folder: s.web, Title: "new", ValidFrom: "2026-10-03T00:00:00Z"}).Node.ID
@@ -228,6 +233,7 @@ func TestSupersedeKeepsIntervalsInOrder(t *testing.T) {
 // Requirement "Retract closes a node that was wrong", scenario "Retracting a
 // wrong note".
 func TestRetract(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	n6 := s.write(t, WriteRequest{Folder: s.web, Title: "the queue is FIFO", Tags: []string{"queue"}}).Node.ID
 	other := s.note(t, s.web, "the queue drops old jobs")
@@ -253,6 +259,7 @@ func TestRetract(t *testing.T) {
 // node by itself (400); scenarios "Already closed" and "Retracting a
 // superseded node".
 func TestCloseRefusals(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	a := s.note(t, s.web, "a")
 	b := s.note(t, s.web, "b")
@@ -297,6 +304,7 @@ func TestCloseRefusals(t *testing.T) {
 // Requirement "Closing a node names what depended on it", scenario
 // "Decision that others rest on".
 func TestDependents(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	dec3 := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "prices include tax"}).Node.ID
 	n9 := s.write(t, WriteRequest{Folder: s.web, Title: "the cart shows gross prices", Links: []LinkTo{{Label: DependsOn, To: dec3}}}).Node.ID
@@ -320,6 +328,7 @@ func TestDependents(t *testing.T) {
 // scenario "Id of another project": each call answers 404 in the words for
 // an id that does not exist, and changes nothing.
 func TestOtherProjectIs404(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.api, "shop", "")
 	n8 := s.note(t, s.api, "the api signs tokens")

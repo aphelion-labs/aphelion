@@ -162,12 +162,13 @@ type demo struct {
 	*shop
 	folder string
 	ids    map[string]string
+	empty  int64 // the size of the database before it held anything
 }
 
 func newDemo(t *testing.T) *demo {
 	t.Helper()
 	s := newShop(t, false)
-	d := &demo{shop: s, folder: mkdir(t, filepath.Join(s.root, "aphelion")), ids: map[string]string{}}
+	d := &demo{shop: s, folder: mkdir(t, filepath.Join(s.root, "aphelion")), ids: map[string]string{}, empty: s.size(t)}
 	for _, c := range demoCalls {
 		d.call(t, c)
 	}
@@ -197,11 +198,21 @@ func (d *demo) call(t *testing.T, c demoCall) WriteResult {
 	return res
 }
 
+// The scenes of PoC 03 and the search experiment go on with one database,
+// each with what the one before wrote: writing the demo data is most of their
+// time.
+func TestDemo(t *testing.T) {
+	t.Parallel()
+	d := newDemo(t)
+	t.Run("scenes 1 to 4", d.scenes)
+	t.Run("scene 5", d.scene5)
+	t.Run("search experiment", d.experiment)
+}
+
 // PoC 03 demo scenes 1 to 4, in the form the spec gives them (AC3, AC8):
 // requirements "Search shows what is valid now by default", "Hidden nodes
 // are listed with the reason" and "Search can be narrowed to one thing".
-func TestDemoScenes(t *testing.T) {
-	d := newDemo(t)
+func (d *demo) scenes(t *testing.T) {
 	d.clock.set(t, "2026-10-14T16:00:00Z")
 	search := func(req SearchRequest) SearchResult {
 		req.Folder = d.folder
@@ -272,8 +283,7 @@ func TestDemoScenes(t *testing.T) {
 // PoC 03 scene 5, requirement "A write reports similar nodes and never
 // merges" (AC6): the note about inotify lists the fsnotify note first, and
 // both stay as they are until the agent links them.
-func TestDemoScene5(t *testing.T) {
-	d := newDemo(t)
+func (d *demo) scene5(t *testing.T) {
 	before := d.dump(t)
 	res := d.call(t, demoScene5)
 	nodes := res.Similar.Nodes

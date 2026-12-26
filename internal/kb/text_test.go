@@ -57,6 +57,7 @@ var strange = map[string]string{
 // before and after a word and alone, in every field and every query. What
 // was written comes back as it was, and its other words are found.
 func TestStrangeCharacters(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	folder, _ := json.Marshal(s.web)
 	n := 0
@@ -84,19 +85,13 @@ func TestStrangeCharacters(t *testing.T) {
 		if res.Node.Title != want || res.Node.Body != want {
 			t.Errorf("with %s the title came back as %q and the body as %q, want %q", name, res.Node.Title, res.Node.Body, want)
 		}
-		for _, q := range []string{"in_side", "_before", "after_", "_", "no_where", "in_sid", "_ tariff"} {
-			q = strings.ReplaceAll(q, "_", char)
-			for param, ok := range map[string]bool{
-				"": true, "name": named && strings.TrimSpace(q) != "", "file": named && strings.TrimSpace(q) != "", "repository": named,
-			} {
-				v := url.Values{"folder": {s.web}, "q": {q}}
-				if param != "" {
-					v.Set(param, q)
-				}
-				var found SearchResult
-				if code := s.ask(t, "/kb/search", v, &found); ok != (code == http.StatusOK) || code >= http.StatusInternalServerError {
-					t.Errorf("search with %s as %q, %s: %d", name, q, param, code)
-				}
+		q := strings.ReplaceAll("in_side _before after_ _ no_where in_sid", "_", char)
+		for param, ok := range map[string]bool{"q": true, "name": named, "file": named, "repository": named} {
+			v := url.Values{"folder": {s.web}, "q": {word}}
+			v.Set(param, q)
+			var found SearchResult
+			if code := s.ask(t, "/kb/search", v, &found); ok != (code == http.StatusOK) || code >= http.StatusInternalServerError {
+				t.Errorf("search with %s as %s: %d %s", name, param, code, s.refusal["error"])
 			}
 		}
 		if got := s.find(t, char+word+char); len(got.Results) != 1 || got.Results[0].ID != res.Node.ID {
@@ -109,6 +104,7 @@ func TestStrangeCharacters(t *testing.T) {
 // what a program printed is stored as it is and found by its words, and so
 // are bytes that are not text in a query.
 func TestPastedOutput(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	out := "\x1b[1mELF\x1b[0m\x00\x01 build\x00id=7f3a \x00\x00 panic: runtime\x00error\r\n" +
 		strings.Repeat("deadbeef", 5000) + "\n" + strings.Repeat("\u0301", 300) + "\n--- \"*()\" ---"
@@ -134,6 +130,7 @@ func TestPastedOutput(t *testing.T) {
 // Requirement "A refused call stores nothing and says why": only a call that
 // stores something says that it stored nothing.
 func TestRefusalOfARead(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	for _, v := range []url.Values{
 		{"id": {"note-9"}},

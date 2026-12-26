@@ -32,6 +32,7 @@ func (s *shop) unchanged(t *testing.T, before map[string][]string, what string) 
 // Requirement "Every call works inside the project of its folder", scenario
 // "Two repositories of one project".
 func TestTwoRepositoriesOfOneProject(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.web, "shop", "")
 	s.join(t, s.api, "shop", "")
@@ -45,6 +46,7 @@ func TestTwoRepositoriesOfOneProject(t *testing.T) {
 // Requirement "Every call works inside the project of its folder", scenario
 // "No usable folder": every call answers 400 and stores nothing.
 func TestNoUsableFolder(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	bad := mkdir(t, filepath.Join(s.root, "caf\xe9"))
 	ctx := context.Background()
@@ -98,6 +100,7 @@ func TestNoUsableFolder(t *testing.T) {
 // Requirement "Every call works inside the project of its folder", scenario
 // "Subfolder and worktree".
 func TestSubfolderAndWorktree(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.write(t, WriteRequest{Folder: mkdir(t, filepath.Join(s.web, "src")), Title: "the cart total rounds to cents"})
 	fix := filepath.Join(s.root, "shop-web-fix")
@@ -111,6 +114,7 @@ func TestSubfolderAndWorktree(t *testing.T) {
 // "Repositories in no project", "Below a folder without git" and "Repository
 // without a remote".
 func TestFolderIsItsOwnProject(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	if remotes := gitIn(t, s.web, "remote"); remotes != "" {
 		t.Fatalf("shop-web has the remotes %q", remotes)
@@ -136,6 +140,7 @@ func TestFolderIsItsOwnProject(t *testing.T) {
 // project", scenario "Note written before joining": nodes, links and tags
 // stay as they are through each join.
 func TestNotesComeAlongWhenJoining(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	old := s.write(t, WriteRequest{
 		Folder: s.api, Label: Decision, Title: "orders are stored in Postgres",
@@ -181,6 +186,7 @@ func TestNotesComeAlongWhenJoining(t *testing.T) {
 // Requirement "Notes come along when their repository joins or leaves a
 // project", scenario "Moved folder".
 func TestMovedFolder(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.api, "shop", "")
 	res := s.write(t, WriteRequest{Folder: s.api, Title: "the server reads its port from PORT", Files: []string{"src/main.go"}})
@@ -204,6 +210,7 @@ func TestMovedFolder(t *testing.T) {
 // Requirement "Notes come along when their repository joins or leaves a
 // project", scenario "Leaving".
 func TestLeaving(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.web, "shop", "")
 	s.join(t, s.api, "shop", "")
@@ -227,6 +234,7 @@ func TestLeaving(t *testing.T) {
 // and the hidden list say that the node that replaced it is gone, without
 // its id or title.
 func TestReplacedByANodeThatLeftInSearch(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.web, "shop", "")
 	s.join(t, s.api, "shop", "")
@@ -262,6 +270,7 @@ func TestReplacedByANodeThatLeftInSearch(t *testing.T) {
 // repositories shared are gone from every answer to either when one leaves,
 // and are back when they are in one project again.
 func TestNothingOfTheOtherRepositoryStays(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.web, "shop", "")
 	s.join(t, s.api, "shop", "")

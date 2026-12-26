@@ -46,13 +46,9 @@ func readJSON(t *testing.T, name string, v any) {
 }
 
 // The search finds a right note among the first 3 for at least as many
-// questions of the experiment as its script did (task 4.7).
-func TestSearchExperiment(t *testing.T) {
-	empty := newShop(t, false).size(t)
-	d := newDemo(t)
-	d.call(t, demoScene5)
-	d.clock.set(t, "2026-10-14T16:22:00Z")
-	d.link(t, LinkRequest{Folder: d.folder, From: d.ids["note-11"], Label: Contradicts, To: d.ids["note-8"]})
+// questions of the experiment as its script did (task 4.7). It goes on after
+// scene 5.
+func (d *demo) experiment(t *testing.T) {
 	var notes []experimentNote
 	readJSON(t, "search_notes.json", &notes)
 	d.clock.set(t, "2026-10-15T09:00:00Z")
@@ -102,7 +98,7 @@ func TestSearchExperiment(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("database %d bytes, %d bytes when empty; text of the titles, bodies, names and tags %d bytes",
-		d.size(t), empty, text)
+		d.size(t), d.empty, text)
 }
 
 // size is how large the database is, with what the WAL holds.

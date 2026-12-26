@@ -72,6 +72,7 @@ func runSteps(t *testing.T, cases []stepCase) {
 	t.Helper()
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			s := newShop(t, false)
 			for _, n := range c.notes {
 				n.Folder = s.web
@@ -101,6 +102,7 @@ func titled(titles ...string) []WriteRequest {
 
 // Requirement "Each word is looked up in steps", every scenario.
 func TestStepsForEachWord(t *testing.T) {
+	t.Parallel()
 	runSteps(t, []stepCase{
 		{
 			name: "English ending", notes: titled("the lease expires after 30 minutes"), q: "leases expired",
@@ -146,6 +148,7 @@ func TestStepsForEachWord(t *testing.T) {
 // slip counts between the forms of a word. Which form was typed decides how
 // much it may lose, so that no other word is found.
 func TestSlipBetweenForms(t *testing.T) {
+	t.Parallel()
 	found := func(typed, title, as string) stepCase {
 		return stepCase{
 			name: typed + " finds " + as, notes: titled(title), q: typed,
@@ -191,6 +194,7 @@ func TestSlipBetweenForms(t *testing.T) {
 
 // Requirement "A looser step never changes a number", both scenarios.
 func TestNumbersAreNotChanged(t *testing.T) {
+	t.Parallel()
 	port := titled("the test server listens on port 8080")
 	version := titled("needs version 1.27")
 	runSteps(t, []stepCase{
@@ -212,6 +216,7 @@ func TestNumbersAreNotChanged(t *testing.T) {
 
 // Requirement "Very short words are not guessed", both scenarios.
 func TestShortWords(t *testing.T) {
+	t.Parallel()
 	runSteps(t, []stepCase{
 		{name: "two characters", notes: titled("written in go"), q: "gp", want: []string{}, words: []string{"gp=none"}},
 		{
@@ -224,6 +229,7 @@ func TestShortWords(t *testing.T) {
 
 // Requirement "Names and paths are found by their parts", every scenario.
 func TestNamesByParts(t *testing.T) {
+	t.Parallel()
 	picker := []WriteRequest{{Title: "breaks in Safari", Files: []string{"src/components/DatePicker.tsx"}}}
 	user := titled("getUserById caches profiles")
 	runSteps(t, []stepCase{
@@ -253,6 +259,7 @@ func TestNamesByParts(t *testing.T) {
 // Requirement "Text without spaces between words is found", every
 // scenario, and two scripts in one word.
 func TestTextWithoutSpaces(t *testing.T) {
+	t.Parallel()
 	japanese := titled("検索結果は更新日時の新しい順に並べる")
 	runSteps(t, []stepCase{
 		{
@@ -272,6 +279,7 @@ func TestTextWithoutSpaces(t *testing.T) {
 }
 
 func TestOneSlip(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		a, b string
 		want bool
@@ -299,6 +307,7 @@ func TestOneSlip(t *testing.T) {
 
 // The list of common words is the 65 of D5 (draft ADR 0030).
 func TestCommonWords(t *testing.T) {
+	t.Parallel()
 	if len(commonWords) != 65 {
 		t.Errorf("%d common words, want the 65 of ADR 0030", len(commonWords))
 	}
@@ -314,6 +323,7 @@ func TestCommonWords(t *testing.T) {
 
 // Requirement "Notes with all the words come first", both scenarios.
 func TestAllWordsFirst(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	s.write(t, WriteRequest{Folder: s.web, Title: "payment payment payment", Body: "the payment page shows the payment " + strings.Repeat("payment ", 20)})
 	s.write(t, WriteRequest{Folder: s.web, Title: "the payment webhook", Body: strings.Repeat("and more words ", 30)})
@@ -345,6 +355,7 @@ func TestAllWordsFirst(t *testing.T) {
 
 // Requirement "Word order, age and use do not count", both scenarios.
 func TestOrderAgeAndUse(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	s.note(t, s.web, "locale missing breaks the date picker in Safari")
 	if res := s.find(t, "Safari picker locale"); res.WithAllWords != 1 || len(res.Results) != 1 {
@@ -365,6 +376,7 @@ func TestOrderAgeAndUse(t *testing.T) {
 
 // Requirement "The answer says how each word was found", both scenarios.
 func TestWordsOfTheAnswer(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	s.note(t, s.web, "newsletter goes out on Tuesday")
 	if got := explained(s.find(t, "newsleter tuesday")); !reflect.DeepEqual(got, []string{"newsleter=slip(newsletter)", "tuesday=whole"}) {
@@ -393,6 +405,7 @@ func TestWordsOfTheAnswer(t *testing.T) {
 // Requirement "Common English words are left out of the query", both
 // scenarios.
 func TestCommonWordsLeftOut(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	s.note(t, s.web, "payment webhook must be safe to repeat")
 	res := s.find(t, "what's the payment webhook?")
@@ -413,6 +426,7 @@ func TestCommonWordsLeftOut(t *testing.T) {
 
 // Requirement "No query can break the search", both scenarios (AC7).
 func TestNoQueryBreaksTheSearch(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	s.note(t, s.web, `a b x y "quoted" NEAR(a b) col:term prefix* ^start {a b} -x +y AND OR NOT`)
 	for _, q := range []string{
@@ -431,6 +445,7 @@ func TestNoQueryBreaksTheSearch(t *testing.T) {
 
 // Requirement "A result shows what contradicts it", both scenarios.
 func TestContradictedBy(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	ctx := context.Background()
 	n8 := s.note(t, s.web, "tax is rounded per line")
@@ -458,6 +473,7 @@ func TestContradictedBy(t *testing.T) {
 // about, and never what the index keeps for itself (requirement "Names and
 // paths are found by their parts").
 func TestResultFields(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	w := s.write(t, WriteRequest{
 		Folder: s.web, Label: Decision, Title: "sessions expire after an hour", Body: "getUserById reads them",

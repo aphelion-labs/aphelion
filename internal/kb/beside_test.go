@@ -35,6 +35,7 @@ func (s *shop) writing(t *testing.T) (tx *sql.Tx, end func()) {
 // another one, and a write that is refused is refused at once. A call that
 // waits for the write waits for ever, and the test does not end.
 func TestReadingDuringAWrite(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	ctx := context.Background()
 	res := s.write(t, WriteRequest{Folder: s.web, Title: "the invoice has a number", About: []string{"Stripe"}, Tags: []string{"billing"}})
@@ -75,6 +76,7 @@ func TestReadingDuringAWrite(t *testing.T) {
 // was there when it came and holds up no other write with it. The things and
 // links it stores are right all the same.
 func TestLookupsBeforeTheTurnToWrite(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	before := s.note(t, s.web, "refunds take five days")
 	busy, end := s.writing(t)
@@ -127,6 +129,7 @@ func TestLookupsBeforeTheTurnToWrite(t *testing.T) {
 // looked for as the answer can list, so the work does not grow with the
 // square of a call.
 func TestLooksForAsManyAsItLists(t *testing.T) {
+	t.Parallel()
 	for similar, want := range map[int]int{2: 0, 3: 1} {
 		s := newShop(t, false)
 		flow := things(s.write(t, WriteRequest{Folder: s.web, Title: "sign in", About: []string{"login flow", "known"}, Tags: []string{"payments", "known"}}))[0]
@@ -180,6 +183,7 @@ const never = 1 << 40
 // Requirement "A caller that leaves stops its work", scenario "Client leaves
 // during a search": wherever the caller leaves, the search ends there.
 func TestCallerLeavesASearch(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	for i := range 2 {
 		s.write(t, WriteRequest{Folder: s.web, Title: fmt.Sprintf("the invoice number %d", i), About: []string{"Stripe"}})
@@ -210,6 +214,7 @@ func TestCallerLeavesASearch(t *testing.T) {
 // during a write": wherever the caller leaves, nothing is stored, or all of
 // it.
 func TestCallerLeavesAWrite(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	old := s.note(t, s.web, "the old invoice number")
 	req := WriteRequest{Folder: s.web, Caller: claude, Tags: []string{"billing"}, About: []string{"Stripe"}, Links: []LinkTo{{Label: Replaces, To: old}}}
@@ -248,6 +253,7 @@ func TestCallerLeavesAWrite(t *testing.T) {
 // words take at most twice as many statements, also when the project holds
 // them all already.
 func TestWorkGrowsInStepWithTheWrite(t *testing.T) {
+	t.Parallel()
 	steps := func(n int, twice bool) int64 {
 		s := newShop(t, false)
 		req := WriteRequest{Folder: s.web, Caller: claude, Title: "a large note"}
@@ -277,6 +283,7 @@ func TestWorkGrowsInStepWithTheWrite(t *testing.T) {
 // "Reading never waits for writing"): each note is about two names, and no
 // search or neighbors shows one without the other. Run with -race.
 func TestReadsAndWritesTogether(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	ctx := context.Background()
 	const writers, notes = 3, 4

@@ -10,6 +10,7 @@ import (
 )
 
 func TestCamelParts(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"getUserById":    "get User By Id",
 		"DatePicker":     "Date Picker",
@@ -29,6 +30,7 @@ func TestCamelParts(t *testing.T) {
 
 // Each script of design.md of change 3, D5, and a mix of two scripts.
 func TestScriptParts(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string][]string{
 		"检索结果":    {"检索 索结 结果 果"},          // Han
 		"头":       {"头"},                   // one character
@@ -50,6 +52,7 @@ func TestScriptParts(t *testing.T) {
 }
 
 func TestHiddenText(t *testing.T) {
+	t.Parallel()
 	got := hiddenText("getUserById caches profiles", "see 检索结果", []string{"date-picker"},
 		[]string{"src/components/DatePicker.tsx", "login flow"})
 	for _, want := range []string{"src/components/DatePicker.tsx", "login flow", "get User By Id", "Date Picker", "检索 索结 结果 果"} {
@@ -76,6 +79,7 @@ func (s *shop) inTx(t *testing.T, f func(tx *sql.Tx)) {
 // Words are folded by SQLite's own tokenizer, with their endings, in the
 // order of the text (D5).
 func TestTokens(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	s.inTx(t, func(tx *sql.Tx) {
 		for in, want := range map[string][]string{
@@ -119,6 +123,7 @@ func (s *shop) match(t *testing.T, q string) []string {
 // pairs, and the words of a repository keep their endings; no answer holds
 // the hidden column (task 3.2).
 func TestIndex(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	s.join(t, s.web, "shop", "")
 	s.join(t, s.api, "shop", "")

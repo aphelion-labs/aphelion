@@ -19,26 +19,39 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/project"
 )
 
-// hermetic keeps the user's and the system's git configuration out of the
-// tests, and names the author of their commits.
-func hermetic(t *testing.T) {
-	t.Helper()
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
-		t.Setenv(k, "Ana")
+// TestMain keeps the user's and the system's git configuration out of the
+// tests, and names the author of their commits. It does so once for all of
+// them, because a test that sets a variable cannot run beside others, and
+// under the race detector SQLite is slow enough that they have to.
+func TestMain(m *testing.M) {
+	code, err := hermetic(m.Run)
+	if err != nil {
+		panic(err)
 	}
-	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
-		t.Setenv(k, "ana@example.com")
+	os.Exit(code)
+}
+
+func hermetic(run func() int) (int, error) {
+	home, err := os.MkdirTemp("", "aphelion-kb-home")
+	if err != nil {
+		return 0, err
 	}
-	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE"} {
-		t.Setenv(k, "")
-		if err := os.Unsetenv(k); err != nil {
-			t.Fatal(err)
+	defer func() { _ = os.RemoveAll(home) }()
+	for k, v := range map[string]string{
+		"HOME": home, "XDG_CONFIG_HOME": "", "GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1",
+		"GIT_AUTHOR_NAME": "Ana", "GIT_AUTHOR_EMAIL": "ana@example.com",
+		"GIT_COMMITTER_NAME": "Ana", "GIT_COMMITTER_EMAIL": "ana@example.com",
+	} {
+		if err := os.Setenv(k, v); err != nil {
+			return 0, err
 		}
 	}
+	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE"} {
+		if err := os.Unsetenv(k); err != nil {
+			return 0, err
+		}
+	}
+	return run(), nil
 }
 
 // gitIn runs git in dir and returns what it prints, and fails the test if
@@ -125,7 +138,6 @@ type shop struct {
 
 func newShop(t *testing.T, withGit bool) *shop {
 	t.Helper()
-	hermetic(t)
 	root := realPath(t, t.TempDir())
 	hub := hubdb.Open(filepath.Join(root, "data", "hub.db"))
 	db, err := hub.SQL()
@@ -133,6 +145,10 @@ func newShop(t *testing.T, withGit bool) *shop {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = hub.Close() })
+	// The files are gone after the test, so nothing waits for the disk.
+	if _, err := db.Exec("PRAGMA synchronous = OFF"); err != nil {
+		t.Fatal(err)
+	}
 	c := &clock{}
 	c.set(t, "2026-10-01T09:00:00Z")
 	s := &shop{root: root, hub: hub, db: db, kb: New(hub, machine, c.now), clock: c}

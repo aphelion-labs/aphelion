@@ -22,6 +22,7 @@ func (s *shop) neighbors(t *testing.T, folder, id, label string) NeighborsResult
 // Requirement "Get returns one node with its history", scenario "Get a
 // superseded node".
 func TestGetSuperseded(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	dec1 := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "claims hold a lease", Tags: []string{"claims"}}).Node.ID
 	s.clock.set(t, "2026-10-02T15:10:00Z")
@@ -45,6 +46,7 @@ func TestGetSuperseded(t *testing.T) {
 // Scenario "Get a thing by its path", a thing by its name, and what is not
 // there.
 func TestGetThing(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	note := s.write(t, WriteRequest{Folder: s.web, Title: "login checks the token", Files: []string{"src/login.ts"}, About: []string{"login flow"}})
 	file, name := things(note)[0], things(note)[1]
@@ -87,6 +89,7 @@ func TestGetThing(t *testing.T) {
 // directions" and "One label"; an answer shows labels without # and tags
 // with # (AC1).
 func TestNeighbors(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	n8 := s.write(t, WriteRequest{Folder: s.web, Title: "the cart is kept for a week", Tags: []string{"cart"}, About: []string{"cart"}})
 	thing := things(n8)[0].ID
@@ -138,6 +141,7 @@ func TestNeighbors(t *testing.T) {
 // "Repository that left", "Joining again" and "Replaced by a node that
 // left".
 func TestLinksOutOfTheProject(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.web, "shop", "")
 	s.join(t, s.api, "shop", "")

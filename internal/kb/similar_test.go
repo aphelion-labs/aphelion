@@ -34,6 +34,7 @@ func similarIDs(s Similar) []string {
 // Requirement "A write reports similar nodes and never merges", scenario
 // "Likely duplicate shown", and AC6: no write changes or deletes a row.
 func TestSimilarNodes(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	older := s.write(t, WriteRequest{
 		Folder: s.web, Title: "file events are missed on network folders",
@@ -68,6 +69,7 @@ func TestSimilarNodes(t *testing.T) {
 // Requirement "A write reports similar nodes and never merges", scenarios
 // "Link already made", "Closed nodes are not offered" and "Another number".
 func TestSimilarNodeRules(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	linked := s.note(t, s.web, "invoices are sent by email at night")
 	res := s.write(t, WriteRequest{Folder: s.web, Title: "invoices email retries", Links: []LinkTo{{To: linked}}})
@@ -111,6 +113,7 @@ func titles2(s Similar) []string {
 
 // Requirement "New things come with similar names", every scenario.
 func TestSimilarNames(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.web, "shop", "")
 	s.join(t, s.api, "shop", "")
@@ -152,6 +155,7 @@ func TestSimilarNames(t *testing.T) {
 // Requirement "New tags come with similar tags", both scenarios, and the
 // rules of D5 for what looks alike.
 func TestSimilarTags(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	for i := range 4 {
 		s.write(t, WriteRequest{Folder: s.web, Title: "auth note " + string(rune('a'+i)), Tags: []string{"auth"}})

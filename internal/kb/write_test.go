@@ -12,6 +12,7 @@ import (
 // Requirement "Nodes are decisions, notes and things", scenario "No label
 // given", and requirement "Nodes and links have two time axes".
 func TestWriteNote(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.clock.set(t, "2026-10-04T12:30:45.9+02:00")
 	res := s.write(t, WriteRequest{Folder: s.web, Title: "checkout retries twice", Body: "then it gives up"})
@@ -35,6 +36,7 @@ func TestWriteNote(t *testing.T) {
 
 // Scenario "Valid from in the past".
 func TestWriteValidFrom(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	s.clock.set(t, "2026-10-04T08:00:00Z")
 	n := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "use one database", ValidFrom: "2026-10-02T02:00:00+02:00"}).Node
@@ -49,6 +51,7 @@ func TestWriteValidFrom(t *testing.T) {
 // by an agent" (AC1): scenarios "Label and tags in an answer" and "Tag that
 // reads like a label".
 func TestLabelAndTags(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	dec := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "refunds go through the provider", Tags: []string{"payments", "#Checkout"}})
 	got := s.get(t, s.web, dec.Node.ID)
@@ -70,6 +73,7 @@ func TestLabelAndTags(t *testing.T) {
 // Requirements "A refused call stores nothing and says why", "Things are
 // only names" and the label scenarios: each refusal stores nothing.
 func TestWriteRefusals(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	before := s.dump(t)
 	for _, c := range []struct {
@@ -96,6 +100,7 @@ func TestWriteRefusals(t *testing.T) {
 // Requirement "A write is all or nothing" (AC5): a write that fails at any
 // part leaves nothing, not even its repository's row.
 func TestWriteIsAllOrNothing(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.api, "shop", "")
 	old := s.write(t, WriteRequest{Folder: s.api, Label: Decision, Title: "old"}).Node.ID
@@ -131,6 +136,7 @@ func TestWriteIsAllOrNothing(t *testing.T) {
 // nodes": an id that a node of this write is about to get names no node yet,
 // whatever the label of the link.
 func TestWriteCannotLinkToWhatItCreates(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	s.note(t, s.web, "the only note so far")
 	before := s.dump(t)
@@ -151,6 +157,7 @@ func TestWriteCannotLinkToWhatItCreates(t *testing.T) {
 // stamps everything it creates", and "The hub fills in what it knows
 // itself" (AC9).
 func TestWriteStampsEverything(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	branch := gitIn(t, s.web, "rev-parse", "--abbrev-ref", "HEAD")
 	commit := gitIn(t, s.web, "rev-parse", "HEAD")
@@ -194,6 +201,7 @@ func TestWriteStampsEverything(t *testing.T) {
 // Scenario "Missing provenance": a call without agent, session or source is
 // refused and stores nothing (AC9).
 func TestWriteNeedsProvenance(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	for _, c := range []Caller{
 		{Session: "s", Source: "agent"},

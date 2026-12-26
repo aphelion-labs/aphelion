@@ -14,6 +14,7 @@ import (
 // Requirement "One search can ask in several wordings", scenario "Other
 // words for the same thing".
 func TestSeveralWordings(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	id := s.write(t, WriteRequest{Folder: s.web, Title: "Signing in goes through POST /api/v1/sessions"}).Node.ID
 	res := s.find(t, "login endpoint", "sign in route")
@@ -33,6 +34,7 @@ func TestSeveralWordings(t *testing.T) {
 
 // The answer of the example in design.md of change 3, D7, field by field.
 func TestAnswerOfD7(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.web, "shop", "")
 	s.join(t, s.api, "shop", "")
@@ -80,6 +82,7 @@ func TestAnswerOfD7(t *testing.T) {
 // Requirement "Several phrasings are merged by the best place", both
 // scenarios.
 func TestMergeByBestPlace(t *testing.T) {
+	t.Parallel()
 	all := func(int64) bool { return true }
 	// Full match in one phrasing: A (1) holds all the words of the second
 	// phrasing, B (2) is the first partial match of the first.
@@ -129,8 +132,9 @@ func (s *shop) writeNotes(t *testing.T, folder, title string, n int) {
 // Requirements "The caller decides how many results it gets" and "An answer
 // says how to get the rest", every scenario.
 func TestCountAndStart(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
-	s.writeNotes(t, s.web, "invoice email", 14)
+	s.copies(t, s.note(t, s.web, "invoice email 1"), "invoice email ", 14)
 	res := s.find(t, "invoice email")
 	if len(res.Results) != 10 || res.Matches != 14 || res.WithAllWords != 14 || res.NextStart != 11 {
 		t.Errorf("default number: %d results, %d matches, %d with all words, next start %d",
@@ -156,7 +160,7 @@ func TestCountAndStart(t *testing.T) {
 
 	s = newShop(t, false)
 	s.writeNotes(t, s.web, "refund webhook", 2)
-	s.writeNotes(t, s.web, "refund page", 30)
+	s.copies(t, s.note(t, s.web, "refund page 1"), "refund page ", 30)
 	res = s.find(t, "refund webhook")
 	if len(res.Results) != 2 || res.Matches != 32 || res.WithAllWords != 2 || res.NextStart != 3 {
 		t.Errorf("partial matches: %d results, %d matches, %d with all words, next start %d",
@@ -170,6 +174,7 @@ func TestCountAndStart(t *testing.T) {
 // Requirement "The caller decides how many results it gets", scenario
 // "Large number".
 func TestLargeCount(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	first := s.note(t, s.web, "audit entry 1")
 	s.copies(t, first, "audit entry ", 1200)
@@ -202,6 +207,7 @@ func (s *shop) copies(t *testing.T, id, title string, n int) {
 }
 
 func TestPage(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ total, full, start, count, from, to int }{
 		{14, 14, 0, 0, 0, 10},
 		{32, 2, 0, 0, 0, 2},
@@ -221,6 +227,7 @@ func TestPage(t *testing.T) {
 // Requirement "An answer says how to get the rest", scenario "Not a
 // number", and the other invalid input of a search.
 func TestInvalidSearch(t *testing.T) {
+	t.Parallel()
 	for _, v := range []string{"0", "many", "-1", "1.5", ""} {
 		_, err := ParsePlace("count", v)
 		refused(t, err, http.StatusBadRequest, "count")
@@ -251,6 +258,7 @@ func TestInvalidSearch(t *testing.T) {
 
 // Requirement "An answer says what to try next", every scenario.
 func TestWhatToTryNext(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.web, "shop", "")
 	s.join(t, s.api, "shop", "")
@@ -296,6 +304,7 @@ func TestWhatToTryNext(t *testing.T) {
 
 // Requirement "An answer says what to try next": one node is not "1 nodes".
 func TestOneNodeInSuggestions(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "refunds take a week"})
 	s.note(t, s.web, "refunds need a receipt")
@@ -337,6 +346,7 @@ func (s *shop) view(t *testing.T, word, view, at string) ([]string, map[string]s
 // nodes are listed with the reason": each view at the edges of both time
 // axes, and each reason.
 func TestViews(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	ctx := context.Background()
 	const (
@@ -428,6 +438,7 @@ func TestViews(t *testing.T) {
 
 // The hidden list follows the count rules of results.
 func TestHiddenCount(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	for i := range 12 {
 		id := s.note(t, s.web, fmt.Sprintf("closed tariff %d", i+1))
@@ -448,6 +459,7 @@ func TestHiddenCount(t *testing.T) {
 // Requirement "Search returns decisions and notes unless asked for more",
 // every scenario, and a tag that reads like a label.
 func TestLabels(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.web, "shop", "")
 	s.join(t, s.api, "shop", "")
@@ -483,6 +495,7 @@ func TestLabels(t *testing.T) {
 
 // Requirement "Search can be narrowed to one thing", every scenario.
 func TestNarrowedToOneThing(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	watch := "internal/daemon/watch.go"
 	s.write(t, WriteRequest{Folder: s.web, Title: "fsnotify misses events on network drives", Files: []string{watch}})

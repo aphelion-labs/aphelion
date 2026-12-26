@@ -154,6 +154,8 @@ func gitConfig(t *testing.T, x, text string) {
 // beside it: no answer holds a node, name, tag, number, branch or commit of
 // shop, and no row of it changes.
 func TestDownloadReachesOnlyItsOwnNotes(t *testing.T) {
+	t.Parallel()
+	s := newShopSecrets(t) // one shop around all the downloads
 	for _, tc := range []struct {
 		name string
 		from string // the folder of the calls, below the download
@@ -204,12 +206,11 @@ func TestDownloadReachesOnlyItsOwnNotes(t *testing.T) {
 	} {
 		for _, place := range []string{"in shop-api", "beside it"} {
 			t.Run(tc.name+"/"+place, func(t *testing.T) {
-				s := newShopSecrets(t)
 				above := s.root
 				if place == "in shop-api" {
 					above = s.api
 				}
-				x := mkdir(t, filepath.Join(above, "worktrees", "evil"))
+				x := mkdir(t, filepath.Join(above, "worktrees", "evil "+strings.ReplaceAll(tc.name, "/", " ")))
 				tc.fill(t, x, s)
 				before := s.dump(t)
 				s.ask(t, filepath.Join(x, tc.from), filepath.Join(s.api, "src", "main.ts"))
@@ -224,6 +225,7 @@ func TestDownloadReachesOnlyItsOwnNotes(t *testing.T) {
 // project", "Symbolic link into another project" and "Repository of another
 // project", from a download beside shop-api.
 func TestDownloadScenarios(t *testing.T) {
+	t.Parallel()
 	s := newShopSecrets(t)
 	ctx := context.Background()
 	before := s.dump(t)

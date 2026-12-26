@@ -9,6 +9,7 @@ import (
 // The fixed lists are the owner's (decision 7, issue #3, 2026-12-25; draft
 // ADR 0030); a change to them must change this test and the ADR.
 func TestLabelLists(t *testing.T) {
+	t.Parallel()
 	if want := []string{"decision", "note", "thing"}; !slices.Equal(nodeLabels, want) {
 		t.Errorf("node labels %q, want %q", nodeLabels, want)
 	}
@@ -23,6 +24,7 @@ func TestLabelLists(t *testing.T) {
 }
 
 func TestUnknownLabels(t *testing.T) {
+	t.Parallel()
 	refused(t, checkNodeLabel("incident"), http.StatusBadRequest,
 		`"incident"`, "decision, a note, a thing", "tags", "ADR 0030")
 	refused(t, checkLinkLabel("duplicates"), http.StatusBadRequest,
@@ -33,6 +35,7 @@ func TestUnknownLabels(t *testing.T) {
 }
 
 func TestIDs(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		label string
 		key   int64
@@ -55,6 +58,7 @@ func TestIDs(t *testing.T) {
 // Requirement "Tags are free and record who added them", scenario "Ways to
 // write one tag", and white space inside a tag.
 func TestNormalTag(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"Payments":         "payments",
 		"#payments":        "payments",
@@ -87,6 +91,7 @@ func TestNormalTag(t *testing.T) {
 // Requirements "Every other name is taken as it is" and "A name that could
 // stand for another one is refused".
 func TestNames(t *testing.T) {
+	t.Parallel()
 	sc := scope{repo: 4}
 	for _, name := range []string{"JIRA-123", "route: GET /users", "login flow", " Login Flow ", "#7", "./x"} {
 		ref, err := nameRef(sc, name)
@@ -101,6 +106,7 @@ func TestNames(t *testing.T) {
 }
 
 func TestCallerIsChecked(t *testing.T) {
+	t.Parallel()
 	for _, ok := range []Caller{claude, {Agent: "importer", Source: "import"}, {Agent: "h", Session: "s", Source: "hook"}} {
 		if err := ok.check(); err != nil {
 			t.Errorf("%+v: %v", ok, err)

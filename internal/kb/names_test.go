@@ -40,6 +40,7 @@ func wantThing(t *testing.T, got Summary, name, repo string) {
 // and requirement "Notes about the same thing meet" (AC4): from a
 // subfolder, from the top, and from a worktree by the full path.
 func TestWaysToWriteOneFile(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	src := mkdir(t, filepath.Join(s.web, "src"))
 	tree := filepath.Join(s.root, "shop-web-feature")
@@ -64,6 +65,7 @@ func TestWaysToWriteOneFile(t *testing.T) {
 // Requirement "Notes about the same thing meet", scenarios "Two agents, one
 // file", "New thing reported" and "Same name twice in one write" (AC4).
 func TestTwoAgentsOneFile(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	first := s.write(t, WriteRequest{
 		Folder: s.web, Label: Decision, Title: "sessions expire after a day",
@@ -88,6 +90,7 @@ func TestTwoAgentsOneFile(t *testing.T) {
 // repositories of a project, a path into the other repository, a symbolic
 // link into it, and the thing of another repository by its id.
 func TestThingsCarryTheirRepository(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.web, "shop", "")
 	s.join(t, s.api, "shop", "")
@@ -124,6 +127,7 @@ func TestThingsCarryTheirRepository(t *testing.T) {
 // "Repository inside another one", and requirement "File paths are tidied",
 // scenario "File outside the project".
 func TestFileRules(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	newRepo(t, filepath.Join(s.web, "vendor", "lib"))
 	wantThing(t, s.aboutFile(t, s.web, "vendor/lib/main.ts"), "vendor/lib/main.ts", "shop-web")
@@ -138,6 +142,7 @@ func TestFileRules(t *testing.T) {
 // scenario "Folder without git", and requirement "The hub fills in what it
 // knows itself", scenario "Folder without git".
 func TestFolderWithoutGit(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	thesis := mkdir(t, filepath.Join(s.root, "thesis"))
 	res := s.write(t, WriteRequest{Folder: thesis, Title: "methods need a figure", Files: []string{"chapter3/methods.tex"}})
@@ -156,6 +161,7 @@ func TestFolderWithoutGit(t *testing.T) {
 // project", scenario "Moved folder": a copy that joins with the name of the
 // old folder meets the things of the old one, the oldest first.
 func TestCopiesShareThings(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, true)
 	s.join(t, s.api, "shop", "")
 	old := s.aboutFile(t, s.api, "src/main.go")
@@ -170,6 +176,7 @@ func TestCopiesShareThings(t *testing.T) {
 // that could stand for another one is refused", and the write stores
 // nothing.
 func TestBadFileNames(t *testing.T) {
+	t.Parallel()
 	s := newShop(t, false)
 	if err := os.WriteFile(filepath.Join(s.web, "ok.ts"), nil, 0o644); err != nil {
 		t.Fatal(err)
