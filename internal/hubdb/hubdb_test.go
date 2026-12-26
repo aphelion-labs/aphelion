@@ -138,8 +138,8 @@ func TestOpenCreatesParents(t *testing.T) {
 	}
 }
 
-// The connection is the only one, with foreign keys and the WAL journal on
-// (draft ADR 0028).
+// One connection writes, with foreign keys and the WAL journal on (draft ADR
+// 0028).
 func TestOpenSettings(t *testing.T) {
 	d := openOK(t, dbPath(t), migrations)
 	db, _ := d.SQL()
@@ -189,6 +189,173 @@ func TestModesOfExistingDirectory(t *testing.T) {
 	if got := mode(t, filepath.Dir(path)); got != 0o700 {
 		t.Errorf("directory mode %o, want 700", got)
 	}
+}
+
+const addShop = "INSERT INTO repositories (folder, project, name) VALUES ('/code/shop-web', 'shop', 'shop-web')"
+
+// Reads do not wait for a write that is going on, and see all that was
+// written before they began, and nothing after (requirement "Reading never
+// waits for writing"). A test that waits does not end.
+func TestReadBesideAWrite(t *testing.T) {
+	d := openOK(t, dbPath(t), migrations)
+	db, err := d.SQL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := d.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const count = "SELECT count(*) FROM repositories"
+	write, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := write.Exec(addShop); err != nil {
+		t.Fatal(err)
+	}
+	// As many readers at a time as there are.
+	var began []*sql.Tx
+	for range 20 {
+		tx, err := read.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		began = append(began, tx)
+	}
+	held := func(tx *sql.Tx) (n int) {
+		t.Helper()
+		if err := tx.QueryRow(count).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, tx := range began {
+		if n := held(tx); n != 0 {
+			t.Errorf("%d rows of a write that is going on", n)
+		}
+	}
+	if err := write.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if got := intOf(t, read, count); got != 1 {
+		t.Errorf("a read after the write sees %d rows, want 1", got)
+	}
+	for _, tx := range began {
+		if n := held(tx); n != 0 {
+			t.Errorf("a read that began before the write ended sees %d rows, want none in all of it", n)
+		}
+	}
+}
+
+// Every write is seen by the read after it, on whichever connection.
+func TestReadSeesTheWriteBefore(t *testing.T) {
+	d := openOK(t, dbPath(t), migrations)
+	db, _ := d.SQL()
+	read, _ := d.Read()
+	for i := range 50 {
+		exec(t, db, fmt.Sprintf("INSERT INTO repositories (folder, project, name) VALUES ('/%d', 'shop', '%d')", i, i))
+		if got := intOf(t, read, "SELECT count(*) FROM repositories"); got != i+1 {
+			t.Fatalf("a read after write %d sees %d rows", i+1, got)
+		}
+	}
+}
+
+// The connections of Read cannot write, but have the temporary tables that a
+// search folds its words with.
+func TestReadCannotWrite(t *testing.T) {
+	d := openOK(t, dbPath(t), migrations)
+	read, _ := d.Read()
+	for _, q := range []string{addShop, "DELETE FROM repositories", "CREATE TABLE x (y)", "PRAGMA user_version = 9"} {
+		if _, err := read.Exec(q); err == nil || !strings.Contains(err.Error(), "readonly") {
+			t.Errorf("%s: %v, want an error that the database is read-only", q, err)
+		}
+	}
+	tx, err := read.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, q := range []string{"CREATE VIRTUAL TABLE temp.fold USING fts5 (text)", "INSERT INTO temp.fold (text) VALUES ('a word')"} {
+		if _, err := tx.Exec(q); err != nil {
+			t.Errorf("%s: %v", q, err)
+		}
+	}
+}
+
+// Closing does not wait for a read that is going on, loses nothing, and
+// leaves one file once all reads have ended.
+func TestCloseDuringARead(t *testing.T) {
+	for _, reading := range []bool{false, true} {
+		path := dbPath(t)
+		d := openOK(t, path, migrations)
+		db, _ := d.SQL()
+		read, _ := d.Read()
+		exec(t, db, addShop)
+		tx, err := read.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := tx.QueryRow("SELECT count(*) FROM repositories").Scan(&n); err != nil || n != 1 {
+			t.Fatalf("%d rows, %v", n, err)
+		}
+		if !reading {
+			_ = tx.Rollback()
+		}
+		if err := d.Close(); err != nil {
+			t.Errorf("close with a read going on %v: %v", reading, err)
+		}
+		_ = tx.Rollback()
+		if _, err := read.Begin(); err == nil {
+			t.Error("a read began after the database was closed")
+		}
+		if _, err := os.Lstat(path + "-wal"); !reading && !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("the WAL file is still there: %v", err)
+		}
+		again, _ := openOK(t, path, migrations).Read()
+		if got := intOf(t, again, "SELECT count(*) FROM repositories"); got != 1 {
+			t.Errorf("%d rows after opening again, want 1", got)
+		}
+	}
+}
+
+// Damage that a read meets turns off the reads and the writes.
+func TestDamageFoundByARead(t *testing.T) {
+	path := dbPath(t)
+	d := openOK(t, path, migrations)
+	db, _ := d.SQL()
+	exec(t, db, "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500) "+
+		"INSERT INTO repositories (folder, project, name) SELECT printf('/%0200d', i), 'shop', i FROM n")
+	exec(t, db, "PRAGMA wal_checkpoint(TRUNCATE)")
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// All but the first page, which holds the schema.
+	const pageSize = 4096
+	if _, err := f.WriteAt(bytes.Repeat([]byte{0xa5}, int(info.Size())-pageSize), pageSize); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	read, err := d.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	err = d.Check(read.QueryRow("SELECT count(*) FROM repositories WHERE name != ''").Scan(&n))
+	var off *OffError
+	if !errors.As(err, &off) {
+		t.Fatalf("a read of the damaged file: %d rows, %v, want the off error", n, err)
+	}
+	wantOff(t, d, path, "turned out to be damaged while the daemon ran", todoCopy)
 }
 
 // extra are migrations that tests add after the real ones, as a later
@@ -320,6 +487,9 @@ func wantOff(t *testing.T, d *DB, path, reason, todo string) {
 	}
 	if _, err := d.SQL(); !errors.Is(err, off) {
 		t.Errorf("SQL() error %v, want the off error", err)
+	}
+	if _, err := d.Read(); !errors.Is(err, off) {
+		t.Errorf("Read() error %v, want the off error", err)
 	}
 }
 

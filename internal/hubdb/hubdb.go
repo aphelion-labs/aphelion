@@ -50,14 +50,16 @@ func Path(dataHome, home string) string {
 // Open; it is safe for concurrent use.
 type DB struct {
 	path string
-	db   *sql.DB // one connection; nil when the file could not be used at the start
+	db   *sql.DB // the one connection that writes; nil when the file could not be used at the start
+	read *sql.DB // the connections that only read; nil when db is
 
 	mu  sync.Mutex
 	off *OffError // set once, never cleared until the daemon starts again
 }
 
-// Open opens the database file at path with one connection, foreign keys
-// and the WAL journal, and applies the missing migrations. It never fails:
+// Open opens the database file at path with one connection that writes,
+// foreign keys and the WAL journal, applies the missing migrations, and lets
+// reads have connections of their own. It never fails:
 // a file that cannot be used gives a DB that is off, whose Off says why
 // (owner decision 11, issue #3, 2026-12-25). The file is checked for damage
 // and for a newer schema before anything is written to it.
@@ -74,11 +76,13 @@ func open(path string, migs []string) *DB {
 	}
 	// As a URI with the path escaped, because the driver cuts a plain path at
 	// its first "?".
-	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: path}).EscapedPath()+"?_pragma=foreign_keys(1)")
+	uri := "file:" + (&url.URL{Path: path}).EscapedPath()
+	db, err := sql.Open("sqlite", uri+"?_pragma=foreign_keys(1)")
 	if err != nil {
 		return &DB{path: path, off: placeOff(path, err)}
 	}
-	// One connection does every read and write (draft ADR 0028).
+	// One connection does every write, so that no two writes race (draft ADR
+	// 0028).
 	db.SetMaxOpenConns(1)
 	off := check(db, path, len(migs))
 	if off == nil {
@@ -88,7 +92,16 @@ func open(path string, migs []string) *DB {
 		_ = db.Close()
 		return &DB{path: path, off: off}
 	}
-	return &DB{path: path, db: db}
+	// The connections that read are opened when a call needs one, so nobody
+	// waits for another one's read, and no number is chosen: in WAL mode
+	// readers and the one writer do not wait for each other
+	// (https://www.sqlite.org/wal.html#concurrency; draft ADR 0028).
+	read, err := sql.Open("sqlite", uri+"?mode=ro")
+	if err != nil {
+		_ = db.Close()
+		return &DB{path: path, off: placeOff(path, err)}
+	}
+	return &DB{path: path, db: db, read: read}
 }
 
 // prepare creates the directory of path with mode 0700 and the file with
@@ -165,13 +178,25 @@ func (d *DB) Off() *OffError {
 	return d.off
 }
 
-// SQL returns the connection, or the *OffError when the database cannot be
-// used. A handler that gets the error answers 503 with its Answer.
+// SQL returns the connection that writes, or the *OffError when the database
+// cannot be used. A handler that gets the error answers 503 with its Answer.
+// A transaction on it holds up every other write until it ends.
 func (d *DB) SQL() (*sql.DB, error) {
 	if off := d.Off(); off != nil {
 		return nil, off
 	}
 	return d.db, nil
+}
+
+// Read returns the connections that only read, or the *OffError as SQL does.
+// A transaction on one sees everything that was written before it began, and
+// neither waits for a write nor holds one up (requirement "Reading never
+// waits for writing").
+func (d *DB) Read() (*sql.DB, error) {
+	if off := d.Off(); off != nil {
+		return nil, off
+	}
+	return d.read, nil
 }
 
 // Check returns err unchanged, unless SQLite reports with it that the file
@@ -192,10 +217,12 @@ func (d *DB) Check(err error) error {
 	return d.off
 }
 
-// Close closes the database, if it was opened.
+// Close closes the database, if it was opened: the connections that read
+// first, so that the last one to close can write, and brings the WAL journal
+// back into the file. It does not wait for a read that is going on.
 func (d *DB) Close() error {
 	if d.db == nil {
 		return nil
 	}
-	return d.db.Close()
+	return errors.Join(d.read.Close(), d.db.Close())
 }
