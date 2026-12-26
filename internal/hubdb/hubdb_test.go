@@ -138,8 +138,8 @@ func TestOpenCreatesParents(t *testing.T) {
 	}
 }
 
-// The connection is the only one, with foreign keys and the WAL journal on
-// (draft ADR 0028).
+// One connection writes, with foreign keys and the WAL journal on (draft ADR
+// 0028).
 func TestOpenSettings(t *testing.T) {
 	d := openOK(t, dbPath(t), migrations)
 	db, _ := d.SQL()
@@ -191,6 +191,173 @@ func TestModesOfExistingDirectory(t *testing.T) {
 	}
 }
 
+const addShop = "INSERT INTO repositories (folder, project, name) VALUES ('/code/shop-web', 'shop', 'shop-web')"
+
+// Reads do not wait for a write that is going on, and see all that was
+// written before they began, and nothing after (requirement "Reading never
+// waits for writing"). A test that waits does not end.
+func TestReadBesideAWrite(t *testing.T) {
+	d := openOK(t, dbPath(t), migrations)
+	db, err := d.SQL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := d.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const count = "SELECT count(*) FROM repositories"
+	write, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := write.Exec(addShop); err != nil {
+		t.Fatal(err)
+	}
+	// As many readers at a time as there are.
+	var began []*sql.Tx
+	for range 20 {
+		tx, err := read.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		began = append(began, tx)
+	}
+	held := func(tx *sql.Tx) (n int) {
+		t.Helper()
+		if err := tx.QueryRow(count).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, tx := range began {
+		if n := held(tx); n != 0 {
+			t.Errorf("%d rows of a write that is going on", n)
+		}
+	}
+	if err := write.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if got := intOf(t, read, count); got != 1 {
+		t.Errorf("a read after the write sees %d rows, want 1", got)
+	}
+	for _, tx := range began {
+		if n := held(tx); n != 0 {
+			t.Errorf("a read that began before the write ended sees %d rows, want none in all of it", n)
+		}
+	}
+}
+
+// Every write is seen by the read after it, on whichever connection.
+func TestReadSeesTheWriteBefore(t *testing.T) {
+	d := openOK(t, dbPath(t), migrations)
+	db, _ := d.SQL()
+	read, _ := d.Read()
+	for i := range 50 {
+		exec(t, db, fmt.Sprintf("INSERT INTO repositories (folder, project, name) VALUES ('/%d', 'shop', '%d')", i, i))
+		if got := intOf(t, read, "SELECT count(*) FROM repositories"); got != i+1 {
+			t.Fatalf("a read after write %d sees %d rows", i+1, got)
+		}
+	}
+}
+
+// The connections of Read cannot write, but have the temporary tables that a
+// search folds its words with.
+func TestReadCannotWrite(t *testing.T) {
+	d := openOK(t, dbPath(t), migrations)
+	read, _ := d.Read()
+	for _, q := range []string{addShop, "DELETE FROM repositories", "CREATE TABLE x (y)", "PRAGMA user_version = 9"} {
+		if _, err := read.Exec(q); err == nil || !strings.Contains(err.Error(), "readonly") {
+			t.Errorf("%s: %v, want an error that the database is read-only", q, err)
+		}
+	}
+	tx, err := read.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, q := range []string{"CREATE VIRTUAL TABLE temp.fold USING fts5 (text)", "INSERT INTO temp.fold (text) VALUES ('a word')"} {
+		if _, err := tx.Exec(q); err != nil {
+			t.Errorf("%s: %v", q, err)
+		}
+	}
+}
+
+// Closing does not wait for a read that is going on, loses nothing, and
+// leaves one file once all reads have ended.
+func TestCloseDuringARead(t *testing.T) {
+	for _, reading := range []bool{false, true} {
+		path := dbPath(t)
+		d := openOK(t, path, migrations)
+		db, _ := d.SQL()
+		read, _ := d.Read()
+		exec(t, db, addShop)
+		tx, err := read.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := tx.QueryRow("SELECT count(*) FROM repositories").Scan(&n); err != nil || n != 1 {
+			t.Fatalf("%d rows, %v", n, err)
+		}
+		if !reading {
+			_ = tx.Rollback()
+		}
+		if err := d.Close(); err != nil {
+			t.Errorf("close with a read going on %v: %v", reading, err)
+		}
+		_ = tx.Rollback()
+		if _, err := read.Begin(); err == nil {
+			t.Error("a read began after the database was closed")
+		}
+		if _, err := os.Lstat(path + "-wal"); !reading && !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("the WAL file is still there: %v", err)
+		}
+		again, _ := openOK(t, path, migrations).Read()
+		if got := intOf(t, again, "SELECT count(*) FROM repositories"); got != 1 {
+			t.Errorf("%d rows after opening again, want 1", got)
+		}
+	}
+}
+
+// Damage that a read meets turns off the reads and the writes.
+func TestDamageFoundByARead(t *testing.T) {
+	path := dbPath(t)
+	d := openOK(t, path, migrations)
+	db, _ := d.SQL()
+	exec(t, db, "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500) "+
+		"INSERT INTO repositories (folder, project, name) SELECT printf('/%0200d', i), 'shop', i FROM n")
+	exec(t, db, "PRAGMA wal_checkpoint(TRUNCATE)")
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// All but the first page, which holds the schema.
+	const pageSize = 4096
+	if _, err := f.WriteAt(bytes.Repeat([]byte{0xa5}, int(info.Size())-pageSize), pageSize); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	read, err := d.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	err = d.Check(read.QueryRow("SELECT count(*) FROM repositories WHERE name != ''").Scan(&n))
+	var off *OffError
+	if !errors.As(err, &off) {
+		t.Fatalf("a read of the damaged file: %d rows, %v, want the off error", n, err)
+	}
+	wantOff(t, d, path, "turned out to be damaged while the daemon ran", todoCopy)
+}
+
 // extra are migrations that tests add after the real ones, as a later
 // feature would: one changes the table of migration 1, one adds a table.
 var extra = []string{
@@ -230,9 +397,72 @@ func TestMigrateFromEachVersion(t *testing.T) {
 	}
 }
 
-// wantOff checks that d is off with a message that names the file, the
-// reason and what to do, and an answer that also says that nothing was read
-// or saved (requirement "A strong message says what is off").
+// The second migration adds the tables of the knowledge base, from an empty
+// database and from one at version 1, whose rows in repositories are all
+// kept with their ids (design.md of change 3, D8).
+func TestKnowledgeMigration(t *testing.T) {
+	for from := range 2 {
+		t.Run("from "+strconv.Itoa(from), func(t *testing.T) {
+			path := dbPath(t)
+			d := openOK(t, path, migrations[:from])
+			db, _ := d.SQL()
+			if from == 1 {
+				exec(t, db, "INSERT INTO repositories (id, folder, project, name) VALUES (3, '/code/shop-web', 'shop', 'shop-web'), (7, '/code/shop-api', 'shop', 'shop-api')")
+			}
+			if err := d.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			d = openOK(t, path, migrations)
+			db, _ = d.SQL()
+			if got := intOf(t, db, "PRAGMA user_version"); got != 2 {
+				t.Errorf("user_version %d, want 2", got)
+			}
+			if from == 0 {
+				exec(t, db, "INSERT INTO repositories (id, folder, project, name) VALUES (3, '/code/shop-web', 'shop', 'shop-web'), (7, '/code/shop-api', 'shop', 'shop-api')")
+			}
+			if got := intOf(t, db, "SELECT count(*) FROM repositories WHERE (id, folder) IN (VALUES (3, '/code/shop-web'), (7, '/code/shop-api'))"); got != 2 {
+				t.Errorf("%d of the 2 repositories kept with their ids", got)
+			}
+			for _, table := range []string{"nodes", "links", "tags", "retractions", "words", "nodes_fts"} {
+				if got := intOf(t, db, "SELECT count(*) FROM \""+table+"\""); got != 0 {
+					t.Errorf("%d rows in %s, want 0", got, table)
+				}
+			}
+
+			const node = `INSERT INTO nodes (id, repository_id, label, title, is_file, body, status, valid_from, recorded_at,
+				agent, session, machine, branch, commit_sha, source) VALUES (%d, 7, '%s', '%s', %d, '', 'active',
+				'2026-12-26T10:00:00Z', '2026-12-26T10:00:00Z', 'claude-code', 's1', 'ana-laptop', 'main', '', 'agent')`
+			exec(t, db, fmt.Sprintf(node, 1, "note", "Connections to the café are pooled", 0))
+			exec(t, db, fmt.Sprintf(node, 2, "thing", "src/db.go", 1))
+			exec(t, db, fmt.Sprintf(node, 3, "thing", "src/db.go", 0)) // a name, not the file
+			if _, err := db.Exec(fmt.Sprintf(node, 4, "thing", "src/db.go", 1)); err == nil {
+				t.Error("a second thing with the same repository, is_file and name was stored")
+			}
+			const link = `INSERT INTO links (src, label, dst, valid_from, recorded_at, repository_id,
+				agent, session, machine, branch, commit_sha, source) VALUES (1, 'about', %d, '2026-12-26T10:00:00Z',
+				'2026-12-26T10:00:00Z', 3, 'claude-code', 's1', 'ana-laptop', '', '', 'agent')`
+			exec(t, db, fmt.Sprintf(link, 2))
+			for _, dst := range []int{2, 99} { // the same link again, and a node that does not exist
+				if _, err := db.Exec(fmt.Sprintf(link, dst)); err == nil {
+					t.Errorf("link to %d was stored", dst)
+				}
+			}
+
+			// English endings and accents are folded (D5).
+			exec(t, db, "INSERT INTO nodes_fts (rowid, title, body, tags, hidden) VALUES (1, 'Connections to the café are pooled', '', '', 'src/db.go')")
+			if got := intOf(t, db, "SELECT rowid FROM nodes_fts WHERE nodes_fts MATCH 'connect AND cafe'"); got != 1 {
+				t.Errorf("search found node %d, want 1", got)
+			}
+		})
+	}
+}
+
+// wantOff checks that d is off with a message that says that knowledge and
+// projects are off, names the file, the reason and what to do, and an answer
+// that also says that nothing was read or saved (requirements "A strong
+// message says what is off" and "Knowledge is off while the database cannot
+// be used").
 func wantOff(t *testing.T, d *DB, path, reason, todo string) {
 	t.Helper()
 	off := d.Off()
@@ -241,7 +471,13 @@ func wantOff(t *testing.T, d *DB, path, reason, todo string) {
 	}
 	msg := off.Error()
 	t.Log(msg)
-	for _, want := range []string{"PROJECTS ARE OFF.", path, reason, "Repositories can neither join nor leave a project.", todo, "then restart the daemon"} {
+	if !strings.HasPrefix(msg, "KNOWLEDGE AND PROJECTS ARE OFF. The database "+path+" "+reason) {
+		t.Errorf("message %q does not start with what is off, the file and the reason", msg)
+	}
+	for _, want := range []string{
+		"Notes can neither be saved nor searched, and repositories can neither join nor leave a project.",
+		todo, "then restart the daemon",
+	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message %q does not say %q", msg, want)
 		}
@@ -251,6 +487,9 @@ func wantOff(t *testing.T, d *DB, path, reason, todo string) {
 	}
 	if _, err := d.SQL(); !errors.Is(err, off) {
 		t.Errorf("SQL() error %v, want the off error", err)
+	}
+	if _, err := d.Read(); !errors.Is(err, off) {
+		t.Errorf("Read() error %v, want the off error", err)
 	}
 }
 
@@ -267,7 +506,8 @@ func TestMigrationFails(t *testing.T) {
 
 	failing := "CREATE TABLE half (x INTEGER); INSERT INTO missing VALUES (1);"
 	d = open(path, append(append([]string{}, migrations...), failing))
-	wantOff(t, d, path, "could not be updated from schema 1 to 2", todoReport)
+	last := len(migrations)
+	wantOff(t, d, path, fmt.Sprintf("could not be updated from schema %d to %d", last, last+1), todoReport)
 	if strings.Contains(d.Off().Error(), unchanged) {
 		t.Errorf("message %q claims an unchanged file", d.Off())
 	}
@@ -275,8 +515,8 @@ func TestMigrationFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	db = raw(t, path)
-	if got := intOf(t, db, "PRAGMA user_version"); got != 1 {
-		t.Errorf("user_version %d after the failed migration, want 1", got)
+	if got := intOf(t, db, "PRAGMA user_version"); got != last {
+		t.Errorf("user_version %d after the failed migration, want %d", got, last)
 	}
 	if got := intOf(t, db, "SELECT count(*) FROM sqlite_schema WHERE name = 'half'"); got != 0 {
 		t.Error("the failed migration left its table behind")
@@ -407,15 +647,19 @@ func TestPlaceNotWritable(t *testing.T) {
 	}
 }
 
-// A relative path, as from a relative HOME, turns the database off and
-// leaves the working directory alone.
+// A relative path, as from a relative or missing HOME, turns the database
+// off with a message that says to set HOME or XDG_DATA_HOME, and leaves the
+// working directory alone (design.md of change 3, D7).
 func TestRelativePath(t *testing.T) {
 	t.Chdir(t.TempDir())
-	path := Path("", "home")
-	d := open(path, migrations)
-	wantOff(t, d, path, "cannot be opened or created (not an absolute path)", "Make sure that your account")
-	if entries, err := os.ReadDir("."); err != nil || len(entries) != 0 {
-		t.Errorf("working directory holds %v (%v), want nothing", entries, err)
+	for _, home := range []string{"home", ""} {
+		path := Path("", home)
+		d := open(path, migrations)
+		wantOff(t, d, path, "has no place, because neither HOME nor XDG_DATA_HOME is set to an absolute path",
+			"Set HOME or XDG_DATA_HOME to an absolute path, then restart the daemon.")
+		if entries, err := os.ReadDir("."); err != nil || len(entries) != 0 {
+			t.Errorf("working directory holds %v (%v), want nothing", entries, err)
+		}
 	}
 }
 

@@ -22,31 +22,81 @@ var mine = ownFile
 // Recognise returns the folder that stands for folder: the main working
 // folder of its git repository, or the folder itself when it is in none
 // (ADR 0029; requirements "A repository is known by where it is" and "A
-// folder cannot claim to belong to another repository"). folder must be the
-// absolute path of a directory, and both paths valid UTF-8.
+// folder cannot claim to belong to another repository"). It also returns
+// stop, the folder where its search for a .git stopped, from which the names
+// of files are counted, the same in every worktree (design.md of change 3,
+// D3; draft ADR 0034). folder must be the absolute path of a directory, and
+// all paths valid UTF-8.
 //
 // It reads the folders and does not ask git, because git believes the
 // configuration that a downloaded folder brings along.
-func Recognise(folder string) (string, error) {
+func Recognise(folder string) (stands, stop string, err error) {
+	_, stands, stop, err = recogniseDir(folder)
+	return stands, stop, err
+}
+
+// RecogniseFile recognises the nearest folder of the file path that exists,
+// as Recognise recognises a call's folder (requirement "A file's repository
+// is found like a folder's"; design.md of change 3, D3). path must be
+// absolute; it is cleaned, and the file does not have to exist. file is path
+// with the symbolic links of that folder followed.
+func RecogniseFile(path string) (file, stands, stop string, err error) {
+	if err := checkText(path); err != nil {
+		return "", "", "", err
+	}
+	if !filepath.IsAbs(path) {
+		return "", "", "", fmt.Errorf("%q is not an absolute path", path)
+	}
+	path = filepath.Clean(path)
+	// From the top down, because a path that names very many folders ends
+	// at the first that does not exist.
+	dir := string(filepath.Separator)
+	for i := 1; i < len(path); i++ {
+		if path[i] != filepath.Separator {
+			continue
+		}
+		if info, err := os.Stat(path[:i]); err != nil || !info.IsDir() {
+			break
+		}
+		dir = path[:i]
+	}
+	resolved, stands, stop, err := recogniseDir(dir)
+	if err != nil {
+		return "", "", "", err
+	}
+	rest, err := filepath.Rel(dir, path)
+	if err != nil {
+		return "", "", "", err
+	}
+	file = filepath.Join(resolved, rest)
+	return file, stands, stop, checkText(file)
+}
+
+// recogniseDir is Recognise, and also returns folder with its links
+// followed.
+func recogniseDir(folder string) (resolved, stands, stop string, err error) {
 	if err := checkText(folder); err != nil {
-		return "", err
+		return "", "", "", err
 	}
 	if !filepath.IsAbs(folder) {
-		return "", fmt.Errorf("%q is not an absolute path", folder)
+		return "", "", "", fmt.Errorf("%q is not an absolute path", folder)
 	}
-	folder, err := filepath.EvalSymlinks(folder)
+	folder, err = filepath.EvalSymlinks(folder)
 	if err != nil {
-		return "", err
+		return "", "", "", err
 	}
 	info, err := os.Stat(folder)
 	if err != nil {
-		return "", err
+		return "", "", "", err
 	}
 	if !info.IsDir() {
-		return "", fmt.Errorf("%s is not a folder", folder)
+		return "", "", "", fmt.Errorf("%s is not a folder", folder)
 	}
-	r := find(folder)
-	return r, checkText(r)
+	stands, stop = find(folder)
+	if err := checkText(stands); err != nil {
+		return "", "", "", err
+	}
+	return folder, stands, stop, checkText(stop)
 }
 
 // checkText refuses a name that is not valid UTF-8 or holds U+FFFD. JSON
@@ -63,8 +113,9 @@ func checkText(name string) error {
 // called .git, or that is a git directory itself, such as a bare repository.
 // It never looks above that one, whatever state it is in: otherwise a
 // download with a .git that git reads and aphelion does not would get into
-// the repository around it.
-func find(folder string) string {
+// the repository around it. It returns what folder stands for, and the
+// folder where the search stopped; that is folder when it stands for itself.
+func find(folder string) (string, string) {
 	for dir := folder; ; dir = filepath.Dir(dir) {
 		stands := workingFolder
 		info, err := os.Lstat(filepath.Join(dir, ".git"))
@@ -76,13 +127,13 @@ func find(folder string) string {
 		case err == nil && !mine(info):
 			// In a shared folder such as /tmp anybody can put a .git, which
 			// must not claim everybody's folders. git refuses it too.
-			return folder
+			return folder, folder
 		case !errors.Is(err, fs.ErrNotExist):
-			return stands(dir)
+			return stands(dir), dir
 		case dir == filepath.Dir(dir):
 			// Not in a repository: the folder stands for itself, and not
 			// for the folders below it.
-			return folder
+			return folder, folder
 		}
 	}
 }

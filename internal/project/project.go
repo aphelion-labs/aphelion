@@ -54,11 +54,38 @@ func repo(folder string) (string, error) {
 	if folder == "" {
 		return "", invalid("folder is missing: give the absolute path of the folder")
 	}
-	r, err := Recognise(folder)
+	r, _, err := Recognise(folder)
 	if err != nil {
 		return "", invalid("folder cannot be used: %v", err)
 	}
 	return r, nil
+}
+
+// Of returns the project of the repository for which the folder stands
+// stands (Recognise), and the id of its row in repositories. A repository
+// without a row is a project of its own, named by its folder as after leave,
+// and has the id 0. Reading adds no row (design.md of change 3, D3).
+func Of(ctx context.Context, tx *sql.Tx, stands string) (project string, id int64, err error) {
+	err = tx.QueryRowContext(ctx, "SELECT project, id FROM repositories WHERE folder = ?", stands).Scan(&project, &id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return stands, 0, nil
+	}
+	return project, id, err
+}
+
+// AddRepository returns the id of the row in repositories of the repository
+// for which the folder stands stands, and first adds the row if there is
+// none, with the values that leave gives it: the project is the folder's
+// path and the name the folder's name. The first write from a repository
+// calls it; join and leave keep the id (design.md of change 3, D3).
+func AddRepository(ctx context.Context, tx *sql.Tx, stands string) (int64, error) {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO repositories (folder, project, name) VALUES (?, ?, ?) ON CONFLICT (folder) DO NOTHING",
+		stands, stands, filepath.Base(stands)); err != nil {
+		return 0, err
+	}
+	var id int64
+	err := tx.QueryRowContext(ctx, "SELECT id FROM repositories WHERE folder = ?", stands).Scan(&id)
+	return id, err
 }
 
 // CheckName refuses a value that is not the name of a project, because it is
@@ -77,7 +104,7 @@ func CheckName(project string) error {
 // the name of its folder when as is empty (requirements "One command puts a
 // repository into a project" and "A repository's name is unique in its
 // project").
-func join(ctx context.Context, db *sql.DB, folder, project, as string) (Joined, error) {
+func join(ctx context.Context, db *sql.DB, folder, project, as string, moved Moved) (Joined, error) {
 	r, err := repo(folder)
 	if err != nil {
 		return Joined{}, err
@@ -107,8 +134,12 @@ func join(ctx context.Context, db *sql.DB, folder, project, as string) (Joined, 
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM repositories WHERE project = ?", project).Scan(&held); err != nil {
 		return Joined{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO repositories (folder, project, name) VALUES (?, ?, ?)
-		ON CONFLICT (folder) DO UPDATE SET project = excluded.project, name = excluded.name`, r, project, name); err != nil {
+	var id int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO repositories (folder, project, name) VALUES (?, ?, ?)
+		ON CONFLICT (folder) DO UPDATE SET project = excluded.project, name = excluded.name RETURNING id`, r, project, name).Scan(&id); err != nil {
+		return Joined{}, err
+	}
+	if err := moved(ctx, tx, id); err != nil {
 		return Joined{}, err
 	}
 	repos, err := list(ctx, tx, project)
@@ -123,7 +154,7 @@ func join(ctx context.Context, db *sql.DB, folder, project, as string) (Joined, 
 // folder's name (requirements "A repository can leave its project" and "A
 // repository is a project of its own until it joins one"). It is alone there,
 // because no name that join takes is a path (CheckName).
-func leave(ctx context.Context, db *sql.DB, folder string) (Left, error) {
+func leave(ctx context.Context, db *sql.DB, folder string, moved Moved) (Left, error) {
 	r, err := repo(folder)
 	if err != nil {
 		return Left{}, err
@@ -142,8 +173,12 @@ func leave(ctx context.Context, db *sql.DB, folder string) (Left, error) {
 	if err != nil {
 		return Left{}, err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE repositories SET project = ?, name = ? WHERE folder = ?",
-		own.Project, own.Repositories[0].Name, r); err != nil {
+	var id int64
+	if err := tx.QueryRowContext(ctx, "UPDATE repositories SET project = ?, name = ? WHERE folder = ? RETURNING id",
+		own.Project, own.Repositories[0].Name, r).Scan(&id); err != nil {
+		return Left{}, err
+	}
+	if err := moved(ctx, tx, id); err != nil {
 		return Left{}, err
 	}
 	repos, err := list(ctx, tx, project)

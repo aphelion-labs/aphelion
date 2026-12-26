@@ -13,6 +13,7 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/hub"
 	"github.com/aphelion-labs/aphelion/internal/hubdb"
+	"github.com/aphelion-labs/aphelion/internal/kb"
 	"github.com/aphelion-labs/aphelion/internal/session"
 	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
@@ -81,8 +82,9 @@ func Run(ctx context.Context, c Config) error {
 			c.Logf("%v", off)
 		}
 		// The tickets look for nothing until a client asks (requirement
-		// "Tickets are an extra").
-		hb = hub.New(tickets.New(c.Tickets), db)
+		// "Tickets are an extra"). The knowledge base stores the machine's
+		// name and the daemon's clock with what it records (ADR 0006).
+		hb = hub.New(tickets.New(c.Tickets), db, kb.New(db, c.Machine, c.Now))
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

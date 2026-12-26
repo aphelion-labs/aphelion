@@ -301,8 +301,8 @@ func TestDaemonServesTickets(t *testing.T) {
 	if after := slices.Sorted(maps.Keys(files(t, dataDir))); !slices.Equal(after, []string{db}) {
 		t.Errorf("files under the data directory after the runs %q, want %q", after, db)
 	}
-	if tables := tableRows(t, filepath.Join(dataDir, db)); !reflect.DeepEqual(tables, map[string]int{"repositories": 0}) {
-		t.Errorf("tables and their rows %v, want only an empty repositories", tables)
+	if tables := tableRows(t, filepath.Join(dataDir, db)); !reflect.DeepEqual(tables, emptyTables()) {
+		t.Errorf("tables and their rows %v, want only the empty tables of the migrations %v", tables, emptyTables())
 	}
 	if after := files(t, claudeDir); !reflect.DeepEqual(after, claudeBefore) {
 		t.Error("files under the Claude Code directory changed")

@@ -1,6 +1,6 @@
 # Projects
 
-A project is the repositories that belong together, such as a shop's frontend and its backend. What aphelion keeps for a project, such as the knowledge that agents will share (not built yet), is shared by its repositories and by nothing else (draft ADR 0029).
+A project is the repositories that belong together, such as a shop's frontend and its backend. What aphelion keeps for a project, such as the notes and decisions that agents share ([knowledge.md](knowledge.md)), is shared by its repositories and by nothing else (draft ADR 0029).
 
 Every folder belongs to one project. A repository, or a folder without git, is a project of its own until it joins another: that project is named by the full path of its folder, and the repository by the folder's name. Nothing has to be set up.
 
@@ -17,7 +17,10 @@ $ cd ~/code/shop-api && aphelion project join shop
 Joined project shop. It now holds 2 repositories:
   shop-api   /home/ana/code/shop-api
   shop-web   /home/ana/code/shop-web
+Agents in these folders now share their notes.
 ```
+
+From then on an agent in `shop-api` finds the notes that agents wrote in `shop-web`, and the other way round.
 
 Any folder of a repository will do: a subfolder or a worktree puts the whole repository into the project. The one exception is a repository whose git directory is kept elsewhere (`git init --separate-git-dir`): git does not record which folder uses it, so its worktrees are a repository of their own and join separately. A folder without git joins alone, without the folders below it, so that a project of your home folder does not take in everything below it.
 
@@ -32,6 +35,10 @@ Left project shop. It now holds 1 repository:
 ```
 
 After that the repository is alone in its project. Nobody else can join that one, because its name is a path.
+
+## Notes come along
+
+Every note remembers the repository it was written in. When a repository joins a project, its notes come along and the project's agents find them; when it leaves, it takes its notes with it, and the project no longer shows them. Nothing is copied or deleted, so joining again shows everything as before. A note that a repository took with it can still be named by a link of the project, or have closed a note there: the link stays stored and is not shown, and a note that it replaced says only that the note that replaced it is no longer in the project.
 
 Both commands need a running daemon ([daemon.md](daemon.md)). Without one they fail with `aphelion: no aphelion daemon is running: aphelion daemon has to run (...)`. While the daemon cannot use its database they fail with its message, which says what to do ([daemon.md](daemon.md#the-database)).
 
@@ -48,6 +55,7 @@ Joined project shop. It now holds 3 repositories:
   shop-api   /home/ana/code/shop-api
   shop-api   /home/ana/code/shop-api-2
   shop-web   /home/ana/code/shop-web
+Agents in these folders now share their notes.
 ```
 
 ## Only the hub knows the grouping
@@ -57,7 +65,7 @@ Which repositories form a project is kept only in the hub's database. aphelion w
 Two things to know:
 
 - **Keep downloads outside your repositories.** A downloaded folder without a `.git` of its own that lies inside one of your repositories counts as a part of it, as it does for git.
-- **Run `aphelion project leave` before you move or delete a repository.** A folder that is later put in exactly the same place takes over its place in the project.
+- **Run `aphelion project leave` before you move or delete a repository.** A folder that is later put in exactly the same place takes over its place in the project, and the notes written in the old one.
 
 Which repositories share a project is your decision. Any program of your account can call the hub, so an agent could run `aphelion project join` too: its permission prompt is where you see that.
 
@@ -93,7 +101,7 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/an
 {"project": "shop", "left": true, "repositories": [{"name": "shop-web", "folder": "/home/ana/code/shop-web"}]}
 ```
 
-An error changes nothing and answers `{"error": "..."}`: 400 for invalid input, such as a body that is not JSON, a folder that is not an absolute path or does not exist, a path or name that is not valid UTF-8 or holds the character U+FFFD, or a project that is not a name; 409 for a name that is taken, with the uses of `as`; and 503 while the daemon cannot use its database, with its message. For example, 400:
+An error changes nothing and answers `{"error": "..."}`: 400 for invalid input, such as a body that is not JSON, a folder that is not an absolute path or does not exist, a path or name that is not valid UTF-8 or holds the character U+FFFD, or a project that is not a name; 409 for a name that is taken, with the uses of `as`; 413 for a request of more than 10 MB; and 503 while the daemon cannot use its database, with its message. For example, 400:
 
 ```sh
 curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-api", "project": "../shop-web"}' http://hub/projects/join

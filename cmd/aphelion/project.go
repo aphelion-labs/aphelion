@@ -81,7 +81,13 @@ func runProject(args []string, stdout io.Writer) error {
 		if _, err := fmt.Fprintf(stdout, "%s project %s. %s %s:\n", verb, tui.Clean(j.Project), holds, repositories(len(j.Repositories))); err != nil {
 			return err
 		}
-		return printRepositories(stdout, j.Repositories)
+		if err := printRepositories(stdout, j.Repositories); err != nil || len(j.Repositories) <= 1 {
+			return err
+		}
+		// Only a project of several repositories shares anything new: the
+		// knowledge base is the project's (design.md of change 3, D7).
+		_, err = fmt.Fprintln(stdout, "Agents in these folders now share their notes.")
+		return err
 	case "leave":
 		_ = cmd.Parse(cmd.Args()[1:])
 		if cmd.NArg() > 0 || *as != "" {

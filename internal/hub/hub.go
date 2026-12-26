@@ -8,6 +8,7 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/hubdb"
+	"github.com/aphelion-labs/aphelion/internal/kb"
 	"github.com/aphelion-labs/aphelion/internal/project"
 	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
@@ -27,16 +28,18 @@ type List struct {
 type Hub struct {
 	tickets *tickets.Service
 	db      *hubdb.DB // serves the project calls
+	kb      *kb.KB    // serves the knowledge calls
 
 	mu      sync.Mutex
 	line    []byte        // the newest list as one JSON line; nil before the first Publish
 	changed chan struct{} // closed, and replaced, by each Publish
 }
 
-// New returns a hub that has no list yet, serves the tickets of tk and the
-// project calls from db; requests for the list wait for the first Publish.
-func New(tk *tickets.Service, db *hubdb.DB) *Hub {
-	return &Hub{tickets: tk, db: db, changed: make(chan struct{})}
+// New returns a hub that has no list yet, serves the tickets of tk, the
+// project calls from db and the knowledge calls of k; requests for the list
+// wait for the first Publish.
+func New(tk *tickets.Service, db *hubdb.DB, k *kb.KB) *Hub {
+	return &Hub{tickets: tk, db: db, kb: k, changed: make(chan struct{})}
 }
 
 // Publish replaces the list with evs, passes it on to the tickets and wakes
@@ -84,18 +87,29 @@ func (h *Hub) next(ctx context.Context, changed <-chan struct{}) (line []byte, n
 	}
 }
 
+// maxBody is the largest request body that the hub reads, 10 MB read as
+// 10,485,760 bytes: the owner's limit for hook bodies (issue #45, 2026-12-24
+// and 2026-12-25), for the same reason, to protect the daemon's memory. Only
+// the user's own account can connect (ADR 0017), but an agent in a downloaded
+// folder runs as that account too (requirement "Requests are limited in
+// size").
+const maxBody = 10 << 20
+
 // Handler serves GET /sessions, GET /sessions/watch, GET /tickets, GET
-// /tickets/watch, and POST /projects/join and POST /projects/leave
-// (design.md of change 98, D3). It does not know what it listens on.
+// /tickets/watch, POST /projects/join and POST /projects/leave (design.md of
+// change 98, D3), and the knowledge calls under /kb/ (design.md of change 3,
+// D7). A body over maxBody fails to be read with an *http.MaxBytesError,
+// which the calls answer with 413. It does not know what it listens on.
 func (h *Hub) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /sessions", h.fetch)
 	mux.HandleFunc("GET /sessions/watch", h.watch)
 	mux.HandleFunc("GET /tickets", h.fetchTickets)
 	mux.HandleFunc("GET /tickets/watch", h.watchTickets)
-	mux.Handle("POST /projects/join", project.HandleJoin(h.db))
-	mux.Handle("POST /projects/leave", project.HandleLeave(h.db))
-	return mux
+	mux.Handle("POST /projects/join", project.HandleJoin(h.db, kb.Moved))
+	mux.Handle("POST /projects/leave", project.HandleLeave(h.db, kb.Moved))
+	mux.Handle("/kb/", h.kb.Handler())
+	return http.MaxBytesHandler(mux, maxBody)
 }
 
 // ticketLine is a tickets answer as one JSON line.

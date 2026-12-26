@@ -1,0 +1,59 @@
+[
+ {"cat":"plain","q":"lease expired","want":["note-6"]},
+ {"cat":"plain","q":"payment webhook idempotent","want":["x7"]},
+ {"cat":"plain","q":"pre-push hook merge-base","want":["note-9","dec-3"]},
+ {"cat":"plain","q":"why did we pick Postgres for orders","want":["x17"]},
+ {"cat":"plain","q":"where is the list of allowed origins for CORS","want":["x23"]},
+
+ {"cat":"word forms","q":"debouncing the watcher","want":["note-2"]},
+ {"cat":"word forms","q":"renewing certificates","want":["x16"]},
+ {"cat":"word forms","q":"parsing unknown records in transcripts","want":["note-10","note-1"]},
+ {"cat":"word forms","q":"deployment with migration","want":["x5"]},
+ {"cat":"word forms","q":"throttling of requests","want":["x2"]},
+
+ {"cat":"typos","q":"fsnotfy polling","want":["note-8"]},
+ {"cat":"typos","q":"idempotant handler","want":["x7"]},
+ {"cat":"typos","q":"presinged url","want":["x6"]},
+ {"cat":"typos","q":"newsleter subject","want":["x18"]},
+ {"cat":"typos","q":"flakey browser tests","want":["x12"]},
+
+ {"cat":"partial names","q":"watch.go","want":["note-8","note-2","note-11"]},
+ {"cat":"partial names","q":"getUser","want":["x3"]},
+ {"cat":"partial names","q":"userService","want":["x3"]},
+ {"cat":"partial names","q":"tokens.css","want":["x9"]},
+ {"cat":"partial names","q":"clean_resp","want":["x21"]},
+
+ {"cat":"identifiers","q":"get user by id cache","want":["x3"]},
+ {"cat":"identifiers","q":"checkout form hook","want":["x8"]},
+ {"cat":"identifiers","q":"orderTotal","want":["x4"]},
+ {"cat":"identifiers","q":"parse_line returns nil","want":["note-10"]},
+ {"cat":"identifiers","q":"services/productService.ts","want":["x14"]},
+
+ {"cat":"word order","q":"handles file unclosed leak","want":["x22"]},
+ {"cat":"word order","q":"boot flags read","want":["x11"]},
+ {"cat":"word order","q":"token app post reviewer","want":["note-7"]},
+ {"cat":"word order","q":"cache build stale","want":["note-5"]},
+ {"cat":"word order","q":"locale missing Safari","want":["x10"]},
+
+ {"cat":"different words","q":"which endpoints does the backend expose for login?","want":["x1"],"alt":["login auth route","sign in session endpoint"]},
+ {"cat":"different words","q":"how should prices be saved","want":["x4"],"alt":["money amount type column","currency integer float"]},
+ {"cat":"different words","q":"why do customers leave without buying","want":["x19"],"alt":["users quit checkout","cart abandonment shipping"]},
+ {"cat":"different words","q":"personally identifiable information in server output","want":["x15"],"alt":["PII logs email","redact logging privacy"]},
+ {"cat":"different words","q":"turning a toggle on does nothing","want":["x11"],"alt":["feature toggle no effect","flag change restart config"]},
+ {"cat":"different words","q":"how do two agents avoid overwriting each other's work","want":["dec-3","note-6"],"alt":["agents same file conflict","lock files overlap rebase"]},
+ {"cat":"different words","q":"best day to email subscribers","want":["x18"],"alt":["newsletter send time","mailing schedule open rate"]},
+ {"cat":"different words","q":"same message handled two times by the consumer","want":["x13","x7"],"alt":["duplicate job queue","at least once delivery worker"]},
+
+ {"cat":"other languages","q":"sauvegarde chiffrée","want":["x24"]},
+ {"cat":"other languages","q":"Rechnung PDF erzeugen","want":["x25"]},
+ {"cat":"other languages","q":"variables de entorno despliegue","want":["x26"]},
+ {"cat":"other languages","q":"検索結果 並べる","want":["x27"]},
+ {"cat":"other languages","q":"头像 大小","want":["x28"]},
+
+ {"cat":"no answer","q":"push notifications on Android","want":[]},
+ {"cat":"no answer","q":"which Kubernetes version does production run","want":[]},
+ {"cat":"no answer","q":"how do we translate the website into Italian","want":[]},
+ {"cat":"no answer","q":"GraphQL schema for reviews","want":[]},
+ {"cat":"no answer","q":"who approves holiday requests","want":[]},
+ {"cat":"no answer","q":"audio transcription model licence","want":[]}
+]

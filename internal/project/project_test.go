@@ -44,9 +44,12 @@ func newShop(t *testing.T) shop {
 	}
 }
 
+// still is told that a repository moved and does nothing.
+func still(context.Context, *sql.Tx, int64) error { return nil }
+
 func (s shop) join(t *testing.T, folder, project, as string) Joined {
 	t.Helper()
-	j, err := join(context.Background(), s.db, folder, project, as)
+	j, err := join(context.Background(), s.db, folder, project, as, still)
 	if err != nil {
 		t.Fatalf("join %s %s --as %q: %v", folder, project, as, err)
 	}
@@ -55,7 +58,7 @@ func (s shop) join(t *testing.T, folder, project, as string) Joined {
 
 func (s shop) leave(t *testing.T, folder string) Left {
 	t.Helper()
-	l, err := leave(context.Background(), s.db, folder)
+	l, err := leave(context.Background(), s.db, folder, still)
 	if err != nil {
 		t.Fatalf("leave %s: %v", folder, err)
 	}
@@ -155,7 +158,7 @@ func TestJoinNameTaken(t *testing.T) {
 	second := mkdir(t, filepath.Join(s.root, "b", "app"))
 	s.join(t, first, "shop", "")
 	before := rows(t, s.db)
-	_, err := join(context.Background(), s.db, second, "shop", "")
+	_, err := join(context.Background(), s.db, second, "shop", "", still)
 	refused(t, err, http.StatusConflict, "shop", "app", first, "Nothing was changed", "--as <name>",
 		"second clone", "moved", "--as app")
 	if after := rows(t, s.db); !reflect.DeepEqual(after, before) {
@@ -195,7 +198,7 @@ func TestJoinRefusesPaths(t *testing.T) {
 	s.leave(t, s.web)
 	before := rows(t, s.db)
 	for _, name := range []string{"", ".", "..", "/", s.web, "../shop-web", "./workspace", "shop/", "a/b"} {
-		_, err := join(context.Background(), s.db, s.api, name, "")
+		_, err := join(context.Background(), s.db, s.api, name, "", still)
 		refused(t, err, http.StatusBadRequest, strconv.Quote(name), "aphelion project join shop", "Nothing was changed")
 	}
 	if after := rows(t, s.db); !reflect.DeepEqual(after, before) {
@@ -237,6 +240,85 @@ func TestLeave(t *testing.T) {
 	}
 }
 
+// inTx runs f in a transaction of db, and commits it when keep is true.
+func inTx(t *testing.T, db *sql.DB, keep bool, f func(tx *sql.Tx)) {
+	t.Helper()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	f(tx)
+	if keep {
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// wantOf checks the project and row id that Of gives for stands.
+func wantOf(t *testing.T, db *sql.DB, stands, project string, id int64) {
+	t.Helper()
+	inTx(t, db, false, func(tx *sql.Tx) {
+		p, got, err := Of(context.Background(), tx, stands)
+		if err != nil || p != project || got != id {
+			t.Errorf("Of(%s) = %q, %d, %v, want %q, %d", stands, p, got, err, project, id)
+		}
+	})
+}
+
+// A repository is a project of its own until it joins one, and reading adds
+// no row. The first write adds the row with the values that leave gives it,
+// later writes find the same row, and join and leave keep its id, so its
+// notes come along (design.md of change 3, D3; requirement "Notes come along
+// when their repository joins or leaves a project").
+func TestOfAndAddRepository(t *testing.T) {
+	hermetic(t)
+	s := newShop(t)
+	web := newRepo(t, filepath.Join(s.root, "web"))
+	gitIn(t, web, "worktree", "add", "-q", filepath.Join(s.root, "web-fix"))
+	ctx := context.Background()
+
+	wantOf(t, s.db, web, web, 0)
+	if got := rows(t, s.db); got != nil {
+		t.Errorf("rows %q after reading, want none", got)
+	}
+	inTx(t, s.db, false, func(tx *sql.Tx) { // a write that fails adds nothing
+		if _, err := AddRepository(ctx, tx, web); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if got := rows(t, s.db); got != nil {
+		t.Errorf("rows %q after a write that was undone, want none", got)
+	}
+
+	var id int64
+	inTx(t, s.db, true, func(tx *sql.Tx) {
+		var err error
+		if id, err = AddRepository(ctx, tx, web); err != nil || id == 0 {
+			t.Fatalf("AddRepository(%s) = %d, %v", web, id, err)
+		}
+		if again, err := AddRepository(ctx, tx, web); err != nil || again != id {
+			t.Errorf("AddRepository(%s) again = %d, %v, want %d", web, again, err, id)
+		}
+	})
+	if want := []string{web + " " + web + " web"}; !reflect.DeepEqual(rows(t, s.db), want) {
+		t.Errorf("rows %q, want %q", rows(t, s.db), want)
+	}
+	wantOf(t, s.db, web, web, id)
+
+	// A worktree stands for the main folder, and so finds its project.
+	s.join(t, filepath.Join(s.root, "web-fix"), "shop", "")
+	if stands := recognise(t, filepath.Join(s.root, "web-fix")); stands != web {
+		t.Fatalf("worktree stands for %s, want %s", stands, web)
+	}
+	wantOf(t, s.db, web, "shop", id)
+	s.leave(t, web)
+	wantOf(t, s.db, web, web, id)
+	s.join(t, web, "shop", "frontend")
+	wantOf(t, s.db, web, "shop", id)
+}
+
 // Invalid input is refused with 400.
 func TestInvalidInput(t *testing.T) {
 	s := newShop(t)
@@ -245,10 +327,10 @@ func TestInvalidInput(t *testing.T) {
 		{"shop-web", "shop"},
 		{filepath.Join(s.root, "missing"), "shop"},
 	} {
-		_, err := join(context.Background(), s.db, tc.folder, tc.project, "")
+		_, err := join(context.Background(), s.db, tc.folder, tc.project, "", still)
 		refused(t, err, http.StatusBadRequest)
 	}
-	_, err := leave(context.Background(), s.db, "shop-web")
+	_, err := leave(context.Background(), s.db, "shop-web", still)
 	refused(t, err, http.StatusBadRequest)
 }
 
@@ -259,7 +341,7 @@ func TestProjectSurvivesReopen(t *testing.T) {
 	path := filepath.Join(root, "data", "hub.db")
 	web, api := mkdir(t, filepath.Join(root, "shop-web")), mkdir(t, filepath.Join(root, "shop-api"))
 	d, db := openDB(t, path)
-	if _, err := join(context.Background(), db, web, "shop", ""); err != nil {
+	if _, err := join(context.Background(), db, web, "shop", "", still); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Close(); err != nil {
@@ -267,11 +349,54 @@ func TestProjectSurvivesReopen(t *testing.T) {
 	}
 	d, db = openDB(t, path)
 	defer func() { _ = d.Close() }()
-	got, err := join(context.Background(), db, api, "shop", "")
+	got, err := join(context.Background(), db, api, "shop", "", still)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := []Repository{{"shop-api", api}, {"shop-web", web}}; got.Created || !reflect.DeepEqual(got.Repositories, want) {
 		t.Errorf("join after a reopen %+v, want shop joined with %+v", got, want)
+	}
+}
+
+// Join and leave tell in their transaction which row moved, and a failure
+// there leaves the repository where it was (design.md of change 3, D5).
+func TestMoved(t *testing.T) {
+	s := newShop(t)
+	s.join(t, s.api, "shop", "")
+	row := func() (id int64, project string) {
+		t.Helper()
+		if err := s.db.QueryRow("SELECT id, project FROM repositories WHERE folder = ?", s.api).Scan(&id, &project); err != nil {
+			t.Fatal(err)
+		}
+		return id, project
+	}
+	want, _ := row()
+	fails := errors.New("the notes cannot follow")
+	for name, call := range map[string]func(Moved) error{
+		"join": func(m Moved) error {
+			_, err := join(context.Background(), s.db, s.api, "store", "", m)
+			return err
+		},
+		"leave": func(m Moved) error {
+			_, err := leave(context.Background(), s.db, s.api, m)
+			return err
+		},
+	} {
+		err := call(func(ctx context.Context, tx *sql.Tx, id int64) error {
+			var project string
+			if err := tx.QueryRowContext(ctx, "SELECT project FROM repositories WHERE id = ?", id).Scan(&project); err != nil {
+				return err
+			}
+			if id != want || project == "shop" {
+				t.Errorf("%s tells row %d in the project %s, want row %d after it moved", name, id, project, want)
+			}
+			return fails
+		})
+		if !errors.Is(err, fails) {
+			t.Errorf("%s: %v, want the failure of what follows", name, err)
+		}
+		if _, project := row(); project != "shop" {
+			t.Errorf("%s that failed left the repository in %s", name, project)
+		}
 	}
 }

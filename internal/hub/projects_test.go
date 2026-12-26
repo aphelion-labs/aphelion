@@ -10,11 +10,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aphelion-labs/aphelion/internal/hub"
 	"github.com/aphelion-labs/aphelion/internal/hubdb"
+	"github.com/aphelion-labs/aphelion/internal/kb"
 	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
+
+// testMachine is the machine name that the hubs of these tests store.
+const testMachine = "ana-laptop"
 
 // serveSocket serves a hub with the database at dbPath on a Unix socket, as
 // the daemon does, and returns a client for it.
@@ -22,12 +27,19 @@ func serveSocket(t *testing.T, dbPath string) *http.Client {
 	t.Helper()
 	db := hubdb.Open(dbPath)
 	t.Cleanup(func() { _ = db.Close() })
+	return serveHub(t, db, func(h http.Handler) http.Handler { return h })
+}
+
+// serveHub is serveSocket with the database db and with around put around
+// the hub's handler.
+func serveHub(t *testing.T, db *hubdb.DB, around func(http.Handler) http.Handler) *http.Client {
+	t.Helper()
 	sock := filepath.Join(t.TempDir(), "hub.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: hub.New(tickets.New(tickets.Options{}), db).Handler()}
+	srv := &http.Server{Handler: around(hub.New(tickets.New(tickets.Options{}), db, kb.New(db, testMachine, time.Now)).Handler())}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	tr := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -136,7 +148,7 @@ func TestProjectCallsWhileDatabaseOff(t *testing.T) {
 		if status != http.StatusServiceUnavailable {
 			t.Errorf("POST %s: status %d, want 503", call, status)
 		}
-		for _, want := range []string{"PROJECTS ARE OFF. The database " + path, "Nothing was read or saved. Tell your user."} {
+		for _, want := range []string{"KNOWLEDGE AND PROJECTS ARE OFF. The database " + path, "Nothing was read or saved. Tell your user."} {
 			if !strings.Contains(msg, want) {
 				t.Errorf("POST %s: error %q does not say %q", call, msg, want)
 			}

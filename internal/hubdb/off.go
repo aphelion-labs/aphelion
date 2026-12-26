@@ -14,11 +14,13 @@ type OffError struct {
 }
 
 // What is off while the database cannot be used; it names every feature
-// that needs it (design.md of change 98, D1).
-const offWhat = "PROJECTS ARE OFF."
+// that needs it, knowledge first (design.md of change 98, D1; design.md of
+// change 3, D7; requirement "Knowledge is off while the database cannot be
+// used").
+const offWhat = "KNOWLEDGE AND PROJECTS ARE OFF."
 
 // What the features that need the database cannot do while it is off.
-const offCannot = "Repositories can neither join nor leave a project."
+const offCannot = "Notes can neither be saved nor searched, and repositories can neither join nor leave a project."
 
 // The remedies of the reasons, each followed by "then restart the daemon",
 // because the database stays off until then.
@@ -50,6 +52,13 @@ func newOff(path, reason, todo, tail string) *OffError {
 func placeOff(path string, err error) *OffError {
 	return newOff(path, fmt.Sprintf("cannot be opened or created (%v)", err),
 		"Make sure that your account can create and write "+filepath.Dir(path), "")
+}
+
+// noPlaceOff: the file has no place, because neither HOME nor XDG_DATA_HOME
+// is an absolute path (Path; design.md of change 3, D7).
+func noPlaceOff(path string) *OffError {
+	return newOff(path, "has no place, because neither HOME nor XDG_DATA_HOME is set to an absolute path",
+		"Set HOME or XDG_DATA_HOME to an absolute path", "")
 }
 
 // notDatabaseOff: the file is not an SQLite database.
