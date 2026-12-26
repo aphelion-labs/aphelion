@@ -136,6 +136,16 @@ func TestJoinSubfolderLeaveWorktree(t *testing.T) {
 	}
 }
 
+// Only the join that puts the first repository into a project creates it
+// (requirement "One command puts a repository into a project").
+func TestJoinAgain(t *testing.T) {
+	s := newShop(t)
+	s.join(t, s.web, "shop", "")
+	if again := s.join(t, s.web, "shop", ""); again.Created {
+		t.Errorf("joining again: %+v, want the project not created again", again)
+	}
+}
+
 // A name that another repository holds in the project is refused with --as
 // and both of its uses, and nothing changes (scenario "Name already taken").
 func TestJoinNameTaken(t *testing.T) {

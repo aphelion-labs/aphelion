@@ -110,9 +110,8 @@ func join(ctx context.Context, db *sql.DB, folder, project, as string) (Joined, 
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
 		return Joined{}, err
 	}
-	var others int
-	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM repositories WHERE project = ? AND folder != ?",
-		project, r).Scan(&others); err != nil {
+	var held int // the repositories in the project before the call
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM repositories WHERE project = ?", project).Scan(&held); err != nil {
 		return Joined{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO repositories (folder, project, name) VALUES (?, ?, ?)
@@ -123,7 +122,7 @@ func join(ctx context.Context, db *sql.DB, folder, project, as string) (Joined, 
 	if err != nil {
 		return Joined{}, err
 	}
-	return Joined{Project: project, Created: others == 0, Repositories: repos}, tx.Commit()
+	return Joined{Project: project, Created: held == 0, Repositories: repos}, tx.Commit()
 }
 
 // leave makes the repository of folder a project of its own again: the
