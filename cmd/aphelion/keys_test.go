@@ -201,6 +201,24 @@ func TestFullScreen(t *testing.T) {
 	zoomedIs(t, priv, false)
 }
 
+// alt-w right after typed text, all of it arriving at once as over a slow
+// connection, goes to the list, and the text to Neovim (requirement "alt-w
+// goes to the list from anywhere"): tmux would take keys less than a
+// millisecond apart for pasted and pass alt-w on (assumePasteTime).
+func TestAltKeyTogetherWithText(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+	sock := openCode(t, e, priv)
+	keysMapped(t, e, sock)
+	typeKeys(user, "i")
+	exprIs(t, e, sock, "mode()", "i")
+	typeKeys(user, "a", "b", "M-w")
+	focusIs(t, priv, "0")
+	exprIs(t, e, sock, "getline(1)", "ab")
+}
+
 // betweenKeys is the time between two keys of a fast typist: 120 words a
 // minute, at five keys a word, are ten keys a second.
 const betweenKeys = time.Second / 10

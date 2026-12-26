@@ -33,6 +33,14 @@ const sessionName = "aphelion"
 // connection the two bytes of alt-s can arrive apart.
 const escapeTime = "10"
 
+// assumePasteTime switches tmux's guess off that keys which follow each other
+// within so many milliseconds, 1 by default, are pasted: it hands those to
+// the pane without looking at its own keys, and so loses an alt-w that
+// arrives together with the text typed before it, as over a slow connection
+// (`man tmux`, assume-paste-time; requirement "alt-w goes to the list from
+// anywhere"; draft ADR 0025).
+const assumePasteTime = "0"
+
 // Server is aphelion's own tmux server, reached only through Socket.
 type Server struct {
 	Socket string // the path of the server's socket
@@ -177,6 +185,7 @@ func settings() [][]string {
 	}
 	return append(set,
 		[]string{"set-option", "-s", "escape-time", escapeTime},
+		[]string{"set-option", "-g", "assume-paste-time", assumePasteTime},
 		[]string{"set-option", "-g", "focus-events", "on"},
 		[]string{"set-option", "-s", "set-clipboard", "on"},
 		[]string{"set-hook", "-g", "pane-exited", "wait-for -S " + exitedChannel},
