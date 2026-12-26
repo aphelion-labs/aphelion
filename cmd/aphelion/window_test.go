@@ -219,8 +219,7 @@ func userState(user tmuxServer) string {
 // test's own (its client-attached hook logs each one), and every tmux call
 // of aphelion tui and its children carried -S with aphelion's socket
 // (requirement "The window runs on a tmux server of aphelion's own",
-// scenario "Inside the user's tmux"; task 2.5). Until quitting closes every
-// Neovim (task 5.3), :q ends the one this test opens.
+// scenario "Inside the user's tmux"; task 2.5).
 func TestTUIInsideUsersTmux(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
