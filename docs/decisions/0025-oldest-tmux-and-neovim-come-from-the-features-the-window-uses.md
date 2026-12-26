@@ -34,8 +34,7 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 
 | Program | Feature the window uses | First version | Source |
 |---|---|---|---|
-| tmux | `-S socket-path` and `-f file` (`-f /dev/null`) | 1.0 or earlier | `CHANGES` "FROM 0.8 TO 0.9" describes `-S` with `-L`; `-f` is not named there, and `tmux.c` at tag 1.0 takes both |
-| tmux | `$TMUX` names the server when neither `-L` nor `-S` is given (Neovim's Lua runs `tmux` through it) | 1.2 | `CHANGES` "FROM 1.1 TO 1.2" |
+| tmux | `-S socket-path` and `-f file` (`-f /dev/null`); Neovim's Lua also runs `tmux -S` | 1.0 or earlier | `CHANGES` "FROM 0.8 TO 0.9" describes `-S` with `-L`; `-f` is not named there, and `tmux.c` at tag 1.0 takes both |
 | tmux | `new-session -d`, `attach-session`, `has-session`, `kill-server`, `set-option -g`, `remain-on-exit off` | 1.0 or earlier | `CHANGES` "FROM 0.8 TO 0.9", dated entries |
 | tmux | `new-session -x -y` (the size of a session started without a client) | 1.5 | `CHANGES` "FROM 1.4 TO 1.5" |
 | tmux | A program given as several arguments runs without a shell (`new-session`, `new-window`) | 2.0 | `CHANGES` "FROM 1.9a TO 2.0" ("understand multiple arguments"); that no shell runs then is from `man tmux` 3.6, "shell-command" |
@@ -49,6 +48,8 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 | tmux | User options `@name` | 1.8 | `CHANGES` "FROM 1.7 TO 1.8" |
 | tmux | Pane options with `set-option -p` (the kind and title of each pane) | 3.0 | `CHANGES` "FROM 2.9 TO 3.0" |
 | tmux | `status-format` (the key line) | 2.9 | `CHANGES` "FROM 2.8 TO 2.9" |
+| tmux | `#[align=left list=on]` with `#[list=right-marker]` (the key line and the code's title cut with `…`) | 2.9 | `CHANGES` "FROM 2.8 TO 2.9" adds "align" and "list" to the `#[]` syntax; `style.c` at tag 2.9 reads `right-marker` |
+| tmux | `#{window_zoomed_flag}` (the list sets no width in full screen) | 2.0 | Not in `CHANGES`; `format.c` has it at tag 2.0 and not at tag 1.9 |
 | tmux | `status-style`, `pane-border-style`, `pane-active-border-style` (grey lines, the teal line of the focus) | 1.9 | `CHANGES` "FROM 1.8 TO 1.9" (the `-style` options) |
 | tmux | `pane-border-status top` and one global `pane-border-format` that reads a pane option (the code's title) | 2.3 | `CHANGES` "FROM 2.2 TO 2.3"; `options-table.c` has `pane-border-format` at tag 2.3 |
 | tmux | A colour such as `#26CEB4` in a style | 1.5 | `CHANGES` "FROM 1.4 TO 1.5" (mapped to the nearest of 256 colours); drawn as 24-bit colour from 2.2 where tmux knows the outer terminal has it, "FROM 2.1 TO 2.2" |
@@ -58,7 +59,7 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 | tmux | `join-pane -h -s -t` (the first code beside the list) | 1.2 | `CHANGES` "FROM 1.1 TO 1.2"; `cmd-join-pane.c` takes `-h`, `-s`, `-t` at tag 1.2 |
 | tmux | `swap-pane -d -s -t` (show another session's code) | 1.5 or earlier | Not dated in `CHANGES`; `cmd-swap-pane.c` takes `-d`, `-s`, `-t` at tag 1.5 |
 | tmux | `break-pane -d -s` | 2.1 | `-d`: `cmd-break-pane.c` at tag 1.5; `-s`: not in `CHANGES`, `cmd-break-pane.c` takes it at tag 2.1 and not at 2.0 |
-| tmux | `select-pane -L`, `-R`, `-t`, leaving full screen when the focus moves | 2.2 | `-L`/`-R`: `CHANGES` "FROM 1.2 TO 1.3"; unzoom on `select-pane -LRUD`: "FROM 2.1 TO 2.2". That `-t` also unzooms is only implied by "FROM 3.0a TO 3.1", which adds `-Z` "to preserve zoomed state"; it is not dated for older versions |
+| tmux | `select-pane -L`, `-R`, `-t`, leaving full screen when the focus moves | 2.2 | `-L`/`-R`: `CHANGES` "FROM 1.2 TO 1.3"; unzoom on `select-pane -LRUD`: "FROM 2.1 TO 2.2". That `-t` also unzooms is only implied by "FROM 3.0a TO 3.1", which adds `-Z` "to preserve zoomed state"; `cmd-select-pane.c` at tag 3.1 unzooms for `-t` without `-Z`; older versions not checked |
 | tmux | `resize-pane -x` (the list's width) and `resize-pane -Z` (`alt-s`) | 1.8 | `CHANGES` "FROM 1.7 TO 1.8" |
 | tmux | `display-message -p` | 1.2 | `CHANGES` "FROM 1.1 TO 1.2" |
 | tmux | `list-panes -F` | 1.7 | `CHANGES` "FROM 1.6 TO 1.7" |
@@ -68,8 +69,9 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 | Neovim | `--listen {addr}` | 0.3.0 or earlier | `runtime/doc/starting.txt` at tag v0.3.0; older versions not checked |
 | Neovim | `--cmd {command}` | 0.3.0 or earlier | `runtime/doc/starting.txt` at tag v0.3.0 (from Vim); older versions not checked |
 | Neovim | `--server {addr}` with `--remote-expr {expr}` (the quit question) | **0.7.0** | Release notes v0.7.0, "remote: add basic --remote support"; `runtime/doc/remote.txt` at tag v0.7.0 is the first to document `--server` |
-| Neovim | `vim.keymap.set` | **0.7.0** | Release notes v0.7.0, "lua: add vim.keymap" |
-| Neovim | `vim.api.nvim_create_autocmd` (`VimEnter`) | **0.7.0** | Release notes v0.7.0, "api: add api and lua autocmds" |
+| Neovim | `:lua {chunk}` given with `--cmd`, the chunk one Lua string on one line run with Lua 5.1's `loadstring` | 0.3.0 or earlier | `runtime/doc/if_lua.txt` at tag v0.3.0 (`:lua`); `runtime/doc/lua.txt` at tag v0.7.0: "The Lua 5.1 language is builtin and always available"; `loadstring` is in Lua 5.1's basic functions; older versions not checked |
+| Neovim | `vim.keymap.set` with `desc` | **0.7.0** | Release notes v0.7.0, "lua: add vim.keymap"; `runtime/doc/api.txt` at tag v0.7.0 names "desc" among the options of a mapping |
+| Neovim | `vim.api.nvim_create_autocmd` (`VimEnter`, `once`) | **0.7.0** | Release notes v0.7.0, "api: add api and lua autocmds"; `runtime/doc/api.txt` at tag v0.7.0 documents `once` |
 | Neovim | `vim.schedule`, `vim.fn`, `vim.bo[buf]` | 0.5.0 | `runtime/doc/lua.txt` at tag v0.5.0; `vim.bo` takes a buffer number in `runtime/lua/vim/_meta.lua` at tag v0.5.0 |
 | Neovim | `vim.api.nvim_list_bufs`, `vim.api.nvim_buf_get_name` | 0.3.0 or earlier | `runtime/doc/api.txt` at tag v0.3.0; older versions not checked |
 | Neovim | `vim.fn.winnr('h')` and `vim.fn.winnr('l')` (is there a split to the left or right) | 0.4.0 | `runtime/doc/eval.txt` documents `{N}h` and `{N}l` at tag v0.4.0 and not at v0.3.0 |
