@@ -344,6 +344,11 @@ func serveHub(t *testing.T, e *windowEnv, evs ...feed.Event) *hub.Hub {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// As the daemon does once it listens: the list looks again on this
+	// change, when it was refused between the socket's file and the listener.
+	if err := os.Chmod(daemon.HubSocket(e.runtime), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	h := hub.New(tickets.New(tickets.Options{}), nil) // no database: the list makes no project call
 	publish(t, h, evs...)
 	srv := &http.Server{Handler: h.Handler()}
