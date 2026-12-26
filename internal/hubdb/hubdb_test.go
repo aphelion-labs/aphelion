@@ -413,7 +413,7 @@ func TestKnowledgeMigration(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			d = openOK(t, path, migrations)
+			d = openOK(t, path, migrations[:2])
 			db, _ = d.SQL()
 			if got := intOf(t, db, "PRAGMA user_version"); got != 2 {
 				t.Errorf("user_version %d, want 2", got)
@@ -455,6 +455,56 @@ func TestKnowledgeMigration(t *testing.T) {
 				t.Errorf("search found node %d, want 1", got)
 			}
 		})
+	}
+}
+
+// The third migration opens again a decision whose replacement was retracted
+// before it started, as version 2 left it, and changes no other row: not a
+// decision whose replacement is still planned, was retracted on its start or
+// has started (scenario "Retracted before its start by an earlier version" of
+// the knowledge base).
+func TestRetractedPlansMigration(t *testing.T) {
+	path := dbPath(t)
+	d := openOK(t, path, migrations[:2])
+	db, _ := d.SQL()
+	exec(t, db, "INSERT INTO repositories (id, folder, project, name) VALUES (1, '/code/shop-web', 'shop', 'shop-web')")
+	const (
+		call  = "2026-12-26T10:00:00Z"
+		start = "2027-01-25T00:00:00Z"
+	)
+	for i, retractedAt := range []string{"2027-01-24T23:59:59Z", "", start} {
+		old, nw := 2*i+1, 2*i+2
+		const node = `INSERT INTO nodes (id, repository_id, label, title, is_file, body, status, valid_from, valid_to, recorded_at,
+			expired_at, agent, session, machine, branch, commit_sha, source) VALUES (%d, 1, 'decision', 'rule', 0, '', '%s',
+			'%s', nullif('%s', ''), '2026-12-01T00:00:00Z', nullif('%s', ''), 'claude', 's1', 'ana-laptop', '', '', 'agent')`
+		status := "active"
+		if retractedAt != "" {
+			status = "retracted"
+		}
+		exec(t, db, fmt.Sprintf(node, old, "superseded", "2026-12-01T00:00:00Z", start, call))
+		exec(t, db, fmt.Sprintf(node, nw, status, start, "", retractedAt))
+		exec(t, db, fmt.Sprintf(`INSERT INTO links (src, label, dst, valid_from, recorded_at, repository_id, agent, session, machine,
+			branch, commit_sha, source) VALUES (%d, 'replaces', %d, '%s', '%s', 1, 'claude', 's1', 'ana-laptop', '', '', 'agent')`, nw, old, call, call))
+	}
+	const unchanged = "SELECT count(*) FROM nodes WHERE id IN (3, 5) AND status = 'superseded' AND valid_to = '" + start + "' AND expired_at = '" + call + "'" +
+		" OR id IN (2, 6) AND status = 'retracted' AND expired_at IS NOT NULL OR id = 4 AND status = 'active'"
+	if got := intOf(t, db, unchanged); got != 5 {
+		t.Fatalf("%d of the 5 other rows are as they should be before the migration", got)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	d = openOK(t, path, migrations[:3])
+	db, _ = d.SQL()
+	if got := intOf(t, db, "SELECT count(*) FROM nodes WHERE id = 1 AND status = 'active' AND valid_to IS NULL AND expired_at IS NULL"); got != 1 {
+		t.Error("the decision whose replacement was retracted before it started is not active again")
+	}
+	if got := intOf(t, db, unchanged); got != 5 {
+		t.Errorf("%d of the 5 other rows are unchanged", got)
+	}
+	if got := intOf(t, db, "SELECT count(*) FROM links"); got != 3 {
+		t.Errorf("%d links, want 3", got)
 	}
 }
 
