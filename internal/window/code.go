@@ -39,19 +39,28 @@ const (
 	optPid     = "@aphelion_pid"
 )
 
-// literal is the argument that tmux takes as exactly the text s from a
-// session (design.md D4, requirement "Text from sessions is only text to
-// tmux"): each # is doubled, which tmux draws and expands as one #, so s is
-// never a format, a style or a command; and a last ; gets a \ before it,
-// without which it ends the tmux command, also in an argument of its own
-// (cmd_parse_from_arguments in tmux's cmd-parse.y).
-func literal(s string) string {
-	s = strings.ReplaceAll(s, "#", "##")
+// optFolder is the server option through which a new Neovim gets its folder:
+// respawn-pane -c expands what it is given as a format, in which # and #[
+// have no escape that every tmux reads alike (format_expand1 in format.c),
+// but not the value of an option that the format names.
+const optFolder = "@aphelion_folder"
+
+// argument is s, text from a session, as an argument of a tmux command: a
+// last ; gets a \ before it, without which it ends the command, also in an
+// argument of its own (cmd_parse_from_arguments in tmux's cmd-parse.y;
+// requirement "Text from sessions is only text to tmux").
+func argument(s string) string {
 	if rest, ok := strings.CutSuffix(s, ";"); ok {
-		s = rest + `\;`
+		return rest + `\;`
 	}
 	return s
 }
+
+// drawn is s, text from a session, as an argument that tmux draws: each # is
+// doubled, which tmux draws as one #, so s is never a format, a style or a
+// command (design.md D4, requirement "Text from sessions is only text to
+// tmux").
+func drawn(s string) string { return argument(strings.ReplaceAll(s, "#", "##")) }
 
 // Layout reports the width of the window, whether code is shown beside the
 // list, and whether one pane fills the window (requirement "alt-s is full
@@ -141,11 +150,12 @@ func (s Server) startEditor(id, name, cwd string) (string, error) {
 	if err := os.Remove(sock); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	err = s.run("respawn-pane", "-k", "-t", pane, "-c", literal(cwd),
+	err = s.run("set-option", "-s", optFolder, argument(cwd), ";",
+		"respawn-pane", "-k", "-t", pane, "-c", "#{"+optFolder+"}",
 		"--", "nvim", "--listen", sock, "--cmd", s.editorCmd(pane), ";",
 		"set-option", "-p", "-t", pane, optSession, hex.EncodeToString([]byte(id)), ";",
 		"set-option", "-p", "-t", pane, optName, hex.EncodeToString([]byte(name)), ";",
-		"set-option", "-p", "-t", pane, optTitle, literal(name))
+		"set-option", "-p", "-t", pane, optTitle, drawn(name))
 	if err != nil {
 		_ = s.run("kill-pane", "-t", pane)
 		return "", fmt.Errorf("start Neovim for %s: %w", name, err)

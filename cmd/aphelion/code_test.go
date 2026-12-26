@@ -268,6 +268,7 @@ func TestQuitEditorThenEnter(t *testing.T) {
 // cmd-parse.y). tmux 3.4 also prints $ before a letter as \$.
 var oddTexts = []string{
 	"proj;", `x\;`, ";", `\;`, `x\\;`, `x\`, "x;y;", "-g", "--", "~", "$HOME", "{x}", "}", "%H", "a,b", "#", "x#;", "'q", `"q`, "漢;",
+	"a#[b", "a##[b", "###[b", "a##b", "#[", "#{b}#[", "#[a#b]", "#[a##b]#",
 }
 
 // Each of oddTexts, as the name of a session and of its folder, is exactly
