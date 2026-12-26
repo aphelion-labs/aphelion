@@ -110,10 +110,16 @@ func projectFails(t *testing.T, folder string, args []string, want ...string) {
 	}
 }
 
-// join and leave print the project as design.md of change 98, D2 shows, and
-// write no file in the repositories (requirements "One command puts a
-// repository into a project", "A repository can leave its project" and
-// "Only the hub knows which repositories form a project"; AC3, AC5).
+// shared is the last line of a join when the project holds several
+// repositories (design.md of change 3, D7).
+const shared = "Agents in these folders now share their notes.\n"
+
+// join and leave print the project as design.md of change 98, D2 shows, a
+// join that leaves several repositories in the project also that they share
+// their notes (design.md of change 3, D7), and both write no file in the
+// repositories (requirements "One command puts a repository into a
+// project", "A repository can leave its project" and "Only the hub knows
+// which repositories form a project"; AC3, AC5).
 func TestProjectJoinAndLeave(t *testing.T) {
 	hermeticGit(t)
 	code := t.TempDir()
@@ -131,7 +137,7 @@ func TestProjectJoinAndLeave(t *testing.T) {
 		t.Errorf("first join printed\n%s\nwant\n%s", got, want)
 	}
 	if got, want := projectOK(t, src, "join", "shop"),
-		"Joined project shop. It now holds 2 repositories:\n  shop-api   "+api+"\n  shop-web   "+web+"\n"; got != want {
+		"Joined project shop. It now holds 2 repositories:\n  shop-api   "+api+"\n  shop-web   "+web+"\n"+shared; got != want {
 		t.Errorf("second join printed\n%s\nwant\n%s", got, want)
 	}
 	if got, want := projectOK(t, api, "leave"),
@@ -143,7 +149,7 @@ func TestProjectJoinAndLeave(t *testing.T) {
 		t.Errorf("second leave printed %q, want %q", got, want)
 	}
 	if got, want := projectOK(t, api, "join", "--as", "backend", "shop"),
-		"Joined project shop. It now holds 2 repositories:\n  backend    "+api+"\n  shop-web   "+web+"\n"; got != want {
+		"Joined project shop. It now holds 2 repositories:\n  backend    "+api+"\n  shop-web   "+web+"\n"+shared; got != want {
 		t.Errorf("join with --as printed\n%s\nwant\n%s", got, want)
 	}
 	if !reflect.DeepEqual(files(t, web), webBefore) || !reflect.DeepEqual(files(t, api), apiBefore) {
