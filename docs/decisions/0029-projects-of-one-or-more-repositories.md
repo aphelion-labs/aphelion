@@ -52,9 +52,12 @@ Covers 3 and grouping 1 (owner, issue #3, 2026-12-25). Recognition 1 follows fro
 - A repository, or a folder without git, is a project of its own until the user runs `aphelion project join <project>` in it. What the hub keeps for it, such as its notes, comes along. `aphelion project leave` undoes it.
 - The grouping is only in the hub's database. aphelion neither writes it to a repository nor reads it from one.
 - A repository is recognised by the path of its main working folder, so all its worktrees and subfolders belong to it. A folder without git stands for itself only, not for the folders below it.
-- aphelion finds the repository by reading, and starts no git. The nearest folder, from the call's folder upwards, whose `.git` is or names a git directory is the working folder. It stands for itself, unless it is a worktree: then its `.git` file names an entry in the `worktrees` of a repository's git directory, that entry names the folder back, and the entry lies outside the folder. Then the main working folder of that repository counts. No other setting is read, `core.worktree` and `commondir` included, with one exception: for a worktree of a submodule, `core.worktree` in the submodule's git directory says where the submodule is, and counts only if the `.git` there names that git directory.
-- A `.git` that belongs to another account does not count. git refuses it too, because in a shared folder such as `/tmp` anybody could put one above the user's folders.
-- At most 1 MiB is read of a file, git's own limit for a `.git` file (`max_file_size` in its `setup.c`), and only of a regular file. A download could otherwise stop the call with a pipe, or fill the memory.
+- aphelion finds the repository by reading, and starts no git. It looks from the call's folder upwards and stops at the first folder that holds anything called `.git`, or that is a bare repository. It never looks above that folder, whatever state the `.git` is in: empty, broken, unreadable or a link to nothing. Otherwise a download whose `.git` aphelion does not understand would get into the repository around it.
+- The folder where the search stops stands for itself, with its subfolders, unless it is a worktree: then its `.git` file names an entry in the `worktrees` of a repository's git directory, that entry names the folder back, and the entry lies outside the folder. Then the main working folder of that repository counts. No other setting is read, `core.worktree` and `commondir` included, with one exception: for a worktree of a submodule, `core.worktree` in the submodule's git directory says where the submodule is, and counts only if the `.git` there names that git directory.
+- If the `.git` where the search stops belongs to another account, the call's folder stands for itself alone. git refuses it too, because in a shared folder such as `/tmp` anybody could put one above the user's folders.
+- At most 1 MiB is read of a file, git's own limit for a `.git` file (`max_file_size` in its `setup.c`), and only of a regular file, not through a link. A download could otherwise stop the call with a pipe, fill the memory, or make the hub open and close its own database, which drops SQLite's locks. A `.git` that is a link to a git directory still counts.
+- A path or name that is not valid UTF-8, or holds U+FFFD, is refused by the command and by the hub. JSON puts U+FFFD in place of a bad byte, so such a name could arrive as the name of another folder.
+- The command and the daemon's log show U+FFFD in place of each control character and each bidirectional formatting character, as the TUI does (requirement "Text from sessions cannot control the terminal"), because a download chooses the names of its folders.
 - After `leave` a repository is alone in its project. Others can have joined the project that is named by its folder. They stay together, and their project takes the folder of one of them as its name.
 - A second clone or a moved folder is a new repository until it is joined with `--as <name>`, which says that it is a copy of the one with that name.
 
@@ -66,12 +69,16 @@ Covers 3 and grouping 1 (owner, issue #3, 2026-12-25). Recognition 1 follows fro
 - Bad, because a second clone and a moved folder need the command once more.
 - Bad, because git does not record which folder uses a separate git directory (`git init --separate-git-dir`). Its worktrees belong together, under the git directory, but not to that folder. No safe rule can join them: a download's `.git` file looks the same.
 - Bad, because git's list of exceptions for other accounts, `safe.directory`, is not read. In such a repository every folder stands for itself.
+- Bad, because git skips an empty `.git` folder and aphelion does not: a folder with one stands for itself, although git sees it in the repository around it.
+- Bad, because a downloaded folder without a `.git` of its own, inside one of the user's repositories, is a part of that repository, as git sees it too. Accepted: the user keeps downloads outside.
+- Bad, because a folder that is put exactly where a repository of a project was takes over its place, also where a repository still lists a deleted worktree. Accepted: the user runs `leave` before moving or deleting a repository.
 - Bad, because any program of the user can call the hub and join a repository. The agent tools (#7) therefore do not offer it.
 
 ### Confirmation
 
 - Tests with real git repositories cover subfolder, worktree, clone, submodule, no remote and no git.
 - A table test fills a downloaded folder with every trick we know, from `core.worktree` to forged lists of worktrees. In each case it stands for nothing outside itself, and `join` and `leave` in it change no other repository.
+- A test compares aphelion with `git rev-parse --show-toplevel` and `git worktree list` on many layouts. On honest ones both agree. On strange ones aphelion may only be stricter.
 - Tests show that two repositories that join one project are one project, and that leaving undoes it.
 
 ## Pros and cons of the options

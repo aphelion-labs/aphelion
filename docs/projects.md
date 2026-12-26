@@ -19,7 +19,7 @@ Joined project shop. It now holds 2 repositories:
   shop-web   /home/ana/code/shop-web
 ```
 
-Any folder of a repository will do: a subfolder or a worktree puts the whole repository into the project. A folder without git joins alone, without the folders below it, so that a project of your home folder does not take in everything below it.
+Any folder of a repository will do: a subfolder or a worktree puts the whole repository into the project. The one exception is a repository whose git directory is kept elsewhere (`git init --separate-git-dir`): git does not record which folder uses it, so its worktrees are a repository of their own and join separately. A folder without git joins alone, without the folders below it, so that a project of your home folder does not take in everything below it.
 
 A project that holds a `/` is a folder, and means the project of that folder: `aphelion project join ../shop-web` joins the project that `shop-web` is in. The hub has to know that folder, because it joined or left a project before; otherwise the command fails and changes nothing.
 
@@ -52,7 +52,12 @@ Joined project shop. It now holds 3 repositories:
 
 ## Only the hub knows the grouping
 
-Which repositories form a project is kept only in the hub's database. aphelion writes nothing into a repository or its git directory, and reads no grouping from one, so a downloaded repository cannot claim to belong to your project. aphelion does not go by the folder's git configuration either: a folder belongs to another folder's repository only if it lies below it, or if that repository lists it as its worktree. Otherwise it stands for itself, whatever its `.git` says. A repository that belongs to another account of the machine does not count.
+Which repositories form a project is kept only in the hub's database. aphelion writes nothing into a repository or its git directory, and reads no grouping from one, so a downloaded repository cannot claim to belong to your project. aphelion does not go by the folder's git configuration either: a folder belongs to another folder's repository only if it lies below it, or if that repository lists it as its worktree. Otherwise it stands for itself, whatever its `.git` says. aphelion never looks above the first folder that has a `.git` or is a bare repository. If that `.git` belongs to another account of the machine, the folder you are in stands for itself alone.
+
+Two things to know:
+
+- **Keep downloads outside your repositories.** A downloaded folder without a `.git` of its own that lies inside one of your repositories counts as a part of it, as it does for git.
+- **Run `aphelion project leave` before you move or delete a repository.** A folder that is later put in exactly the same place takes over its place in the project.
 
 Which repositories share a project is your decision. Any program of your account can call the hub, so an agent could run `aphelion project join` too: its permission prompt is where you see that.
 
@@ -88,7 +93,7 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/an
 {"project": "shop", "left": true, "repositories": [{"name": "shop-web", "folder": "/home/ana/code/shop-web"}]}
 ```
 
-An error changes nothing and answers `{"error": "..."}`: 400 for invalid input, such as a body that is not JSON, a folder that is not an absolute path or does not exist, or no project; 404 for a project with a `/` that names a folder the hub does not know; 409 for a name that is taken, with the uses of `as`; and 503 while the daemon cannot use its database, with its message. For example, 404:
+An error changes nothing and answers `{"error": "..."}`: 400 for invalid input, such as a body that is not JSON, a folder that is not an absolute path or does not exist, a path or name that is not valid UTF-8 or holds the character U+FFFD, or no project; 404 for a project with a `/` that names a folder the hub does not know; 409 for a name that is taken, with the uses of `as`; and 503 while the daemon cannot use its database, with its message. For example, 404:
 
 ```sh
 curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-api", "project": "/home/ana/shpo"}' http://hub/projects/join
