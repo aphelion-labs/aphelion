@@ -102,6 +102,7 @@ type windowEnv struct {
 	path                     string   // PATH
 	nvimInit                 string   // more Lua for the test's Neovim configuration
 	tuiEnv                   []string // more variables for `aphelion tui`, such as NO_COLOR=1
+	stopHub                  func()   // ends the hub that serveHub started last, as when the daemon stops
 }
 
 // What waitUntil knows of the window tests, which run one after the other.
@@ -333,10 +334,10 @@ func (e *windowEnv) privateServer(t *testing.T, tmux string) tmuxServer {
 }
 
 // serveHub serves evs on the hub's socket of e, as the daemon would, until
-// the test ends, and returns the hub for later lists.
+// the test or e.stopHub ends it, and returns the hub for later lists.
 func serveHub(t *testing.T, e *windowEnv, evs ...feed.Event) *hub.Hub {
 	t.Helper()
-	if err := os.Mkdir(e.private(), 0o700); err != nil {
+	if err := os.MkdirAll(e.private(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.Listen("unix", daemon.HubSocket(e.runtime))
@@ -347,7 +348,8 @@ func serveHub(t *testing.T, e *windowEnv, evs ...feed.Event) *hub.Hub {
 	publish(t, h, evs...)
 	srv := &http.Server{Handler: h.Handler()}
 	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close() })
+	e.stopHub = func() { _ = srv.Close() }
+	t.Cleanup(e.stopHub)
 	return h
 }
 

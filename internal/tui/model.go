@@ -43,6 +43,7 @@ const (
 	needIdleLong
 	needIdle
 	needExited
+	needCode // open code whose session the hub does not list (statusCode)
 )
 
 // need returns the group of a status word, as the hub serves it.
@@ -82,7 +83,8 @@ func binding(k window.Key) key.Binding {
 	return key.NewBinding(key.WithKeys(k.Tea...), key.WithHelp(strings.Join(k.Names, colGap), k.Help))
 }
 
-// row is one session, with every string from the hub already cleaned.
+// row is one session, or open code without its session (codeRow), with every
+// string from the hub already cleaned.
 type row struct {
 	id                     string
 	name, status, activity string    // status carries the custom mark
@@ -90,6 +92,7 @@ type row struct {
 	running                bool      // the latest action has no result yet
 	folder, branch         string
 	cwd, machine           string // as the hub sent them, to open the code
+	pid                    int    // the process of its agent, 0 once it has ended
 	facts                  []session.Fact
 	need                   int
 	started                time.Time
@@ -97,7 +100,8 @@ type row struct {
 
 // Model is the session list. Each list from the hub replaces the one before;
 // between lists it keeps only the selection and the connection state
-// (design D2).
+// (design D2). What it shows of open code whose session is not listed, the
+// window's Neovims hold (matchCode).
 type Model struct {
 	follow func() tea.Msg // follows the hub until the context ends
 	msgs   <-chan tea.Msg // what follow tells
@@ -122,11 +126,12 @@ type Model struct {
 	width   int
 	height  int
 	state   state
-	rows    []row  // in the order of requirement "Rows are ordered by need"
-	sel     int    // index of the selected row
-	selID   string // session_id of the selected row
-	help    bool   // the key help is shown
-	err     error  // why the program stopped by itself
+	evs     []feed.Event // the hub's newest list; none without a daemon
+	rows    []row        // in the order of requirement "Rows are ordered by need"
+	sel     int          // index of the selected row
+	selID   string       // session_id of the selected row
+	help    bool         // the key help is shown
+	err     error        // why the program stopped by itself
 	// win is the window the list runs in, or nil outside it; host is this
 	// machine's name (requirement "Enter opens the session's code in its
 	// own Neovim").
@@ -207,6 +212,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.setList(m.evs) // the size also changes when code opens or ends
 		m.arrange()
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
@@ -227,6 +233,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.quitKey()
 		case key.Matches(msg, keys.help):
 			m.help = !m.help
+		case m.win != nil && key.Matches(msg, keys.code): // also without a list
+			m.focusCode()
 		case !m.hasList():
 		case key.Matches(msg, keys.next):
 			m.move(1)
@@ -234,8 +242,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.move(-1)
 		case m.win != nil && key.Matches(msg, keys.open):
 			m = m.open()
-		case m.win != nil && key.Matches(msg, keys.code):
-			m.focusCode()
 		}
 	case listMsg:
 		m.state = listing
@@ -245,6 +251,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case stateMsg:
 		m.state = state(msg)
 		m.setList(nil)
+		m.arrange()
 		return m, m.next
 	case answerMsg:
 		if msg.q == m.asking && msg.err == nil {
@@ -257,8 +264,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// hasList reports whether the screen shows sessions.
-func (m Model) hasList() bool { return m.state == listing && len(m.rows) > 0 }
+// hasList reports whether the screen shows sessions or open code.
+func (m Model) hasList() bool { return len(m.rows) > 0 }
 
 // active returns the keys the current screen answers to, in the order of
 // the help.
@@ -278,13 +285,20 @@ func (m *Model) move(d int) {
 	m.selID = m.rows[m.sel].id
 }
 
-// setList replaces the rows with evs. The selection stays on its session; if
-// that session left, it moves to the row now at the same position, or to the
-// last row (requirement "The selection stays on its session").
+// setList replaces the rows with evs and the open code whose session evs
+// does not list. The selection stays on its session; if that session left,
+// it moves to the row now at the same position, or to the last row
+// (requirement "The selection stays on its session"). Until the daemon has
+// answered, a row counts as selected only once a key moved to it.
 func (m *Model) setList(evs []feed.Event) {
-	rows := make([]row, 0, len(evs))
+	m.evs = evs
+	gone := m.matchCode(evs)
+	rows := make([]row, 0, len(evs)+len(gone))
 	for _, ev := range evs {
 		rows = append(rows, m.newRow(ev))
+	}
+	for _, e := range gone {
+		rows = append(rows, m.codeRow(e))
 	}
 	// Stable, so sessions that tie stay in the hub's session_id order.
 	slices.SortStableFunc(rows, func(a, b row) int {
@@ -292,21 +306,33 @@ func (m *Model) setList(evs []feed.Event) {
 	})
 	m.rows = rows
 	i := slices.IndexFunc(rows, func(r row) bool { return r.id == m.selID })
-	if i < 0 {
+	found := i >= 0
+	if !found {
 		i = min(m.sel, len(rows)-1)
 	}
 	m.sel, m.selID = max(i, 0), ""
-	if len(rows) > 0 {
+	if len(rows) > 0 && (found || m.state != starting) {
 		m.selID = rows[m.sel].id
 	}
+}
+
+// shortFolder is the folder cwd, cleaned, with ~ for the home folder.
+func (m Model) shortFolder(cwd string) string {
+	if m.home != "" && (cwd == m.home || strings.HasPrefix(cwd, m.home+"/")) {
+		return markHome + Clean(strings.TrimPrefix(cwd, m.home))
+	}
+	return Clean(cwd)
 }
 
 // newRow cleans every string of ev that the screen shows.
 func (m Model) newRow(ev feed.Event) row {
 	r := row{
 		id: ev.SessionID, name: Clean(ev.Name), status: Clean(ev.Status),
-		folder: Clean(ev.CWD), branch: Clean(ev.Branch), need: need(ev.Status),
+		folder: m.shortFolder(ev.CWD), branch: Clean(ev.Branch), need: need(ev.Status),
 		cwd: ev.CWD, machine: ev.Machine,
+	}
+	if r.need != needExited {
+		r.pid = ev.PID
 	}
 	if r.need == needCustom {
 		r.status = markCustom + r.status
@@ -318,9 +344,6 @@ func (m Model) newRow(ev feed.Event) row {
 		}
 		r.activity = Clean(r.activity)
 		r.activityAt, r.running = ev.Activity.At, ev.Activity.Running
-	}
-	if m.home != "" && (ev.CWD == m.home || strings.HasPrefix(ev.CWD, m.home+"/")) {
-		r.folder = markHome + Clean(strings.TrimPrefix(ev.CWD, m.home))
 	}
 	for _, f := range ev.StatusFacts {
 		r.facts = append(r.facts, session.Fact{Text: Clean(f.Text), At: f.At})

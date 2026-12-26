@@ -98,9 +98,10 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // lets Neovim notice files that change on disk, and `set-clipboard on`
 // passes a copy that a program makes with OSC 52 on to the terminal (owner
 // decision, issue #79, 2026-12-25, OD 5). tmux binds the keys of Keys that
-// it handles in every pane. The line above each pane shows the title of its
-// pane option optTitle, which only the code has (requirement "The code's
-// title names its session"), and the status line is the key line, with the
+// it handles in every pane. The line above the panes, which ShowCode turns
+// on for the window with the list, shows the title of the pane option
+// optTitle, which only the code has (requirement "The code's title names
+// its session"), and the status line is the key line, with the
 // text of the kind of pane with the focus (requirement "The key line names
 // the keys of the pane with the focus"); both are cut with … where they do
 // not fit, as tmux cuts a list. Until the list sends its colours (Colours),
@@ -122,7 +123,6 @@ func settings() [][]string {
 		[]string{"set-option", "-s", "escape-time", escapeTime},
 		[]string{"set-option", "-g", "focus-events", "on"},
 		[]string{"set-option", "-s", "set-clipboard", "on"},
-		[]string{"set-option", "-g", "pane-border-status", "top"},
 		[]string{"set-option", "-g", "pane-border-format", cutList("#{?" + optSession + ", #{" + optTitle + "} ,}")},
 		[]string{"set-option", "-g", optKeysList, keyLine(func(k Key) string { return k.List })},
 		[]string{"set-option", "-g", optKeysCode, keyLine(func(k Key) string { return k.Code })},

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/aphelion-labs/aphelion/internal/window"
@@ -114,7 +115,8 @@ func (m Model) quitKey() (Model, tea.Cmd) {
 
 // answerKey answers the shown question with key k: y quits and the list then
 // closes the window (Run); any other key closes the question and keeps
-// everything, and so does y in a pane too small to ask.
+// everything, and so does y in a pane too small to ask. ctrl-l then goes to
+// the code, where the edits that the question named can be saved.
 func (m Model) answerKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	if _, asks := m.paneQuestion(); asks && k.String() == yes {
 		m.closing = true
@@ -122,6 +124,9 @@ func (m Model) answerKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	}
 	m.asking.cancel()
 	m.asking = nil
+	if key.Matches(k, keys.code) {
+		m.focusCode()
+	}
 	return m, nil
 }
 

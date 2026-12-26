@@ -20,8 +20,8 @@ import (
 // The Neovims of the window in the tests of the quit question: A holds an
 // unsaved edit and answers; B is held in a prompt and does not.
 var (
-	editorA = window.Editor{Name: "session-a", Socket: "/run/nvim-1.sock"}
-	editorB = window.Editor{Name: "session-b", Socket: "/run/nvim-2.sock"}
+	editorA = window.Editor{Session: window.Session{ID: "code-a", Name: "session-a"}, Pane: "%1", Socket: "/run/nvim-1.sock"}
+	editorB = window.Editor{Session: window.Session{ID: "code-b", Name: "session-b"}, Pane: "%2", Socket: "/run/nvim-2.sock"}
 )
 
 // asked is the list in a window with A and B open, after q, once A has
@@ -125,7 +125,7 @@ func manyAsked(t *testing.T, w, h int) (Model, map[string][]string) {
 	f := &fakeWindow{width: smallW, code: true, unsaved: map[string][]string{}}
 	want := map[string][]string{}
 	for i := range open {
-		e := window.Editor{Name: fmt.Sprintf("s%02d", i), Socket: fmt.Sprintf("/run/nvim-%d.sock", i)}
+		e := window.Editor{Session: window.Session{ID: fmt.Sprintf("s%02d", i), Name: fmt.Sprintf("s%02d", i)}, Pane: fmt.Sprintf("%%%d", i), Socket: fmt.Sprintf("/run/nvim-%d.sock", i)}
 		f.editors = append(f.editors, e)
 		want[labelOpen] = append(want[labelOpen], e.Name)
 		switch {

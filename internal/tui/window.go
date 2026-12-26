@@ -20,12 +20,17 @@ type Window interface {
 	// Layout reports the width of the window, whether code is shown beside
 	// the list, and whether one pane fills the window (alt-s).
 	Layout() (width int, code, zoomed bool, err error)
-	// ShowCode shows the code of session id beside the list, starting its
-	// Neovim in the folder cwd with the title name when none runs, sets the
-	// list's pane to listW columns and moves the focus to the code.
-	ShowCode(id, name, cwd string, listW int) error
-	// FitList sets the list's pane to listW columns.
+	// ShowCode shows the code of ses beside the list, starting a Neovim in
+	// its folder with its name as the title when none runs, sets the list's
+	// pane to listW columns and moves the focus to the code.
+	ShowCode(ses window.Session, listW int) error
+	// Assign gives the open Neovim e to the session ses.
+	Assign(e window.Editor, ses window.Session) error
+	// FitList sets the list's pane to listW columns, once no pane fills the
+	// window.
 	FitList(listW int) error
+	// HideTitle removes the line above the panes once no code is shown.
+	HideTitle() error
 	// FocusCode moves the focus to the code beside the list.
 	FocusCode() error
 	// Colours draws the key line and the lines between the panes in grey
@@ -50,35 +55,40 @@ const thirds = 3
 // code is open sets the list's pane to listWidth. Update calls it on each
 // list from the hub and each new size, never on a timer (requirement "The
 // widths follow the list and the window"). While one pane fills the window
-// it sets no width, which would show the whole window again (requirement
-// "alt-s is full screen and back").
+// the list gets no new size when that ends, so it then hands the width to
+// the window at once, also when it is the one the list has. When the code
+// has closed, the line with its title goes.
 func (m *Model) arrange() {
 	if m.win == nil {
 		return
 	}
 	w, code, zoomed, err := m.win.Layout()
+	if err == nil && m.code && !code {
+		err = m.win.HideTitle()
+	}
 	if err != nil {
 		m.note = err.Error()
 		return
 	}
 	m.windowW, m.code = w, code
-	if !code || zoomed || !m.hasList() {
+	if !code || !m.hasList() {
 		return
 	}
-	if lw := m.listWidth(); lw != m.width {
+	if lw := m.listWidth(); zoomed || lw != m.width {
 		if err := m.win.FitList(lw); err != nil {
 			m.note = err.Error()
 		}
 	}
 }
 
-// focusCode moves the focus to the code, when code is open (requirement
-// "ctrl-l moves from the list to the code").
+// focusCode moves the focus to the code, when code is beside the list, as
+// the window says now (requirement "ctrl-l moves from the list to the code").
 func (m *Model) focusCode() {
-	if !m.code {
-		return
+	_, code, _, err := m.win.Layout()
+	if err == nil && code {
+		err = m.win.FocusCode()
 	}
-	if err := m.win.FocusCode(); err != nil {
+	if err != nil {
 		m.note = err.Error()
 	}
 }
@@ -114,21 +124,33 @@ func (m Model) listWidth() int {
 	return min(need, m.windowW/thirds)
 }
 
-// open shows the selected session's code. A session of another machine, or
-// one whose folder is gone, gets a message in place of the details instead,
-// and nothing starts (requirement "A session that cannot be opened says
-// why"; owner decision, issue #79, 2026-12-25, OD 4).
+// open shows the selected session's code. Code that is open already is
+// shown whatever became of its session. Else a session of another machine,
+// or one whose folder is gone, gets a message in place of the details, and
+// nothing starts (requirement "A session that cannot be opened says why";
+// owner decision, issue #79, 2026-12-25, OD 4).
 func (m Model) open() Model {
 	r := m.rows[m.sel]
-	if r.machine != m.host {
+	open, err := m.isOpen(r.id)
+	switch {
+	case err != nil:
+		m.note = err.Error()
+		return m
+	case open:
+	case r.need == needCode: // its Neovim has ended out of sight
+		m.setList(m.evs)
+		return m
+	case r.machine != m.host:
 		m.note = fmt.Sprintf("%s runs on %s, so its code is not on this machine.", r.name, Clean(r.machine))
 		return m
+	default:
+		if fi, err := os.Stat(r.cwd); err != nil || !fi.IsDir() {
+			m.note = fmt.Sprintf("The folder of %s is gone: %s", r.name, r.folder)
+			return m
+		}
 	}
-	if fi, err := os.Stat(r.cwd); err != nil || !fi.IsDir() {
-		m.note = fmt.Sprintf("The folder of %s is gone: %s", r.name, r.folder)
-		return m
-	}
-	if err := m.win.ShowCode(r.id, r.name, r.cwd, m.listWidth()); err != nil {
+	ses := window.Session{ID: r.id, Name: r.name, Folder: r.cwd, AgentPID: r.pid}
+	if err := m.win.ShowCode(ses, m.listWidth()); err != nil {
 		m.note = fmt.Sprintf("Cannot open the code of %s: %v", r.name, err)
 		return m
 	}

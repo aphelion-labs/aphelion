@@ -26,18 +26,60 @@ const (
 	codePane    = shownWindow + ".1"
 )
 
-// Pane options of each Neovim's pane: the id and the name of the session it
-// belongs to, written in hex so that tmux gives them back as they are (3.4
-// prints $ as \$); the title the line above the code shows (requirement "The
-// code's title names its session"); and the id of the Neovim process with
-// the buffers, which Neovim stores itself (Aphelion.record of editor.lua;
+// Session is the session that the code in a Neovim belongs to.
+type Session struct {
+	ID, Name string
+	Folder   string // where its Neovim started
+	AgentPID int    // the process of its agent; 0 when it is not known or had ended
+}
+
+// Pane options of each Neovim's pane: its Session, which so outlives the
+// list and its session's place in it (requirement "Open code keeps a row"),
+// the texts in hex so that tmux gives them back as they are (3.4 prints $ as
+// \$); the title the line above the code shows (requirement "The code's
+// title names its session"); and the id of the Neovim process with the
+// buffers, which Neovim stores itself (Aphelion.record of editor.lua;
 // requirement "Nothing of the window runs after quitting").
 const (
-	optSession = "@aphelion_session"
-	optName    = "@aphelion_name"
-	optTitle   = "@aphelion_title"
-	optPid     = "@aphelion_pid"
+	optSession  = "@aphelion_session"
+	optName     = "@aphelion_name"
+	optCodeIn   = "@aphelion_code_folder"
+	optAgentPID = "@aphelion_agent_pid"
+	optTitle    = "@aphelion_title"
+	optPid      = "@aphelion_pid"
 )
+
+// editorFormat is what Editors reads of a pane, in editorFields fields.
+const (
+	editorFormat = "#{pane_id} #{" + optPid + "} #{" + optAgentPID + "} #{" + optSession + "} #{" + optName + "} #{" + optCodeIn + "}"
+	editorFields = 6
+)
+
+// inHex is s so that no character of it means anything to tmux.
+func inHex(s string) string { return hex.EncodeToString([]byte(s)) }
+
+// belongs are the tmux commands that write ses into the options of pane.
+func belongs(pane string, ses Session) []string {
+	var cmds []string
+	for _, o := range [][]string{
+		{optSession, inHex(ses.ID)},
+		{optName, inHex(ses.Name)},
+		{optCodeIn, inHex(ses.Folder)},
+		{optAgentPID, strconv.Itoa(ses.AgentPID)},
+		{optTitle, drawn(ses.Name)},
+	} {
+		if cmds != nil {
+			cmds = append(cmds, ";")
+		}
+		cmds = append(append(cmds, "set-option", "-p", "-t", pane), o...)
+	}
+	return cmds
+}
+
+// Assign gives the Neovim e to ses: its session under a new name, or the
+// session that took over its session's process (requirement "Open code
+// follows its process to a new session").
+func (s Server) Assign(e Editor, ses Session) error { return s.run(belongs(e.Pane, ses)...) }
 
 // optFolder is the server option through which a new Neovim gets its folder:
 // respawn-pane -c expands what it is given as a format, in which # and #[
@@ -81,9 +123,33 @@ func (s Server) Layout() (width int, code, zoomed bool, err error) {
 }
 
 // FitList sets the list's pane to listW columns; the code takes the rest
-// (requirement "The list stands beside the code").
-func (s Server) FitList(listW int) error {
-	return s.run("resize-pane", "-t", listPane, "-x", strconv.Itoa(listW))
+// (requirement "The list stands beside the code"). While one pane fills the
+// window it waits until that ends, because resize-pane would end it
+// (requirement "The widths follow the list and the window").
+func (s Server) FitList(listW int) error { return s.run(fit(listW)...) }
+
+// layoutHook is tmux's hook that runs when full screen starts or ends, among
+// other changes of the window's layout.
+const layoutHook = "window-layout-changed"
+
+// fit are the tmux commands of FitList: a hook that sets the width at the
+// first change of the layout that finds no pane in full screen and then
+// removes itself, and the same at once. The hook is one per window, so the
+// newest width wins.
+func fit(listW int) []string {
+	const whole = "#{?window_zoomed_flag,0,1}"
+	set := "set-hook -u -w -t " + shownWindow + " " + layoutHook + " ; resize-pane -t " + listPane + " -x " + strconv.Itoa(listW)
+	return []string{
+		"set-hook", "-w", "-t", shownWindow, layoutHook, "if-shell -F -t " + shownWindow + " '" + whole + "' '" + set + "'", ";",
+		"if-shell", "-F", "-t", shownWindow, whole, set,
+	}
+}
+
+// HideTitle removes the line above the panes, which ShowCode shows, once no
+// code is beside the list (requirement "Without code the list takes the
+// whole window").
+func (s Server) HideTitle() error {
+	return s.run("set-option", "-w", "-t", shownWindow, "pane-border-status", "off")
 }
 
 // FocusCode moves the focus to the code beside the list (requirement
@@ -92,13 +158,13 @@ func (s Server) FitList(listW int) error {
 // back").
 func (s Server) FocusCode() error { return s.run("select-pane", "-t", codePane) }
 
-// ShowCode shows the Neovim of session id beside the list, with the list's
-// pane listW columns wide, and moves the focus to it. When the session has
-// no Neovim yet, it starts one in cwd, the session's folder, with name as
-// its title. The Neovim shown before goes to a window of its own and keeps
+// ShowCode shows the Neovim of ses beside the list, with the list's pane
+// listW columns wide, and moves the focus to it. When the session has no
+// Neovim yet, it starts one in the session's folder, with its name as the
+// title. The Neovim shown before goes to a window of its own and keeps
 // running (requirements "Enter opens the session's code in its own Neovim"
 // and "Each opened session keeps its Neovim").
-func (s Server) ShowCode(id, name, cwd string, listW int) error {
+func (s Server) ShowCode(ses Session, listW int) error {
 	out, err := s.Command("list-panes", "-s", "-t", sessionName,
 		"-F", "#{window_index}.#{pane_index} #{pane_id} #{"+optSession+"}").Output()
 	if err != nil {
@@ -110,37 +176,36 @@ func (s Server) ShowCode(id, name, cwd string, listW int) error {
 		if f[0] != "0.0" && strings.HasPrefix(f[0], "0.") {
 			shown = f[1]
 		}
-		if len(f) == 3 && f[2] == hex.EncodeToString([]byte(id)) {
+		if len(f) == 3 && f[2] == inHex(ses.ID) {
 			pane = f[1]
 		}
 	}
 	if pane == "" {
-		if pane, err = s.startEditor(id, name, cwd); err != nil {
+		if pane, err = s.startEditor(ses); err != nil {
 			return err
 		}
 	}
-	var place []string
+	cmds := []string{"set-option", "-w", "-t", shownWindow, "pane-border-status", "top", ";"}
 	switch shown {
 	case pane:
 	case "":
-		place = []string{"join-pane", "-d", "-h", "-s", pane, "-t", listPane, ";"}
+		cmds = append(cmds, "join-pane", "-d", "-h", "-s", pane, "-t", listPane, ";")
 	default:
-		place = []string{"swap-pane", "-d", "-s", pane, "-t", shown, ";"}
+		cmds = append(cmds, "swap-pane", "-d", "-s", pane, "-t", shown, ";")
 	}
-	return s.run(append(place, "resize-pane", "-t", listPane, "-x", strconv.Itoa(listW), ";",
-		"select-pane", "-t", pane)...)
+	return s.run(append(append(cmds, "select-pane", "-t", pane, ";"), fit(listW)...)...)
 }
 
-// startEditor starts the Neovim of session id in a window of its own, out
-// of sight, and returns its pane. Its socket is named after the pane's
-// number, which tmux chooses, so that no socket name comes from a session
+// startEditor starts the Neovim of ses in a window of its own, out of
+// sight, and returns its pane. Its socket is named after the pane's number,
+// which tmux chooses, so that no socket name comes from a session
 // (requirement "Socket names never come from sessions"). The pane starts
 // with cat, which waits without reading or writing a file, because the
 // number is known only once the pane exists; Neovim then replaces it.
-func (s Server) startEditor(id, name, cwd string) (string, error) {
+func (s Server) startEditor(ses Session) (string, error) {
 	out, err := s.Command("new-window", "-d", "-P", "-F", "#{pane_id}", "--", "cat").Output()
 	if err != nil {
-		return "", fmt.Errorf("start a window for the code of %s: %w", name, err)
+		return "", fmt.Errorf("start a window for the code of %s: %w", ses.Name, err)
 	}
 	pane := strings.TrimSpace(string(out))
 	sock := s.editorSocket(pane)
@@ -150,15 +215,14 @@ func (s Server) startEditor(id, name, cwd string) (string, error) {
 	if err := os.Remove(sock); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	err = s.run("set-option", "-s", optFolder, argument(cwd), ";",
-		"respawn-pane", "-k", "-t", pane, "-c", "#{"+optFolder+"}",
+	err = s.run(append([]string{
+		"set-option", "-s", optFolder, argument(ses.Folder), ";",
+		"respawn-pane", "-k", "-t", pane, "-c", "#{" + optFolder + "}",
 		"--", "nvim", "--listen", sock, "--cmd", s.editorCmd(pane), ";",
-		"set-option", "-p", "-t", pane, optSession, hex.EncodeToString([]byte(id)), ";",
-		"set-option", "-p", "-t", pane, optName, hex.EncodeToString([]byte(name)), ";",
-		"set-option", "-p", "-t", pane, optTitle, drawn(name))
+	}, belongs(pane, ses)...)...)
 	if err != nil {
 		_ = s.run("kill-pane", "-t", pane)
-		return "", fmt.Errorf("start Neovim for %s: %w", name, err)
+		return "", fmt.Errorf("start Neovim for %s: %w", ses.Name, err)
 	}
 	return pane, nil
 }

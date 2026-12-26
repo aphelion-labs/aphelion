@@ -19,8 +19,8 @@ import (
 
 // shownCode is one call of ShowCode.
 type shownCode struct {
-	id, name, cwd string
-	listW         int
+	window.Session
+	listW int
 }
 
 // fakeWindow stands for the window's tmux side: it reports a window width
@@ -38,9 +38,21 @@ type fakeWindow struct {
 	// held in a prompt and answers only when the question closes.
 	unsaved map[string][]string
 	closed  [][]window.Editor // the Neovims that answered and the others, of a call of Close
+	hidden  int               // calls of HideTitle
 }
 
-func (f *fakeWindow) Editors() ([]window.Editor, error) { return f.editors, nil }
+func (f *fakeWindow) Editors() ([]window.Editor, error) { return slices.Clone(f.editors), nil }
+
+func (f *fakeWindow) Assign(e window.Editor, ses window.Session) error {
+	i := slices.IndexFunc(f.editors, func(o window.Editor) bool { return o.Pane == e.Pane })
+	f.editors[i].Session = ses
+	return nil
+}
+
+func (f *fakeWindow) HideTitle() error {
+	f.hidden++
+	return nil
+}
 
 func (f *fakeWindow) Unsaved(ctx context.Context, sock string) ([]string, error) {
 	if files, ok := f.unsaved[sock]; ok {
@@ -67,8 +79,8 @@ func (f *fakeWindow) Colours(grey, teal color.Color) error {
 	return nil
 }
 
-func (f *fakeWindow) ShowCode(id, name, cwd string, listW int) error {
-	f.shown = append(f.shown, shownCode{id, name, cwd, listW})
+func (f *fakeWindow) ShowCode(ses window.Session, listW int) error {
+	f.shown = append(f.shown, shownCode{ses, listW})
 	f.code = true
 	return nil
 }
@@ -210,7 +222,7 @@ func TestEnterShowsCode(t *testing.T) {
 		StartedAt: at("2026-12-24T00:00:00Z"),
 	})...)
 	m = press(m, "enter")
-	want := shownCode{"0000", "#(x)\uFFFD[31m", cwd, 40}
+	want := shownCode{window.Session{ID: "0000", Name: "#(x)\uFFFD[31m", Folder: cwd}, 40}
 	if len(f.shown) != 1 || f.shown[0] != want {
 		t.Fatalf("ShowCode called %v, want %v", f.shown, want)
 	}
@@ -270,14 +282,16 @@ func TestCtrlLMovesToCode(t *testing.T) {
 	}
 }
 
-// While one pane fills the window the list sets no width, which would show
-// the whole window again (requirement "alt-s is full screen and back"; task
-// 4.3).
-func TestNoFitWhileZoomed(t *testing.T) {
+// While one pane fills the window the list hands over each width, also the
+// one it has, because an earlier one may wait for the end of full screen
+// (requirement "The widths follow the list and the window"; the window
+// waits, TestWidthAfterFullScreen of cmd/aphelion).
+func TestFitWhileZoomed(t *testing.T) {
 	f := &fakeWindow{width: largeW, code: true, zoomed: true}
-	inWindow(f, largeW, largeH, drawn()...)
-	if f.fits != nil {
-		t.Errorf("the list set its width to %v while one pane fills the window", f.fits)
+	m := inWindow(f, largeW/thirds, largeH, drawn()...)
+	update(m, listMsg(hub.List{Sessions: drawn()}))
+	if want := []int{40, 40}; !slices.Equal(f.fits, want) {
+		t.Errorf("the list handed over the widths %v, want %v", f.fits, want)
 	}
 }
 

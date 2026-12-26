@@ -145,11 +145,7 @@ func (m Model) screen() string {
 		}
 	default:
 		lines = m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
-		for _, l := range bodies[m.state] {
-			text := strings.TrimLeft(l, " ")
-			pre := l[:len(l)-len(text)]
-			lines = append(lines, wrap(text, m.width, pre, pre)...)
-		}
+		lines = append(lines, m.body(m.width)...)
 	}
 	lines = lines[:min(len(lines), m.height)]
 	for i, l := range lines {
@@ -159,6 +155,17 @@ func (m Model) screen() string {
 		lines = append(lines, "")
 	}
 	return strings.Join(lines, "\n")
+}
+
+// body is the text of the screen without a list, w cells wide.
+func (m Model) body(w int) []string {
+	var lines []string
+	for _, l := range bodies[m.state] {
+		text := strings.TrimLeft(l, " ")
+		pre := l[:len(l)-len(text)]
+		lines = append(lines, wrap(text, w, pre, pre)...)
+	}
+	return lines
 }
 
 // stateText is what the header says about the screen's state.
@@ -171,8 +178,8 @@ func (m Model) stateText() string {
 	case stopped:
 		return m.red().Render("daemon stopped")
 	case listing:
-		s := fmt.Sprintf("%d sessions", len(m.rows))
-		if len(m.rows) == 1 {
+		s := fmt.Sprintf("%d sessions", len(m.evs))
+		if len(m.evs) == 1 {
 			s = strings.TrimSuffix(s, "s")
 		}
 		waiting := 0
@@ -304,7 +311,7 @@ func listStatus(r row) string {
 // quiet reports whether a row is drawn grey (requirement "Grey is for what is
 // quiet").
 func quiet(r row) bool {
-	return r.need == needIdle || r.need == needIdleLong || r.need == needExited
+	return r.need == needIdle || r.need == needIdleLong || r.need == needExited || r.need == needCode
 }
 
 // listRow draws row i of the list, or a sign for signRow, with the name
@@ -344,7 +351,8 @@ func (m Model) listRow(i, nameW int) string {
 // details draws the details of the selected session w cells wide in at most
 // room lines: its name, its status, then its latest action, facts, folder and
 // branch, each group under its label and left out when it has nothing to
-// show. Details taller than room end in a line … (requirements "Each row
+// show. Those of open code without its session say why last (requirement
+// "Open code keeps a row"). Details taller than room end in a line … (requirements "Each row
 // shows the session as the hub serves it" and "Details cut by the height end
 // with a sign").
 func (m Model) details(w, room int) []string {
@@ -392,6 +400,9 @@ func (m Model) details(w, room int) []string {
 	fieldW := w - ansi.StringWidth(itemIndent)
 	group(labelFolder, field(cutLeft(r.folder, fieldW)))
 	group(labelBranch, field(cut(r.branch, fieldW)))
+	if r.need == needCode {
+		lines = append(lines, m.whyUnlisted(w)...)
+	}
 	if len(lines) > room {
 		lines = append(lines[:room-1], tail)
 	}

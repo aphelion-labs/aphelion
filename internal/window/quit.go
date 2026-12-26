@@ -17,32 +17,37 @@ import (
 
 // Editor is one Neovim of the window.
 type Editor struct {
-	Name   string // the name of its session
-	Socket string // the path of its socket
-	Pid    int    // the id of its process with the buffers; 0 until Neovim has recorded it
+	Session        // the session its code belongs to
+	Pane    string // its pane's number in tmux
+	Socket  string // the path of its socket
+	Pid     int    // the id of its process with the buffers; 0 until Neovim has recorded it
 }
 
 // Editors lists the window's Neovims, the one beside the list first, then
-// those out of sight (requirement "Quitting asks and closes everything").
+// those out of sight (requirements "Open code keeps a row" and "Quitting
+// asks and closes everything").
 func (s Server) Editors() ([]Editor, error) {
-	out, err := s.Command("list-panes", "-s", "-t", sessionName,
-		"-F", "#{pane_id} #{"+optPid+"} #{"+optSession+"} #{"+optName+"}").Output()
+	out, err := s.Command("list-panes", "-s", "-t", sessionName, "-F", editorFormat).Output()
 	if err != nil {
 		return nil, fmt.Errorf("ask tmux for the panes: %w", err)
 	}
 	var eds []Editor
-	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
-		pane, rest, _ := strings.Cut(line, " ")
-		pid, rest, _ := strings.Cut(rest, " ")
-		id, inHex, _ := strings.Cut(rest, " ")
-		if id != "" { // only a Neovim's pane has a session
-			n, _ := strconv.Atoi(pid) // empty until Neovim has recorded it
-			name, err := hex.DecodeString(inHex)
-			if err != nil {
-				return nil, fmt.Errorf("the name of the session in pane %s: %w", pane, err)
-			}
-			eds = append(eds, Editor{Name: string(name), Socket: s.editorSocket(pane), Pid: n})
+	for line := range strings.SplitSeq(strings.TrimRight(string(out), "\n"), "\n") {
+		f := strings.Split(line, " ")
+		if len(f) != editorFields || f[3] == "" { // only a Neovim's pane has a session
+			continue
 		}
+		e := Editor{Pane: f[0], Socket: s.editorSocket(f[0])}
+		e.Pid, _ = strconv.Atoi(f[1]) // empty until Neovim has recorded it
+		e.AgentPID, _ = strconv.Atoi(f[2])
+		for i, field := range []*string{&e.ID, &e.Name, &e.Folder} {
+			text, err := hex.DecodeString(f[3+i])
+			if err != nil {
+				return nil, fmt.Errorf("the session in pane %s: %w", e.Pane, err)
+			}
+			*field = string(text)
+		}
+		eds = append(eds, e)
 	}
 	return eds, nil
 }
