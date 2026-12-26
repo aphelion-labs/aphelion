@@ -16,9 +16,9 @@ Acceptance criteria (AC) are numbered in the order issue #98 lists them: AC1 onl
 
 ## 3. Projects (hub spec; D2, D3; draft ADR 0029)
 
-- [x] 3.1 Add `internal/project` with the recognition of a folder by D2; verify tests with real git repositories in a temporary directory for a subfolder, a worktree (AC4), a symbolic link, a repository without a remote, two clones, a submodule, a folder without git and one below it (AC6), no git program, and the two false claims (AC3): a `.git` file that points at another repository, and a `core.worktree` that names it
-- [x] 3.2 Add join and leave with their handlers; verify tests for a new and an existing project (AC3), a name that is taken, `--as` with a new name and with the name of a copy, a value with `/` that is known and unknown, leaving (AC5), and that a project is still there after the daemon starts again
-- [x] 3.3 Mount the `/projects/` handlers on the hub's socket with their errors; verify tests through a real `internal/hub` on a Unix socket for each call and each status (400, 404, 409, 503 with the message of D1), and that the existing `/sessions` tests still pass
+- [x] 3.1 Add `internal/project` with the recognition of a folder by D2; verify tests with real git repositories in a temporary directory for a subfolder, a worktree (AC4), a symbolic link, a repository without a remote, two clones, a submodule, a folder without git and one below it (AC6), no git program, and downloaded folders with every trick we know (AC3), such as a `.git` file that points at another repository and a `core.worktree` that names it or a folder above; and a test that compares the answers with git's
+- [x] 3.2 Add join and leave with their handlers; verify tests for a new and an existing project (AC3), a name that is taken, `--as` with a new name and with the name of a copy, a value that is no name, such as one with a `/`, leaving (AC5), and that a project is still there after the daemon starts again
+- [x] 3.3 Mount the `/projects/` handlers on the hub's socket with their errors; verify tests through a real `internal/hub` on a Unix socket for each call and each status (400, 409, 503 with the message of D1), and that the existing `/sessions` tests still pass
 - [x] 3.4 Add `aphelion project join <project> [--as <name>]` and `aphelion project leave` to `cmd/aphelion` with their usage text; verify `cmd/aphelion` tests against a running daemon for the output of D2, for each refusal, for "no daemon is running", for a database that is off, and that no file in the repository changed
 
 ## 4. Documentation
@@ -28,8 +28,8 @@ Acceptance criteria (AC) are numbered in the order issue #98 lists them: AC1 onl
 
 ## 5. Integration
 
-- [ ] 5.1 Run `make check`; verify it passes, and that each named constant points to a requirement or an ADR
-- [ ] 5.2 Run `go test -race ./...` and look at the coverage report in CI; verify both pass
+- [x] 5.1 Run `make check`; verify it passes, and that each named constant points to a requirement or an ADR
+- [x] 5.2 Run `go test -race ./...` and look at the coverage report in CI; verify both pass
 
 ## Workflow follow-up
 

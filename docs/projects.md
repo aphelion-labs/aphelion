@@ -21,7 +21,7 @@ Joined project shop. It now holds 2 repositories:
 
 Any folder of a repository will do: a subfolder or a worktree puts the whole repository into the project. The one exception is a repository whose git directory is kept elsewhere (`git init --separate-git-dir`): git does not record which folder uses it, so its worktrees are a repository of their own and join separately. A folder without git joins alone, without the folders below it, so that a project of your home folder does not take in everything below it.
 
-A project that holds a `/` is a folder, and means the project of that folder: `aphelion project join ../shop-web` joins the project that `shop-web` is in. The hub has to know that folder, because it joined or left a project before; otherwise the command fails and changes nothing.
+A project is only a name. A name that is empty, `.` or `..`, or holds a `/`, is refused, so `aphelion project join ../shop-web` changes nothing: give the name of the project that `shop-web` is in.
 
 `aphelion project leave` makes the repository a project of its own again, to undo a wrong join:
 
@@ -31,7 +31,7 @@ Left project shop. It now holds 1 repository:
   shop-web   /home/ana/code/shop-web
 ```
 
-After that the repository is alone in its project. If others had joined the project that is named by its folder, they stay together, and their project is then named by the folder of one of them.
+After that the repository is alone in its project. Nobody else can join that one, because its name is a path.
 
 Both commands need a running daemon ([daemon.md](daemon.md)). Without one they fail with `aphelion: no aphelion daemon is running: aphelion daemon has to run (...)`. While the daemon cannot use its database they fail with its message, which says what to do ([daemon.md](daemon.md#the-database)).
 
@@ -93,12 +93,12 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/an
 {"project": "shop", "left": true, "repositories": [{"name": "shop-web", "folder": "/home/ana/code/shop-web"}]}
 ```
 
-An error changes nothing and answers `{"error": "..."}`: 400 for invalid input, such as a body that is not JSON, a folder that is not an absolute path or does not exist, a path or name that is not valid UTF-8 or holds the character U+FFFD, or no project; 404 for a project with a `/` that names a folder the hub does not know; 409 for a name that is taken, with the uses of `as`; and 503 while the daemon cannot use its database, with its message. For example, 404:
+An error changes nothing and answers `{"error": "..."}`: 400 for invalid input, such as a body that is not JSON, a folder that is not an absolute path or does not exist, a path or name that is not valid UTF-8 or holds the character U+FFFD, or a project that is not a name; 409 for a name that is taken, with the uses of `as`; and 503 while the daemon cannot use its database, with its message. For example, 400:
 
 ```sh
-curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-api", "project": "/home/ana/shpo"}' http://hub/projects/join
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-api", "project": "../shop-web"}' http://hub/projects/join
 ```
 
 ```json
-{"error": "The hub knows no repository at /home/ana/shpo, so it cannot tell which project you mean. Nothing was changed. Check the folder, or give the name of the project."}
+{"error": "\"../shop-web\" is not the name of a project. Nothing was changed. Give a name without a /, for example: aphelion project join shop"}
 ```

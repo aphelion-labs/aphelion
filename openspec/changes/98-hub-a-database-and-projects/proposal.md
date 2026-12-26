@@ -31,7 +31,7 @@ None.
 
 - Code: new packages for the database and for projects; the hub mounts the project handlers on its socket; `cmd/aphelion` gets `aphelion project join` and `aphelion project leave`. design.md has the layout.
 - Dependencies: only `modernc.org/sqlite` (ADR 0006), pure Go, and its exact `modernc.org/libc` version. The binary grows by about 6 MB (ADR 0018, measured 2026-12-24).
-- Programs: the hub runs `git`, when it is installed, to find out which repository a folder belongs to.
+- Programs: none. The hub reads the folders itself to find out which repository a folder belongs to, and starts no `git` for it (draft ADR 0029).
 - Files written: `~/.local/share/aphelion/hub.db`, or the same under `$XDG_DATA_HOME`, and SQLite's two files beside it.
 - Docs: a new `docs/projects.md` that explains projects, the two commands and their calls; `docs/daemon.md` for the database; `docs/product/overview.md` and `README.md` for what works.
 - Decision records: draft ADRs 0028 and 0029. 0029 amends ADR 0006.

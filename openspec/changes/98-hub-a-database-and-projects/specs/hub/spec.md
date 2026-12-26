@@ -98,7 +98,7 @@ While the database cannot be used, the daemon SHALL say so on standard error whe
 
 ### Requirement: Every folder belongs to one project
 
-The hub SHALL give every folder that a call names exactly one project (ADR 0033; owner decision, issue #3, 2026-12-25). A folder in a git repository belongs to the project of that repository, whatever subfolder or worktree it is. A folder without git counts as a repository of its own; "repository" in this spec includes such a folder.
+The hub SHALL give every folder that a call names exactly one project (ADR 0033; owner decision, issue #3, 2026-12-25). A folder in a git repository belongs to the project of that repository, whatever subfolder or worktree it is. The one exception is a worktree of a repository with a separate git directory, because git does not record the main folder there. A folder without git counts as a repository of its own; "repository" in this spec includes such a folder.
 
 #### Scenario: Subfolder and worktree
 
@@ -110,9 +110,14 @@ The hub SHALL give every folder that a call names exactly one project (ADR 0033;
 - **WHEN** the user runs `aphelion project join thesis` in a folder that is not in a git repository
 - **THEN** the project `thesis` holds that folder, and `aphelion project leave` there takes it out again
 
+#### Scenario: Separate git directory
+
+- **WHEN** the user runs `aphelion project join shop` in a repository that was made with `git init --separate-git-dir`, and a call names a worktree of it
+- **THEN** the worktree is not in `shop`, and all worktrees of that git directory are in one project
+
 ### Requirement: A repository is a project of its own until it joins one
 
-A repository that nobody has put into a project SHALL be a project of its own, with nothing to set up. That project's name SHALL be the full path of the repository's folder, and the repository's name the name of that folder.
+A repository that nobody has put into a project SHALL be a project of its own, with nothing to set up. That project's name SHALL be the full path of the repository's folder, and the repository's name the name of that folder. No other repository can join it, because a name that `join` takes holds no `/`.
 
 #### Scenario: Nothing set up
 
@@ -154,22 +159,26 @@ The hub SHALL count a folder as part of a repository only if the folder lies ins
 
 ### Requirement: One command puts a repository into a project
 
-`aphelion project join <project>`, run in a repository, SHALL put that repository into the project with that name, and SHALL create the project when there is none (owner decision, issue #3, 2026-12-25). It SHALL print whether it created or joined the project, and the project's repositories with their folders. A value that holds a `/` SHALL be read as a folder and mean the project of that folder.
+`aphelion project join <project>`, run in a repository, SHALL put that repository into the project with that name, and SHALL create the project when there is none (owner decision, issue #3, 2026-12-25). It SHALL print whether it created or joined the project, and the project's repositories with their folders.
 
 #### Scenario: Frontend and backend
 
 - **WHEN** the user runs `aphelion project join shop` in `shop-web` and then in `shop-api`
 - **THEN** the first command says that it created the project `shop`, and the second that `shop` now holds `shop-web` and `shop-api`
 
-#### Scenario: Unknown folder
-
-- **WHEN** the user runs `aphelion project join /home/ana/shpo` and the hub knows no such folder
-- **THEN** the command fails, says so and changes nothing
-
 #### Scenario: No daemon
 
 - **WHEN** the user runs `aphelion project join shop` and no daemon is running
 - **THEN** the command fails and says that `aphelion daemon` has to run
+
+### Requirement: A project is only a name
+
+The command and the hub SHALL refuse a project whose name is empty, is `.` or `..`, or holds a `/`, and SHALL show the right form. Otherwise a link in a downloaded folder, or a slip such as `join ..`, could decide which repositories share a project.
+
+#### Scenario: A folder instead of a name
+
+- **WHEN** the user runs `aphelion project join ../shop-web`
+- **THEN** the command fails, shows the right form and changes nothing
 
 ### Requirement: A repository's name is unique in its project
 

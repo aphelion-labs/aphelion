@@ -58,13 +58,13 @@ An answer to a call ends with: `Nothing was read or saved. Tell your user.` Chec
 
 One table is enough: each row is a folder that the hub knows, with its project and its repository name. A project exists as long as a row names it. What a later feature stores for a folder carries the folder's row, as the notes of #3 do. So joining or leaving a project changes one field of one row, and the data comes along unchanged.
 
-**How a folder is recognised.** Replaced on 2026-12-26 after the review of the pull request: aphelion reads the folders itself and starts no git (draft ADR 0029), because step 2 let a `core.worktree` that names a folder above pass, and step 3 needs git 2.36. First planned: the hub follows symbolic links, then asks git with the variables `GIT_DIR` and `GIT_WORK_TREE` removed, as argument lists without a shell:
+**How a folder is recognised.** The hub follows symbolic links and then reads the folders itself. It starts no git, because git believes the configuration that a downloaded folder brings along (draft ADR 0029).
 
-1. `git -C <folder> rev-parse --show-toplevel` gives the top. No git, or no git program: the folder stands for itself.
-2. The call's folder must be the top or below it. If not, the folder stands for itself.
-3. `git -C <folder> worktree list --porcelain`: if the top is on the list, the repository is the first entry, its main working folder. If not, the top stands for itself.
+1. It looks from the folder upwards and stops at the first one that holds anything called `.git` or is a bare repository, whatever state that is in. It never looks above it. If there is none, the folder stands for itself.
+2. If that `.git` belongs to another account, the folder of the call stands for itself alone.
+3. The folder where the search stopped stands for itself, with its subfolders, unless a repository's own git directory lists it as a worktree. Then it stands for that repository's main working folder.
 
-Steps 2 and 3 are there because git believes what a folder says. Tried on 2026-12-25 with git 2.53: a folder with a hand-written `.git` file that points at another repository, and one whose git config sets `core.worktree` to it, are both reported as part of that repository. Step 3 stops the first and step 2 the second. A submodule, or a repository whose git directory is kept elsewhere, is not on its own list and is recognised by its own top, which is right.
+The first plan was to ask `git rev-parse --show-toplevel` and `git worktree list`. The review of the pull request showed that a `core.worktree` that names a folder above gets past that, and that git before 2.36 cannot list worktrees safely.
 
 The remote address is not used. It is missing in many repositories, differs between forks and clones of one project, and is a line in a file of the folder. The price: a second clone and a moved folder have to be joined by the command. `--as <name>` covers both, and also two different folders with the same name.
 
@@ -91,7 +91,7 @@ JSON over the existing socket in the hub's style: plain HTTP, the standard libra
 |---|---|---|
 | `POST /projects/join`, `POST /projects/leave` | `folder`, `project`, `as` | the project and its repositories; used by `aphelion project` |
 
-Errors are `{"error": "..."}`: 400 for invalid input, 404 for a folder that the hub does not know, 409 for a name that is taken, and 503 with the message of D1 when the database cannot be used.
+Errors are `{"error": "..."}`: 400 for invalid input, such as a project name that holds a `/`, 409 for a name that is taken, and 503 with the message of D1 when the database cannot be used.
 
 ### D4. Schema (first migration)
 
@@ -123,6 +123,7 @@ The owner can overrule any of these.
 | Decision | Why |
 |---|---|
 | A repository is recognised by its folder, not by its remote address | see D2; a second clone or a moved folder needs the command once |
+| A project is only a name, and `join` takes no folder | a link in a downloaded folder could name another repository, and `join ..` would make a project called `..` in which unrelated repositories meet |
 | `aphelion project leave` | otherwise a wrong join could not be undone, and it opens knowledge to the wrong agents |
 
 ## Designed away or postponed
@@ -141,7 +142,7 @@ The owner can overrule any of these.
 
 - [An agent joins a project because a text told it to] → #7 does not offer it; on the command line the agent's own permission prompt applies. Any program of the user can call the hub, so this cannot be enforced here (ADR 0017).
 - [A folder is deleted and another repository is made in the same place] → it takes over the row of the old one and with it the project; `aphelion project leave` takes it out.
-- [The hub starts git in a folder it does not trust] → only the two commands of D2, which run no hook or helper of the repository.
+- [The hub reads files of a folder it does not trust] → only regular files, no links, and at most 1 MiB each (draft ADR 0029).
 - [One connection serialises every call] → writes are one short transaction; measure before adding a pool.
 - [The binary grows by about 6 MB] → measured in ADR 0018.
 - [Somebody runs the daemon in the background and does not see the message at the start] → every call that needs the database repeats it and asks the agent to pass it on. The list of sessions does not show it yet.

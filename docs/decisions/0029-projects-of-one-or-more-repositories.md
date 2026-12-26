@@ -52,13 +52,14 @@ Covers 3 and grouping 1 (owner, issue #3, 2026-12-25). Recognition 1 follows fro
 - A repository, or a folder without git, is a project of its own until the user runs `aphelion project join <project>` in it. What the hub keeps for it, such as its notes, comes along. `aphelion project leave` undoes it.
 - The grouping is only in the hub's database. aphelion neither writes it to a repository nor reads it from one.
 - A repository is recognised by the path of its main working folder, so all its worktrees and subfolders belong to it. A folder without git stands for itself only, not for the folders below it.
+- A project is only a name. A name that is empty, `.` or `..`, or holds a `/`, is refused. `join` does not take a folder that stands for its project: a download can bring a link to a repository of the user, and `join ..` would make a project called `..` in which unrelated repositories meet.
 - aphelion finds the repository by reading, and starts no git. It looks from the call's folder upwards and stops at the first folder that holds anything called `.git`, or that is a bare repository. It never looks above that folder, whatever state the `.git` is in: empty, broken, unreadable or a link to nothing. Otherwise a download whose `.git` aphelion does not understand would get into the repository around it.
 - The folder where the search stops stands for itself, with its subfolders, unless it is a worktree: then its `.git` file names an entry in the `worktrees` of a repository's git directory, that entry names the folder back, and the entry lies outside the folder. Then the main working folder of that repository counts. No other setting is read, `core.worktree` and `commondir` included, with one exception: for a worktree of a submodule, `core.worktree` in the submodule's git directory says where the submodule is, and counts only if the `.git` there names that git directory.
 - If the `.git` where the search stops belongs to another account, the call's folder stands for itself alone. git refuses it too, because in a shared folder such as `/tmp` anybody could put one above the user's folders.
 - At most 1 MiB is read of a file, git's own limit for a `.git` file (`max_file_size` in its `setup.c`), and only of a regular file, not through a link. A download could otherwise stop the call with a pipe, fill the memory, or make the hub open and close its own database, which drops SQLite's locks. A `.git` that is a link to a git directory still counts.
 - A path or name that is not valid UTF-8, or holds U+FFFD, is refused by the command and by the hub. JSON puts U+FFFD in place of a bad byte, so such a name could arrive as the name of another folder.
 - The command and the daemon's log show U+FFFD in place of each control character and each bidirectional formatting character, as the TUI does (requirement "Text from sessions cannot control the terminal"), because a download chooses the names of its folders.
-- After `leave` a repository is alone in its project. Others can have joined the project that is named by its folder. They stay together, and their project takes the folder of one of them as its name.
+- After `leave` a repository is alone in its project. That project is named by the path of the repository's folder, and no name that `join` takes holds a `/`, so nobody else can get into it.
 - A second clone or a moved folder is a new repository until it is joined with `--as <name>`, which says that it is a copy of the one with that name.
 
 ### Consequences
@@ -70,9 +71,17 @@ Covers 3 and grouping 1 (owner, issue #3, 2026-12-25). Recognition 1 follows fro
 - Bad, because git does not record which folder uses a separate git directory (`git init --separate-git-dir`). Its worktrees belong together, under the git directory, but not to that folder. No safe rule can join them: a download's `.git` file looks the same.
 - Bad, because git's list of exceptions for other accounts, `safe.directory`, is not read. In such a repository every folder stands for itself.
 - Bad, because git skips an empty `.git` folder and aphelion does not: a folder with one stands for itself, although git sees it in the repository around it.
-- Bad, because a downloaded folder without a `.git` of its own, inside one of the user's repositories, is a part of that repository, as git sees it too. Accepted: the user keeps downloads outside.
-- Bad, because a folder that is put exactly where a repository of a project was takes over its place, also where a repository still lists a deleted worktree. Accepted: the user runs `leave` before moving or deleting a repository.
 - Bad, because any program of the user can call the hub and join a repository. The agent tools (#7) therefore do not offer it.
+
+Accepted limits:
+
+- A downloaded folder without a `.git` of its own, inside one of the user's repositories, is a part of that repository, as git sees it too. The user keeps downloads outside.
+- A folder that is put exactly where a repository of a project was takes over its place. The user runs `leave` before moving or deleting a repository.
+- A download that is put exactly where a repository still lists a deleted worktree counts as that worktree.
+- `git worktree repair`, run by the user in a download, can make a repository list the download as its worktree.
+- A download that is itself called `.git` makes the folder around it stand for itself with its subfolders, so plain folders beside it count as one repository.
+- Whoever goes through a link in a download into another repository is in that repository, and `join` and `leave` there act on it.
+- A hard link to the hub's database would be opened as a file of the folder. It takes a program that runs as the user, or an unpacker that lets a link out of its folder.
 
 ### Confirmation
 
