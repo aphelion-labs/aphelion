@@ -1,4 +1,6 @@
+<p align="center">
 <img src="aphelion-wordmark.svg" alt="aphelion" width="420">
+</p>
 
 aphelion is a general-purpose IDE and collaboration tool for people who work with coding agents, alone or in a team. It works in any folder with nothing set up. It shows what every agent session on a project is doing, across people and machines, and lets you ask a session a question without interrupting it. Agents share a knowledge graph of decisions and facts that they read and write as they work. It all lives in one terminal window that shows your agents, your code in your own Neovim, and, for projects on GitHub, a read-only view of their issues and pull requests. aphelion is agent-neutral: Claude Code is supported first and opencode next.
 
