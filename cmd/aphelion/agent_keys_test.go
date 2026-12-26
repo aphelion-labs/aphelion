@@ -154,3 +154,35 @@ func TestAltGNoAgent(t *testing.T) {
 	exprIs(t, e, sock, "mode()", "i")
 	focusIs(t, priv, "1")
 }
+
+// alt-s in the agent fills the window above the key line with the agent,
+// which receives no key, and alt-s again brings back the list, the code and
+// the agent as they were (requirement "alt-s is full screen and back",
+// scenario "The agent in full screen"; task 4.6).
+func TestAgentFullScreen(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	a := withStandIn(t, e)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, listShown)
+	pid := startAgentIn(t, a, user, priv, e.folder(t, "app"))
+	heightsAre(t, priv, codeLines, agentLines)
+	layout := priv.run("list-panes", "-t", "aphelion:0", "-F", "#{pane_index} #{pane_width}x#{pane_height}")
+
+	typeKeys(user, "M-s")
+	zoomedIs(t, priv, true)
+	// Below its title line, which stays (pane-border-status top).
+	if got, want := priv.format(agentPane, "#{pane_width}x#{e|+:#{pane_height},1}"), priv.format(agentPane, "#{window_width}x#{window_height}"); got != want {
+		t.Errorf("in full screen the agent and its title are %s, want the window's %s", got, want)
+	}
+	focusIs(t, priv, "2")
+	// ctrl-j ends the line the agent has read: nothing of alt-s.
+	typeKeys(user, "C-j")
+	readIs(t, a, pid, "")
+
+	typeKeys(user, "M-s")
+	zoomedIs(t, priv, false)
+	focusIs(t, priv, "2")
+	if got := priv.run("list-panes", "-t", "aphelion:0", "-F", "#{pane_index} #{pane_width}x#{pane_height}"); got != layout {
+		t.Errorf("after full screen the panes are\n%s\nwant\n%s", got, layout)
+	}
+}
