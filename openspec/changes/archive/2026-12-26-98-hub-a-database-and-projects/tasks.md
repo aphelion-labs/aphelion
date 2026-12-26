@@ -28,8 +28,8 @@ Acceptance criteria (AC) are numbered in the order issue #98 lists them: AC1 onl
 
 ## 5. Integration
 
-- [ ] 5.1 Run `make check`; verify it passes, and that each named constant points to a requirement or an ADR
-- [ ] 5.2 Run `go test -race ./...` and look at the coverage report in CI; verify both pass
+- [x] 5.1 Run `make check`; verify it passes, and that each named constant points to a requirement or an ADR
+- [x] 5.2 Run `go test -race ./...` and look at the coverage report in CI; verify both pass
 
 ## Workflow follow-up
 
