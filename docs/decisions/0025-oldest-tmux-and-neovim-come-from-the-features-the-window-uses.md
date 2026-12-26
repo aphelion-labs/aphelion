@@ -47,7 +47,8 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 | tmux | `#[align=left list=on]` with `#[list=right-marker]` (the key line and the code's title cut with `…`) | 2.9 | `CHANGES` "FROM 2.8 TO 2.9" adds "align" and "list" to the `#[]` syntax; `style.c` at tag 2.9 reads `right-marker` |
 | tmux | `#{window_zoomed_flag}` (the list's width waits for the end of full screen) | 2.0 | Not in `CHANGES`; `format.c` has it at tag 2.0 and not at tag 1.9 |
 | tmux | `if-shell -F` (whether one pane fills the window now) | 2.0 | `CHANGES` "FROM 1.9a TO 2.0" |
-| tmux | `set-hook -w` with `window-layout-changed`, a hook of one window (the list's width, once full screen ends) | **3.2** | `CHANGES` "FROM 3.1c TO 3.2", which makes it a window option; `cmd-set-option.c` gives `set-hook` no `-w` at tag 3.1 |
+| tmux | `set-hook -w` with `window-layout-changed`, a hook of one window (the list's width, once full screen ends, and the heights of the code and the agent; issue #10) | **3.2** | `CHANGES` "FROM 3.1c TO 3.2", which makes it a window option; `cmd-set-option.c` gives `set-hook` no `-w` at tag 3.1 |
+| tmux | A hook as a list, `window-layout-changed[1]` (the width and the heights wait side by side; issue #10) | 3.0 | `CHANGES` "FROM 2.9 TO 3.0" ("Hooks are now stored in the options tree as array options") |
 | tmux | `status-style`, `pane-border-style`, `pane-active-border-style` (grey lines, the teal line of the focus) | 1.9 | `CHANGES` "FROM 1.8 TO 1.9" (the `-style` options) |
 | tmux | `pane-border-status` of one window, `top` while code is shown and `off` otherwise, and one global `pane-border-format` that reads a pane option (the code's title) | 2.3 | `CHANGES` "FROM 2.2 TO 2.3"; `options-table.c` has `pane-border-format` at tag 2.3 |
 | tmux | A colour such as `#26CEB4` in a style | 1.5 | `CHANGES` "FROM 1.4 TO 1.5" (mapped to the nearest of 256 colours); drawn as 24-bit colour from 2.2 where tmux knows the outer terminal has it, "FROM 2.1 TO 2.2" |
@@ -69,8 +70,9 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 | tmux | `##` drawn as one `#` in the text of an option that a format shows (a session's name in the code's title) | **3.2** | `CHANGES` "FROM 3.1c TO 3.2" ("Make replacement of ##s consistent when drawing formats, whether followed by [ or not"); `format-draw.c` reads only `#[` at tag 3.1c, and a run of `#` at tag 3.2; tmux 3.1c draws `##(x)` where 3.2a draws `#(x)` (tried 2026-12-26) |
 | tmux | A window is sized to the terminal used last (`window-size latest`, the default) | 3.1 | `CHANGES` "FROM 3.0a TO 3.1"; at tag 3.0 the default is `smallest` (`options-table.c`) |
 | tmux | `remain-on-exit` set for one pane with `set-option -p` (an agent's pane keeps its last screen; issue #10) | 3.1 | Not in `CHANGES`. `options-table.c` gives `remain-on-exit` the scope of a pane, and `server-fn.c` reads it from the pane, at tag 3.1; at tag 3.0 it is a window option only |
-| tmux | `set-hook -p` with `pane-died`, a hook of one pane (the list hears that an agent ended; issue #10) | **3.2** | `CHANGES` "FROM 3.1c TO 3.2", which makes `pane-died` a pane option; `cmd-set-option.c` gives `set-hook` `-p` at tag 3.2 and not at tag 3.1c |
-| tmux | `wait-for` (quitting waits for an agent's `pane-died` without a clock; issue #10), and `wait-for -S` keeping a signal that no client waits for yet, so that an end between setting the hook and waiting is not missed | 1.8 | `CHANGES` "FROM 1.7 TO 1.8" ("New command 'wait-for'"); `cmd-wait-for.c` at tag 3.2 keeps such a signal (`woken`) and returns at once to the next wait |
+| tmux | `set-hook -g` with `pane-exited` (the list hears that a Neovim ended; issue #10) | 2.2 | `CHANGES` "FROM 2.1 TO 2.2", which lists it among the hooks |
+| tmux | `set-hook -p` with `pane-died`, a hook of one pane (quitting hears that an agent ended, only where the system gives no handle to wait on its process; issue #10) | **3.2** | `CHANGES` "FROM 3.1c TO 3.2", which makes `pane-died` a pane option; `cmd-set-option.c` gives `set-hook` `-p` at tag 3.2 and not at tag 3.1c |
+| tmux | `wait-for` (the list waits for `pane-exited`, and quitting for an agent's `pane-died`, without a clock; issue #10), and `wait-for -S` keeping a signal that no client waits for yet, so that an end before the wait is not missed | 1.8 | `CHANGES` "FROM 1.7 TO 1.8" ("New command 'wait-for'"); `cmd-wait-for.c` at tag 3.2 keeps such a signal (`woken`) and returns at once to the next wait |
 | tmux | `display-message -d 0` (the messages of `alt-n` stay in place of the key line until the next key; issue #10) | **3.2** | `CHANGES` "FROM 3.1c TO 3.2" ("Add a -d option to display-message to set delay"); `cmd-display-message.c` takes `-d` at tag 3.2 |
 | tmux | `#{pane_dead}`, `#{pane_pid}`, `#{pane_index}` and `#{pane_height}` (whether an agent ended, its process, `alt-g`, the heights of code and agent; issue #10) | 1.6 | `CHANGES` "FROM 1.5 TO 1.6" adds formats; `format.c` has all four at tag 1.6, the first tag with `format.c` |
 | tmux | `#{==:…}` (`alt-g` counts the panes and reads the index of the pane with the focus; issue #10) | 2.4 | `CHANGES` "FROM 2.3 TO 2.4" ("Formats now have simple comparisons") |
@@ -98,6 +100,16 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 
 One feature is used only where tmux has it, so it raises no version: `remain-on-exit-format` set empty for an agent's pane (3.3, `CHANGES` "FROM 3.2a TO 3.3", "Add remain-on-exit-format"), so that tmux's own line about the ended pane does not push its first line out. It is set with `set-option -q`, which tmux 3.2 ignores; there that one line is lost (issue #10, design.md D5 of its change).
 
+### What tests with several versions showed
+
+On 2026-12-26 the window's tests ran with tmux 3.2, 3.3a, 3.4, 3.5 and 3.6, built from the release tarballs of github.com/tmux/tmux, and with the packages of Ubuntu 22.04 (3.2a-4ubuntu0.2) and 24.04 (3.4-1ubuntu0.3). The tarball of 3.2a gives a detached session 80 by 24 whatever `new-session -x -y` says, so the tests, which make their terminal that way, ran with Ubuntu's 3.2a. The layout came out the same with each. What differs, or what the window must not rely on:
+
+- **tmux up to 3.5a, built with utempter, can miss that a program has ended.** When a program closes its terminal, tmux runs utempter's helper, and libutempter sets SIGCHLD to its default meanwhile (`execute_helper` in its `iface.c`), so a SIGCHLD that arrives then is lost. The pane reads `pane_dead` 1, but `pane-died` does not run and the process stays a zombie until another child of tmux ends. tmux 3.6 sends itself SIGCHLD afterwards (`server_destroy_pane` in `server-fn.c`; not at tag 3.5a). Ubuntu builds tmux with `--enable-utempter` (`debian/rules` of 3.4-1ubuntu0.3). So the window waits for no `pane-died` where it can wait on the process itself. `pane-exited` of a pane without `remain-on-exit` runs all the same, because it needs no exit status.
+- **tmux 3.2 draws the list wrongly in places**: parts of old lines stay in the quit question. With 3.2a the list is right; its `CHANGES` ("FROM 3.2 TO 3.2a") names fixes for the scroll region, which is the likely cause. Two tests of the quit question's text fail with 3.2 for this reason. **Open decision** for the owner: raise the oldest tmux to 3.2a, which needs the letter compared too, or keep 3.2 with this fault.
+- **tmux before 3.4 ends when it passes a copy on to the terminal, if it runs with ncurses 6.4-20230424 or newer**: 3.4 uses `tparm_s` for it (`CHANGES` "FROM 3.3a TO 3.4"). With ncurses 6.3 the copy works in 3.2, 3.2a and 3.3a. aphelion can do nothing about such a build.
+- **tmux tells a program its new size at once, but the next one only 250 ms later** (`server_client_check_pane_resize` in `server-client.c`, 3.2 to 3.6). A size message can therefore reach the list late and put right what was wrong until then, on a fast machine and not on a slow one. The window's layout must be right without it.
+- **A new line of the terminal goes to the first pane**, the code, each time (`layout_resize_adjust` in `layout.c`, 3.2 to 3.6), so the list shares the height again after each new size.
+
 Features the window does not use, because they would raise the oldest versions: in tmux, `pane-border-format` set for one pane (3.3, "FROM 3.2a TO 3.3"); in Neovim, `vim.cmd.<command>` (0.8.0, release notes "lua: Allow vim.cmd to be indexed") and `vim.system` (0.10.0, `news-0.10.txt`).
 
 When the implementation uses a feature that is not in the table, or does not use one that is, the table changes with it, and so may the oldest versions. The code keeps the two versions in one place, which the check of `aphelion tui` reads and `docs/tui.md` quotes.
@@ -113,7 +125,7 @@ When the implementation uses a feature that is not in the table, or does not use
 
 - A test runs the check of `aphelion tui` with a fake `tmux` and a fake `nvim` that report the version just below each minimum and the minimum itself.
 - Review of each change to the window: a new tmux or Neovim feature has a row.
-- The CI job runs the window's tests with the versions it installs; the owner decides later whether CI also runs the minimum versions.
+- The CI job runs the window's tests with the versions it installs, on 2026-12-26 tmux 3.4 and Neovim 0.9.5; the owner decides later whether CI also runs the minimum versions.
 
 ## Pros and cons of the options
 
@@ -139,4 +151,5 @@ When the implementation uses a feature that is not in the table, or does not use
 - Change folder `openspec/changes/79-tui-one-window-with-the-sessions-and-your-code-in-neovim/design.md`, OD 3.
 - tmux `CHANGES`: https://raw.githubusercontent.com/tmux/tmux/master/CHANGES, and tmux's source files at the tags named in the table (read 2026-12-25).
 - Neovim release notes: https://github.com/neovim/neovim/releases (v0.4.0 to v0.11.0), `runtime/doc/news-0.9.txt` to `news-0.11.txt`, and the help files at the tags named in the table (read 2026-12-25).
+- libutempter 1.2.1, `iface.c`, and Ubuntu's source package of tmux 3.4-1ubuntu0.3, `debian/rules` (read 2026-12-26).
 - `tmux -V` reports `tmux 3.6` and `nvim --version` reports `NVIM v0.11.6` on megatron (checked 2026-12-25).

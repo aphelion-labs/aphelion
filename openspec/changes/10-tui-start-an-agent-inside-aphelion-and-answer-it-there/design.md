@@ -130,6 +130,8 @@ Rejected: choosing the session id with `--session-id` (a Claude Code flag in the
 
 A started agent's pane lives in the same hidden tmux window as its session's Neovim, below it. Showing a session moves both, so code and agent never belong to different sessions; the list still arranges every pane (draft ADR 0023). A session started elsewhere has no agent pane: its code fills the right side as today. When the user ends the Neovim of a session whose agent runs, the agent takes the code's place, and `enter` starts a new Neovim above it.
 
+The panes have their place and their size before a program starts in them, as in #79. So a new pane gets its session before its place, because the list tells the code and the agent apart by their panes' options; and the list's width counts the new agent's row before the agent exists, because the row can be the longest. When the terminal changes its size, the list shares the height again: tmux gives each single line to the first pane, the code. While a pane fills the window, the new height waits in a hook of the window until full screen ends, as the list's width does (tried on tmux 3.2 to 3.6 on 2026-12-26; draft ADR 0025, "What tests with several versions showed").
+
 `ctrl-l` in the list keeps its one meaning: it goes to the code, also with an agent below it, and whichever of the two had the focus last. Only when the agent stands there alone does it go to the agent. The agent is one more key away with `alt-g`, which also works from the list.
 
 ### D3. A started agent keeps a row (draft ADR 0037)
@@ -148,7 +150,7 @@ Messages go in place of the key line until the next key, with tmux's `display-me
 
 The agent's pane keeps its last screen after the agent ends (tmux's `remain-on-exit`, for this pane), and its title adds `ended`, so the user can read why it ended. tmux's own line about the dead pane would push the first line out (item 7 above), so `remain-on-exit-format` is set empty, with `set-option -q`, which tmux 3.2 ignores. On 3.2 that one line is lost.
 
-The pane goes when a new agent takes its place, when the user ends the Neovim above it, or on quitting. So `:q` clears the place of a session that is done. `a` on that session asks for the folder like any other start; with the folder kept, the new agent runs in the ended one's place, below the same Neovim (OD 8). Nothing starts by itself.
+The pane goes when a new agent takes its place, when the user ends the Neovim above it, or on quitting. So `:q` clears the place of a session that is done. The list hears that a Neovim has ended from tmux's global hook `pane-exited`, which signals a channel the list waits on with `wait-for`: above an agent or out of sight, the end of a Neovim changes nothing about the list's own pane, so nothing else tells it. `a` on that session asks for the folder like any other start; with the folder kept, the new agent runs in the ended one's place, below the same Neovim (OD 8). Nothing starts by itself.
 
 ### D6. Quitting lets each agent end by itself (draft ADR 0037)
 
@@ -156,7 +158,7 @@ The quit question names each running agent with its session and status, after th
 
 Since #111 the Neovims end one after another, each once the one before has ended, so that no two write Neovim's history file at once, and a further `y` ends only the Neovim being ended at that moment. That reason does not hold for agents, which do not write that file. So every agent is asked at once, together with the first Neovim, and waits for no Neovim; no Neovim waits for an agent. Every agent is therefore being ended from the first `y` on, and each further `y` ends, by process id, the Neovim being ended at that moment and every agent that has not ended. The person decides with `y`, as for Neovims, never a clock; and an agent that hangs does not keep the Neovims from ending, as a hanging Neovim does not keep the others (#111).
 
-An agent is asked with SIGTERM, because aphelion types nothing into it. Claude Code documents what it does on SIGTERM only for `claude -p`: it ends the commands it runs, runs its `SessionEnd` hooks and exits (code.claude.com/docs/en/headless, "Stop a run with SIGTERM", read 2026-12-26). That it does the same in a terminal is part of the owner's check. The list hears of the end from tmux's hook `pane-died`, so nothing polls. After the last end comes `kill-session`, as today.
+An agent is asked with SIGTERM, because aphelion types nothing into it. Claude Code documents what it does on SIGTERM only for `claude -p`: it ends the commands it runs, runs its `SessionEnd` hooks and exits (code.claude.com/docs/en/headless, "Stop a run with SIGTERM", read 2026-12-26). That it does the same in a terminal is part of the owner's check. aphelion waits on the process itself, through the handle that Linux gives for it (a pidfd), so nothing polls. It does not wait for tmux's hook `pane-died`, because tmux up to 3.5a, built with utempter as Ubuntu builds it, can miss that a program has ended; quitting then never finished (tried with Ubuntu's tmux 3.4 on 2026-12-26; draft ADR 0025). Only where the system gives no such handle, as macOS, the hook tells. After the last end comes `kill-session`, as today.
 
 What an agent started itself, such as a server in the background, is the agent's to end. A second `y` ends only the agent's own process.
 

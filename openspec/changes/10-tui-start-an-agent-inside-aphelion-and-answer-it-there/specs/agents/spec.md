@@ -160,6 +160,16 @@ While a session with an agent of the window is shown, its agent SHALL stand belo
 - **WHEN** the window is 120 by 36 and the code and agent of a session are shown
 - **THEN** the code is 16 lines high and the agent 17, each below its title line
 
+#### Scenario: The terminal changes its size
+
+- **WHEN** the terminal grows line by line from 120 by 36 to 120 by 39
+- **THEN** the code and the agent are each 18 lines high
+
+#### Scenario: The terminal changes its size in full screen
+
+- **WHEN** the agent fills the window, the terminal grows line by line from 120 by 39 to 120 by 42, and the user then leaves full screen
+- **THEN** the code is 19 lines high and the agent 20
+
 #### Scenario: A session started elsewhere
 
 - **WHEN** the user presses `enter` on a session that the window did not start
