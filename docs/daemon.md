@@ -70,11 +70,11 @@ Golden examples of the feed are in [testdata/feed/claude-code/](../testdata/feed
 
 ## The hub
 
-The daemon also serves the current state of its sessions to other programs on this machine, such as the TUI, the MCP server and the status line (ADR 0017). It listens on the Unix socket `$XDG_RUNTIME_DIR/aphelion/hub.sock`, with mode 0600 in a directory with mode 0700, so no other account except root can connect, and it opens no network socket for it. A socket file left by a daemon that was killed is replaced at start. The hub keeps the state in memory only and writes nothing to disk (ADR 0018).
+The daemon also serves the current state of its sessions to other programs on this machine, such as the TUI, the MCP server and the status line (ADR 0017). It listens on the Unix socket `$XDG_RUNTIME_DIR/aphelion/hub.sock`, with mode 0600 in a directory with mode 0700, so no other account except root can connect, and it opens no network socket for it. A socket file left by a daemon that was killed is replaced at start. The hub keeps the sessions in memory only and writes none of them to disk (ADR 0018); its [database](#the-database) holds only projects.
 
 Without `XDG_RUNTIME_DIR`, for example under `cron`, the hub is off: the daemon logs `hub is off: XDG_RUNTIME_DIR is not set`, opens no socket anywhere else and writes the feed to stdout as usual. A systemd login sets the variable.
 
-The hub speaks plain HTTP. It has two calls for sessions, and two for [tickets](#tickets):
+The hub speaks plain HTTP. Two calls put a repository into a project and take it out again, `POST /projects/join` and `POST /projects/leave` ([projects.md](projects.md)). Two calls serve the [tickets](#tickets), and two serve the sessions:
 
 - `GET /sessions` answers with `{"sessions": [...]}`: every session the daemon lists now, each as the last feed event written for it, unchanged. An empty list means there are no sessions; a request made before the daemon's first snapshot waits for it.
 - `GET /sessions/watch` stays open and sends the same object at once and again after every change, one per line. A client that reads slowly gets the newest list next and skips the ones in between.
@@ -167,9 +167,32 @@ For example, without a `gh` login:
 
 A check is never retried; the next fetch, or a follower's next check, is the retry. For each repository it reads, one request at a time and every page, `GET /repos/{owner}/{repo}/issues?state=open&per_page=100`, `GET /repos/{owner}/{repo}/pulls?state=open&per_page=100` and, for each open pull request, `GET /repos/{owner}/{repo}/commits/{head_sha}/check-runs?per_page=100`. A repeated request sends the ETag of GitHub's last answer to it, so a page that has not changed costs a `304`, which GitHub does not count against its rate limit.
 
+## The database
+
+While the hub is on, the daemon keeps the data that must outlive it in one SQLite file, `$XDG_DATA_HOME/aphelion/hub.db`, or `~/.local/share/aphelion/hub.db` when `XDG_DATA_HOME` is unset, empty or not an absolute path. It holds which repositories form a project ([projects.md](projects.md)) and no session state. The folder `aphelion` gets mode 0700 and the file mode 0600, also when they existed with other modes, and SQLite's `hub.db-wal` and `hub.db-shm` beside it get mode 0600 too, so no other account except root can read them (draft ADR 0028). Without `XDG_RUNTIME_DIR` the hub is off and the daemon creates and opens no database.
+
+At start the daemon checks the file before it writes anything to it, then brings its schema up to date. If the file cannot be used, the daemon still starts and serves the sessions: only the project calls are off, until the daemon starts again. The daemon says so on stderr at start, and every project call answers 503 with the same message followed by `Nothing was read or saved. Tell your user.`, which `aphelion project` prints. For example:
+
+```
+PROJECTS ARE OFF. The database /home/ana/.local/share/aphelion/hub.db was written by a newer aphelion (schema 2, this one knows up to 1). Repositories can neither join nor leave a project. Update aphelion, or move the file away to start with an empty one, then restart the daemon. The data in the file was not changed.
+```
+
+The message names the file, the reason and what to do:
+
+| The database | What to do, then restart the daemon |
+|---|---|
+| cannot be opened or created | Make sure that your account can create and write the folder |
+| is not an SQLite database | Put back a copy of the file, or move it away to start with an empty one |
+| is damaged | Put back a copy of the file, or move it away to start with an empty one |
+| was written by a newer aphelion | Update aphelion, or move the file away to start with an empty one |
+| could not be updated from one schema to the next | Report this as a bug in aphelion, or move the file away to start with an empty one; the file stays at its schema with its data |
+| turned out to be damaged while the daemon ran | Put back a copy of the file, or move it away to start with an empty one |
+
+The daemon never changes the data in a file that it cannot use, and never moves or deletes it.
+
 ## Fixed values
 
-These are the owner's answers to the open decisions of issues #1, #2 and #8, and GitHub's own limits; the daemon has no flags to change them.
+These are the owner's answers to the open decisions of issues #1, #2, #3 and #8, and GitHub's own limits; the daemon has no flags to change them.
 
 | Value | Setting |
 |---|---|
@@ -178,6 +201,7 @@ These are the owner's answers to the open decisions of issues #1, #2 and #8, and
 | How long exited sessions stay listed | 2 min |
 | Hook address | `127.0.0.1:18787`, no authentication |
 | Hub socket | `$XDG_RUNTIME_DIR/aphelion/hub.sock`, off without `XDG_RUNTIME_DIR` (issue #2) |
+| Hub database | `$XDG_DATA_HOME/aphelion/hub.db`, else `~/.local/share/aphelion/hub.db`; folder 0700, files 0600 (issue #3) |
 | Hook log | under `$XDG_RUNTIME_DIR`, never pruned |
 | `activity.target` excerpt | 60 runes, for every input that is not a file path |
 | Last-message excerpt, ticket number | not in the feed |

@@ -10,7 +10,7 @@ When several people each run several coding agents on one project, nobody sees t
 
 ## Who it is for
 
-Anyone who runs several coding agents, alone or in a team whose members sit at separate computers, each with their own agent plan. A project can span several repositories [0033]. Later the same team may include other agents such as opencode, or fully autonomous agents with no human in the loop [0009]. aphelion does not decide how a team plans or approves its work [0033].
+Anyone who runs several coding agents, alone or in a team whose members sit at separate computers, each with their own agent plan. A project can span several repositories [0033], such as a frontend and its backend: you run `aphelion project join <project>` once in each. Until then a repository, or a folder without git, is a project of its own. Only the hub keeps which repositories form a project, never a file in a repository, so a downloaded repository cannot claim to belong to yours [0029]. Later the same team may include other agents such as opencode, or fully autonomous agents with no human in the loop [0009]. aphelion does not decide how a team plans or approves its work [0033].
 
 ## What it does
 
@@ -18,7 +18,7 @@ Anyone who runs several coding agents, alone or in a team whose members sit at s
 
 **Asks a session a question without interrupting it.** From the detail pane you can put a question to another session. The answer comes from a fork of that session, so the session itself keeps working [0007].
 
-**Shares knowledge.** Agents write notes and decisions into a knowledge graph as they work, linked to the files, sessions, issues or anything else they concern. Every entry records who wrote it and when it held. Nothing is deleted: a newer fact supersedes an older one, and contradictions stay visible. Search combines full-text, vector and graph retrieval, and hooks bring the relevant entries into a session, for example when an agent opens a file that a past decision covers [0006].
+**Shares knowledge.** Agents write notes and decisions into a knowledge graph as they work, linked to the files, sessions, issues or anything else they concern. Knowledge belongs to a project, and only that project's repositories share it [0029]. Every entry records who wrote it and when it held. Nothing is deleted: a newer fact supersedes an older one, and contradictions stay visible. Search combines full-text, vector and graph retrieval, and hooks bring the relevant entries into a session, for example when an agent opens a file that a past decision covers [0006].
 
 **Puts issues and pull requests beside the agents.** For a project on GitHub, a read-only panel shows its issues and pull requests next to the sessions working on them. aphelion has no ticket system of its own [0007, 0033].
 
@@ -38,7 +38,7 @@ The window needs tmux, which arranges it, and Neovim. aphelion runs a tmux serve
 ## The parts
 
 - A daemon on each machine observes local agent sessions through one adapter per agent. For Claude Code the adapter reads the session registry, the transcript and aphelion's hooks. It sends events in aphelion's own agent-neutral format, so the hub and the TUI never parse agent internals [0008, 0009]. A daemon is useful on its own machine before any hub exists.
-- The hub collects events from every daemon, computes the overlap view and owns the knowledge base, a SQLite database [0005, 0006, 0009].
+- The hub collects events from every daemon, computes the overlap view and owns the knowledge base, a SQLite database [0005, 0006, 0009]. The same database keeps which repositories form a project [0029].
 - The TUI, the MCP tools and the command line are clients of the hub.
 - All of it ships as one static Go binary with no runtime to install [0002]. The TUI also uses the tmux and the Neovim on your machine [0022].
 
