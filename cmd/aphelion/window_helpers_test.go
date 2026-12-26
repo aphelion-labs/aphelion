@@ -8,6 +8,8 @@ package main
 
 import (
 	"errors"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +17,11 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/aphelion-labs/aphelion/internal/daemon"
+	"github.com/aphelion-labs/aphelion/internal/feed"
+	"github.com/aphelion-labs/aphelion/internal/hub"
+	"github.com/aphelion-labs/aphelion/internal/session"
 )
 
 // pollEvery is how often a test looks again at a condition it waits for.
@@ -132,13 +139,25 @@ func (e *windowEnv) write(t *testing.T, name, content string, perm os.FileMode) 
 	return p
 }
 
+// folder creates the folder name below base, a session's folder, and
+// returns its path.
+func (e *windowEnv) folder(t *testing.T, name string) string {
+	t.Helper()
+	p := filepath.Join(e.base, name)
+	if err := os.Mkdir(p, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 // logTmux puts a program named tmux first on PATH that logs each call's
-// arguments, separated by tabs, one call to a line, and then runs then, a
+// arguments, separated by tabs, each call ended by a NUL byte, because an
+// argument such as Neovim's Lua can hold line ends, and then runs then, a
 // shell command. It returns the log's path.
 func (e *windowEnv) logTmux(t *testing.T, then string) string {
 	t.Helper()
 	log := filepath.Join(e.base, "tmux-calls.log")
-	e.write(t, filepath.Join("bin", "tmux"), "#!/bin/sh\nIFS='\t'\nprintf '%s\\n' \"$*\" >> '"+log+"'\n"+then+"\n", 0o700)
+	e.write(t, filepath.Join("bin", "tmux"), "#!/bin/sh\nIFS='\t'\nprintf '%s\\0' \"$*\" >> '"+log+"'\n"+then+"\n", 0o700)
 	return log
 }
 
@@ -153,7 +172,7 @@ func tmuxCalls(t *testing.T, log string) [][]string {
 		t.Fatal(err)
 	}
 	var calls [][]string
-	for line := range strings.SplitSeq(strings.TrimSuffix(string(b), "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSuffix(string(b), "\x00"), "\x00") {
 		calls = append(calls, strings.Split(line, "\t"))
 	}
 	return calls
@@ -242,4 +261,117 @@ func startUser(t *testing.T, e *windowEnv, tmux string, program ...string) tmuxS
 func (e *windowEnv) privateServer(t *testing.T, tmux string) tmuxServer {
 	t.Helper()
 	return newServer(t, e, tmux, filepath.Join(e.private(), "tmux.sock"))
+}
+
+// serveHub serves evs on the hub's socket of e, as the daemon would, until
+// the test ends, and returns the hub for later lists.
+func serveHub(t *testing.T, e *windowEnv, evs ...feed.Event) *hub.Hub {
+	t.Helper()
+	if err := os.Mkdir(e.private(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("unix", daemon.HubSocket(e.runtime))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := hub.New()
+	publish(t, h, evs...)
+	srv := &http.Server{Handler: h.Handler()}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return h
+}
+
+// publish makes evs the hub's newest list.
+func publish(t *testing.T, h *hub.Hub, evs ...feed.Event) {
+	t.Helper()
+	if err := h.Publish(evs); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// codeSession is a working session of this machine named name, in the
+// folder cwd.
+func codeSession(t *testing.T, id, name, cwd string) feed.Event {
+	t.Helper()
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return feed.Event{SessionID: id, Name: name, Status: session.StatusWorking, CWD: cwd, Machine: host}
+}
+
+// testNvimVar is a global variable that the test's Neovim configuration
+// sets, to show that the user's own configuration loads.
+const testNvimVar = "aphelion_test_config"
+
+// openWindow runs `aphelion tui` in a session of the user's tmux of width
+// by height, with a Neovim configuration under the test's HOME, and waits
+// until the list shows the session first, the name of a session the hub
+// serves. It returns the user's tmux and aphelion's.
+func openWindow(t *testing.T, e *windowEnv, tmux, width, height, first string) (user, priv tmuxServer) {
+	t.Helper()
+	e.write(t, filepath.Join("home", ".config", "nvim", "init.lua"), "vim.g."+testNvimVar+" = 1\n", 0o600)
+	user = newServer(t, e, tmux, filepath.Join(e.base, "user.sock"))
+	priv = e.privateServer(t, tmux)
+	user.run("new-session", "-d", "-s", "user", "-x", width, "-y", height, "--", aphelionBinary(t), "tui")
+	waitUntil(t, "the list shows "+first, priv.shows(listPane, first))
+	return user, priv
+}
+
+// listPane and codePane are the list's pane and the code's pane of
+// aphelion's window.
+const listPane, codePane = "aphelion:0.0", "aphelion:0.1"
+
+// format is the tmux format f for target.
+func (s tmuxServer) format(target, f string) string {
+	s.t.Helper()
+	return s.run("display-message", "-p", "-t", target, f)
+}
+
+// openCode presses enter in the list and returns what codeAfter returns.
+func openCode(t *testing.T, e *windowEnv, priv tmuxServer) string {
+	t.Helper()
+	return codeAfter(t, e, priv, func() { priv.run("send-keys", "-t", listPane, "Enter") })
+}
+
+// codeAfter runs enter, which presses enter in the list, waits until the
+// code's pane shows another Neovim than before, one that answers, and
+// returns its socket.
+func codeAfter(t *testing.T, e *windowEnv, priv tmuxServer, enter func()) string {
+	t.Helper()
+	shown := func() string {
+		out, _ := priv.try("display-message", "-p", "-t", "aphelion:0", "#{window_panes} #{pane_id}")
+		return out
+	}
+	before := shown()
+	enter()
+	waitUntil(t, "new code beside the list", func() (bool, string) {
+		now := shown()
+		return strings.HasPrefix(now, "2 ") && now != before, now
+	})
+	sock := filepath.Join(e.private(), "nvim-"+strings.TrimPrefix(priv.format(codePane, "#{pane_id}"), "%")+".sock")
+	waitUntil(t, "Neovim answers on "+sock, func() (bool, string) {
+		out, err := nvimExpr(e, sock, "1")
+		return err == nil && out == "1", out
+	})
+	return sock
+}
+
+// nvimExpr evaluates the Vim expression expr in the Neovim on sock.
+func nvimExpr(e *windowEnv, sock, expr string) (string, error) {
+	cmd := exec.Command("nvim", "--server", sock, "--remote-expr", expr)
+	cmd.Env = e.environ()
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+// mustExpr is nvimExpr that fails the test when Neovim does not answer.
+func mustExpr(t *testing.T, e *windowEnv, sock, expr string) string {
+	t.Helper()
+	out, err := nvimExpr(e, sock, expr)
+	if err != nil {
+		t.Fatalf("Neovim on %s: %s: %v: %s", sock, expr, err, out)
+	}
+	return out
 }

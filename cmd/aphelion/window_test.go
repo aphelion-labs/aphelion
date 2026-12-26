@@ -213,16 +213,18 @@ func userState(user tmuxServer) string {
 }
 
 // `aphelion tui` typed into a shell in the user's tmux, with a terminal
-// attached to it, runs the window and quits with q, and the user's tmux is
-// as it was: the same sessions, windows, panes, options and buffers, no
-// client but the test's own (its client-attached hook logs each one), and
-// every tmux call of aphelion tui and its children carried -S with
-// aphelion's socket (requirement "The window runs on a tmux server of
-// aphelion's own", scenario "Inside the user's tmux"; task 2.5). Opening a
-// session's code joins this test with enter (task 3.3).
+// attached to it, runs the window, opens a session's code with enter, ends
+// that Neovim with :q and quits with q, and the user's tmux is as it was:
+// the same sessions, windows, panes, options and buffers, no client but the
+// test's own (its client-attached hook logs each one), and every tmux call
+// of aphelion tui and its children carried -S with aphelion's socket
+// (requirement "The window runs on a tmux server of aphelion's own",
+// scenario "Inside the user's tmux"; task 2.5). Until quitting closes every
+// Neovim (task 5.3), :q ends the one this test opens.
 func TestTUIInsideUsersTmux(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
+	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
 	calls := e.logTmux(t, "exec '"+tmux+"' \"$@\"")
 	attached := filepath.Join(e.base, "attached.log")
 	e.write(t, filepath.Join("home", ".tmux.conf"),
@@ -248,8 +250,17 @@ func TestTUIInsideUsersTmux(t *testing.T) {
 
 	term.run("send-keys", "-t", "term:0.0", "-l", aphelionBinary(t)+" tui")
 	term.run("send-keys", "-t", "term:0.0", "Enter")
-	waitUntil(t, "the list shows in aphelion's window", priv.shows("aphelion:0.0", listShown))
-	waitUntil(t, "the terminal shows the list", term.shows("term:0.0", listShown))
+	waitUntil(t, "the list shows in aphelion's window", priv.shows(listPane, "session-a"))
+	waitUntil(t, "the terminal shows the list", term.shows("term:0.0", "session-a"))
+	nvim := codeAfter(t, e, priv, func() { term.run("send-keys", "-t", "term:0.0", "Enter") })
+	if got := mustExpr(t, e, nvim, "getcwd()"); got != filepath.Join(e.base, "a") {
+		t.Errorf("Neovim works in %q, want session-a's folder", got)
+	}
+	term.run("send-keys", "-t", "term:0.0", ":q", "Enter")
+	waitUntil(t, "the list takes the whole window", func() (bool, string) {
+		out, _ := priv.try("display-message", "-p", "-t", listPane, "#{window_panes}")
+		return out == "1", out
+	})
 	term.run("send-keys", "-t", "term:0.0", "q")
 	waitUntil(t, "aphelion's tmux server ends", func() (bool, string) {
 		out, err := priv.try("has-session")
