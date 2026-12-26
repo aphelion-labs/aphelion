@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -165,10 +164,7 @@ func serveTickets(t *testing.T) *ticketsHub {
 		Transport: dialer(t, "tcp", ghSrv.Listener.Addr().String()),
 		Token:     func() string { return "gho_test" },
 		Origin: func(_ context.Context, dir string) (string, error) {
-			if a, ok := origins[dir]; ok {
-				return a, nil
-			}
-			return "", errors.New("no origin")
+			return origins[dir], nil
 		},
 		Clock: clk,
 	})

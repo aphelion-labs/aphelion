@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"slices"
@@ -12,12 +13,18 @@ import (
 
 // gitOrigin returns the address of the git remote origin of dir. It runs git
 // with an argument list and no shell; git reads only configuration for it
-// (design.md D2, step 3). Any failure, such as no git, no repository, no
-// origin or a folder that is gone, is an error.
+// (design.md D2, step 3). When git itself says no, because there is no
+// repository, no origin or no such folder, the address is "". A git that
+// could not start or was killed, as when ctx ends, says nothing about the
+// folder and is an error.
 func gitOrigin(ctx context.Context, dir string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", "-C", dir, "remote", "get-url", "origin")
 	cmd.Env = folderEnv(os.Environ())
 	out, err := cmd.Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.Exited() {
+		return "", nil
+	}
 	if err != nil {
 		return "", err
 	}

@@ -69,7 +69,7 @@ func decodeCheckRuns(b []byte) ([]CheckRun, error) {
 // check runs one check of the repositories of sessions (design.md D2) and
 // ends it with finish.
 func (s *Service) check(ctx context.Context, r *run, sessions []Session) {
-	defer s.finish(r)
+	defer s.finish(ctx, r)
 
 	var dirs []string
 	for _, ss := range sessions {
@@ -80,13 +80,14 @@ func (s *Service) check(ctx context.Context, r *run, sessions []Session) {
 	found := s.lookup(ctx, dirs)
 	s.mu.Lock()
 	maps.Copy(s.folders, found)
-	s.mu.Unlock()
 	var ids []string
-	for _, id := range found {
-		if id != "" && !slices.Contains(ids, id) {
+	for _, d := range dirs {
+		// A folder that found leaves out keeps its last known repository.
+		if id := s.folders[d]; id != "" && !slices.Contains(ids, id) {
 			ids = append(ids, id)
 		}
 	}
+	s.mu.Unlock()
 	slices.Sort(ids)
 	if len(ids) == 0 || ctx.Err() != nil {
 		return
@@ -94,12 +95,12 @@ func (s *Service) check(ctx context.Context, r *run, sessions []Session) {
 
 	token := s.token()
 	if token == "" {
-		s.setProblem(ids, &Problem{Reason: ReasonNoCredential, Text: "gh has no token for " + githubHost})
+		s.stop(ids, &Problem{Reason: ReasonNoCredential, Text: "gh has no token for " + githubHost})
 		return
 	}
 	client, err := api.NewHTTPClient(clientOptions(token, s.transport))
 	if err != nil {
-		s.setProblem(ids, &Problem{Reason: ReasonError, Text: err.Error()})
+		s.stop(ids, &Problem{Reason: ReasonError, Text: err.Error()})
 		return
 	}
 
@@ -117,10 +118,10 @@ func (s *Service) check(ctx context.Context, r *run, sessions []Session) {
 			s.mu.Lock()
 			s.pauseUntil = limit.until
 			s.mu.Unlock()
-			s.setProblem(ids, &Problem{Reason: ReasonRateLimited, Text: limit.Error(), RetryAt: &limit.until})
+			s.stop(ids, &Problem{Reason: ReasonRateLimited, Text: limit.Error(), RetryAt: &limit.until})
 			return
 		default:
-			s.setProblem(ids[i:], &Problem{Reason: ReasonUnreachable, Text: err.Error()})
+			s.stop(ids[i:], &Problem{Reason: ReasonUnreachable, Text: err.Error()})
 			return
 		}
 	}
@@ -134,6 +135,15 @@ func (s *Service) setProblem(ids []string, p *Problem) {
 	for _, id := range ids {
 		s.stateLocked(id).problem = p
 	}
+}
+
+// stop sets p, which ends the whole check, on each repository of ids, and
+// keeps it for the repositories that are found before the next check.
+func (s *Service) stop(ids []string, p *Problem) {
+	s.setProblem(ids, p)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stopped = p
 }
 
 // checkRepo reads repository id and, only once its last page is read, swaps

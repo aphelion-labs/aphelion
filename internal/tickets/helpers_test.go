@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -356,6 +355,9 @@ type harness struct {
 	origins map[string]string // folder → origin address
 	lookups []string          // folders looked up
 	tries   int               // requests handed to the transport, answered or not
+	// onLookup, when set, is called for each folder looked up, without a
+	// lock; its error is the lookup's error.
+	onLookup func(ctx context.Context, dir string) error
 }
 
 // countingTransport counts the requests it is handed.
@@ -388,14 +390,17 @@ func newHarness(t *testing.T) *harness {
 			defer h.mu.Unlock()
 			return h.token
 		},
-		Origin: func(_ context.Context, dir string) (string, error) {
+		Origin: func(ctx context.Context, dir string) (string, error) {
 			h.mu.Lock()
-			defer h.mu.Unlock()
 			h.lookups = append(h.lookups, dir)
-			if a, ok := h.origins[dir]; ok {
-				return a, nil
+			addr, hook := h.origins[dir], h.onLookup
+			h.mu.Unlock()
+			if hook != nil {
+				if err := hook(ctx, dir); err != nil {
+					return "", err
+				}
 			}
-			return "", errors.New("no origin")
+			return addr, nil
 		},
 		Clock: h.clk,
 	})
@@ -412,6 +417,12 @@ func (h *harness) setOrigin(dir, addr string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.origins[dir] = addr
+}
+
+func (h *harness) setOnLookup(f func(ctx context.Context, dir string) error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.onLookup = f
 }
 
 func (h *harness) lookedUp() []string {

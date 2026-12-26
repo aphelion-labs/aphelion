@@ -51,7 +51,8 @@ type Options struct {
 	// Token returns gh's token for github.com, or "" when there is none. It
 	// is called at each check; nil means go-gh's auth.TokenForHost.
 	Token func() string
-	// Origin returns the address of the git remote origin of a folder; nil
+	// Origin returns the address of the git remote origin of a folder, ""
+	// when it has none, and an error when that could not be found out; nil
 	// means running git.
 	Origin func(ctx context.Context, dir string) (string, error)
 	// Clock tells the time and runs timers; nil means the system clock.
@@ -78,6 +79,7 @@ type Service struct {
 	folders     map[string]string     // folder → repository id, "" for none, as last looked up
 	repos       map[string]*repoState // held repositories, by id
 	pauseUntil  time.Time             // no request before this time (requirement "Checks pause on a rate limit")
+	stopped     *Problem              // what ended the last check for every repository, or nil
 	run         *run                  // the check in progress, or nil
 	waiters     int                   // fetches that wait for run
 	followers   map[*follower]bool
@@ -100,7 +102,8 @@ type repoState struct {
 type run struct {
 	done      chan struct{} // closed when the check has ended
 	cancel    context.CancelFunc
-	cancelled bool // nobody wanted it any more
+	cancelled bool   // nobody wanted it any more
+	answer    Answer // set before done is closed
 }
 
 // follower is one client that follows.
@@ -187,9 +190,10 @@ func (s *Service) Fetch(ctx context.Context) (Answer, error) {
 		}
 		if r == nil {
 			if s.pausedLocked() {
+				s.lookUpUnseenLocked(ctx)
 				a := s.answerLocked()
 				s.mu.Unlock()
-				return a, nil
+				return a, ctx.Err()
 			}
 			r = s.startLocked()
 		}
@@ -206,12 +210,11 @@ func (s *Service) Fetch(ctx context.Context) (Answer, error) {
 		s.mu.Lock()
 		s.waiters--
 		s.cancelUnwantedLocked()
-		a := s.answerLocked()
 		s.mu.Unlock()
 		if err != nil {
 			return Answer{}, err
 		}
-		return a, nil
+		return r.answer, nil
 	}
 }
 
@@ -230,7 +233,7 @@ func (s *Service) Follow(ctx context.Context) <-chan Answer {
 			close(f.ch)
 			return
 		}
-		s.addFollower(f)
+		s.addFollower(ctx, f)
 		<-ctx.Done()
 		s.removeFollower(f)
 	}()
@@ -246,7 +249,7 @@ func (s *Service) waitSessions(ctx context.Context) error {
 	}
 }
 
-func (s *Service) addFollower(f *follower) {
+func (s *Service) addFollower(ctx context.Context, f *follower) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.followers[f] = true
@@ -256,11 +259,12 @@ func (s *Service) addFollower(f *follower) {
 	case s.run != nil:
 		// It joins the check; finish makes it ready.
 	case s.pausedLocked():
-		f.ready = true
-		s.publishLocked()
 		if s.timer == nil {
 			s.armLocked(s.pauseUntil)
 		}
+		s.lookUpUnseenLocked(ctx)
+		f.ready = true
+		s.publishLocked()
 	default:
 		s.startLocked()
 	}
@@ -282,6 +286,7 @@ func (s *Service) removeFollower(f *follower) {
 func (s *Service) startLocked() *run {
 	s.stopTimerLocked()
 	s.again = false
+	s.stopped = nil
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &run{done: make(chan struct{}), cancel: cancel}
 	s.run = r
@@ -298,16 +303,19 @@ func (s *Service) cancelUnwantedLocked() {
 	}
 }
 
-// finish ends check r: it starts the next check or arms the timer, wakes
-// the fetches and sends followers the answer. The timer is armed before
-// anybody is woken, so that what a client sees has already happened.
-func (s *Service) finish(r *run) {
+// finish ends check r: it looks up the folders of sessions that appeared
+// during the check, starts the next check or arms the timer, wakes the
+// fetches and sends followers the answer. The timer is armed before anybody
+// is woken, so that what a client sees has already happened.
+func (s *Service) finish(ctx context.Context, r *run) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.lookUpUnseenLocked(ctx)
 	r.cancel()
 	s.run = nil
 	s.pruneLocked()
-	if len(s.followers) > 0 && s.again && !s.pausedLocked() {
+	r.answer = s.answerLocked()
+	if len(s.followers) > 0 && (s.again || s.unheldLocked()) && !s.pausedLocked() {
 		s.startLocked()
 	} else {
 		for f := range s.followers {
@@ -367,16 +375,7 @@ func (s *Service) rejoin() {
 	defer s.mu.Unlock()
 	for s.dirty {
 		s.dirty = false
-		var unseen []string
-		for _, ss := range s.sessions {
-			if _, seen := s.folders[ss.CWD]; !seen && !slices.Contains(unseen, ss.CWD) {
-				unseen = append(unseen, ss.CWD)
-			}
-		}
-		s.mu.Unlock()
-		found := s.lookup(context.Background(), unseen)
-		s.mu.Lock()
-		maps.Copy(s.folders, found)
+		s.lookUpUnseenLocked(context.Background())
 	}
 	s.rejoining = false
 	if len(s.followers) == 0 {
@@ -384,8 +383,7 @@ func (s *Service) rejoin() {
 	}
 	if s.unheldLocked() {
 		if s.run != nil {
-			s.again = true
-			return
+			return // finish checks again if this run does not cover it
 		}
 		if !s.pausedLocked() {
 			s.startLocked()
@@ -407,13 +405,39 @@ func (s *Service) unheldLocked() bool {
 	return false
 }
 
-// lookup returns the repository id of each folder, "" for none.
+// lookUpUnseenLocked looks up the folders of the session list that were not
+// looked up before, so that an answer built next leaves out no session. It
+// runs only git, and releases the lock meanwhile; it ends when the list,
+// which may have changed, holds no folder it has not tried, or with ctx.
+func (s *Service) lookUpUnseenLocked(ctx context.Context) {
+	tried := map[string]bool{}
+	for ctx.Err() == nil {
+		var unseen []string
+		for _, ss := range s.sessions {
+			if _, seen := s.folders[ss.CWD]; !seen && !tried[ss.CWD] {
+				tried[ss.CWD] = true
+				unseen = append(unseen, ss.CWD)
+			}
+		}
+		if len(unseen) == 0 {
+			return
+		}
+		s.mu.Unlock()
+		found := s.lookup(ctx, unseen)
+		s.mu.Lock()
+		maps.Copy(s.folders, found)
+	}
+}
+
+// lookup returns the repository id of each folder, "" for none. It leaves
+// out a folder whose lookup failed, as when ctx ended: nothing was learned
+// about it.
 func (s *Service) lookup(ctx context.Context, dirs []string) map[string]string {
 	found := make(map[string]string, len(dirs))
 	for _, d := range dirs {
-		found[d] = ""
 		if d == "" {
-			continue // git -C "" would read the daemon's own folder
+			found[d] = "" // git -C "" would read the daemon's own folder
+			continue
 		}
 		if addr, err := s.origin(ctx, d); err == nil {
 			found[d] = repoOf(addr)
@@ -435,29 +459,31 @@ func (s *Service) liveLocked() map[string][]Session {
 
 // pruneLocked drops the folders of sessions that are gone, and the entries
 // and pages of repositories in which no session is left (requirement "The
-// repositories are those of the sessions").
+// repositories are those of the sessions"). It drops no repository while the
+// folder of a session is not looked up, since that may be in any of them.
 func (s *Service) pruneLocked() {
 	cwds := map[string]bool{}
 	for _, ss := range s.sessions {
 		cwds[ss.CWD] = true
 	}
 	maps.DeleteFunc(s.folders, func(dir, _ string) bool { return !cwds[dir] })
+	if len(s.folders) < len(cwds) {
+		return
+	}
 	live := s.liveLocked()
 	maps.DeleteFunc(s.repos, func(id string, _ *repoState) bool { return live[id] == nil })
 }
 
-// answerLocked joins the held repositories that a session is in with the
-// sessions.
+// answerLocked joins the repositories that a session is in with the
+// sessions. One that is not held was found since the last check began; it has
+// no entries, and the problem that ended that check, such as a pause.
 func (s *Service) answerLocked() Answer {
 	live := s.liveLocked()
-	var ids []string
-	for id := range s.repos {
-		if live[id] != nil {
-			ids = append(ids, id)
-		}
+	repos := make(map[string]*repoState, len(live))
+	for id := range live {
+		repos[id] = cmp.Or(s.repos[id], &repoState{problem: s.stopped})
 	}
-	slices.Sort(ids)
-	return join(ids, s.repos, live)
+	return join(slices.Sorted(maps.Keys(repos)), repos, live)
 }
 
 // publishLocked sends the answer to every ready follower that was not sent
