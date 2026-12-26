@@ -34,7 +34,11 @@ const pair = 2
 // reindex writes the row of the node key in nodes_fts again, from what is
 // stored now, and adds its words to the words of its repository. A write
 // calls it for its node and each new thing, link and tag when they add a
-// name or a tag.
+// name or a tag, and Moved when a name joins or leaves the node's project.
+//
+// The name of a thing of another repository is in the row, but its words are
+// not added: the thing's own row did that in its repository, so that they
+// count for as long as the two are in one project.
 func reindex(ctx context.Context, tx *sql.Tx, key int64) error {
 	var title, body string
 	var repo int64
@@ -42,20 +46,23 @@ func reindex(ctx context.Context, tx *sql.Tx, key int64) error {
 		Scan(&title, &body, &repo); err != nil {
 		return err
 	}
-	tags, names, err := tagsAndNames(ctx, tx, key)
+	tags, err := column(ctx, tx, "SELECT tag FROM tags WHERE node_id = ? ORDER BY rowid", key)
+	if err != nil {
+		return err
+	}
+	names, own, err := namesOf(ctx, tx, key)
 	if err != nil {
 		return err
 	}
 	tagText := strings.Join(tags, " ")
-	hidden := hiddenText(title, body, tags, names)
 	if _, err := tx.ExecContext(ctx, "DELETE FROM nodes_fts WHERE rowid = ?", key); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO nodes_fts (rowid, title, body, tags, hidden) VALUES (?, ?, ?, ?, ?)",
-		key, title, body, tagText, hidden); err != nil {
+		key, title, body, tagText, hiddenText(title, body, tags, names)); err != nil {
 		return err
 	}
-	words, err := fold(ctx, tx, strings.Join([]string{title, body, tagText, hidden}, "\n"))
+	words, err := fold(ctx, tx, strings.Join([]string{title, body, tagText, hiddenText(title, body, tags, own)}, "\n"))
 	if err != nil {
 		return err
 	}
@@ -68,15 +75,51 @@ func reindex(ctx context.Context, tx *sql.Tx, key int64) error {
 	return nil
 }
 
-// tagsAndNames returns the tags of the node key as they are stored, and the
-// names of the things it is about, in the order they were added.
-func tagsAndNames(ctx context.Context, tx *sql.Tx, key int64) (tags, names []string, err error) {
-	if tags, err = column(ctx, tx, "SELECT tag FROM tags WHERE node_id = ? ORDER BY rowid", key); err != nil {
+// namesOf returns the names of the things of its project that the node key is
+// about, in the order they were added, and which of them belong to the node's
+// own repository.
+func namesOf(ctx context.Context, tx *sql.Tx, key int64) (names, own []string, err error) {
+	rows, err := tx.QueryContext(ctx, `SELECT t.title, t.repository_id = s.repository_id
+		FROM links l JOIN nodes s ON s.id = l.src JOIN repositories sr ON sr.id = s.repository_id
+		JOIN nodes t ON t.id = l.dst JOIN repositories tr ON tr.id = t.repository_id
+		WHERE l.src = ? AND l.label = ? AND t.label = ? AND tr.project = sr.project ORDER BY l.id`, key, About, Thing)
+	if err != nil {
 		return nil, nil, err
 	}
-	names, err = column(ctx, tx, `SELECT t.title FROM links l JOIN nodes t ON t.id = l.dst
-		WHERE l.src = ? AND l.label = ? AND t.label = ? ORDER BY l.id`, key, About, Thing)
-	return tags, names, err
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var name string
+		var isOwn bool
+		if err := rows.Scan(&name, &isOwn); err != nil {
+			return nil, nil, err
+		}
+		names = append(names, name)
+		if isOwn {
+			own = append(own, name)
+		}
+	}
+	return names, own, rows.Err()
+}
+
+// Moved indexes the nodes again whose about links lead from the repository
+// repo to a thing of another one, or from another one to a thing of it. It
+// runs in the transaction in which repo joined or left a project, so that a
+// node is found by the names of its things exactly while they are in one
+// project with it (requirement "A link that leads out of the project is not
+// shown").
+func Moved(ctx context.Context, tx *sql.Tx, repo int64) error {
+	keys, err := keyColumn(ctx, tx, `SELECT DISTINCT l.src FROM links l JOIN nodes s ON s.id = l.src JOIN nodes t ON t.id = l.dst
+		WHERE l.label = ? AND s.repository_id != t.repository_id AND (s.repository_id = ? OR t.repository_id = ?)`,
+		About, repo, repo)
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if err := reindex(ctx, tx, key); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // column returns the one column of the rows of the query q.

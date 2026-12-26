@@ -88,7 +88,11 @@ func similarNodes(ctx context.Context, tx *sql.Tx, sc scope, want similarTo) ([]
 	if err := tx.QueryRowContext(ctx, "SELECT title, body FROM nodes WHERE id = ?", want.node).Scan(&title, &body); err != nil {
 		return nil, err
 	}
-	tags, names, err := tagsAndNames(ctx, tx, want.node)
+	tags, err := column(ctx, tx, "SELECT tag FROM tags WHERE node_id = ? ORDER BY rowid", want.node)
+	if err != nil {
+		return nil, err
+	}
+	names, _, err := namesOf(ctx, tx, want.node)
 	if err != nil {
 		return nil, err
 	}

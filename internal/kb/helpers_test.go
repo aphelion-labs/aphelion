@@ -151,7 +151,7 @@ func (s *shop) join(t *testing.T, folder, name, as string) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	project.HandleJoin(s.hub).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/projects/join", strings.NewReader(string(body))))
+	project.HandleJoin(s.hub, Moved).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/projects/join", strings.NewReader(string(body))))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("join %s %s: %d %s", folder, name, rec.Code, rec.Body)
 	}
@@ -165,7 +165,7 @@ func (s *shop) leave(t *testing.T, folder string) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	project.HandleLeave(s.hub).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/projects/leave", strings.NewReader(string(body))))
+	project.HandleLeave(s.hub, Moved).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/projects/leave", strings.NewReader(string(body))))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("leave %s: %d %s", folder, rec.Code, rec.Body)
 	}

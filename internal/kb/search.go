@@ -607,11 +607,13 @@ func (s *search) onlyCommon() bool {
 }
 
 // nearFull reports whether a node that at most one filter leaves out holds
-// all the words of a phrasing.
+// all the words of a phrasing. A thing counts only if the call asks for
+// things: the notes about it hold its name too, and one without a note, whose
+// notes left the project with their repository, helps nobody.
 func (s *search) nearFull() bool {
 	for _, l := range s.lists {
 		for k := range l.full {
-			if len(s.misses[k]) <= 1 {
+			if len(s.misses[k]) <= 1 && (s.facts[k].label != Thing || slices.Contains(s.in.labels, Thing)) {
 				return true
 			}
 		}

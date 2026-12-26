@@ -257,4 +257,98 @@ func TestReplacedByANodeThatLeftInSearch(t *testing.T) {
 	}
 }
 
+// Requirement "A link that leads out of the project is not shown", scenario
+// "Name of a thing that left": the names, words and numbers that two
+// repositories shared are gone from every answer to either when one leaves,
+// and are back when they are in one project again.
+func TestNothingOfTheOtherRepositoryStays(t *testing.T) {
+	s := newShop(t, true)
+	s.join(t, s.web, "shop", "")
+	s.join(t, s.api, "shop", "")
+	web := s.write(t, WriteRequest{
+		Folder: s.web, Title: "the button waits for an answer", Tags: []string{"ui"},
+		Files: []string{"src/button.ts", "../shop-api/src/ledgerExport.go"},
+	})
+	api := s.write(t, WriteRequest{
+		Folder: s.api, Title: "answers are cached for a minute", Tags: []string{"cache"},
+		Files: []string{"src/cache.ts", "../shop-web/src/spinnerWheel.css"},
+	})
+	// Added later, by an id and by a name.
+	invoice := things(s.write(t, WriteRequest{Folder: s.api, Title: "numbers have no gaps", About: []string{"invoiceNumber"}}))[0].ID
+	s.link(t, LinkRequest{Folder: s.web, From: web.Node.ID, Label: About, To: invoice})
+
+	// Each word is only in the name of a thing of the other repository: whole,
+	// as a beginning, as a slip and as a part of a name.
+	foreign := map[string][]string{
+		s.web: {"ledgerExport.go", "ledger", "ledg", "legder", "xledger_export", "invoiceNumber", "invoi"},
+		s.api: {"spinnerWheel.css", "spinner", "spin", "spiner", "xspinner_wheel"},
+	}
+	notes := map[string]string{s.web: web.Node.ID, s.api: api.Node.ID}
+	together := func(when string) {
+		t.Helper()
+		for folder, words := range foreign {
+			for _, w := range words {
+				res := s.search(t, SearchRequest{Folder: folder, Q: []string{w}})
+				if !slices.ContainsFunc(res.Results, func(r Result) bool { return r.ID == notes[folder] }) {
+					t.Errorf("%s, %s finds %q in %s, want %s", when, w, titles(res.Results), filepath.Base(folder), notes[folder])
+				}
+			}
+		}
+	}
+	apart := func(when string) {
+		t.Helper()
+		for folder, words := range foreign {
+			for _, w := range words {
+				res := s.search(t, SearchRequest{Folder: folder, Q: []string{w}, View: ViewHistory, Labels: []string{Decision, Note}})
+				if res.Matches != 0 || explained(res)[0] != w+"=none" {
+					t.Errorf("%s, %s finds %q in %s as %q", when, w, titles(res.Results), filepath.Base(folder), explained(res))
+				}
+				if len(res.Next) != 1 || !strings.Contains(res.Next[0], "No note holds all the words") {
+					t.Errorf("%s, %s in %s: next %q", when, w, filepath.Base(folder), res.Next)
+				}
+			}
+		}
+	}
+	// A thing that only a note of the other repository was about says nothing
+	// alone, so the answer says what to try next.
+	alone := func(when string) {
+		t.Helper()
+		for folder, w := range map[string]string{s.api: "ledger", s.web: "spinner"} {
+			res := s.search(t, SearchRequest{Folder: folder, Q: []string{w}})
+			if len(res.Results) != 0 || len(res.Next) != 1 || !strings.Contains(res.Next[0], "No note holds all the words") {
+				t.Errorf("%s, %s in %s: %q, next %q", when, w, filepath.Base(folder), titles(res.Results), res.Next)
+			}
+		}
+	}
+	together("in one project")
+	before := s.knowledge(t)
+	s.leave(t, s.api)
+	s.unchanged(t, before, "leaving")
+	apart("after leaving")
+	alone("after leaving")
+	// A tag or a link that is added now does not bring the names back.
+	for folder, id := range notes {
+		s.kbTag(t, TagRequest{Folder: folder, Node: id, Tags: []string{"later"}})
+		s.link(t, LinkRequest{Folder: folder, From: id, Label: About, Name: "something else"})
+	}
+	apart("after a tag and a link")
+	// Another write there lists nothing of the other repository.
+	for folder, w := range map[string][]string{s.web: {"ledgerExport invoiceNumber", "caches"}, s.api: {"spinnerWheel", "uis"}} {
+		res := s.write(t, WriteRequest{Folder: folder, Title: w[0], About: strings.Fields(w[0]), Tags: w[1:]})
+		if len(res.Similar.Names)+len(res.Similar.Nodes)+len(res.Similar.Tags) != 0 {
+			t.Errorf("similar to %q in %s: %+v", w, filepath.Base(folder), res.Similar)
+		}
+		if _, err := s.kb.Retract(context.Background(), RetractRequest{Folder: folder, Caller: claude, Node: res.Node.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.join(t, s.api, "shop", "")
+	together("joined again")
+	// The other one leaves, and joins a project of a third name with the first.
+	s.leave(t, s.web)
+	s.join(t, s.web, "store", "")
+	s.join(t, s.api, "store", "")
+	together("in another project")
+}
+
 func gone(b *SupersededBy) bool { return b != nil && b.Node == nil && b.Note == goneNote && b.At != "" }

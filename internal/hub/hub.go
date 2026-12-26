@@ -97,8 +97,8 @@ func (h *Hub) Handler() http.Handler {
 	mux.HandleFunc("GET /sessions/watch", h.watch)
 	mux.HandleFunc("GET /tickets", h.fetchTickets)
 	mux.HandleFunc("GET /tickets/watch", h.watchTickets)
-	mux.Handle("POST /projects/join", project.HandleJoin(h.db))
-	mux.Handle("POST /projects/leave", project.HandleLeave(h.db))
+	mux.Handle("POST /projects/join", project.HandleJoin(h.db, kb.Moved))
+	mux.Handle("POST /projects/leave", project.HandleLeave(h.db, kb.Moved))
 	mux.Handle("/kb/", h.kb.Handler())
 	return mux
 }

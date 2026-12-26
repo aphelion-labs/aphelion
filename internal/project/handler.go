@@ -18,17 +18,22 @@ type Request struct {
 	As      string `json:"as"`
 }
 
+// Moved is called in the transaction in which the repository with the row
+// repo joined or left a project, so that what is stored about several
+// repositories follows, or the repository stays where it was.
+type Moved func(ctx context.Context, tx *sql.Tx, repo int64) error
+
 // HandleJoin serves POST /projects/join with db.
-func HandleJoin(db *hubdb.DB) http.Handler {
+func HandleJoin(db *hubdb.DB, moved Moved) http.Handler {
 	return handle(db, func(ctx context.Context, sqlDB *sql.DB, req Request) (any, error) {
-		return join(ctx, sqlDB, req.Folder, req.Project, req.As)
+		return join(ctx, sqlDB, req.Folder, req.Project, req.As, moved)
 	})
 }
 
 // HandleLeave serves POST /projects/leave with db.
-func HandleLeave(db *hubdb.DB) http.Handler {
+func HandleLeave(db *hubdb.DB, moved Moved) http.Handler {
 	return handle(db, func(ctx context.Context, sqlDB *sql.DB, req Request) (any, error) {
-		return leave(ctx, sqlDB, req.Folder)
+		return leave(ctx, sqlDB, req.Folder, moved)
 	})
 }
 

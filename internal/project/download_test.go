@@ -415,13 +415,13 @@ func TestDownloadStandsForItself(t *testing.T) {
 				others := func() []string {
 					return slices.DeleteFunc(rows(t, w.db), func(row string) bool { return strings.HasPrefix(row, x) })
 				}
-				if _, err := join(context.Background(), w.db, from, "evil", ""); err != nil {
+				if _, err := join(context.Background(), w.db, from, "evil", "", still); err != nil {
 					t.Fatal(err)
 				}
 				if after := others(); !reflect.DeepEqual(after, before) {
 					t.Errorf("join changed other repositories: %q, want %q", after, before)
 				}
-				if _, err := leave(context.Background(), w.db, from); err != nil {
+				if _, err := leave(context.Background(), w.db, from, still); err != nil {
 					t.Fatal(err)
 				}
 				if after := others(); !reflect.DeepEqual(after, before) {
