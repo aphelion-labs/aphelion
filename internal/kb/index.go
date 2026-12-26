@@ -159,7 +159,8 @@ func tokens(ctx context.Context, tx *sql.Tx, text string) (toks []string, err er
 
 // foldSlots is how many slots the hash table of an FTS5 table has at first.
 // It doubles when half of them are taken by different words, never shrinks,
-// and is walked for every row (fts5_hash.c in SQLite 3.53).
+// and is walked for every row (fts5_hash.c in SQLite 3.53; design.md of
+// change 3, D11, and its table of numbers).
 const foldSlots = 1024
 
 // fold makes text the one row of a temporary table and calls read with its

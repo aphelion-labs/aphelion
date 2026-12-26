@@ -65,6 +65,8 @@ Any agent may close a node, and the record says who did. Closing a node answers 
 
 Every node and link has two times: when it was true (`valid_from` and `valid_to`) and when the hub learned and unlearned it (`recorded_at` and `expired_at`). Times are UTC RFC 3339 to the second, and `""` is an open end. A write may set `valid_from`, for something that has been true for a while; the hub's clock sets the rest. A search shows what is valid now, or what was valid at a time you name, or everything.
 
+A replacement can also start later: a write may set `valid_from` in the future, for a rule that changes next month. When such a node replaces an old one, the old one becomes `superseded` at once, but its `valid_to` is the start of the new one, so it stays in force until then (draft ADR 0045). Nothing has to run on that day: each search reads the stored times when it runs. A node has one planned replacement at a time. If that replacement is retracted before it starts, the old node is `active` again, with an empty `valid_to` and `expired_at`; the `replaces` link stays on the record with the time of the retract as its `expired_at`, and so does the retraction. A node that has not started cannot itself be replaced: to change a plan, retract the planned node, and then replace the old one by another. To have two future decisions in turn, write the second once the first has started. So of a decision and its replacements a search returns exactly one at every moment, unless somebody retracted the one that held.
+
 ## How a search finds words
 
 A search takes one or more phrasings of a question, one `q` each, and finds the decisions and notes of the project that hold their words, in the title, the body, the tags, or the names of the things they are about.
@@ -95,8 +97,8 @@ The hub serves these calls on its socket, `$XDG_RUNTIME_DIR/aphelion/hub.sock` (
 | `POST /kb/link` | `from`, `label` (else `related to`), and one of `to` (an id), `file` and `name` (only for `about`) | the link; the node it closed, for `replaces`; similar names, for a new thing |
 | `POST /kb/tag` | `node`, `tags` | every tag of the node with who added it; similar tags, for new ones |
 | `POST /kb/supersede` | `old`, `new` | the closed node, the `replaces` link, and the nodes that depend on it |
-| `POST /kb/retract` | `node` | the closed node, the retraction, and the nodes that depend on it |
-| `GET /kb/node` | one of `id`, `file` and `name` | the node with every field, who added each tag, and how it was closed |
+| `POST /kb/retract` | `node` | the closed node, the retraction, the nodes that depend on it, and the nodes it reopened |
+| `GET /kb/node` | one of `id`, `file` and `name` | the node with every field, who added each tag, how it was closed, and a replacement that has not started |
 | `GET /kb/neighbors` | as `/kb/node`, and `label` | every link at the node, each with the node at its other end |
 | `GET /kb/search` | `q` (one for each phrasing), `view` (`current`, the default, `as_of` with `at`, or `history`), `label` (several; else `decision` and `note`), `repository`, `file` or `name`, `count`, `start` | the results, how each word was found, what the view hid, and what to try next |
 
@@ -105,6 +107,11 @@ Every call takes `folder`, the absolute path of the folder it is made for: it wo
 The hub fills in the rest of the provenance itself: the machine, the repository, and the branch and commit of the folder's own git directory, which it reads without running git. Everything that a call stores carries them. A title and a body may hold any character, such as the output of a program. The hub answers names and text as they are stored; a program that prints them should clean them of terminal control characters first.
 
 A request may have up to 10 MB (10,485,760 bytes). Reading never waits for writing: a search answers while a large write goes on, and finds what was written before the search began. Writes wait for each other. A call whose client closes the connection stops, and stores nothing unless it had stored everything already.
+
+Two limits are known and accepted for now:
+
+- A write of the largest size, 10 MB, can make other writes wait for up to about a minute. Reading and searching do not wait for it.
+- One absurdly long word in a search keeps one processor busy for seconds, and that search cannot be stopped while it does. The searches of others are not slowed down.
 
 The examples run one after the other, from two repositories that have joined the project `shop` ([projects.md](projects.md)): `shop-api` and `shop-web`. The first answer is shown in full. The others leave out `provenance` and the four times, which every node, link, tag and retraction carries.
 
@@ -224,7 +231,7 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/an
 
 ### Get a node
 
-`GET /kb/node` returns one node of the project, whatever its status, with who added each tag, what superseded it (`superseded_by`) and its `retraction`. A thing can also be named by `file` or `name`, as in a write, but is never created by it.
+`GET /kb/node` returns one node of the project, whatever its status, with who added each tag, what superseded it (`superseded_by`) and its `retraction`. A thing can also be named by `file` or `name`, as in a write, but is never created by it. A node with a replacement that has not started also has `replacement` and `notice`, and that replacement has `replaces` and `notice`, as in a search ([Supersede](#supersede)).
 
 ```sh
 curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/node --data-urlencode 'folder=/home/ana/code/shop-web' --data-urlencode 'id=dec-1'
@@ -241,7 +248,7 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/node --
 
 ### Neighbors
 
-`GET /kb/neighbors` lists every link at a node, in both directions, each with the node at its other end; `label` keeps only the links with that label.
+`GET /kb/neighbors` lists every link at a node, in both directions, each with the node at its other end; `label` keeps only the links with that label. The times of a `replaces` link say what became of the replacement: its `valid_from` is when the new node takes over, so a time that lies ahead is a plan, and an `expired_at` is when that plan was retracted, so it never happened.
 
 ```sh
 curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/neighbors --data-urlencode 'folder=/home/ana/code/shop-web' --data-urlencode 'id=dec-1'
@@ -292,7 +299,7 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/search 
 }
 ```
 
-A word that no note holds is `"found": "none"`, and a common word `"found": "common"`. When there are more results than the answer holds, it also has `next_start`, the place to ask for with `start`. When a filter left out matches, `next` says how many and in which repositories. `things` names the things that `file` or `name` stood for.
+A word that no note holds is `"found": "none"`, and a common word `"found": "common"`. When there are more results than the answer holds, it also has `next_start`, the place to ask for with `start`. When a filter left out matches, `next` says how many and in which repositories. `things` names the things that `file` or `name` stood for. A node whose replacement has not started carries `replacement`, that replacement carries `replaces`, and the answer then starts with `notice` ([Supersede](#supersede)).
 
 ### Supersede
 
@@ -370,6 +377,18 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/search 
 
 The view `as_of` with `at`, a time in RFC 3339, shows what was valid then, as the hub knew it then.
 
+When the new decision starts later, as Adyen would on 1 March if `dec-7` had `"valid_from": "2027-03-01T00:00:00Z"`, a search until then returns the old decision and lists the new one under `hidden` as `not yet valid`; from 1 March on it returns the new one and hides the old one as `superseded`. `as_of` does the same for the time you name. Until the start, both carry the plan, in every view and in `GET /kb/node`:
+
+- The old decision has `replacement`: the node that replaces it, as `{"id", "label", "title", "repository", "status"}` under `node`, and `from`, when that node starts. If that node's repository has left the project, `replacement` holds only `from` and a `note` that the node is no longer in the project.
+- The new decision has `replaces`: the same for each node it replaces from a later time.
+- The answer starts with `notice`, one line for each such pair, written by the hub and never stored:
+
+  `dec-1 "Card payments go through Stripe Checkout" is replaced by dec-7 "Card payments go through Adyen" on 2027-03-01. Until then dec-1 holds, so do not build dec-7 early. If what you make is still used on or after 2027-03-01, make it right for dec-7 as well, and tell your user about the change.`
+
+  A title in it stands between quotes, with every quote, backslash, line break and character that a reader cannot see written as an escape such as `\"`, `\n` or `\u200b`, so a title can neither end the line nor hide text in it. Letters of any language and emoji stay as they are; a selector or joiner inside an emoji stands beside it as its escape, such as `\ufe0f`. The time is the date alone when it is midnight UTC.
+
+After the start, and for a replacement whose `valid_from` was already past, none of the three is there. While the old decision waits for its replacement it is `superseded`, so it can be neither superseded again nor retracted: the 409 names the planned replacement and when it starts, and says to retract that one first. The planned replacement cannot be superseded before it starts: the 409 says to retract it, which leaves the old decision in force, and then to replace the old decision. A node that is not `active` cannot replace another one either.
+
 ### Retract
 
 A note that was wrong is retracted. The answer records who retracted it:
@@ -390,6 +409,8 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/an
 }
 ```
 
+A node that is retracted before its `valid_from` never held, so each node it was to replace is `active` again, and the answer lists them under `reopened`. Retracting a node after its start changes no other node: a wrong replacement is then fixed by a new decision.
+
 ### Errors
 
 A refused call stores nothing and answers `{"error": "..."}` with a status:
@@ -398,7 +419,7 @@ A refused call stores nothing and answers `{"error": "..."}` with a status:
 |---|---|
 | 400 | invalid input, such as a body that is not JSON, a missing title, folder, agent or session, a label that is not on the list, or a name that is not valid UTF-8 |
 | 404 | a node that does not exist, or is in another project |
-| 409 | a conflict with what is stored, such as a link that exists already or a node that is closed already |
+| 409 | a conflict with what is stored, such as a link that exists already, a node that is closed already, a closed node as the replacement, a second replacement while one has not started, or the replacement of a node that has not started |
 | 413 | a request of more than 10 MB |
 | 503 | the daemon cannot use its database; the error is its message ([daemon.md](daemon.md#the-database)), which says that knowledge is off and what to do, followed by `Nothing was read or saved. Tell your user.` |
 

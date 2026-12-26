@@ -247,12 +247,14 @@ func insertNode(ctx context.Context, tx *sql.Tx, st stamp, repo int64, label, ti
 	return res.LastInsertId()
 }
 
-// insertLink stores the link src label dst with the provenance of st. Its
-// valid_from is its recorded_at, and both ends stay open (D6).
-func insertLink(ctx context.Context, tx *sql.Tx, st stamp, src int64, label string, dst int64) error {
+// insertLink stores the link src label dst with the provenance of st. It holds
+// from validFrom on: the time of the call, but for a replaces link the
+// valid_to of dst, when src takes over. Both ends are open (design.md of
+// change 3, D6, and of change 106, D11).
+func insertLink(ctx context.Context, tx *sql.Tx, st stamp, src int64, label string, dst int64, validFrom string) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO links (src, label, dst, valid_from, recorded_at, repository_id,
 		agent, session, machine, branch, commit_sha, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		src, label, dst, st.at, st.at, st.repo, st.agent, st.session, st.machine, st.branch, st.commit, st.source)
+		src, label, dst, validFrom, st.at, st.repo, st.agent, st.session, st.machine, st.branch, st.commit, st.source)
 	return err
 }
 

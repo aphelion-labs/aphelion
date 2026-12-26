@@ -174,7 +174,7 @@ While the hub is on, the daemon keeps the data that must outlive it in one SQLit
 At start the daemon checks the file before it writes anything to it, then brings its schema up to date. If the file cannot be used, the daemon still starts and serves the sessions and the tickets: only the knowledge and project calls are off, until the daemon starts again. The daemon says so on stderr at start, and every knowledge and project call answers 503 with the same message followed by `Nothing was read or saved. Tell your user.`, which `aphelion project` prints. For example:
 
 ```
-KNOWLEDGE AND PROJECTS ARE OFF. The database /home/ana/.local/share/aphelion/hub.db was written by a newer aphelion (schema 3, this one knows up to 2). Notes can neither be saved nor searched, and repositories can neither join nor leave a project. Update aphelion, or move the file away to start with an empty one, then restart the daemon. The data in the file was not changed.
+KNOWLEDGE AND PROJECTS ARE OFF. The database /home/ana/.local/share/aphelion/hub.db was written by a newer aphelion (schema 4, this one knows up to 3). Notes can neither be saved nor searched, and repositories can neither join nor leave a project. Update aphelion, or move the file away to start with an empty one, then restart the daemon. The data in the file was not changed.
 ```
 
 The message names the file, the reason and what to do:
