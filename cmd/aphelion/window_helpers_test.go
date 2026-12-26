@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -105,7 +106,15 @@ func newWindowEnv(t *testing.T) *windowEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	t.Cleanup(func() {
+		// Runs last of the test's cleanups, after its tmux servers ended:
+		// the process with a Neovim's buffers, which its TUI started, can
+		// outlive the server (window.Server.Close says why).
+		for _, pid := range running(t, base) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+		_ = os.RemoveAll(base)
+	})
 	e := &windowEnv{
 		base: base, home: filepath.Join(base, "home"), runtime: filepath.Join(base, "run"), bin: filepath.Join(base, "bin"),
 	}
