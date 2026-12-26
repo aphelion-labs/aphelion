@@ -52,10 +52,10 @@ func DefaultDir() (string, error) {
 // Source lists the Claude Code sessions of this machine. It implements
 // session.Source and session.HookReceiver.
 type Source struct {
-	claude  fs.FS  // the Claude Code directory, read only
-	dir     string // the same directory on disk, for raw paths and WatchPaths
-	proc    fs.FS  // /proc, for liveness
-	hookDir string // aphelion's hook log directory
+	claude fs.FS    // the Claude Code directory, read only
+	dir    string   // the same directory on disk, for raw paths and WatchPaths
+	proc   fs.FS    // /proc, for liveness
+	hooks  *os.Root // aphelion's hook log directory, opened by PrepareHookDir
 
 	logf func(format string, args ...any) // read errors that skip only some sessions
 
@@ -74,11 +74,11 @@ var (
 
 // NewSource returns a Source that reads the Claude Code directory through
 // claude, which is dir on disk (normally os.DirFS(DefaultDir())), checks
-// liveness through proc (normally ProcFS()) and keeps hook logs in hookDir
-// (normally DefaultHookDir()). It never writes under dir.
-func NewSource(claude fs.FS, dir string, proc fs.FS, hookDir string) *Source {
+// liveness through proc (normally ProcFS()) and keeps hook logs in hooks
+// (normally from PrepareHookDir(DefaultHookDir())). It never writes under dir.
+func NewSource(claude fs.FS, dir string, proc fs.FS, hooks *os.Root) *Source {
 	return &Source{
-		claude: claude, dir: dir, proc: proc, hookDir: hookDir, logf: log.Printf,
+		claude: claude, dir: dir, proc: proc, hooks: hooks, logf: log.Printf,
 		transcripts: map[string]*transcript{}, seenLive: map[string]registryEntry{},
 	}
 }
@@ -87,7 +87,7 @@ func NewSource(claude fs.FS, dir string, proc fs.FS, hookDir string) *Source {
 func (s *Source) Agent() string { return agentName }
 
 // HookHandler receives Claude Code http hooks into the hook log (ADR 0014).
-func (s *Source) HookHandler() http.Handler { return hookHandler{dir: s.hookDir} }
+func (s *Source) HookHandler() http.Handler { return hookHandler{hooks: s.hooks} }
 
 // WatchPaths returns the directories whose changes call for a new snapshot,
 // as of the last snapshot: the registry, the projects folder and each project
@@ -104,7 +104,7 @@ func (s *Source) WatchPaths() []string {
 
 // baseWatch lists the directories watched whatever the sessions are.
 func (s *Source) baseWatch() []string {
-	return []string{s.osPath(sessionsDir), s.osPath(projectsDir), s.hookDir}
+	return []string{s.osPath(sessionsDir), s.osPath(projectsDir), s.hooks.Name()}
 }
 
 // Snapshot lists every session with a live registry entry, and as exited every
@@ -114,11 +114,16 @@ func (s *Source) baseWatch() []string {
 // time"). It fails if the registry or the projects cannot be read, because
 // the sessions behind them would look ended; a process or a project folder
 // that cannot be read is logged and changes only its own sessions
-// (requirement "Read errors do not end a session").
+// (requirement "Read errors do not end a session"). It also fails if the hook
+// log directory is no longer private (requirement "Hook logs go only through
+// the folder that was checked").
 func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	hooks := os.DirFS(s.hookDir)
+	if err := checkHookRoot(s.hooks); err != nil {
+		return nil, err
+	}
+	hooks := s.hooks.FS()
 	used := map[string]bool{}   // transcript paths read in this snapshot
 	listed := map[string]bool{} // session ids listed in this snapshot
 	notLive := map[string]registryEntry{}
@@ -177,11 +182,26 @@ func (s *Source) Snapshot(now time.Time) ([]session.Session, error) {
 		}
 		dir := path.Join(projectsDir, d.Name())
 		watch = append(watch, s.osPath(dir))
-		// A folder that cannot be read hides only its own sessions
-		// (requirement "Read errors do not end a session").
+		// A folder that cannot be read hides only its own sessions, except
+		// those it listed at the last snapshot: they stay listed by their
+		// transcripts as last read until the window passes, so that one that
+		// ended is not reported as ended again once the folder can be read
+		// (requirement "An unreadable project folder keeps its sessions").
 		files, err := readDir(s.claude, dir)
 		if err != nil {
 			s.logf("claude-code: %v", err)
+			for _, p := range slices.Sorted(maps.Keys(s.transcripts)) {
+				id, ok := strings.CutSuffix(path.Base(p), transcriptExt)
+				if path.Dir(p) != dir || !ok || listed[id] || unknown[id] {
+					continue
+				}
+				t := s.transcript(p)
+				if now.Sub(t.modTime) > exitedRetention {
+					continue
+				}
+				used[p], listed[id] = true, true
+				out = append(out, s.exited(id, t, notLive))
+			}
 		}
 		for _, f := range files {
 			id, ok := strings.CutSuffix(f.Name(), transcriptExt)

@@ -49,7 +49,7 @@ func TestGoldenFeed(t *testing.T) {
 		f.ModTime = written
 	}
 	proc := loadMapFS(t, testProcDir)
-	src := NewSource(claude, testDir, proc, testHookDir)
+	src := NewSource(claude, testDir, proc, testHooks(t))
 	d := feed.Differ{Machine: goldenMachine}
 
 	snap, err := src.Snapshot(now)

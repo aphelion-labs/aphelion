@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 )
@@ -28,9 +29,9 @@ type hookBody struct {
 const maxHookBody = 10 << 20
 
 // hookHandler receives Claude Code http hooks and appends one record per hook
-// to the session's hook log in dir (ADR 0014). The daemon mounts it at
+// to the session's hook log in hooks (ADR 0014). The daemon mounts it at
 // POST /hooks/claude-code.
-type hookHandler struct{ dir string }
+type hookHandler struct{ hooks *os.Root }
 
 // ServeHTTP answers a valid hook with an empty 2xx body, which Claude Code
 // reads as no decision, so a hook can never change what a session does. A
@@ -64,7 +65,7 @@ func (h hookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ReceivedAt: time.Now().UTC(), Event: in.HookEventName, SessionID: in.SessionID,
 		ToolName: in.ToolName, NotificationType: in.NotificationType,
 	}
-	if err := appendHookRecord(h.dir, rec); err != nil {
+	if err := appendHookRecord(h.hooks, rec); err != nil {
 		http.Error(w, "hook log: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

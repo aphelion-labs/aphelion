@@ -37,7 +37,7 @@ func TestHookHandlerRequiresJSON(t *testing.T) {
 		"multipart/form-data; boundary=x":   http.StatusUnsupportedMediaType,
 	} {
 		dir := t.TempDir()
-		if w := postHookAs(t, hookHandler{dir: dir}, contentType, body); w.Code != want {
+		if w := postHookAs(t, hookHandler{hooks: openHooks(t, dir)}, contentType, body); w.Code != want {
 			t.Errorf("Content-Type %q: answer %d, want %d", contentType, w.Code, want)
 		}
 		if n := len(readHookLog(os.DirFS(dir), "s1")); (n == 1) != (want == http.StatusOK) {
@@ -51,7 +51,7 @@ func TestHookHandlerRequiresJSON(t *testing.T) {
 // 2xx.
 func TestHookHandlerStoresNoInputOrPrompt(t *testing.T) {
 	dir := t.TempDir()
-	h := hookHandler{dir: dir}
+	h := hookHandler{hooks: openHooks(t, dir)}
 	const id = "5b0f2c1e-8a4d-4c6b-9e21-3f7a1d2c4b55"
 	for _, body := range []string{
 		`{"session_id":"` + id + `","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo SECRET-INPUT"},"cwd":"/home/dev/work","transcript_path":"/x.jsonl"}`,
@@ -80,7 +80,7 @@ func TestHookHandlerStoresNoInputOrPrompt(t *testing.T) {
 // TestHookHandlerPermissionRequest is the scenario "PermissionRequest hook".
 func TestHookHandlerPermissionRequest(t *testing.T) {
 	dir := t.TempDir()
-	w := postHook(t, hookHandler{dir: dir}, `{"session_id":"s1","hook_event_name":"PermissionRequest","tool_name":"Bash"}`)
+	w := postHook(t, hookHandler{hooks: openHooks(t, dir)}, `{"session_id":"s1","hook_event_name":"PermissionRequest","tool_name":"Bash"}`)
 	if w.Code != http.StatusOK || w.Body.Len() != 0 {
 		t.Errorf("answer %d %q", w.Code, w.Body.String())
 	}
@@ -103,7 +103,7 @@ func paddedHook(size int) string {
 // over the limit" and "Large body within the limit").
 func TestHookHandlerBodyLimit(t *testing.T) {
 	dir := t.TempDir()
-	h := hookHandler{dir: dir}
+	h := hookHandler{hooks: openHooks(t, dir)}
 	for _, body := range []string{
 		paddedHook(maxHookBody + 1),
 		`{"session_id":"s1","hook_event_name":"Stop"}` + strings.Repeat(" ", maxHookBody),
@@ -132,7 +132,7 @@ func TestHookHandlerLogNotWritable(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, hookLogName("s1")), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	h := hookHandler{dir: dir}
+	h := hookHandler{hooks: openHooks(t, dir)}
 	if w := postHook(t, h, `{"session_id":"s1","hook_event_name":"Stop"}`); w.Code != http.StatusInternalServerError {
 		t.Errorf("answer %d, want 500", w.Code)
 	}
@@ -147,7 +147,7 @@ func TestHookHandlerLogNotWritable(t *testing.T) {
 // TestHookHandlerRejectsMalformed is the scenario "Malformed hook body".
 func TestHookHandlerRejectsMalformed(t *testing.T) {
 	dir := t.TempDir()
-	h := hookHandler{dir: dir}
+	h := hookHandler{hooks: openHooks(t, dir)}
 	for _, body := range []string{
 		``,
 		`not json`,

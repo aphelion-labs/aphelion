@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"maps"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -35,13 +36,13 @@ func lastWritten(t *testing.T) session.Fact {
 // recordedSource returns a Source over the recorded inputs, with every file
 // of the Claude Code directory last written at testWritten, and that
 // directory so a test can change it.
-func recordedSource(t *testing.T, hookDir string) (*Source, fstest.MapFS) {
+func recordedSource(t *testing.T, hooks *os.Root) (*Source, fstest.MapFS) {
 	t.Helper()
 	m := loadMapFS(t, testClaudeDir)
 	for _, f := range m {
 		f.ModTime = at(t, testWritten)
 	}
-	return NewSource(m, testDir, loadMapFS(t, "testdata/proc"), hookDir), m
+	return NewSource(m, testDir, loadMapFS(t, "testdata/proc"), hooks), m
 }
 
 func snapshot(t *testing.T, s *Source, now string) map[string]session.Session {
@@ -92,7 +93,7 @@ var liveStatuses = map[string]string{
 // TestSnapshotWithinRetention lists the live sessions with their statuses,
 // and the crashed, reused-PID and unregistered sessions as exited.
 func TestSnapshotWithinRetention(t *testing.T) {
-	s, _ := recordedSource(t, testHookDir)
+	s, _ := recordedSource(t, testHooks(t))
 	got := snapshot(t, s, testWithin)
 	want := maps.Clone(liveStatuses)
 	want[idCrashed], want[idReused], want[idUnregistered] = session.StatusExited, session.StatusExited, session.StatusExited
@@ -131,7 +132,7 @@ func TestSnapshotWithinRetention(t *testing.T) {
 // TestSnapshotAfterRetention drops the exited sessions once the window has
 // passed.
 func TestSnapshotAfterRetention(t *testing.T) {
-	s, _ := recordedSource(t, testHookDir)
+	s, _ := recordedSource(t, testHooks(t))
 	if got := statuses(snapshot(t, s, testAfter)); !maps.Equal(got, liveStatuses) {
 		t.Errorf("statuses\n got %v\nwant %v", got, liveStatuses)
 	}
@@ -143,7 +144,7 @@ func TestSnapshotAfterRetention(t *testing.T) {
 // window passes it is dropped with no further event. An unregistered
 // session is reported once as ended.
 func TestSnapshotProcessExits(t *testing.T) {
-	s, m := recordedSource(t, testHookDir)
+	s, m := recordedSource(t, testHooks(t))
 	d := feed.Differ{Machine: "test"}
 	d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin))
 
@@ -190,9 +191,9 @@ func TestSnapshotReadErrorIsNoExit(t *testing.T) {
 		{name: "registry", claude: "sessions"},
 		{name: "one entry", claude: "sessions/4266.json"},
 		{name: "projects", claude: "projects"},
-		// A folder hides its own exited sessions (TestSnapshotSkipsBrokenProject),
-		// so this one holds only a live session's transcript.
 		{name: "one project", claude: "projects/-home-dev-work-perm-demo"},
+		// Item 2 of issue #94: its exited session is not ended again.
+		{name: "project of an exited session", claude: "projects/-home-dev-work-crashed"},
 		{name: "process", proc: "4266/stat"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -202,7 +203,7 @@ func TestSnapshotReadErrorIsNoExit(t *testing.T) {
 				f.ModTime = at(t, testWritten)
 			}
 			proc := &failFS{FS: loadMapFS(t, "testdata/proc"), err: err}
-			s := NewSource(claude, testDir, proc, testHookDir)
+			s := NewSource(claude, testDir, proc, testHooks(t))
 			d := feed.Differ{Machine: "test"}
 			d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin))
 
@@ -236,7 +237,7 @@ func unreadableProc(t *testing.T, s *Source) (*failFS, *[]string) {
 // stays unreadable stays live and is logged, and another session's changes
 // are still written.
 func TestSnapshotUnreadableProcess(t *testing.T) {
-	s, m := recordedSource(t, testHookDir)
+	s, m := recordedSource(t, testHooks(t))
 	proc, logged := unreadableProc(t, s)
 	d := feed.Differ{Machine: "test"}
 	d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin))
@@ -262,7 +263,7 @@ func TestSnapshotUnreadableProcess(t *testing.T) {
 // process never seen live": an entry whose stat cannot be read from the first
 // snapshot is not listed, not even as exited, until it can be read.
 func TestSnapshotUnreadableProcessNeverSeenLive(t *testing.T) {
-	s, _ := recordedSource(t, testHookDir)
+	s, _ := recordedSource(t, testHooks(t))
 	proc, _ := unreadableProc(t, s)
 	proc.broken = "4266/stat"
 	if got, ok := snapshot(t, s, testWithin)[idPerm]; ok {
@@ -278,7 +279,7 @@ func TestSnapshotUnreadableProcessNeverSeenLive(t *testing.T) {
 // only its own sessions.
 func TestSnapshotSkipsForbiddenProject(t *testing.T) {
 	claude := &failFS{FS: loadMapFS(t, testClaudeDir), broken: "projects/-home-dev-work-crashed", err: fs.ErrPermission}
-	s := NewSource(claude, testDir, loadMapFS(t, "testdata/proc"), testHookDir)
+	s := NewSource(claude, testDir, loadMapFS(t, "testdata/proc"), testHooks(t))
 	if got := statuses(snapshot(t, s, testAfter)); !maps.Equal(got, liveStatuses) {
 		t.Errorf("statuses\n got %v\nwant %v", got, liveStatuses)
 	}
@@ -288,7 +289,7 @@ func TestSnapshotSkipsForbiddenProject(t *testing.T) {
 // lasting read error": the folder hides only its own sessions, the others'
 // changes are written, and the error is logged.
 func TestSnapshotSkipsBrokenProject(t *testing.T) {
-	s, m := recordedSource(t, testHookDir)
+	s, m := recordedSource(t, testHooks(t))
 	const broken = "projects/-home-dev-work-crashed"
 	s.claude = &failFS{FS: m, broken: broken, err: errors.New("input/output error")}
 	var logged []string
@@ -310,11 +311,27 @@ func TestSnapshotSkipsBrokenProject(t *testing.T) {
 	}
 }
 
+// The scenario "Project folder unreadable for a moment": an exited session
+// whose folder cannot be read stays listed as it was until the window passes.
+func TestSnapshotUnreadableProjectKeepsExited(t *testing.T) {
+	s, m := recordedSource(t, testHooks(t))
+	before := snapshot(t, s, testWithin)[idCrashed]
+	s.claude = &failFS{FS: m, broken: "projects/-home-dev-work-crashed", err: errors.New("input/output error")}
+	s.logf = func(string, ...any) {}
+	got, ok := snapshot(t, s, testWithin)[idCrashed]
+	if !ok || got.Status != session.StatusExited || !slices.EqualFunc(got.StatusFacts, before.StatusFacts, session.Fact.Equal) {
+		t.Errorf("while unreadable: listed %v, %q %q, want %q %q", ok, got.Status, got.StatusFacts, before.Status, before.StatusFacts)
+	}
+	if _, ok := snapshot(t, s, testAfter)[idCrashed]; ok {
+		t.Error("still listed after the window")
+	}
+}
+
 // TestSnapshotHalfWrittenRegistryEntry: Claude Code rewrites registry files in
 // place, so an entry can be empty or cut for a moment. The session keeps its
 // last good entry until the file is gone or its process is.
 func TestSnapshotHalfWrittenRegistryEntry(t *testing.T) {
-	s, m := recordedSource(t, testHookDir)
+	s, m := recordedSource(t, testHooks(t))
 	d := feed.Differ{Machine: "test"}
 	next := func() []feed.Event {
 		return d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin))
@@ -341,7 +358,7 @@ func TestSnapshotHalfWrittenRegistryEntry(t *testing.T) {
 // TestSnapshotForgetsRemovedEntry: once the file is gone, a half-written file
 // at the same path does not bring its last good entry back.
 func TestSnapshotForgetsRemovedEntry(t *testing.T) {
-	s, m := recordedSource(t, testHookDir)
+	s, m := recordedSource(t, testHooks(t))
 	snapshot(t, s, testWithin)
 	f := m["sessions/4266.json"]
 	delete(m, "sessions/4266.json")
@@ -377,8 +394,7 @@ func TestSnapshotClearedFactStaysCleared(t *testing.T) {
 		{"PreToolUse", askUserQuestionTool, session.StatusWaitingQuestion},
 	} {
 		t.Run(c.want, func(t *testing.T) {
-			hookDir := t.TempDir()
-			s, m := recordedSource(t, hookDir)
+			s, m := recordedSource(t, openHooks(t, t.TempDir()))
 			step := func(what, want string) {
 				t.Helper()
 				if got := snapshot(t, s, testWithin)[idWorker]; got.Status != want {
@@ -389,7 +405,7 @@ func TestSnapshotClearedFactStaysCleared(t *testing.T) {
 				t.Helper()
 				r := hook(t, hms, c.event, c.tool, "")
 				r.SessionID = idWorker
-				if err := appendHookRecord(hookDir, r); err != nil {
+				if err := appendHookRecord(s.hooks, r); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -416,8 +432,7 @@ func TestSnapshotClearedFactStaysCleared(t *testing.T) {
 // question asked after the status that followed the step is open, though an
 // earlier status carries a later time.
 func TestSnapshotClockSteppedBack(t *testing.T) {
-	hookDir := t.TempDir()
-	s, m := recordedSource(t, hookDir)
+	s, m := recordedSource(t, openHooks(t, t.TempDir()))
 	registry := func(status, hms string) {
 		t.Helper()
 		setRegistry(t, m, "sessions/4301.json", map[string]any{
@@ -429,7 +444,7 @@ func TestSnapshotClockSteppedBack(t *testing.T) {
 	registry(registryBusy, "14:05:00")
 	r := hook(t, "14:06:00", hookPreToolUse, askUserQuestionTool, "")
 	r.SessionID = idWorker
-	if err := appendHookRecord(hookDir, r); err != nil {
+	if err := appendHookRecord(s.hooks, r); err != nil {
 		t.Fatal(err)
 	}
 	if got := snapshot(t, s, testWithin)[idWorker]; got.Status != session.StatusWaitingQuestion {
@@ -468,7 +483,7 @@ func TestSnapshotExitAfterRetention(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			s, m := recordedSource(t, testHookDir)
+			s, m := recordedSource(t, testHooks(t))
 			if c.noTranscript {
 				delete(m, permTranscript)
 			}
@@ -506,7 +521,7 @@ func TestSnapshotEntryNamesAnotherSession(t *testing.T) {
 	const idNew = "0d5e7f39-2c8a-4b16-9e43-7a1f6c2d8b05"
 	for _, now := range []string{testWithin, testAfter} {
 		t.Run(now, func(t *testing.T) {
-			s, m := recordedSource(t, testHookDir)
+			s, m := recordedSource(t, testHooks(t))
 			d := feed.Differ{Machine: "test"}
 			d.Next(s.mustSnapshot(t, now), at(t, now))
 
@@ -527,7 +542,7 @@ func TestSnapshotEntryNamesAnotherSession(t *testing.T) {
 // TestSnapshotUnusedFieldChangesType: a registry field that no rule uses can
 // change its type without hiding the session.
 func TestSnapshotUnusedFieldChangesType(t *testing.T) {
-	s, m := recordedSource(t, testHookDir)
+	s, m := recordedSource(t, testHooks(t))
 	setRegistry(t, m, "sessions/4266.json", map[string]any{"tmux": map[string]any{"pane": "%5"}})
 	got := snapshot(t, s, testWithin)[idPerm]
 	// waitingFor comes after tmux in the file, so it shows the rest was read.
@@ -538,7 +553,7 @@ func TestSnapshotUnusedFieldChangesType(t *testing.T) {
 }
 
 func TestSnapshotUnregisteredEndedOnce(t *testing.T) {
-	s, m := recordedSource(t, testHookDir)
+	s, m := recordedSource(t, testHooks(t))
 	d := feed.Differ{Machine: "test"}
 	// The first snapshot is written before the unregistered transcript.
 	const p = "projects/-home-dev-work-unregistered/a5c8e2f1-6d4b-4093-8e7a-1f3b9d6c2e58.jsonl"
@@ -558,7 +573,7 @@ func TestSnapshotUnregisteredEndedOnce(t *testing.T) {
 // TestSnapshotNoClockInRules is AC10: the same inputs under clocks hours
 // apart give the same status and facts, and a busy session stays working.
 func TestSnapshotNoClockInRules(t *testing.T) {
-	s, _ := recordedSource(t, testHookDir)
+	s, _ := recordedSource(t, testHooks(t))
 	early := snapshot(t, s, testWithin)
 	late := snapshot(t, s, at(t, testWithin).Add(9*time.Hour).Format(time.RFC3339))
 	for id := range liveStatuses {
@@ -574,7 +589,7 @@ func TestSnapshotNoClockInRules(t *testing.T) {
 // TestSnapshotReadsTranscriptsIncrementally keeps one parsed transcript per
 // file between snapshots and applies an appended record.
 func TestSnapshotReadsTranscriptsIncrementally(t *testing.T) {
-	s, m := recordedSource(t, testHookDir)
+	s, m := recordedSource(t, testHooks(t))
 	snapshot(t, s, testWithin)
 	before := s.transcripts[workerTranscript]
 	if before == nil {
@@ -594,9 +609,9 @@ func TestSnapshotReadsTranscriptsIncrementally(t *testing.T) {
 }
 
 func TestWatchPaths(t *testing.T) {
-	hookDir := filepath.Join("/run", "hooks")
-	s, _ := recordedSource(t, hookDir)
-	base := []string{filepath.Join(testDir, "sessions"), filepath.Join(testDir, "projects"), hookDir}
+	hooks := testHooks(t)
+	s, _ := recordedSource(t, hooks)
+	base := []string{filepath.Join(testDir, "sessions"), filepath.Join(testDir, "projects"), hooks.Name()}
 	if got := s.WatchPaths(); !slices.Equal(got, base) {
 		t.Errorf("before a snapshot: %v", got)
 	}
@@ -621,7 +636,7 @@ func TestWatchPaths(t *testing.T) {
 // TestHookReceiverFeedsSnapshot posts a hook through the Source's handler
 // and sees it in the next snapshot.
 func TestHookReceiverFeedsSnapshot(t *testing.T) {
-	s, _ := recordedSource(t, t.TempDir())
+	s, _ := recordedSource(t, openHooks(t, t.TempDir()))
 	var r session.HookReceiver = s
 	if r.Agent() != "claude-code" {
 		t.Errorf("agent %q", r.Agent())
@@ -641,7 +656,7 @@ func TestHookReceiverFeedsSnapshot(t *testing.T) {
 // TestSnapshotNeverTouchesKeys extends AC7 to the whole Source.
 func TestSnapshotNeverTouchesKeys(t *testing.T) {
 	m := loadMapFS(t, testClaudeDir)
-	s := NewSource(&keyGuardFS{fail: t.Errorf, fs: m}, testDir, loadMapFS(t, "testdata/proc"), testHookDir)
+	s := NewSource(&keyGuardFS{fail: t.Errorf, fs: m}, testDir, loadMapFS(t, "testdata/proc"), testHooks(t))
 	if _, err := s.Snapshot(at(t, testWithin)); err != nil {
 		t.Fatal(err)
 	}
