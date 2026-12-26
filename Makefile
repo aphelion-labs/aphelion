@@ -34,6 +34,7 @@ test-scripts:
 	scripts/guard-bash_test.sh
 	scripts/pickup-run_test.sh
 	scripts/pickup_test.sh
+	scripts/pre-push_test.sh
 
 lint:
 	$(GOLANGCI_LINT) run ./...
