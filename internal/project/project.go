@@ -50,11 +50,11 @@ func invalid(format string, args ...any) error {
 
 // repo recognises the repository of folder, the folder that a call names;
 // a folder that cannot be used is invalid input.
-func repo(ctx context.Context, folder string) (string, error) {
+func repo(folder string) (string, error) {
 	if folder == "" {
 		return "", invalid("folder is missing: give the absolute path of the folder")
 	}
-	r, err := Recognise(ctx, folder)
+	r, err := Recognise(folder)
 	if err != nil {
 		return "", invalid("folder cannot be used: %v", err)
 	}
@@ -67,7 +67,7 @@ func repo(ctx context.Context, folder string) (string, error) {
 // project"). A project that holds a "/" is a folder and means the project of
 // that folder.
 func join(ctx context.Context, db *sql.DB, folder, project, as string) (Joined, error) {
-	r, err := repo(ctx, folder)
+	r, err := repo(folder)
 	if err != nil {
 		return Joined{}, err
 	}
@@ -76,7 +76,7 @@ func join(ctx context.Context, db *sql.DB, folder, project, as string) (Joined, 
 	}
 	target := ""
 	if strings.Contains(project, "/") {
-		if target, err = Recognise(ctx, project); err != nil {
+		if target, err = Recognise(project); err != nil {
 			return Joined{}, unknown(project)
 		}
 	}
@@ -130,7 +130,7 @@ func join(ctx context.Context, db *sql.DB, folder, project, as string) (Joined, 
 // folder's name (requirements "A repository can leave its project" and "A
 // repository is a project of its own until it joins one").
 func leave(ctx context.Context, db *sql.DB, folder string) (Left, error) {
-	r, err := repo(ctx, folder)
+	r, err := repo(folder)
 	if err != nil {
 		return Left{}, err
 	}

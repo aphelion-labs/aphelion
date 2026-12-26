@@ -1,7 +1,6 @@
 package project
 
 import (
-	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,6 +57,13 @@ func mkdir(t *testing.T, dir string) string {
 	return realPath(t, dir)
 }
 
+func write(t *testing.T, file, text string) {
+	t.Helper()
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func realPath(t *testing.T, path string) string {
 	t.Helper()
 	p, err := filepath.EvalSymlinks(path)
@@ -69,7 +75,7 @@ func realPath(t *testing.T, path string) string {
 
 func recognise(t *testing.T, folder string) string {
 	t.Helper()
-	got, err := Recognise(context.Background(), folder)
+	got, err := Recognise(folder)
 	if err != nil {
 		t.Fatalf("Recognise(%s): %v", folder, err)
 	}
@@ -77,7 +83,7 @@ func recognise(t *testing.T, folder string) string {
 }
 
 // Each folder stands for the main working folder of its repository, or for
-// itself (design.md of change 98, D2; requirements "Every folder belongs to
+// itself (ADR 0029; requirements "Every folder belongs to
 // one project", "A repository is known by where it is" and "A folder cannot
 // claim to belong to another repository").
 func TestRecognise(t *testing.T) {
@@ -104,18 +110,41 @@ func TestRecognise(t *testing.T) {
 	sub := realPath(t, filepath.Join(web, "lib"))
 	subDir := mkdir(t, filepath.Join(sub, "docs"))
 
-	notes := mkdir(t, filepath.Join(root, "notes"))
-	below := mkdir(t, filepath.Join(notes, "2026"))
+	gitIn(t, sub, "worktree", "add", "-q", filepath.Join(root, "lib-fix"))
+	subWt := realPath(t, filepath.Join(root, "lib-fix"))
 
-	// A downloaded folder whose .git file points at shop-api's git directory.
-	fakeFile := mkdir(t, filepath.Join(root, "download-1"))
-	if err := os.WriteFile(filepath.Join(fakeFile, ".git"), []byte("gitdir: "+filepath.Join(api, ".git")+"\n"), 0o644); err != nil {
+	gitIn(t, web, "worktree", "add", "-q", filepath.Join(web, ".worktrees", "inside"))
+	inside := realPath(t, filepath.Join(web, ".worktrees", "inside"))
+	gitIn(t, web, "worktree", "add", "-q", "-b", "lines", filepath.Join(root, "two\nlines"))
+	lines := realPath(t, filepath.Join(root, "two\nlines"))
+	// The two links as git writes them with worktree.useRelativePaths.
+	gitIn(t, web, "worktree", "add", "-q", filepath.Join(root, "relative"))
+	relative := realPath(t, filepath.Join(root, "relative"))
+	write(t, filepath.Join(relative, ".git"), "gitdir: ../shop-web/.git/worktrees/relative\n")
+	write(t, filepath.Join(web, ".git", "worktrees", "relative", "gitdir"), "../../../../relative/.git\n")
+	gitIn(t, web, "worktree", "add", "-q", filepath.Join(root, "before"))
+	moved := filepath.Join(root, "after")
+	if err := os.Rename(filepath.Join(root, "before"), moved); err != nil {
 		t.Fatal(err)
 	}
-	// A downloaded repository whose configuration names shop-api's folder.
-	fakeConf := mkdir(t, filepath.Join(root, "download-2"))
-	gitIn(t, fakeConf, "init", "-q")
-	gitIn(t, fakeConf, "config", "core.worktree", api)
+
+	// Git directories that are not called .git.
+	sep := mkdir(t, filepath.Join(root, "sep"))
+	gitIn(t, sep, "init", "-q", "--separate-git-dir", filepath.Join(root, "sep.git"))
+	gitIn(t, sep, "commit", "-q", "--allow-empty", "-m", "start")
+	gitIn(t, sep, "worktree", "add", "-q", filepath.Join(root, "sep-fix"))
+	gitIn(t, root, "clone", "-q", "--bare", web, filepath.Join(root, "bare.git"))
+	gitIn(t, filepath.Join(root, "bare.git"), "worktree", "add", "-q", filepath.Join(root, "bare-fix"))
+	hidden := mkdir(t, filepath.Join(root, "hidden"))
+	gitIn(t, root, "clone", "-q", "--bare", web, filepath.Join(hidden, ".bare"))
+	write(t, filepath.Join(hidden, ".git"), "gitdir: ./.bare\n")
+	gitIn(t, hidden, "worktree", "add", "-q", filepath.Join(hidden, "fix"))
+
+	notes := mkdir(t, filepath.Join(root, "notes"))
+	below := mkdir(t, filepath.Join(notes, "2026"))
+	mkdir(t, filepath.Join(notes, ".git")) // empty, so no repository
+	emptyGit := mkdir(t, filepath.Join(web, "empty"))
+	mkdir(t, filepath.Join(emptyGit, ".git"))
 
 	for _, tc := range []struct {
 		name, folder, want string
@@ -131,8 +160,19 @@ func TestRecognise(t *testing.T) {
 		{"subfolder of a submodule", subDir, sub},
 		{"folder without git", notes, notes},
 		{"below a folder without git", below, below},
-		{".git file that points at another repository", fakeFile, fakeFile},
-		{"core.worktree that names another repository", fakeConf, fakeConf},
+		{"worktree of a submodule", subWt, sub},
+		{"worktree below its repository", inside, web},
+		{"worktree with a newline in its name", lines, web},
+		{"worktree with relative links", relative, web},
+		{"worktree moved by hand", moved, moved}, // the repository lists the old place
+		{"subfolder with an empty .git", emptyGit, web},
+		{"in the git directory", filepath.Join(web, ".git", "hooks"), web},
+		{"separate git directory", sep, sep},
+		// git records nowhere which folder has a separate git directory.
+		{"worktree of a separate git directory", filepath.Join(root, "sep-fix"), filepath.Join(root, "sep.git")},
+		{"worktree of a bare repository", filepath.Join(root, "bare-fix"), filepath.Join(root, "bare.git")},
+		{"git directory in the folder under another name", hidden, hidden},
+		{"worktree of such a folder", filepath.Join(hidden, "fix"), hidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := recognise(t, tc.folder); got != tc.want {
@@ -142,25 +182,28 @@ func TestRecognise(t *testing.T) {
 	}
 }
 
-// Without a git program every folder stands for itself, even in a
-// repository (D2, step 1).
+// Recognising needs no git program, so its version does not matter (git
+// before 2.36 has no "worktree list -z") and nothing that a folder
+// configures can run (ADR 0029).
 func TestRecogniseWithoutGit(t *testing.T) {
 	hermetic(t)
-	web := newRepo(t, filepath.Join(t.TempDir(), "shop-web"))
+	root := realPath(t, t.TempDir())
+	web := newRepo(t, filepath.Join(root, "shop-web"))
 	src := mkdir(t, filepath.Join(web, "src"))
+	gitIn(t, web, "worktree", "add", "-q", filepath.Join(root, "shop-web-fix"))
 	t.Setenv("PATH", t.TempDir())
 	if _, err := exec.LookPath("git"); err == nil {
 		t.Fatal("git is still on PATH")
 	}
-	for _, folder := range []string{web, src} {
-		if got := recognise(t, folder); got != folder {
-			t.Errorf("Recognise(%s) = %s, want the folder itself", folder, got)
+	for _, folder := range []string{web, src, filepath.Join(root, "shop-web-fix")} {
+		if got := recognise(t, folder); got != web {
+			t.Errorf("Recognise(%s) = %s, want %s", folder, got, web)
 		}
 	}
 }
 
 // GIT_DIR and GIT_WORK_TREE of the hub's own environment do not decide
-// (D2).
+// (ADR 0029).
 func TestRecogniseIgnoresGitEnvironment(t *testing.T) {
 	hermetic(t)
 	root := realPath(t, t.TempDir())
@@ -180,7 +223,7 @@ func TestRecogniseRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, folder := range []string{"shop-web", filepath.Join(t.TempDir(), "missing"), file} {
-		if got, err := Recognise(context.Background(), folder); err == nil {
+		if got, err := Recognise(folder); err == nil {
 			t.Errorf("Recognise(%q) = %s, want an error", folder, got)
 		}
 	}

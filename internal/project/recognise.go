@@ -1,25 +1,26 @@
 package project
 
 import (
-	"context"
 	"fmt"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
+// maxGitFile is the most that is read of a file that a folder brings along:
+// 1 MiB, which is git's own limit for a .git file (ADR 0029).
+const maxGitFile = 1 << 20
+
 // Recognise returns the folder that stands for folder: the main working
-// folder of its git repository, or the folder itself when git does not vouch
-// for it (design.md of change 98, D2; requirements "A repository is known by
-// where it is" and "A folder cannot claim to belong to another repository").
-// folder must be the absolute path of a directory.
+// folder of its git repository, or the folder itself when it is in none
+// (ADR 0029; requirements "A repository is known by where it is" and "A
+// folder cannot claim to belong to another repository"). folder must be the
+// absolute path of a directory.
 //
-// git believes what a folder says, so its answer is checked twice: the
-// folder must be the top that git reports or below it, and the repository
-// must list that top among its own working folders.
-func Recognise(ctx context.Context, folder string) (string, error) {
+// It reads the folders and does not ask git, because git believes the
+// configuration that a downloaded folder brings along.
+func Recognise(folder string) (string, error) {
 	if !filepath.IsAbs(folder) {
 		return "", fmt.Errorf("%q is not an absolute path", folder)
 	}
@@ -34,55 +35,145 @@ func Recognise(ctx context.Context, folder string) (string, error) {
 	if !info.IsDir() {
 		return "", fmt.Errorf("%s is not a folder", folder)
 	}
-	out, err := git(ctx, folder, "rev-parse", "--show-toplevel")
-	if err != nil {
-		// No git program, or not in a repository: the folder stands for
-		// itself, and not for the folders below it.
-		return folder, nil
-	}
-	top := resolve(strings.TrimSuffix(out, "\n"))
-	if !within(folder, top) {
-		return folder, nil
-	}
-	out, err = git(ctx, folder, "worktree", "list", "--porcelain", "-z")
-	if err != nil {
-		return top, nil
-	}
-	var listed []string
-	for field := range strings.SplitSeq(out, "\x00") {
-		if p, ok := strings.CutPrefix(field, "worktree "); ok {
-			listed = append(listed, resolve(p))
+	for dir := folder; ; dir = filepath.Dir(dir) {
+		if g := gitDir(dir); g != "" {
+			return mainFolder(dir, g), nil
+		}
+		if dir == filepath.Dir(dir) {
+			// Not in a repository: the folder stands for itself, and not
+			// for the folders below it.
+			return folder, nil
 		}
 	}
-	if !slices.Contains(listed, top) {
-		return top, nil
+}
+
+// mainFolder returns the main working folder of the repository that dir is a
+// working folder of. g is the git directory that dir names. dir stands for
+// another folder only as a worktree that the repository lists: g is then an
+// entry worktrees/<name> in the repository's git directory, and the file
+// gitdir in it names dir. An entry inside dir proves nothing, because dir
+// brings it along.
+func mainFolder(dir, g string) string {
+	common := commonDir(g)
+	listed := readPath(filepath.Join(g, "gitdir"), "")
+	if common == "" || within(g, dir) || resolve(filepath.Dir(listed)) != dir {
+		return dir
 	}
-	return listed[0], nil // the main working folder comes first
+	// The main working folder holds the git directory, or is the one that a
+	// submodule's configuration names. Either has to name the git directory
+	// too, because the configuration may be a download's.
+	for _, main := range []string{filepath.Dir(common), resolve(configured(common))} {
+		if main != "" && gitDir(main) == common {
+			return main
+		}
+	}
+	return common // bare, or git does not record where the main folder is
 }
 
-// git runs git in dir as an argument list without a shell, with GIT_DIR and
-// GIT_WORK_TREE removed so that only the folder decides (D2), and returns
-// its standard output.
-func git(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		return strings.HasPrefix(kv, "GIT_DIR=") || strings.HasPrefix(kv, "GIT_WORK_TREE=")
-	})
-	out, err := cmd.Output()
-	return string(out), err
+// gitDir returns the git directory that .git in dir is, links to or names,
+// with symbolic links resolved, or "" when there is none. As for git, a .git
+// of another account does not count: in a shared folder such as /tmp it
+// would claim everybody's folders.
+func gitDir(dir string) string {
+	dotGit := filepath.Join(dir, ".git")
+	if !mine(dotGit) {
+		return ""
+	}
+	g := resolve(dotGit)
+	if named := readPath(dotGit, "gitdir: "); named != "" {
+		g = resolve(named)
+	}
+	if isGitDir(g) || commonDir(g) != "" {
+		return g
+	}
+	return ""
 }
 
-// resolve follows the symbolic links of path, or cleans it if it does not
-// exist, so that folders compare by their place.
+// commonDir returns the git directory of the repository in which g is the
+// entry of a worktree, or "" when g is no such entry.
+func commonDir(g string) string {
+	list := filepath.Dir(g)
+	if filepath.Base(list) != "worktrees" || !isGitDir(filepath.Dir(list)) {
+		return ""
+	}
+	return filepath.Dir(list)
+}
+
+// isGitDir reports whether dir holds what git requires of a git directory.
+func isGitDir(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	for _, name := range []string{"HEAD", "objects", "refs"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// configured returns the folder that core.worktree names in the
+// configuration of the git directory g, in the form in which git writes it
+// for a submodule, or "". It is only a hint, which the caller checks.
+func configured(g string) string {
+	for line := range strings.Lines(read(filepath.Join(g, "config"))) {
+		if key, value, ok := strings.Cut(line, "="); ok && strings.TrimSpace(key) == "worktree" {
+			return from(g, strings.TrimSpace(value))
+		}
+	}
+	return ""
+}
+
+// readPath returns the path that file holds after prefix, or "".
+func readPath(file, prefix string) string {
+	path, ok := strings.CutPrefix(read(file), prefix)
+	path = strings.TrimRight(path, "\r\n")
+	if !ok || path == "" {
+		return ""
+	}
+	return from(filepath.Dir(file), path)
+}
+
+// from returns path as seen from the folder dir.
+func from(dir, path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(dir, path)
+}
+
+// read returns what a regular file of at most maxGitFile holds, or "". A
+// download may bring a pipe, on which a read would wait for ever, or a link
+// to a file without an end.
+func read(file string) string {
+	info, err := os.Stat(file)
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+	b, err := io.ReadAll(io.LimitReader(f, maxGitFile+1))
+	if err != nil || len(b) > maxGitFile {
+		return ""
+	}
+	return string(b)
+}
+
+// resolve follows the symbolic links of path, so that folders compare by
+// their place. It returns "" when path does not exist.
 func resolve(path string) string {
-	if p, err := filepath.EvalSymlinks(path); err == nil {
-		return p
+	p, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return ""
 	}
-	return filepath.Clean(path)
+	return p
 }
 
-// within reports whether folder is top or below it.
-func within(folder, top string) bool {
-	rel, err := filepath.Rel(top, folder)
+// within reports whether path is dir or below it.
+func within(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
