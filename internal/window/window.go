@@ -1,0 +1,218 @@
+// Package window runs aphelion's window: the session list beside the user's
+// own Neovim, arranged by a tmux server of aphelion's own (ADR 0022, draft
+// ADR 0023). Every tmux command goes to that server through its socket in
+// the hub's private folder, never to the user's tmux.
+package window
+
+import (
+	"errors"
+	"fmt"
+	"image/color"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// socketName is the file name of the window's tmux socket in the hub's
+// folder, $XDG_RUNTIME_DIR/aphelion/ (design.md D1, draft ADR 0023).
+const socketName = "tmux.sock"
+
+// sessionName names the one tmux session that holds the window; a second
+// `aphelion tui` attaches to it (requirement "Closing the terminal closes
+// nothing").
+const sessionName = "aphelion"
+
+// escapeTime is how long the server waits after Esc for the rest of a key
+// such as alt-s, in milliseconds: tmux's own default from 3.5 on; before, it
+// is 500, in which Esc and a fast s are taken for alt-s (tmux CHANGES, "FROM
+// 3.4 TO 3.5"; draft ADR 0023, "Server"). It is not 0, because over a slow
+// connection the two bytes of alt-s can arrive apart.
+const escapeTime = "10"
+
+// Server is aphelion's own tmux server, reached only through Socket.
+type Server struct {
+	Socket string // the path of the server's socket
+}
+
+// New returns the window's tmux server whose socket is in dir, the hub's
+// folder.
+func New(dir string) Server { return Server{Socket: filepath.Join(dir, socketName)} }
+
+// Open shows the window on this terminal until the terminal leaves it. It
+// first checks for tmux and Neovim and the private folder dir, then attaches
+// to the window when it already runs, and otherwise starts the server with
+// list, a program and its arguments, in the window's first pane
+// (requirement "The window runs on a tmux server of aphelion's own"). When
+// the terminal closes, this process ends with it and the window keeps
+// running (requirement "Closing the terminal closes nothing"); when the
+// window ends, it removes the sockets (requirement "Nothing of the window
+// runs after quitting"). A list that ended while code is open is started
+// again before attaching, and an error that ended the list is returned.
+func Open(dir string, list []string) error {
+	s := New(dir)
+	if err := s.CheckPrograms(); err != nil {
+		return err
+	}
+	if err := PrepareDir(dir); err != nil {
+		return err
+	}
+	runs, err := s.runs()
+	switch {
+	case err != nil:
+		return err
+	case runs:
+		if err := s.restoreList(list); err != nil {
+			return fmt.Errorf("start the list again: %w", err)
+		}
+		err = onTerminal(s.Command("attach-session", "-t", sessionName))
+	default:
+		err = onTerminal(s.Command(startArgs(list)...))
+	}
+	listErr := s.listError()
+	runs, runsErr := s.runs()
+	switch {
+	case runsErr != nil: // the window may still run, so its sockets stay
+		return errors.Join(err, listErr, runsErr)
+	case runs:
+		if listErr != nil {
+			listErr = fmt.Errorf("the list ended: %w\nThe code you opened stays open with its unsaved edits; aphelion tui shows it again", listErr)
+		}
+		return errors.Join(err, listErr)
+	}
+	return errors.Join(err, listErr, s.removeSockets())
+}
+
+// noWindow are tmux's words for a window that does not run: without its
+// session, its server or its socket, or with a server that is ending
+// (cmd-find.c and client.c of tmux).
+var noWindow = []string{"can't find session", "no server running", "No such file or directory", "server exited"}
+
+// runs says whether the window runs, as tmux answers. The error says that
+// tmux could not tell: it did not start, or the server runs but does not
+// talk to it, as after an upgrade of tmux.
+func (s Server) runs() (bool, error) {
+	err := s.run("has-session", "-t", sessionName)
+	switch {
+	case err == nil:
+		return true, nil
+	case slices.ContainsFunc(noWindow, func(words string) bool { return strings.Contains(err.Error(), words) }):
+		return false, nil
+	}
+	return false, fmt.Errorf("ask tmux whether the window runs: %w", err)
+}
+
+// Command is tmux with args on this server: `-S` names its socket, and TMUX
+// and TMUX_PANE are removed from the environment, so the command can reach
+// no other tmux server, also from inside the user's tmux (design.md D1).
+func (s Server) Command(args ...string) *exec.Cmd {
+	cmd := exec.Command("tmux", append([]string{"-S", s.Socket}, args...)...)
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "TMUX=") && !strings.HasPrefix(kv, "TMUX_PANE=") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	return cmd
+}
+
+// settings are aphelion's tmux settings, given as commands when the server
+// starts, so that no settings file is written (design.md D1). With no prefix
+// key and none of tmux's default keys, in any of its key tables, every key
+// reaches the program in the pane, and the user's own prefix reaches the
+// user's tmux when the window runs inside it (ADR 0022). With escapeTime,
+// Esc reaches Neovim at once and is no alt. `focus-events on`
+// lets Neovim notice files that change on disk, and `set-clipboard on`
+// passes a copy that a program makes with OSC 52 on to the terminal (owner
+// decision, issue #79, 2026-12-25, OD 5). tmux binds the keys of Keys that
+// it handles in every pane. The line above the panes, which ShowCode turns
+// on for the window with the list, shows the title of the pane option
+// optTitle, which only the code has (requirement "The code's title names
+// its session"), and the status line is the key line, with the
+// text of the kind of pane with the focus (requirement "The key line names
+// the keys of the pane with the focus"); both are cut with … where they do
+// not fit, as tmux cuts a list. Until the list sends its colours (Colours),
+// tmux draws them all without colour.
+func settings() [][]string {
+	set := [][]string{
+		{"set-option", "-g", "prefix", "None"},
+		{"unbind-key", "-a", "-T", "prefix"},
+		{"unbind-key", "-a", "-T", "root"},
+		{"unbind-key", "-a", "-T", "copy-mode"},
+		{"unbind-key", "-a", "-T", "copy-mode-vi"},
+	}
+	for _, k := range Keys {
+		if k.Tmux != nil {
+			set = append(set, append([]string{"bind-key", "-n"}, k.Tmux...))
+		}
+	}
+	return append(set,
+		[]string{"set-option", "-s", "escape-time", escapeTime},
+		[]string{"set-option", "-g", "focus-events", "on"},
+		[]string{"set-option", "-s", "set-clipboard", "on"},
+		[]string{"set-option", "-g", "pane-border-format", cutList("#{?" + optSession + ", #{" + optTitle + "} ,}")},
+		[]string{"set-option", "-g", optKeysList, keyLine(func(k Key) string { return k.List })},
+		[]string{"set-option", "-g", optKeysCode, keyLine(func(k Key) string { return k.Code })},
+		[]string{
+			"set-option", "-g", "status-format[0]",
+			cutList(" #{?" + optSession + ",#{" + optKeysCode + "},#{" + optKeysList + "}}"),
+		},
+		[]string{"set-option", "-g", "status-style", "default"},
+		[]string{"set-option", "-g", "pane-border-style", "default"},
+		[]string{"set-option", "-g", "pane-active-border-style", "default"},
+	)
+}
+
+// Global options with the key line's text for each kind of pane
+// (requirement "The key line names the keys of the pane with the focus";
+// draft ADR 0024).
+const (
+	optKeysList = "@aphelion_keys_list"
+	optKeysCode = "@aphelion_keys_code"
+)
+
+// cutList is the tmux format f drawn as a list, which tmux cuts at the right
+// edge and ends with the marker … where it does not fit (`man tmux`,
+// "STYLES", list=right-marker; requirement "One line shows aphelion's
+// keys").
+func cutList(f string) string {
+	return "#[align=left list=on]" + f + "#[list=right-marker]…#[nolist]"
+}
+
+// Colours draws the key line and the lines between the panes in grey and
+// the line of the pane with the focus in teal, the list's own colours;
+// nil draws without colour (requirement "The pane with the focus is
+// marked"; draft ADR 0024).
+func (s Server) Colours(grey, teal color.Color) error {
+	return s.run("set-option", "-g", "status-style", style(grey), ";",
+		"set-option", "-g", "pane-border-style", style(grey), ";",
+		"set-option", "-g", "pane-active-border-style", style(teal))
+}
+
+// style is tmux's style for text in colour c, or without colour when c is
+// nil.
+func style(c color.Color) string {
+	if c == nil {
+		return "default"
+	}
+	rgba := color.RGBAModel.Convert(c).(color.RGBA)
+	return fmt.Sprintf("fg=#%02x%02x%02x", rgba.R, rgba.G, rgba.B)
+}
+
+// startArgs starts the server without reading any configuration file
+// (`-f /dev/null`), applies settings and opens the window's session on this
+// terminal with list as the program of its first pane, given as an argument
+// list so no shell runs (design.md D4).
+func startArgs(list []string) []string {
+	args := []string{"-f", os.DevNull}
+	for _, c := range settings() {
+		args = append(append(args, c...), ";")
+	}
+	return append(append(args, "new-session", "-s", sessionName, "--"), list...)
+}
+
+// onTerminal runs cmd on this process's terminal.
+func onTerminal(cmd *exec.Cmd) error {
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
+}

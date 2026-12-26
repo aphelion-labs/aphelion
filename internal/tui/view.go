@@ -120,9 +120,6 @@ var marks = [][2]string{
 	{markCustom + "word", "a status aphelion does not know, shown as the agent reported it"},
 }
 
-// arrows names the arrow keys in the help.
-var arrows = map[string]string{"down": "↓", "up": "↑"}
-
 // View draws the whole screen in the alternate screen.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.screen())
@@ -141,13 +138,14 @@ func (m Model) screen() string {
 		lines = m.helpLines()
 	case m.hasList():
 		lines = m.listLines()
+	case m.asking != nil: // no list, so the question takes the body's place
+		head := m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
+		if lines = m.questionOver(m.width, m.height-len(head)); lines == nil {
+			lines = slices.Concat(head, m.wholeQuestion(m.width))
+		}
 	default:
 		lines = m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
-		for _, l := range bodies[m.state] {
-			text := strings.TrimLeft(l, " ")
-			pre := l[:len(l)-len(text)]
-			lines = append(lines, wrap(text, m.width, pre, pre)...)
-		}
+		lines = append(lines, m.body(m.width)...)
 	}
 	lines = lines[:min(len(lines), m.height)]
 	for i, l := range lines {
@@ -157,6 +155,17 @@ func (m Model) screen() string {
 		lines = append(lines, "")
 	}
 	return strings.Join(lines, "\n")
+}
+
+// body is the text of the screen without a list, w cells wide.
+func (m Model) body(w int) []string {
+	var lines []string
+	for _, l := range bodies[m.state] {
+		text := strings.TrimLeft(l, " ")
+		pre := l[:len(l)-len(text)]
+		lines = append(lines, wrap(text, w, pre, pre)...)
+	}
+	return lines
 }
 
 // stateText is what the header says about the screen's state.
@@ -169,8 +178,8 @@ func (m Model) stateText() string {
 	case stopped:
 		return m.red().Render("daemon stopped")
 	case listing:
-		s := fmt.Sprintf("%d sessions", len(m.rows))
-		if len(m.rows) == 1 {
+		s := fmt.Sprintf("%d sessions", len(m.evs))
+		if len(m.evs) == 1 {
 			s = strings.TrimSuffix(s, "s")
 		}
 		waiting := 0
@@ -201,15 +210,20 @@ func (m Model) header(state, hint string, split int) []string {
 }
 
 // listLines draws the header, the list and the details of the selected
-// session: side by side from splitWidth columns, else the details below the
-// list (requirements "The list and the selected session sit side by side"
-// and "On a narrow terminal the details go below the list").
+// session: side by side from splitWidth columns without code beside the
+// list, else the details below the list (requirements "The list and the
+// selected session sit side by side" and "On a narrow terminal the details
+// go below the list"), or the quit question alone when it does not fit in
+// the place of the details.
 func (m Model) listLines() []string {
 	hint := keys.help.Keys()[0] + " keys" + titleSep + keys.quit.Keys()[0] + " quit"
 	room := m.height - len(m.header("", "", 0)) // the rows below the header
-	if m.width < splitWidth {
+	if m.width < splitWidth || m.code {
 		n := max(min(len(m.rows), room/halves), 1)
 		list, nameW, statusW := m.visible(n)
+		if q := m.questionOver(m.width, room-len(list)-1); q != nil {
+			return q
+		}
 		nameW = max(min(nameW, m.width-ansi.StringWidth(markNone+markNone+markGap+colGap)-statusW), 0)
 		lines := m.header(m.stateText(), hint, 0)
 		for _, r := range list {
@@ -222,7 +236,11 @@ func (m Model) listLines() []string {
 	fixed := ansi.StringWidth(markNone+markNone+markGap+colGap+sidePad) + statusW
 	listW := min(fixed+nameW, m.width/halves)
 	nameW = max(min(nameW, listW-fixed), 0)
-	details := m.details(m.width-listW-ansi.StringWidth(lineV+sidePad), room)
+	detailsW := m.width - listW - ansi.StringWidth(lineV+sidePad)
+	if q := m.questionOver(detailsW, room); q != nil {
+		return q
+	}
+	details := m.details(detailsW, room)
 	lines := m.header(m.stateText(), hint, listW)
 	for i := range room {
 		left := ""
@@ -293,7 +311,7 @@ func listStatus(r row) string {
 // quiet reports whether a row is drawn grey (requirement "Grey is for what is
 // quiet").
 func quiet(r row) bool {
-	return r.need == needIdle || r.need == needIdleLong || r.need == needExited
+	return r.need == needIdle || r.need == needIdleLong || r.need == needExited || r.need == needCode
 }
 
 // listRow draws row i of the list, or a sign for signRow, with the name
@@ -333,12 +351,20 @@ func (m Model) listRow(i, nameW int) string {
 // details draws the details of the selected session w cells wide in at most
 // room lines: its name, its status, then its latest action, facts, folder and
 // branch, each group under its label and left out when it has nothing to
-// show. Details taller than room end in a line … (requirements "Each row
+// show. Those of open code without its session say why last (requirement
+// "The row of open code makes up no status"). Details taller than room end
+// in a line … (requirements "Each row
 // shows the session as the hub serves it" and "Details cut by the height end
 // with a sign").
 func (m Model) details(w, room int) []string {
 	if room <= 0 {
 		return nil
+	}
+	if m.asking != nil { // it fits, or it has the whole pane (questionOver)
+		return m.wholeQuestion(w)
+	}
+	if m.note != "" { // a note stands in place of the details
+		return wrap(m.note, w, "", "")
 	}
 	r := m.rows[m.sel]
 	statusStyle := plainStyle
@@ -375,6 +401,9 @@ func (m Model) details(w, room int) []string {
 	fieldW := w - ansi.StringWidth(itemIndent)
 	group(labelFolder, field(cutLeft(r.folder, fieldW)))
 	group(labelBranch, field(cut(r.branch, fieldW)))
+	if r.need == needCode {
+		lines = append(lines, m.whyUnlisted(w)...)
+	}
 	if len(lines) > room {
 		lines = append(lines[:room-1], tail)
 	}
@@ -411,11 +440,7 @@ func (m Model) when(t time.Time) string {
 func (m Model) helpLines() []string {
 	var entries [][2]string
 	for _, b := range m.active() {
-		var names []string
-		for _, k := range b.Keys() {
-			names = append(names, cmp.Or(arrows[k], k))
-		}
-		entries = append(entries, [2]string{strings.Join(names, colGap), b.Help().Desc})
+		entries = append(entries, [2]string{b.Help().Key, b.Help().Desc})
 	}
 	labelW := 0
 	for _, e := range slices.Concat(entries, marks) {

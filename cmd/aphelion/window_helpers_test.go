@@ -1,0 +1,469 @@
+package main
+
+// Helpers for the tests of aphelion's window (issue #79): the built binary,
+// an environment of the test's own, tmux servers of the test's own, and a
+// wait that ends when the test run's deadline is near. Every test of the
+// window runs on tmux servers of its own with its own HOME and
+// XDG_RUNTIME_DIR (issue #79, definition of done).
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/aphelion-labs/aphelion/internal/daemon"
+	"github.com/aphelion-labs/aphelion/internal/feed"
+	"github.com/aphelion-labs/aphelion/internal/hub"
+	"github.com/aphelion-labs/aphelion/internal/session"
+	"github.com/aphelion-labs/aphelion/internal/tickets"
+)
+
+// pollEvery is how often a test looks again at a condition it waits for.
+// It changes only how soon the test notices, never whether it passes: the
+// wait ends near the test run's own deadline (waitUntil).
+const pollEvery = 10 * time.Millisecond
+
+// The size of the stand-in terminal: drawing A of the change's design.md.
+const termWidth, termHeight = "120", "36"
+
+// listShown is what the list shows while no daemon runs, which every window
+// test has: proof that the list runs in the window's first pane.
+const listShown = "No aphelion daemon is running"
+
+// built is aphelion, built once for all tests that run the binary.
+var built struct {
+	once      sync.Once
+	dir, path string
+	err       error
+}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if built.dir != "" {
+		_ = os.RemoveAll(built.dir)
+	}
+	os.Exit(code)
+}
+
+// aphelionBinary returns the path of aphelion built from this package, so
+// that a test runs `aphelion tui` as a user does and tmux can start it.
+func aphelionBinary(t *testing.T) string {
+	t.Helper()
+	built.once.Do(func() {
+		if built.dir, built.err = os.MkdirTemp("", "aph-bin"); built.err != nil {
+			return
+		}
+		built.path = filepath.Join(built.dir, "aphelion")
+		out, err := exec.Command("go", "build", "-o", built.path, ".").CombinedOutput()
+		if err != nil {
+			built.err = errors.New(string(out))
+		}
+	})
+	if built.err != nil {
+		t.Fatalf("go build: %v", built.err)
+	}
+	return built.path
+}
+
+// needWindowPrograms returns the path of the real tmux, and skips the test
+// when tmux or nvim is not on PATH: such a test needs both (issue #79,
+// definition of done). CI installs both, so where CI is set, as GitHub
+// Actions sets it, the test fails instead and cannot pass by skipping.
+func needWindowPrograms(t *testing.T) string {
+	t.Helper()
+	for _, p := range []string{"nvim", "tmux"} {
+		if _, err := exec.LookPath(p); err != nil {
+			if os.Getenv("CI") != "" {
+				t.Fatalf("this test of the window needs %s on PATH (%v)", p, err)
+			}
+			t.Skipf("skipped: this test of the window needs %s on PATH (%v)", p, err)
+		}
+	}
+	tmux, _ := exec.LookPath("tmux")
+	return tmux
+}
+
+// windowEnv is the environment of one test: a short folder of its own,
+// because a socket path is limited to 108 bytes (man 7 unix) and the paths
+// of t.TempDir() can be longer, with HOME, XDG_RUNTIME_DIR (mode 0700) and
+// a folder of programs first on PATH below it.
+type windowEnv struct {
+	base, home, runtime, bin string
+	path                     string   // PATH
+	nvimInit                 string   // more Lua for the test's Neovim configuration
+	tuiEnv                   []string // more variables for `aphelion tui`, such as NO_COLOR=1
+	stopHub                  func()   // ends the hub that serveHub started last, as when the daemon stops
+}
+
+// What waitUntil knows of the window tests, which run one after the other.
+var (
+	testStarted time.Time     // when the running test made its environment
+	longestTest time.Duration // the longest a test took from then until its programs had ended
+	outOfTime   bool          // a wait has ended because the test run's deadline was near
+)
+
+func newWindowEnv(t *testing.T) *windowEnv {
+	t.Helper()
+	if outOfTime {
+		t.Skip("skipped: an earlier test failed waiting until the test run's deadline was near")
+	}
+	testStarted = time.Now()
+	base, err := os.MkdirTemp("", "aph")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		// Runs last of the test's cleanups, after its tmux servers ended:
+		// the process with a Neovim's buffers, which its TUI started, can
+		// outlive the server (window.Server.Close says why). The folder goes
+		// once they are gone, so that none writes into it again.
+		for pids := running(t, base); len(pids) > 0; pids = running(t, base) {
+			for _, pid := range pids {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+			time.Sleep(pollEvery)
+		}
+		_ = os.RemoveAll(base)
+		longestTest = max(longestTest, time.Since(testStarted))
+	})
+	e := &windowEnv{
+		base: base, home: filepath.Join(base, "home"), runtime: filepath.Join(base, "run"), bin: filepath.Join(base, "bin"),
+	}
+	for _, d := range []string{e.home, e.runtime, e.bin} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.path = e.bin + string(os.PathListSeparator) + os.Getenv("PATH")
+	return e
+}
+
+// running returns the processes whose arguments name a path below dir, the
+// test's folder: its tmux servers and its Neovims, each with its socket,
+// including the process with the buffers that Neovim's TUI starts.
+func running(t *testing.T, dir string) []int {
+	t.Helper()
+	out, err := exec.Command("ps", "-A", "-o", "pid=", "-o", "args=").Output()
+	if err != nil {
+		t.Fatalf("ps: %v", err)
+	}
+	var pids []int
+	for line := range strings.SplitSeq(string(out), "\n") {
+		pid, args, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if n, err := strconv.Atoi(pid); err == nil && n != os.Getpid() && strings.Contains(args, dir+string(filepath.Separator)) {
+			pids = append(pids, n)
+		}
+	}
+	return pids
+}
+
+// nothingRuns waits until no process of the test's folder runs (requirement
+// "Nothing of the window runs after quitting").
+func (e *windowEnv) nothingRuns(t *testing.T) {
+	t.Helper()
+	waitUntil(t, "no process of the window runs", func() (bool, string) {
+		left := running(t, e.private())
+		return len(left) == 0, fmt.Sprint("still running: ", left)
+	})
+}
+
+// environ is the whole environment of the test's programs: nothing of the
+// developer's, so no TMUX either. LANG says the terminal takes UTF-8.
+func (e *windowEnv) environ() []string {
+	return []string{
+		"HOME=" + e.home, "XDG_RUNTIME_DIR=" + e.runtime, "PATH=" + e.path,
+		"LANG=C.UTF-8", "TERM=xterm-256color",
+	}
+}
+
+// private is the hub's folder, which holds the window's sockets.
+func (e *windowEnv) private() string { return filepath.Join(e.runtime, "aphelion") }
+
+// write writes content to the file name below base, for example a
+// configuration file below home.
+func (e *windowEnv) write(t *testing.T, name, content string, perm os.FileMode) string {
+	t.Helper()
+	p := filepath.Join(e.base, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), perm); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// folder creates the folder name below base, a session's folder, and
+// returns its path.
+func (e *windowEnv) folder(t *testing.T, name string) string {
+	t.Helper()
+	p := filepath.Join(e.base, name)
+	if err := os.Mkdir(p, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// logTmux puts a program named tmux first on PATH that logs each call's
+// arguments, separated by tabs, each call ended by a NUL byte, because an
+// argument such as Neovim's Lua can hold line ends, and then runs then, a
+// shell command. It returns the log's path.
+func (e *windowEnv) logTmux(t *testing.T, then string) string {
+	t.Helper()
+	log := filepath.Join(e.base, "tmux-calls.log")
+	e.write(t, filepath.Join("bin", "tmux"), "#!/bin/sh\nIFS='\t'\nprintf '%s\\0' \"$*\" >> '"+log+"'\n"+then+"\n", 0o700)
+	return log
+}
+
+// tmuxCalls reads the log of logTmux: the arguments of each call.
+func tmuxCalls(t *testing.T, log string) [][]string {
+	t.Helper()
+	b, err := os.ReadFile(log)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls [][]string
+	for line := range strings.SplitSeq(strings.TrimSuffix(string(b), "\x00"), "\x00") {
+		calls = append(calls, strings.Split(line, "\t"))
+	}
+	return calls
+}
+
+// tmuxServer is a tmux server of the test's own, run with the real tmux.
+type tmuxServer struct {
+	t    *testing.T
+	tmux string // the real tmux
+	sock string
+	env  []string
+}
+
+// newServer returns the tmux server on sock and ends it when the test ends,
+// whoever started it.
+func newServer(t *testing.T, e *windowEnv, tmux, sock string) tmuxServer {
+	t.Helper()
+	s := tmuxServer{t: t, tmux: tmux, sock: sock, env: e.environ()}
+	t.Cleanup(func() { _, _ = s.try("kill-server") })
+	return s
+}
+
+// try runs tmux with args on the server.
+func (s tmuxServer) try(args ...string) (string, error) {
+	cmd := exec.Command(s.tmux, append([]string{"-S", s.sock}, args...)...)
+	cmd.Env = s.env
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSuffix(string(out), "\n"), err
+}
+
+// run runs tmux with args on the server and fails the test if it fails.
+func (s tmuxServer) run(args ...string) string {
+	s.t.Helper()
+	out, err := s.try(args...)
+	if err != nil {
+		s.t.Fatalf("tmux %s: %v: %s", strings.Join(args, " "), err, out)
+	}
+	return out
+}
+
+// shows says whether the pane target shows text, and what it shows.
+func (s tmuxServer) shows(target, text string) func() (bool, string) {
+	return func() (bool, string) {
+		out, _ := s.try("capture-pane", "-p", "-t", target)
+		return strings.Contains(out, text), out
+	}
+}
+
+// waitUntil polls cond until it holds and fails the test when the test
+// run's deadline (go test -timeout) is near. It has no time limit of its
+// own: how long tmux and Neovim take to start depends on the machine, and
+// only the run's own limit says how long is too long. At the deadline
+// itself, go test ends without saying what the test waited for and without
+// ending the test's programs, so the wait leaves time to end them: as long
+// as the longest test before took as a whole, or as this one took to get to
+// this wait, which for the first test includes building aphelion. cond also
+// returns what it saw, for the failure message.
+func waitUntil(t *testing.T, what string, cond func() (bool, string)) {
+	t.Helper()
+	toEnd := max(longestTest, time.Since(testStarted))
+	deadline, limited := t.Deadline()
+	for {
+		ok, saw := cond()
+		if ok {
+			return
+		}
+		if limited && time.Until(deadline) <= toEnd {
+			outOfTime = true
+			t.Fatalf("%s: not before the test run's deadline was near; last saw:\n%s", what, saw)
+		}
+		select {
+		case <-t.Context().Done():
+			t.Fatalf("%s: test ended; last saw:\n%s", what, saw)
+		case <-time.After(pollEvery):
+		}
+	}
+}
+
+// startUser starts a tmux server standing for the user's own, on its own
+// socket, with a session "user" of termWidth by termHeight whose window runs
+// program. It reads ~/.tmux.conf of the test's HOME, as the user's tmux
+// does.
+func startUser(t *testing.T, e *windowEnv, tmux string, program ...string) tmuxServer {
+	t.Helper()
+	s := newServer(t, e, tmux, filepath.Join(e.base, "user.sock"))
+	s.run(append([]string{"new-session", "-d", "-s", "user", "-x", termWidth, "-y", termHeight, "--"}, program...)...)
+	return s
+}
+
+// privateServer returns aphelion's tmux server of the test, which `aphelion tui`
+// starts, and ends it when the test ends.
+func (e *windowEnv) privateServer(t *testing.T, tmux string) tmuxServer {
+	t.Helper()
+	return newServer(t, e, tmux, filepath.Join(e.private(), "tmux.sock"))
+}
+
+// serveHub serves evs on the hub's socket of e, as the daemon would, until
+// the test or e.stopHub ends it, and returns the hub for later lists.
+func serveHub(t *testing.T, e *windowEnv, evs ...feed.Event) *hub.Hub {
+	t.Helper()
+	if err := os.MkdirAll(e.private(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("unix", daemon.HubSocket(e.runtime))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As the daemon does once it listens: the list looks again on this
+	// change, when it was refused between the socket's file and the listener.
+	if err := os.Chmod(daemon.HubSocket(e.runtime), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := hub.New(tickets.New(tickets.Options{}), nil) // no database: the list makes no project call
+	publish(t, h, evs...)
+	srv := &http.Server{Handler: h.Handler()}
+	go func() { _ = srv.Serve(ln) }()
+	e.stopHub = func() { _ = srv.Close() }
+	t.Cleanup(e.stopHub)
+	return h
+}
+
+// publish makes evs the hub's newest list.
+func publish(t *testing.T, h *hub.Hub, evs ...feed.Event) {
+	t.Helper()
+	if err := h.Publish(evs); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// codeSession is a working session of this machine named name, in the
+// folder cwd.
+func codeSession(t *testing.T, id, name, cwd string) feed.Event {
+	t.Helper()
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return feed.Event{SessionID: id, Name: name, Status: session.StatusWorking, CWD: cwd, Machine: host}
+}
+
+// testNvimVar is a global variable that the test's Neovim configuration
+// sets, to show that the user's own configuration loads.
+const testNvimVar = "aphelion_test_config"
+
+// exitedWith stands before the exit status that tuiInShell prints.
+const exitedWith = "aphelion tui exited with status "
+
+// tuiInShell is a program for the user's tmux: a shell that runs `aphelion tui`
+// with the variables env, each NAME=value, and then prints its exit status
+// on the terminal, for tuiExits. The user's tmux is not asked for it: up to
+// 3.5a, a tmux built with utempter, as Ubuntu 24.04's 3.4 is, can miss that
+// a program has ended and then never knows its status (tmux 3.6 sends
+// itself SIGCHLD after utempter_remove_record in server-fn.c).
+func tuiInShell(t *testing.T, env []string) []string {
+	t.Helper()
+	program := append([]string{"sh", "-c", `"$@"; echo "` + exitedWith + `$?"`, "sh", "env"}, env...)
+	return append(program, aphelionBinary(t), "tui")
+}
+
+// openWindow runs `aphelion tui`, with the variables of e.tuiEnv, in a
+// session of the user's tmux of width by height, with a Neovim
+// configuration under the test's HOME, and waits until the list shows the
+// session first, the name of a session the hub serves. It returns the
+// user's tmux and aphelion's.
+func openWindow(t *testing.T, e *windowEnv, tmux, width, height, first string) (user, priv tmuxServer) {
+	t.Helper()
+	e.write(t, filepath.Join("home", ".config", "nvim", "init.lua"), "vim.g."+testNvimVar+" = 1\n"+e.nvimInit, 0o600)
+	user = newServer(t, e, tmux, filepath.Join(e.base, "user.sock"))
+	priv = e.privateServer(t, tmux)
+	user.run(append([]string{"new-session", "-d", "-s", "user", "-x", width, "-y", height, "--"}, tuiInShell(t, e.tuiEnv)...)...)
+	waitUntil(t, "the list shows "+first, priv.shows(listPane, first))
+	return user, priv
+}
+
+// listPane and codePane are the list's pane and the code's pane of
+// aphelion's window.
+const listPane, codePane = "aphelion:0.0", "aphelion:0.1"
+
+// format is the tmux format f for target.
+func (s tmuxServer) format(target, f string) string {
+	s.t.Helper()
+	return s.run("display-message", "-p", "-t", target, f)
+}
+
+// openCode presses enter in the list and returns what codeAfter returns.
+func openCode(t *testing.T, e *windowEnv, priv tmuxServer) string {
+	t.Helper()
+	return codeAfter(t, e, priv, func() { priv.run("send-keys", "-t", listPane, "Enter") })
+}
+
+// codeAfter runs enter, which presses enter in the list, waits until the
+// code's pane shows another Neovim than before, one that answers, and
+// returns its socket.
+func codeAfter(t *testing.T, e *windowEnv, priv tmuxServer, enter func()) string {
+	t.Helper()
+	shown := func() string {
+		out, _ := priv.try("display-message", "-p", "-t", "aphelion:0", "#{window_panes} #{pane_id}")
+		return out
+	}
+	before := shown()
+	enter()
+	waitUntil(t, "new code beside the list", func() (bool, string) {
+		now := shown()
+		return strings.HasPrefix(now, "2 ") && now != before, now
+	})
+	sock := filepath.Join(e.private(), "nvim-"+strings.TrimPrefix(priv.format(codePane, "#{pane_id}"), "%")+".sock")
+	waitUntil(t, "Neovim answers on "+sock, func() (bool, string) {
+		out, err := nvimExpr(e, sock, "1")
+		return err == nil && out == "1", out
+	})
+	return sock
+}
+
+// nvimExpr evaluates the Vim expression expr in the Neovim on sock.
+func nvimExpr(e *windowEnv, sock, expr string) (string, error) {
+	cmd := exec.Command("nvim", "--server", sock, "--remote-expr", expr)
+	cmd.Env = e.environ()
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+// mustExpr is nvimExpr that fails the test when Neovim does not answer.
+func mustExpr(t *testing.T, e *windowEnv, sock, expr string) string {
+	t.Helper()
+	out, err := nvimExpr(e, sock, expr)
+	if err != nil {
+		t.Fatalf("Neovim on %s: %s: %v: %s", sock, expr, err, out)
+	}
+	return out
+}

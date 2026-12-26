@@ -49,6 +49,16 @@ jobs:
       - run: go build ./...
       - run: make check-sqlite-libc
       - run: go vet ./...
+      # The window's tests run the real tmux and Neovim (ADR 0022, issue #79),
+      # and fail where CI is set and either is missing. Ubuntu 24.04's apt has
+      # tmux 3.4 and Neovim 0.9.5 (checked 2026-12-26), above the oldest
+      # versions of draft ADR 0025, tmux 3.2 and Neovim 0.7.0.
+      - name: install tmux and neovim
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tmux neovim
+          tmux -V
+          nvim --version | head -n 1
       # A package whose tests hang ends after five minutes, not after Go's ten
       # (owner, issue #103, 2026-12-26).
       - name: go test
