@@ -43,7 +43,7 @@ What happens when a planned decision B, which is to replace A, is itself to be r
 
 ## Decision outcome
 
-What a search returns: 3. How an agent learns: 4 (owner, issue #106, 2026-12-26). When a plan is to be replaced: 1 (proposed on 2026-12-26 after the review of pull request #120).
+What a search returns: 3. How an agent learns: 4 (owner, issue #106, 2026-12-26). When a plan is to be replaced: 1 (proposed after the review of pull request #120, and confirmed by the owner for now, issue #106, 2026-12-26).
 
 - Until the new decision starts, a search returns the old one, and from that moment the new one. This follows from the stored times at the moment of the search.
 - The coming change is data on the result: what replaces it (id, title, label, repository) and from when.
@@ -55,7 +55,9 @@ What a search returns: 3. How an agent learns: 4 (owner, issue #106, 2026-12-26)
 
 **Why a plan is retracted and not replaced.** The first version of pull request #120 accepted the call and put A in force again (option 2 without closing A again). Its review found that A and B could then both be in force with no call to tie them together again, and a generated test found that A and C both hold as soon as C starts. Closing A again when C is retracted repairs the first case and not the second, and makes one call change two other decisions, forwards and backwards along a chain. With option 1 such states cannot arise: a plan ends in two ways, it starts or it is retracted, and only a retract puts another decision in force again. An agent has to know one sentence, and the refusal tells it that sentence when it matters. The price is one more call for a change of plan; between the two calls the old decision is in force, as it was before them.
 
-How it is built is in the change folder of issue #106, design.md, D3 and D4 for this rule. Titles in the statement are quoted, with every character escaped that could end the statement or that a reader cannot see.
+**A *replaces* link says whether the replacement holds.** It is valid from when the new decision takes over, and it expires when a plan is retracted. A retracted plan stays on the record this way and is never told as a replacement that happened.
+
+How it is built is in the change folder of issue #106, design.md, D3, D4 and D11 for these rules. Titles in the statement are quoted, with every character escaped that could end the statement or that a reader cannot see.
 
 ### Consequences
 
@@ -70,7 +72,7 @@ How it is built is in the change folder of issue #106, design.md, D3 and D4 for 
 
 - Tests with the hub's clock before, at and after the start show the old decision, then the new one, in the current view and as of a time.
 - Tests show the data and the statement in search results, hidden nodes and `get`, none after the start, none for a replacement that was retracted before its start, and a title with a quote, a line break and invisible characters escaped in the statement.
-- A generated test runs random sequences of writes, supersedes, *replaces* links, retracts and passing days, and checks after every step that exactly one decision is in force, that what is announced is what happens, and that no call fails or leaves something that no call can change.
+- A generated test runs random sequences of writes, supersedes, *replaces* links, retracts and passing days, and checks after every step that exactly one decision is in force, that what is announced is what happens, that every answer says of replacements what holds, and that no call fails or leaves something that no call can change.
 
 ## Pros and cons of the options
 

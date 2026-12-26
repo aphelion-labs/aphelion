@@ -55,13 +55,15 @@ Why nothing else is needed: only a retract makes a node active again, and only t
 
 A node whose replacement has not started is `superseded`, so a second supersede of it, and a retract, are refused with 409 as today. The error names the planned replacement and its start, and says to retract that one first. Several planned replacements would need several statements and a rule for which wins; one at a time needs neither.
 
-When a call retracts a node before its `valid_from`, every node that it was to replace is made `active` again, with empty `valid_to` and `expired_at`. The *replaces* link and the retraction record stay, so the history shows what happened. The answer lists those nodes under `reopened` (`Closed.Reopened`). From its start on, retracting a node changes no other node, as before: the old decision was replaced, and a wrong replacement is fixed by a new decision.
+When a call retracts a node before its `valid_from`, every node that it was to replace is made `active` again, with empty `valid_to` and `expired_at`. The *replaces* link stays and expires with the call (D11), and the retraction record stays, so what is stored shows what happened. The answer lists those nodes under `reopened` (`Closed.Reopened`). From its start on, retracting a node changes no other node, as before: the old decision was replaced, and a wrong replacement is fixed by a new decision.
 
-The node that superseded a node is now its latest *replaces* link, not its first, because a reopened node can be replaced again.
+A reopened node can be replaced again. The node that superseded a node is therefore the one whose *replaces* link has not expired, of which there is at most one (D11).
+
+The owner confirmed on issue #106 (2026-12-26), for now, that a plan is retracted and not replaced directly (D3). This takes the place of "or replaced itself before its date" in the earlier notes.
 
 ### D5. Which nodes carry the data
 
-A node *in force with a replacement that has not started* is `superseded` with `valid_from` ≤ now < `valid_to`, where now is the time of the call, whatever the view. Its replacer is its latest *replaces* link. Because of D3 and D4 that node is active until it starts, so what is announced happens unless a later call retracts it, and that call also ends the announcement. For the same reason a node that is hidden as *not yet valid* will hold; a plan that was retracted is hidden as *retracted*.
+A node *in force with a replacement that has not started* is `superseded` with `valid_from` ≤ now < `valid_to`, where now is the time of the call, whatever the view. Its replacer is at the other end of its *replaces* link that has not expired (D11). Because of D3 and D4 that node is active until it starts, so what is announced happens unless a later call retracts it, and that call also ends the announcement. For the same reason a node that is hidden as *not yet valid* will hold; a plan that was retracted is hidden as *retracted*.
 
 - The old node carries `replacement`: `{"node": Summary, "from": valid_to}`, or `{"note": "the node that replaces it is no longer in the project", "from": ...}` when the replacer's repository left (requirement "A link that leads out of the project is not shown").
 - The new node carries `replaces`: one `{"node": Summary, "from": ...}` for each node of the project it replaces that is in force this way.
@@ -76,7 +78,7 @@ The owner's cases, worked out:
 | `as_of` | Shows the old node until the start and the new one from then (D2). The data and the `notice` depend on the time of the call, not on T. |
 | `history` | The old node is marked superseded as before and carries `replacement`. |
 | Replacement retracted before its start | The old node is reopened (D4); no data, no `notice`. |
-| Replacement replaced itself before its start | Refused with 409 (D3). Retracting it and replacing the old node has the result that the owner asked for: the old decision holds on, and the statement about the first plan is gone. |
+| Replacement replaced itself before its start | Refused with 409 (D3; confirmed by the owner, for now). It is retracted first, which leaves the old decision in force, and then the other one is planned. |
 | Several replacements planned for one decision | Refused with 409 (D4). |
 | `valid_from` in the past | Stays as it is: the old node is hidden at once, with no data and no `notice`. |
 | Replacement in a repository that left | `replacement` holds `from` and the note; neither it nor the `notice` holds the id or title. |
@@ -112,14 +114,14 @@ The number and its source, `fts5_hash.c` of SQLite, are already recorded in desi
 
 ### D8. The two limits of item 4
 
-Named in `docs/knowledge.md` and in the pull request, for the owner to accept, with what was measured in the review of #87:
+Accepted by the owner for now (issue #106, 2026-12-26), as `docs/knowledge.md` describes them, with what was measured in the review of #87. They are looked at again if they show up in real use:
 
 - A write of the largest size (10 MB) can make other writes wait, for up to about a minute. Reading and searching do not wait for it.
 - One absurdly long word in a search keeps one processor busy for seconds, and the search cannot be stopped while it does. Searches of others are not affected.
 
 ### D9. Databases that an earlier version wrote
 
-The version before this change let a planned replacement be retracted and left the old node `superseded` with `valid_to` at the start of the plan. Read by the rules of D2 and D5, it would be announced as replaced, and would disappear on that day. Migration 0003 makes such a node active again, exactly as the retract now does (D4). A migration does it once, so that no call has to know of such rows. It adds no table and keeps every row.
+The version before this change let a planned replacement be retracted and left the old node `superseded` with `valid_to` at the start of the plan. Read by the rules of D2 and D5, it would be announced as replaced, and would disappear on that day. Migration 0003 makes such a node active again and lets its *replaces* link expire, exactly as the retract now does (D4, D11), and gives every *replaces* link the `valid_from` that it would have now. A migration does it once, so that no call has to know of such rows. It adds no table and keeps every row.
 
 Two other kinds of rows that only that version could write stay as they are, because no rule says what their authors meant:
 
@@ -128,18 +130,40 @@ Two other kinds of rows that only that version could write stay as they are, bec
 
 ### D10. A test that makes up the sequences
 
-`TestAnySequenceOfCalls` runs 50 sequences of eight random steps, made from the seeds 1 to 50: write, supersede, link with *replaces*, retract, and a day that passes, on up to five decisions that start between a day before and three days after their write. After every step that changed something it searches as of now and, by setting the clock ahead, on each later day on which a decision starts, and checks:
+`TestAnySequenceOfCalls` runs 32 sequences of eight random steps, made from the seeds 1 to 32: write, supersede, link with *replaces*, retract, and a day that passes, on up to five decisions that start between a day before and three days after their write. After every step that changed something it searches as of now and, by setting the clock ahead, on each later day on which a decision starts, and checks:
 
 - Of a decision that has started and its replacements, exactly one is a result, unless one that held was retracted; no decision comes back after a replacement of it held.
 - What `replacement`, `replaces` and `notice` say is exactly what the searches of the later days show, and a node is hidden as *not yet valid* exactly when one of them returns it.
 - A call succeeds or is refused, and never fails.
-- At the end of the sequence every plan can be retracted, every replacement can be asked for again without a failure, and every decision that holds can be replaced.
+- What every answer says about a replacement is what a small model holds: a list of the accepted replacements, each with who, whom, from when, and whether the plan was retracted. That covers `get`, `neighbors`, the results and hidden nodes of the normal search, of `history` and of `as_of`, the answers to write, supersede, link and retract, and the ids that a refusal names.
+- At the end of the sequence every plan can be retracted, every replacement can be asked for again without a failure, every decision that holds can be replaced by a write, a supersede or a link, and a decision whose plan was retracted can be retracted itself.
 
-It compares announcements with what then happens, so it holds no second copy of the rules. On a failure it leaves out steps for as long as the same thing still fails, and prints for each kind of failure the shortest sequence it found. On the code that the review of #120 read (c6f2d69) it finds the finding of the review: `UNIQUE constraint failed: links.src, links.label, links.dst`, after three writes, one retract and one link. The sizes are test data, explained where they are defined.
+On a failure it leaves out steps for as long as the same thing still fails, and prints for each kind of failure the shortest sequence it found. It finds what both reviews of #120 found: at c6f2d69 `UNIQUE constraint failed: links.src, links.label, links.dst`, and at 52004e9 that the answer to a retract names a retracted plan as what replaced the node. The sizes are test data, explained where they are defined.
+
+### D11. A *replaces* link says itself whether the replacement holds
+
+The second review of #120 found that retracting a reopened node answered with the link of the plan that was retracted before: the link was still there, and its reader took it for a replacement. Every reader of these links could make that mistake, so the link now says it. ADR 0006 gives every link the two times that this needs:
+
+- `valid_from` is when the new node takes over, which is the `valid_to` of the old one. Before, it was the time of the call, so `neighbors` showed a plan like a replacement that had happened.
+- `expired_at` is set when the plan is retracted. An `expired_at` before `valid_from` is a plan that never happened. A replacement that did happen keeps its link when the new node is retracted later.
+
+So a node has at most one *replaces* link that has not expired, and every reader asks for that one. Rejected: checking the status of the node in the one place that was wrong, because `neighbors` could still not tell a retracted plan from a replacement, and the next reader could make the same mistake.
+
+Every answer that names a replacement, and whether it was right at 52004e9:
+
+| Answer | At 52004e9 | Now |
+|---|---|---|
+| `retract` | Wrong: `link` held the retracted plan, with an empty `from` when its repository had left | `retraction` and `reopened` only |
+| `neighbors` | Wrong: a plan, a retracted plan and a replacement that happened looked the same | `valid_from` and `expired_at` tell them apart; a link that leads out of the project is left out, as before |
+| `supersede`, `link`, `write` | Right about who and whom; `valid_from` of the link was the time of the call | `valid_from` is when the new node takes over |
+| `get`, results and hidden nodes of every view (`superseded_by`, `replacement`, `replaces`, `notice`) | Right: they looked at the status and at the latest link | Right, from the link that has not expired |
+| The refusals of `supersede`, `link`, `write` and `retract` | Right, from `replacement` and `replaces` | Right |
+
+`superseded_by` of a node whose replacement has not started is on the record from the call on, with `at` the time of the call, as the status `superseded` is; `replacement` beside it says from when. When the other node has left the project, both now have the same note, "the node that replaces it is no longer in the project", because the old words of `superseded_by`, "that replaced it", were wrong for a plan.
 
 ## Risks / Trade-offs
 
-- [A reopened node loses the `expired_at` of its first close] → the *replaces* link and the retraction or supersede of the replacement keep the times.
+- [A reopened node loses the `expired_at` of its first close] → the *replaces* link and the retraction of the replacement keep the times.
 - [A planned old node is `superseded` but in force, so it is not offered as similar, not listed as contradicting, and cannot be retracted or replace another] → the 409 names the planned replacement and what to do; the data and the statement say that it holds.
 - [Two future decisions cannot be planned one after the other (D3)] → the second is written once the first has started; named in `docs/knowledge.md`.
 - [An old decision whose planned replacement left the project disappears on that date, and its project cannot change that] → the statement says so until then; the replacement can be retracted from its own project, which reopens the old decision.

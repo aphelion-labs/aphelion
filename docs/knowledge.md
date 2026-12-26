@@ -65,7 +65,7 @@ Any agent may close a node, and the record says who did. Closing a node answers 
 
 Every node and link has two times: when it was true (`valid_from` and `valid_to`) and when the hub learned and unlearned it (`recorded_at` and `expired_at`). Times are UTC RFC 3339 to the second, and `""` is an open end. A write may set `valid_from`, for something that has been true for a while; the hub's clock sets the rest. A search shows what is valid now, or what was valid at a time you name, or everything.
 
-A replacement can also start later: a write may set `valid_from` in the future, for a rule that changes next month. When such a node replaces an old one, the old one becomes `superseded` at once, but its `valid_to` is the start of the new one, so it stays in force until then (draft ADR 0045). Nothing has to run on that day: each search reads the stored times when it runs. A node has one planned replacement at a time. If that replacement is retracted before it starts, the old node is `active` again, with an empty `valid_to` and `expired_at`; the `replaces` link and the retraction stay on the record. A node that has not started cannot itself be replaced: to change a plan, retract the planned node, and then replace the old one by another. To have two future decisions in turn, write the second once the first has started. So of a decision and its replacements a search returns exactly one at every moment, unless somebody retracted the one that held.
+A replacement can also start later: a write may set `valid_from` in the future, for a rule that changes next month. When such a node replaces an old one, the old one becomes `superseded` at once, but its `valid_to` is the start of the new one, so it stays in force until then (draft ADR 0045). Nothing has to run on that day: each search reads the stored times when it runs. A node has one planned replacement at a time. If that replacement is retracted before it starts, the old node is `active` again, with an empty `valid_to` and `expired_at`; the `replaces` link stays on the record with the time of the retract as its `expired_at`, and so does the retraction. A node that has not started cannot itself be replaced: to change a plan, retract the planned node, and then replace the old one by another. To have two future decisions in turn, write the second once the first has started. So of a decision and its replacements a search returns exactly one at every moment, unless somebody retracted the one that held.
 
 ## How a search finds words
 
@@ -108,7 +108,7 @@ The hub fills in the rest of the provenance itself: the machine, the repository,
 
 A request may have up to 10 MB (10,485,760 bytes). Reading never waits for writing: a search answers while a large write goes on, and finds what was written before the search began. Writes wait for each other. A call whose client closes the connection stops, and stores nothing unless it had stored everything already.
 
-Two limits are known and not yet fixed:
+Two limits are known and accepted for now:
 
 - A write of the largest size, 10 MB, can make other writes wait for up to about a minute. Reading and searching do not wait for it.
 - One absurdly long word in a search keeps one processor busy for seconds, and that search cannot be stopped while it does. The searches of others are not slowed down.
@@ -248,7 +248,7 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/node --
 
 ### Neighbors
 
-`GET /kb/neighbors` lists every link at a node, in both directions, each with the node at its other end; `label` keeps only the links with that label.
+`GET /kb/neighbors` lists every link at a node, in both directions, each with the node at its other end; `label` keeps only the links with that label. The times of a `replaces` link say what became of the replacement: its `valid_from` is when the new node takes over, so a time that lies ahead is a plan, and an `expired_at` is when that plan was retracted, so it never happened.
 
 ```sh
 curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/neighbors --data-urlencode 'folder=/home/ana/code/shop-web' --data-urlencode 'id=dec-1'

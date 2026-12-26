@@ -2,7 +2,7 @@
 
 ### Requirement: Supersede closes the old node
 
-`supersede` SHALL set the old node's status to `superseded`, its `expired_at` to the time of the call, and its `valid_to` to the new node's `valid_from`, or to the time of the call when that is not later than the old node's `valid_from`. It SHALL add the link new *replaces* old. Either node not `active`, or an old node that has not started, SHALL be refused with 409 (draft ADR 0045), a node by itself or a thing with 400.
+`supersede` SHALL set the old node's status to `superseded`, its `expired_at` to the time of the call, and its `valid_to` to the new node's `valid_from`, or to the time of the call when that is not later than the old node's `valid_from`. It SHALL add the link new *replaces* old, valid from that `valid_to` on. Either node not `active`, or an old node that has not started, SHALL be refused with 409 (draft ADR 0045), a node by itself or a thing with 400.
 
 #### Scenario: Superseding a decision
 
@@ -22,7 +22,7 @@
 #### Scenario: Replacement that starts later
 
 - **WHEN** on 2026-12-26 `dec-22`, valid from 2027-01-25T00:00:00Z, supersedes `dec-5`
-- **THEN** `dec-5` has status `superseded`, `valid_to` 2027-01-25T00:00:00Z and `expired_at` the time of the call
+- **THEN** `dec-5` has status `superseded`, `valid_to` 2027-01-25T00:00:00Z and `expired_at` the time of the call, and the link `dec-22 replaces dec-5` is valid from 2027-01-25T00:00:00Z
 
 #### Scenario: Second replacement planned
 
@@ -36,7 +36,7 @@
 
 ### Requirement: Nothing is deleted
 
-No call SHALL delete a node, a link, a tag or a retraction record, or change a node's title, body, label, provenance or `recorded_at`. Supersede and retract SHALL change only the status, `valid_to` and `expired_at` of the node they close, and a retract those of the nodes that it was to replace and that it makes active again (requirement "A replacement that is retracted before it starts leaves the old node in force"; ADR 0006).
+No call SHALL delete a node, a link, a tag or a retraction record, or change a node's title, body, label, provenance or `recorded_at`. Supersede and retract SHALL change only the status, `valid_to` and `expired_at` of the node they close, and a retract also those of the nodes that it makes active again and the `expired_at` of its *replaces* links to them (requirement "A replacement that is retracted before it starts leaves the old node in force"; ADR 0006).
 
 #### Scenario: Supersede and retract keep every row
 
@@ -100,6 +100,30 @@ A search answer SHALL list the nodes that matched the query but were hidden by t
 
 - **WHEN** `dec-22`, valid from 2027-01-25, was retracted on 2027-01-10, and a client searches for its words before and after 2027-01-25
 - **THEN** the hidden list holds `dec-22` as retracted, and never as not yet valid
+
+### Requirement: Neighbors lists the links of a node
+
+`neighbors` SHALL list every link that starts or ends at one node, optionally only those with one label, each with both time axes, its provenance and the other node's id, label, title or name, repository and status. A link whose other node is no longer in the project SHALL be left out. A *replaces* link SHALL tell a plan by a `valid_from` that lies ahead, and a plan that was retracted by an `expired_at` before its `valid_from`.
+
+#### Scenario: Both directions
+
+- **WHEN** `note-11 contradicts note-8` and `note-8 about thing-2` exist and a client asks for the neighbors of `note-8`
+- **THEN** both links are listed, each with `note-8`'s place in it
+
+#### Scenario: One label
+
+- **WHEN** a client asks for the neighbors of `note-8` with the label *contradicts*
+- **THEN** only that link is listed
+
+#### Scenario: Repository that left
+
+- **WHEN** a note of `shop-web` is linked to a note of `shop-api`, and `shop-api` has left the project
+- **THEN** the neighbors of the note in `shop-web` do not hold that link
+
+#### Scenario: Plan and retracted plan
+
+- **WHEN** `dec-22` is to replace `dec-5` from 2027-01-25, a client asks for the neighbors of `dec-5`, an agent retracts `dec-22` on 2027-01-10, and the client asks again
+- **THEN** both answers hold the link `dec-22 replaces dec-5`, valid from 2027-01-25, first with an empty `expired_at` and then with 2027-01-10
 
 ## ADDED Requirements
 
@@ -178,7 +202,7 @@ An answer that holds `replacement` or `replaces` SHALL start with `notice`, writ
 
 ### Requirement: A replacement that is retracted before it starts leaves the old node in force
 
-When a call retracts a node before its `valid_from`, each node that it was to replace SHALL become `active` again, with empty `valid_to` and `expired_at`, and the answer SHALL name it under `reopened` (owner decision, issue #106, 2026-12-26). The *replaces* link SHALL stay. Retracting a node after its start SHALL change no other node.
+When a call retracts a node before its `valid_from`, each node that it was to replace SHALL become `active` again, with empty `valid_to` and `expired_at`, and the answer SHALL name it under `reopened` (owner decision, issue #106, 2026-12-26). The *replaces* link SHALL stay, with the time of the retract as its `expired_at`, and no answer SHALL tell it as a replacement that happened or will. Retracting a node after its start SHALL change no other node.
 
 #### Scenario: Retracted before its start
 
@@ -194,6 +218,11 @@ When a call retracts a node before its `valid_from`, each node that it was to re
 
 - **WHEN** `dec-5` was reopened this way, and an agent then supersedes it by `dec-31`
 - **THEN** the call succeeds, and getting `dec-5` names `dec-31` as the node that superseded it
+
+#### Scenario: Old node retracted after its plan
+
+- **WHEN** `dec-5` was reopened this way, and an agent then retracts it, while the repository of `dec-22` is in the project or after it has left
+- **THEN** the answer holds the retraction and no *replaces* link, and neither getting `dec-5` nor a search with history names a node that superseded it
 
 #### Scenario: Retracted after its start
 
