@@ -141,7 +141,7 @@ func (m Model) screen() string {
 	case m.asking != nil: // no list, so the question takes the body's place
 		head := m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
 		if lines = m.questionOver(m.width, m.height-len(head)); lines == nil {
-			lines = append(head, m.wholeQuestion(m.width)...)
+			lines = slices.Concat(head, m.wholeQuestion(m.width))
 		}
 	default:
 		lines = m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
