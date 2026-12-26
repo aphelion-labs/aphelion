@@ -124,20 +124,20 @@ var (
 	latte          = theme{lipgloss.Color("#4C4F69"), lipgloss.Color("#EFF1F5")} // Catppuccin Latte
 	nord           = theme{lipgloss.Color("#D8DEE9"), lipgloss.Color("#2E3440")}
 	solarizedLight = theme{lipgloss.Color("#657B83"), lipgloss.Color("#FDF6E3")}
+	solarizedDark  = theme{lipgloss.Color("#839496"), lipgloss.Color("#002B36")}
 )
 
 // reported is m on a true-colour terminal after it reported the colours of
-// th.
+// th, and in a window whose terminals all have 256 colours.
 func reported(m Model, th theme) Model {
-	m = update(m, tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
+	m = update(update(m, tea.ColorProfileMsg{Profile: colorprofile.TrueColor}), paletteMsg(true))
 	m = update(m, tea.ForegroundColorMsg{Color: th.text})
 	return update(m, tea.BackgroundColorMsg{Color: th.background})
 }
 
-// fgOf is the foreground parameters the screen writes for c.
-func fgOf(c color.Color) string {
-	r := rgbaOf(c)
-	return fmt.Sprintf("38;2;%d;%d;%d", r.R, r.G, r.B)
+// greyFg is the foreground parameters the screen writes for the grey on th.
+func greyFg(th theme) string {
+	return fmt.Sprintf("38;5;%d", greyOf(th.text, th.background))
 }
 
 // The quiet texts of drawing A with no row selected: idle, idle 60s+ and
@@ -195,43 +195,60 @@ func TestAmber(t *testing.T) {
 	}
 }
 
-// checkGrey fails unless grey lies between the text colour and the
-// background of th, has a contrast of at least minContrast with the
-// background and less than the text's own, and one more step towards the
-// background falls below minContrast (design D1 of change 84; issue #84,
-// acceptance criterion 1).
-func checkGrey(t *testing.T, th theme, grey color.RGBA) {
-	t.Helper()
-	tx, bg := rgbaOf(th.text), rgbaOf(th.background)
-	between := func(v, a, b uint8) bool { return min(a, b) <= v && v <= max(a, b) }
-	if !between(grey.R, tx.R, bg.R) || !between(grey.G, tx.G, bg.G) || !between(grey.B, tx.B, bg.B) {
-		t.Errorf("grey %v is not between %v and %v", grey, tx, bg)
-	}
-	if c := contrast(grey, bg); c < minContrast || c >= contrast(tx, bg) {
-		t.Errorf("grey %v has %.2f:1, want at least %.1f and less than the text's %.2f", grey, c, minContrast, contrast(tx, bg))
-	}
-	n, i := steps(tx, bg), 0
-	for i < n && towards(tx, bg, i, n) != grey {
-		i++
-	}
-	if i >= n {
-		t.Fatalf("grey %v is not a step from %v to %v", grey, tx, bg)
-	}
-	if c := contrast(towards(tx, bg, i+1, n), bg); c >= minContrast {
-		t.Errorf("one more step from grey %v has %.2f:1, want below %.1f", grey, c, minContrast)
-	}
+// greysOn are common themes with their text colour and background, from
+// mbadolato/iTerm2-Color-Schemes (read 2026-12-26), and the grey of the
+// palette on them, worked out by a program other than this one; 0 where no
+// grey has at least 4.5:1 and less than the text (draft ADR 0050).
+var greysOn = []struct {
+	name, text, background string
+	grey                   ansi.IndexedColor
+}{
+	{"Atom One Dark", "#ABB2BF", "#21252B", 246},
+	{"Atom One Light", "#383A42", "#FAFAFA", 242},
+	{"Builtin Dark", "#BBBBBB", "#000000", 243},
+	{"Builtin Light", "#000000", "#FFFFFF", 243},
+	{"Catppuccin Latte", "#4C4F69", "#EFF1F5", 242},
+	{"Catppuccin Mocha", "#CDD6F4", "#1E1E2E", 245},
+	{"Dracula", "#F8F8F2", "#282A36", 246},
+	{"GitHub Light Default", "#1F2328", "#FFFFFF", 243},
+	{"Gruvbox Dark", "#EBDBB2", "#282828", 246},
+	{"Gruvbox Light", "#3C3836", "#FBF1C7", 242},
+	{"Nord", "#D8DEE9", "#2E3440", 247},
+	{"Solarized Dark Higher Contrast", "#9CC2C3", "#001E27", 245},
+	{"TokyoNight", "#C0CAF5", "#1A1B26", 245},
+	{"Ubuntu", "#EEEEEC", "#300A24", 245},
+	{"iTerm2 Solarized Dark", "#839496", "#002B36", 0},
+	{"iTerm2 Solarized Light", "#657B83", "#FDF6E3", 0},
 }
 
-// The grey is made from the terminal's colours: between them on Catppuccin
-// Latte and Nord, and the text colour on Solarized Light, whose text has
-// less than 4.5:1 (design D1 of change 84; issue #84, acceptance criteria 1
-// and 2).
+// The grey is the one of the palette's 24 that is quietest and still has at
+// least 4.5:1 with the background and less than the text, on every theme
+// where one does; else there is none (requirements "Grey is for what is
+// quiet" and "Quiet text falls back to the normal text colour").
 func TestGreyOf(t *testing.T) {
-	for name, th := range map[string]theme{"latte": latte, "nord": nord} {
-		t.Run(name, func(t *testing.T) { checkGrey(t, th, greyOf(th.text, th.background)) })
-	}
-	if got, want := greyOf(solarizedLight.text, solarizedLight.background), rgbaOf(solarizedLight.text); got != want {
-		t.Errorf("grey on Solarized Light %v, want the text colour %v", got, want)
+	for _, th := range greysOn {
+		t.Run(th.name, func(t *testing.T) {
+			tx, bg := rgbaOf(lipgloss.Color(th.text)), rgbaOf(lipgloss.Color(th.background))
+			got := greyOf(tx, bg)
+			if th.grey == 0 {
+				if got != nil {
+					t.Fatalf("grey %v, want none", got)
+				}
+				return
+			}
+			if got != th.grey {
+				t.Fatalf("grey %v, want %d", got, th.grey)
+			}
+			c := contrast(rgbaOf(got), bg)
+			if c < minContrast || c >= contrast(tx, bg) {
+				t.Errorf("the grey has %.2f:1, want at least %.1f and less than the text's %.2f", c, minContrast, contrast(tx, bg))
+			}
+			for i := range greys {
+				if o := contrast(rgbaOf(firstGrey+i), bg); o >= minContrast && o < c {
+					t.Errorf("grey %d has %.2f:1, quieter than the %.2f:1 of %d", firstGrey+i, o, c, got)
+				}
+			}
+		})
 	}
 }
 
@@ -245,7 +262,7 @@ func TestGrey(t *testing.T) {
 	for name, th := range map[string]theme{"latte": latte, "nord": nord} {
 		t.Run(name, func(t *testing.T) {
 			m := reported(listed(smallW, smallH, drawn()...), th)
-			fg := fgOf(greyOf(th.text, th.background))
+			fg := greyFg(th)
 			checkQuiet(t, m.screen(), fg)
 
 			sel := press(m, "j", "j", "j", "j").screen() // Nightly dependency audit, idle 60s+
@@ -266,10 +283,11 @@ func TestGrey(t *testing.T) {
 }
 
 // Quiet text is drawn in the normal text colour when the text has less than
-// 4.5:1, when the terminal reported neither colour or only its background,
-// with 16 and with 256 colours, and with NO_COLOR; the screen is drawn
-// without waiting for an answer (requirement "Quiet text falls back to the
-// normal text colour").
+// 4.5:1 or no grey of the palette has less than it, when the terminal
+// reported neither colour or only its background, with 16 colours, and with
+// NO_COLOR; the screen is drawn without waiting for an answer (requirement
+// "Quiet text falls back to the normal text colour"). With 256 colours it is
+// drawn in the same grey as with 24-bit colour (its scenario "256 colours").
 func TestGreyFallsBack(t *testing.T) {
 	m := listed(smallW, smallH, drawn()...)
 	noColour := reported(m, nord)
@@ -278,14 +296,15 @@ func TestGreyFallsBack(t *testing.T) {
 		m  Model
 		fg string
 	}{
-		"text already below 4.5:1": {reported(m, solarizedLight), fgOf(solarizedLight.text)},
+		"text already below 4.5:1": {reported(m, solarizedLight), ""},
+		"no grey below the text":   {reported(m, solarizedDark), ""},
 		"no answer":                {update(m, tea.ColorProfileMsg{Profile: colorprofile.TrueColor}), ""},
 		"no profile and no answer": {m, ""},
 		"only the background": {
 			update(update(m, tea.ColorProfileMsg{Profile: colorprofile.TrueColor}), tea.BackgroundColorMsg{Color: nord.background}), "",
 		},
 		"sixteen colours": {update(reported(m, nord), tea.ColorProfileMsg{Profile: colorprofile.ANSI}), ""},
-		"256 colours":     {update(reported(m, nord), tea.ColorProfileMsg{Profile: colorprofile.ANSI256}), ""},
+		"256 colours":     {update(reported(m, nord), tea.ColorProfileMsg{Profile: colorprofile.ANSI256}), greyFg(nord)},
 		"NO_COLOR":        {noColour, ""},
 	}
 	for name, c := range cases {
@@ -313,7 +332,7 @@ func TestGreyAnswerLater(t *testing.T) {
 	tm.Send(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
 	tm.Send(tea.ForegroundColorMsg{Color: latte.text})
 	tm.Send(tea.BackgroundColorMsg{Color: latte.background})
-	grey := fgOf(greyOf(latte.text, latte.background))
+	grey := greyFg(latte)
 	shot.wait(t, "draw idle in the grey", func(string) bool {
 		for _, s := range segments(shot.styled()) {
 			if s.text == "idle 60s+" {
@@ -337,7 +356,13 @@ func TestColourReports(t *testing.T) {
 	}
 	var asked []tea.Msg
 	for _, cmd := range batch {
-		asked = append(asked, cmd())
+		msg := cmd()
+		asked = append(asked, msg)
+		if b, ok := msg.(tea.BatchMsg); ok { // askColours
+			for _, c := range b {
+				asked = append(asked, c())
+			}
+		}
 	}
 	for name, want := range map[string]tea.Msg{"text colour": tea.RequestForegroundColor(), "background": tea.RequestBackgroundColor()} {
 		if !slices.Contains(asked, want) {
@@ -455,7 +480,7 @@ func TestColourScreens(t *testing.T) {
 	list := listed(smallW, smallH, drawn()...)
 	dark, light, noColour := reported(list, nord), reported(list, latte), reported(list, nord)
 	noColour.noColor = true
-	greyDark, greyLight := fgOf(greyOf(nord.text, nord.background)), fgOf(greyOf(latte.text, latte.background))
+	greyDark, greyLight := greyFg(nord), greyFg(latte)
 	for name, m := range map[string]Model{"A-dark": dark, "A-light": light, "A-no-color": noColour} {
 		t.Run(name, func(t *testing.T) { teatest.RequireEqualOutput(t, []byte(m.screen())) })
 	}

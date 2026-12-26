@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"os"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -69,6 +70,12 @@ type Window interface {
 	// and the line of the pane with the focus in teal; nil draws without
 	// colour.
 	Colours(grey, teal color.Color) error
+	// Palette says whether at least one terminal shows the window and every
+	// one that does has 256 colours.
+	Palette() (bool, error)
+	// AwaitClients returns once a terminal shows the window or has left it;
+	// the error says that the window no longer answers.
+	AwaitClients() error
 	// Editors lists the window's Neovims.
 	Editors() ([]window.Editor, error)
 	// Unsaved asks the Neovim on sock for the names of its buffers with
@@ -146,6 +153,73 @@ func (m *Model) paint() {
 	if err := m.win.Colours(foreground(m.grey()), foreground(m.teal())); err != nil {
 		m.note = err.Error()
 	}
+}
+
+// askColours asks the terminal for its text colour and its background, and
+// the window whether its terminals have 256 colours. In the window tmux
+// answers for the terminal that shows it, from 3.4 on and only once that
+// terminal has answered tmux (draft ADR 0025, draft ADR 0050).
+func (m Model) askColours() tea.Msg {
+	return tea.BatchMsg{m.askPalette, tea.RequestForegroundColor, tea.RequestBackgroundColor}
+}
+
+// paletteMsg says whether every terminal that shows the window has 256
+// colours.
+type paletteMsg bool
+
+// clientsMsg says that a terminal shows the window now or has left it.
+type clientsMsg struct{}
+
+// askPalette asks the window whether its terminals have 256 colours, which
+// the list's own TERM, tmux's, does not say (requirement "Quiet text falls
+// back to the normal text colour", scenario "Sixteen colours"). Once they
+// have, that holds until another terminal comes (clientsChanged).
+func (m Model) askPalette() tea.Msg {
+	if m.win == nil || m.palette {
+		return nil
+	}
+	all, err := m.win.Palette()
+	if err != nil {
+		return nil
+	}
+	return paletteMsg(all)
+}
+
+// awaitClients waits for the next clientsMsg, until the window no longer
+// answers.
+func (m Model) awaitClients() tea.Msg {
+	if m.win == nil || m.win.AwaitClients() != nil {
+		return nil
+	}
+	return clientsMsg{}
+}
+
+// reportTheme asks tmux to say when it learns the background of the terminal
+// that shows the window, as over a slow connection only after askColours
+// asked, or a new one. tmux does from 3.6 on (draft ADR 0050); before, the
+// next key press asks again (unanswered).
+func (m Model) reportTheme() tea.Msg {
+	if m.win == nil {
+		return nil
+	}
+	return tea.RawMsg{Msg: ansi.SetModeLightDark}
+}
+
+// unanswered says whether the window's terminal has not reported both
+// colours. A key press then asks again: the terminal sent its answers to
+// tmux before any key pressed on the screen tmux drew after asking, so by
+// then tmux knows them, however slow the connection is (draft ADR 0050).
+func (m Model) unanswered() bool {
+	return m.win != nil && (m.text == nil || m.background == nil)
+}
+
+// clientsChanged forgets what the terminals that showed the window until now
+// reported and asks those that show it now (requirement "The colours follow
+// the terminal that shows the window").
+func (m Model) clientsChanged() (Model, tea.Cmd) {
+	m.text, m.background, m.light, m.palette = nil, nil, false, false
+	m.paint()
+	return m, tea.Batch(m.awaitClients, m.askColours)
 }
 
 // foreground is the text colour of s, or nil when s has none.

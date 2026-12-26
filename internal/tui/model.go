@@ -12,6 +12,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
@@ -117,8 +118,11 @@ type Model struct {
 	// one, it counts as dark, as lipgloss does (draft ADR 0020).
 	light bool
 	// text and background: the colours the terminal reported, nil until it
-	// does; the grey is made from them (design D2 of change 84).
+	// does; the grey is chosen by them (greyOf).
 	text, background color.Color
+	// palette: in the window, whether every terminal that shows it has 256
+	// colours; false until the window has said so (draft ADR 0050).
+	palette bool
 	// profile: the colour profile Bubble Tea reports when it starts, unknown
 	// until then (design D3 of change 84).
 	profile colorprofile.Profile
@@ -230,9 +234,10 @@ func (m Model) finish() error {
 }
 
 // Init starts following the hub and asks the terminal for its text colour
-// and its background (design D2 of change 84).
+// and its background, and in the window for what else decides its colours
+// (askColours, awaitClients and reportTheme).
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.follow, m.next, m.paneExit, tea.RequestForegroundColor, tea.RequestBackgroundColor)
+	return tea.Batch(m.follow, m.next, m.paneExit, m.askColours, m.awaitClients, m.reportTheme)
 }
 
 // paneExitMsg says that a pane of the window has gone because its program
@@ -264,6 +269,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.handle(msg)
 	cmds := append(slices.Clip(next.waits), cmd)
 	next.waits = nil
+	if _, pressed := msg.(tea.KeyPressMsg); pressed && next.unanswered() {
+		cmds = append(cmds, next.askColours)
+	}
 	return next, tea.Batch(cmds...)
 }
 
@@ -285,6 +293,13 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		m.light = !msg.IsDark()
 		m.background = msg.Color
 		m.paint()
+	case paletteMsg:
+		m.palette = bool(msg)
+		m.paint()
+	case clientsMsg:
+		return m.clientsChanged()
+	case uv.DarkColorSchemeEvent, uv.LightColorSchemeEvent: // tmux's answer to reportTheme
+		return m, m.askColours
 	case tea.KeyPressMsg:
 		m.note = ""
 		switch {

@@ -310,10 +310,12 @@ var colourSGR = regexp.MustCompile(`\x1b\[([0-9;]*;)?(3[0-8]|4[0-8]|9[0-7]|10[0-
 // between them and the key line, holds no colour, and the key line shows
 // where the focus is (requirement "The pane with the focus is marked",
 // scenario "No colour"; task 4.4). The test's Neovim draws without colour,
-// as the user's own Neovim may draw with it.
+// as the user's own Neovim may draw with it. The terminal reports its
+// colours, by which quiet text would be grey.
 func TestNoColour(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
+	e.write(t, filepath.Join("home", ".tmux.conf"), "set -g window-style "+darkStyle+"\n", 0o600)
 	e.tuiEnv = []string{"NO_COLOR=1"}
 	e.nvimInit = "vim.cmd('syntax off')\n" +
 		"for _, g in ipairs(vim.fn.getcompletion('', 'highlight')) do vim.api.nvim_set_hl(0, g, {}) end\n"

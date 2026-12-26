@@ -62,6 +62,8 @@ type fakeWindow struct {
 	front beside
 	nvims int
 	exits int
+	// palette: what Palette says.
+	palette bool
 }
 
 // beside is what stands beside the list: the panes of the code and of the
@@ -238,6 +240,10 @@ func (f *fakeWindow) FocusCode() error {
 	return nil
 }
 
+func (f *fakeWindow) Palette() (bool, error) { return f.palette, nil }
+
+func (f *fakeWindow) AwaitClients() error { return errors.New("no window") }
+
 func (f *fakeWindow) Colours(grey, teal color.Color) error {
 	f.colours = append(f.colours, []color.Color{grey, teal})
 	return nil
@@ -265,10 +271,17 @@ func (f *fakeWindow) lastFit() int {
 	return f.fits[len(f.fits)-1]
 }
 
+// answered is m in a terminal that has reported its colours, those of nord,
+// so that a key press does not ask for them again (unanswered).
+func answered(m Model) Model {
+	m.text, m.background = nord.text, nord.background
+	return m
+}
+
 // inWindow is the model of the list in the window f, in a pane w by h,
 // after the hub sent evs.
 func inWindow(f *fakeWindow, w, h int, evs ...feed.Event) Model {
-	m := Model{home: home, clock: clockAt(now), win: f}
+	m := answered(Model{home: home, clock: clockAt(now), win: f})
 	m = update(m, tea.WindowSizeMsg{Width: w, Height: h})
 	return update(m, listMsg(hub.List{Sessions: evs}))
 }
@@ -480,7 +493,7 @@ func TestWindowColours(t *testing.T) {
 		}
 		got := f.colours[len(f.colours)-1]
 		for i := range want {
-			if (got[i] == nil) != (want[i] == nil) || got[i] != nil && rgbaOf(got[i]) != rgbaOf(want[i]) {
+			if got[i] != want[i] {
 				t.Errorf("NO_COLOR %v: colour %d is %v, want %v", noColor, i, got[i], want[i])
 			}
 		}

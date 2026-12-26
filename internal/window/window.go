@@ -14,6 +14,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/aphelion-labs/aphelion/internal/notmux"
 )
 
@@ -81,9 +84,9 @@ func Open(dir string, list []string) error {
 		if err := s.restoreList(list); err != nil {
 			return fmt.Errorf("start the list again: %w", err)
 		}
-		err = onTerminal(s.Command("attach-session", "-t", sessionName))
+		err = onTerminal(s.Command(append(paletteFlag(), "attach-session", "-t", sessionName)...))
 	default:
-		err = onTerminal(s.Command(startArgs(list)...))
+		err = onTerminal(s.Command(append(paletteFlag(), startArgs(list)...)...))
 	}
 	listErr := s.listError()
 	runs, runsErr := s.runs()
@@ -190,6 +193,8 @@ func settings() [][]string {
 		[]string{"set-option", "-g", "focus-events", "on"},
 		[]string{"set-option", "-s", "set-clipboard", "on"},
 		[]string{"set-hook", "-g", "pane-exited", "wait-for -S " + exitedChannel},
+		[]string{"set-hook", "-g", "client-attached", "wait-for -S " + clientsChannel},
+		[]string{"set-hook", "-g", "client-detached", "wait-for -S " + clientsChannel},
 		[]string{"set-option", "-g", "pane-border-format", cutList(titleFormat)},
 		[]string{"set-option", "-g", optKeysList, keyLine(func(k Key) string { return k.List })},
 		[]string{"set-option", "-g", optKeysCode, keyLine(func(k Key) string { return k.Code })},
@@ -217,6 +222,50 @@ const exitedChannel = "aphelion-pane-exited"
 // "Put away"). The error says that tmux no longer answers, as when the
 // window has ended.
 func (s Server) AwaitPaneExit() error { return s.run("wait-for", exitedChannel) }
+
+// clientsChannel is the tmux channel of wait-for that the hooks
+// client-attached and client-detached signal when a terminal shows the
+// window or has left it.
+const clientsChannel = "aphelion-clients"
+
+// AwaitClients returns once a terminal shows the window, except for the one
+// that started it, or has left it, also one that did so before AwaitClients
+// waits, as in AwaitPaneExit (requirement "The colours follow the terminal
+// that shows the window"). The error says that tmux no longer answers, as
+// when the window has ended.
+func (s Server) AwaitClients() error { return s.run("wait-for", clientsChannel) }
+
+// Palette says whether at least one terminal shows the window and tmux takes
+// every one that does for a terminal with 256 colours, the feature 256 of
+// paletteFlag or of a terminal that tmux recognises. For another, tmux turns
+// a colour of the 256 into one of 16 or 8, a grey into the theme's bright
+// black or into black (colour_256to16 and tty_check_fg of tmux; requirement
+// "Quiet text falls back to the normal text colour", scenario "Sixteen
+// colours"; draft ADR 0050).
+func (s Server) Palette() (bool, error) {
+	out, err := s.Command("list-clients", "-t", sessionName, "-F", "#{client_termfeatures}").Output()
+	if err != nil {
+		return false, fmt.Errorf("ask tmux which terminals show the window: %w", err)
+	}
+	// One line for each terminal, its features separated by commas; without
+	// any terminal one empty line is left, which has no 256 either.
+	for features := range strings.SplitSeq(strings.TrimSuffix(string(out), "\n"), "\n") {
+		if !slices.Contains(strings.Split(features, ","), "256") {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// paletteFlag makes tmux take this terminal for one with 256 colours when
+// its environment says that it has as many or more, as the list would take
+// it without a window. Otherwise the terminal is what tmux makes of it.
+func paletteFlag() []string {
+	if colorprofile.Env(os.Environ()) < colorprofile.ANSI256 {
+		return nil
+	}
+	return []string{"-2"}
+}
 
 // titleFormat is the line above a pane: the code's title, or the agent's,
 // which adds that it is the agent and, once it has ended, that too
@@ -257,6 +306,9 @@ func (s Server) Colours(grey, teal color.Color) error {
 func style(c color.Color) string {
 	if c == nil {
 		return "default"
+	}
+	if i, ok := c.(ansi.IndexedColor); ok { // as it is, so that no tmux rounds it (draft ADR 0050)
+		return fmt.Sprintf("fg=colour%d", i)
 	}
 	rgba := color.RGBAModel.Convert(c).(color.RGBA)
 	return fmt.Sprintf("fg=#%02x%02x%02x", rgba.R, rgba.G, rgba.B)

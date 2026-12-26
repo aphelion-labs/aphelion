@@ -205,7 +205,7 @@ func enact(t *testing.T, sit situation) *stage {
 	close(msgs) // the tests send what the hub says themselves
 	f := &fakeWindow{width: largeW}
 	s := &stage{t: t, f: f, sit: sit, dir: dir}
-	s.m = Model{home: home, clock: clockAt(now), win: f, host: thisHost, here: dir, agent: agentName, agentArgs: []string{"--settings"}, msgs: msgs}
+	s.m = answered(Model{home: home, clock: clockAt(now), win: f, host: thisHost, here: dir, agent: agentName, agentArgs: []string{"--settings"}, msgs: msgs})
 	s.waits = []tea.Cmd{s.m.paneExit}
 	s.send(tea.WindowSizeMsg{Width: largeW, Height: largeH})
 	past := strings.Fields(sit.past)

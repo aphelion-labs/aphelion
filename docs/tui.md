@@ -167,12 +167,19 @@ Colour only ever adds to a mark or word that is already there, so the screen rea
 |---|---|
 | teal | `aphelion` in the header, the selected session's `▸` and name, and the name atop the details: `#26CEB4` on a dark background, `#167969` on a light one |
 | amber, your terminal's yellow | `!` and the waiting count; on a dark background also the status of a waiting session, which is bold on any background |
-| grey, a colour between your terminal's text colour and its background, as close to the background as a contrast of 4.5:1 allows | idle, `idle 60s+`, exited, `code open`, `agent open` and `agent ended` rows, the labels, the folder, the branch, the lines and the key hint. A selected row's mark and name stay teal |
+| grey, one of the 24 greys of the 256-colour palette, the one closest to your terminal's background with a contrast of at least 4.5:1 | idle, `idle 60s+`, exited, `code open`, `agent open` and `agent ended` rows, the labels, the folder, the branch, the lines and the key hint. A selected row's mark and name stay teal |
 | red, your terminal's red | `no daemon`, `daemon stopped` and `hub off` in the header |
 
-Everything else, a custom status such as `? compacting` too, is drawn in your terminal's normal colour. The screen asks the terminal for its text colour and its background when it starts, and counts the background as dark until the terminal answers. On a light background a waiting status is bold in the normal text colour, because yellow is hard to read there.
+Everything else, a custom status such as `? compacting` too, is drawn in your terminal's normal colour. The screen asks the terminal for its text colour and its background when it starts and when you open the window in another terminal, and counts the background as dark until the terminal answers. On a light background a waiting status is bold in the normal text colour, because yellow is hard to read there.
 
-The grey is not faint text, because some terminals draw faint text darker, which makes it stronger than normal text on a light background ([ADR 0020](decisions/0020-tui-style-guide.md)). Quiet text is drawn in your normal text colour until the terminal has reported both colours, on a terminal with 16 or 256 colours, and on a theme whose text colour already has less than 4.5:1 with its background, such as Solarized Light. The screen does not wait for the answer; it redraws in the grey when the answer arrives.
+The grey is not faint text, because some terminals draw faint text darker, which makes it stronger than normal text on a light background ([ADR 0020](decisions/0020-tui-style-guide.md)). It looks the same in a terminal with 24-bit colour, in one with 256 colours, and inside your own tmux ([ADR 0050](decisions/0050-quiet-text-is-a-grey-of-the-256-colour-palette.md)). Quiet text is drawn in your normal text colour instead:
+
+- until the terminal has reported both colours. The screen does not wait for the answer; it redraws in the grey when the answer arrives. Over a slow connection with tmux 3.4 or 3.5, that is with your next key press in the list;
+- with tmux 3.2a to 3.3a, which never tell aphelion the terminal's colours;
+- on a terminal with 16 colours;
+- on a theme on which no grey has at least 4.5:1 and less than the text, such as Solarized Light and Solarized Dark.
+
+If you changed the colours 232 to 255 of your terminal, or let it make them from your theme (`palette-generate` in Ghostty, `palette_generate` in kitty), the grey is the one you set, and its contrast may be lower.
 
 With `NO_COLOR` set to any value that is not empty (https://no-color.org), the screen draws no colour and the same characters; bold stays.
 
