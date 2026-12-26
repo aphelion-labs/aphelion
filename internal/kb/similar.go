@@ -73,10 +73,16 @@ func similar(ctx context.Context, tx *sql.Tx, sc scope, want similarTo) (Similar
 }
 
 // similarNodes runs the query of the new node's title, body, tags and names,
-// any word counting, without the node and the things the call created, and
-// returns the best active decisions and notes, ranked like search results,
-// each with the words of the query it holds and the links between the two
-// (requirement "A write reports similar nodes and never merges").
+// any word counting, without the node itself, and returns the best active
+// decisions and notes, ranked like search results, each with the words of
+// the query it holds and the links between the two (requirement "A write
+// reports similar nodes and never merges").
+//
+// Each word is looked up whole, as the first step of a search finds it, and
+// not by the looser steps: they would read the words of the project for
+// every word of the new node that no other node holds, which for a long note
+// in a large project takes minutes, and they find wrong words, such as
+// events for even. A word that no node holds matches nothing.
 func similarNodes(ctx context.Context, tx *sql.Tx, sc scope, want similarTo) ([]SimilarNode, error) {
 	var title, body string
 	if err := tx.QueryRowContext(ctx, "SELECT title, body FROM nodes WHERE id = ?", want.node).Scan(&title, &body); err != nil {
@@ -86,27 +92,26 @@ func similarNodes(ctx context.Context, tx *sql.Tx, sc scope, want similarTo) ([]
 	if err != nil {
 		return nil, err
 	}
-	f := finder{tx: tx, project: sc.project, except: append([]int64{want.node}, want.things...)}
-	p, err := f.phrasing(ctx, strings.Join(slices.Concat([]string{title, body}, tags, names), "\n"))
-	if err != nil {
-		return nil, err
+	var words, exprs []string
+	for _, w := range queryWords(strings.Join(slices.Concat([]string{title, body}, tags, names), "\n")) {
+		if !isCommon(w) {
+			words = append(words, w)
+			exprs = append(exprs, "("+strings.Join(wholeForms(w), " OR ")+")")
+		}
 	}
-	keys, err := bestActive(ctx, f, p, want.count)
-	if err != nil {
-		return nil, err
+	keys, err := bestActive(ctx, finder{tx: tx, project: sc.project, except: []int64{want.node}}, exprs, want.count)
+	if err != nil || len(keys) == 0 {
+		return []SimilarNode{}, err
 	}
 	shared := map[int64][]string{}
-	for _, w := range p.words {
-		if !w.complete {
-			continue
-		}
+	for i, expr := range exprs {
 		holders, err := keyColumn(ctx, tx, `SELECT rowid FROM nodes_fts WHERE nodes_fts MATCH ?
-			AND rowid IN (SELECT value FROM json_each(?))`, "("+strings.Join(w.terms, ") AND (")+")", keyList(keys))
+			AND rowid IN (SELECT value FROM json_each(?))`, expr, keyList(keys))
 		if err != nil {
 			return nil, err
 		}
 		for _, k := range holders {
-			shared[k] = append(shared[k], w.word)
+			shared[k] = append(shared[k], words[i])
 		}
 	}
 	out := []SimilarNode{}
@@ -129,26 +134,12 @@ func similarNodes(ctx context.Context, tx *sql.Tx, sc scope, want similarTo) ([]
 }
 
 // bestActive returns the first count active decisions and notes of the
-// project in the order of finder.rank: those that hold every word of p
-// first, then those that hold some, each group by bm25() and id. It asks
+// project in the order of finder.rank: those that match every one of exprs
+// first, then those that match some, each group by bm25() and id. It asks
 // SQLite for these only, so that a write does not read every node that
 // shares a word with it.
-func bestActive(ctx context.Context, f finder, p phrasing, count int) ([]int64, error) {
-	var some, all []string
-	every := true
-	for _, w := range p.words {
-		if !w.looked() {
-			continue
-		}
-		for _, t := range w.terms {
-			some = append(some, "("+t+")")
-		}
-		every = every && w.complete
-		if w.complete {
-			all = append(all, "("+strings.Join(w.terms, ") AND (")+")")
-		}
-	}
-	if len(some) == 0 {
+func bestActive(ctx context.Context, f finder, exprs []string, count int) ([]int64, error) {
+	if len(exprs) == 0 {
 		return nil, nil
 	}
 	top := func(expr string, n int) ([]int64, error) {
@@ -156,14 +147,11 @@ func bestActive(ctx context.Context, f finder, p phrasing, count int) ([]int64, 
 		return keyColumn(ctx, f.tx, q+" AND n.label IN (?, ?) AND n.status = ? ORDER BY bm25(nodes_fts), nodes_fts.rowid LIMIT ?",
 			append(append([]any{expr}, args...), Decision, Note, Active, n)...)
 	}
-	var keys []int64
-	if every {
-		var err error
-		if keys, err = top(strings.Join(all, " AND "), count); err != nil {
-			return nil, err
-		}
+	keys, err := top(strings.Join(exprs, " AND "), count)
+	if err != nil {
+		return nil, err
 	}
-	partial, err := top(strings.Join(some, " OR "), count+len(keys))
+	partial, err := top(strings.Join(exprs, " OR "), count+len(keys))
 	if err != nil {
 		return nil, err
 	}

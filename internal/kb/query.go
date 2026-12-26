@@ -99,15 +99,7 @@ func (f finder) checks() bool { return f.things || len(f.except) > 0 }
 // "How a query runs", step 1).
 func (f finder) phrasing(ctx context.Context, q string) (phrasing, error) {
 	p := phrasing{q: q}
-	seen := map[string]bool{}
-	for _, raw := range strings.Fields(q) {
-		w := strings.TrimFunc(raw, func(r rune) bool {
-			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r)
-		})
-		if w == "" || seen[strings.ToLower(w)] {
-			continue
-		}
-		seen[strings.ToLower(w)] = true
+	for _, w := range queryWords(q) {
 		if isCommon(w) {
 			p.words = append(p.words, queryWord{word: w, found: FoundCommon})
 			continue
@@ -119,6 +111,23 @@ func (f finder) phrasing(ctx context.Context, q string) (phrasing, error) {
 		p.words = append(p.words, qw)
 	}
 	return p, nil
+}
+
+// queryWords splits q at white space, trims the punctuation of each word and
+// drops repeated words, whatever their capital letters.
+func queryWords(q string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, raw := range strings.Fields(q) {
+		w := strings.TrimFunc(raw, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r)
+		})
+		if w != "" && !seen[strings.ToLower(w)] {
+			seen[strings.ToLower(w)] = true
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // isCommon reports whether w is a common word; for this an ending with an
