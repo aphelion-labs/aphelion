@@ -39,7 +39,7 @@ The look follows the TUI style guide, [ADR 0020](decisions/0020-tui-style-guide.
 
 ## What it needs
 
-The window needs tmux 3.1 or newer and Neovim 0.7.0 or newer on `PATH`. These are the oldest versions that have every feature the window uses ([ADR 0025](decisions/0025-oldest-tmux-and-neovim-come-from-the-features-the-window-uses.md)). `aphelion tui` checks both before anything starts, and when one is missing or older it names each with the version it needs, and starts nothing. `aphelion daemon` needs neither.
+The window needs tmux 3.2 or newer and Neovim 0.7.0 or newer on `PATH`. These are the oldest versions that have every feature the window uses ([ADR 0025](decisions/0025-oldest-tmux-and-neovim-come-from-the-features-the-window-uses.md)). `aphelion tui` checks both before anything starts, and when one is missing or older it names each with the version it needs, and starts nothing. `aphelion daemon` needs neither.
 
 The window also needs `XDG_RUNTIME_DIR`: it keeps its sockets in the hub's folder, `$XDG_RUNTIME_DIR/aphelion/`. `aphelion tui` creates the folder with mode 0700 when it is missing, and refuses it when other accounts can use it.
 

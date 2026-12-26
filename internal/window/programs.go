@@ -15,11 +15,11 @@ import (
 // that introduced a feature the window uses (draft ADR 0025, its table).
 // docs/tui.md quotes them.
 const (
-	MinTmux = "3.1"   // sizes a window to the terminal used last
+	MinTmux = "3.2"   // draws ## as one #, so text from a session stays text
 	MinNvim = "0.7.0" // vim.keymap.set, Lua autocommands, --server with --remote-expr
 )
 
-// versionRE finds a version such as 3.1 in `tmux -V` (tmux 3.1c, tmux
+// versionRE finds a version such as 3.2 in `tmux -V` (tmux 3.2a, tmux
 // next-3.7) or 0.11.6 in the first line of `nvim --version` (NVIM v0.11.6).
 var versionRE = regexp.MustCompile(`\d+(\.\d+)+`)
 
@@ -81,7 +81,7 @@ func tooOld(cmd *exec.Cmd, need string) string {
 }
 
 // atLeast says whether the dotted version found is need or newer. A part
-// that one of them lacks counts as 0, so 3.1 is 3.1.0.
+// that one of them lacks counts as 0, so 3.2 is 3.2.0.
 func atLeast(found, need string) bool {
 	f, n := strings.Split(found, "."), strings.Split(need, ".")
 	for i := range max(len(f), len(n)) {

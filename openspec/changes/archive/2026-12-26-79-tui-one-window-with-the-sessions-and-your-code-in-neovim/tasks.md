@@ -11,7 +11,7 @@ One check can only be done by a person, so it is not a task here: the owner runs
 
 ## 2. Starting the window
 
-- [x] 2.1 Before anything starts, check `tmux` and `nvim` on `PATH` against the versions of task 1.2 (tmux 3.1, Neovim 0.7.0), and name every missing or older program with the version it needs (AC5); verify tests with `PATH` holding neither, only one, and a fake `tmux` that reports an older version, each exiting with a status other than 0 and leaving no tmux server
+- [x] 2.1 Before anything starts, check `tmux` and `nvim` on `PATH` against the versions of task 1.2 (tmux 3.2, Neovim 0.7.0), and name every missing or older program with the version it needs (AC5); verify tests with `PATH` holding neither, only one, and a fake `tmux` that reports an older version, each exiting with a status other than 0 and leaving no tmux server
 - [x] 2.2 Prove that the daemon needs neither program (AC5); verify a test that runs `aphelion daemon` with `PATH` holding neither and reads a session from the hub's socket
 - [x] 2.3 Use `$XDG_RUNTIME_DIR/aphelion/`, create it with mode 0700 when missing, refuse it when another account owns it or can read, write or enter it, and say that the hub is off and start nothing when `XDG_RUNTIME_DIR` is not set (AC7); verify tests for a missing folder, a folder with mode 0755 and no `XDG_RUNTIME_DIR`
 - [x] 2.4 Start aphelion's tmux server on `-S $XDG_RUNTIME_DIR/aphelion/tmux.sock` with `-f /dev/null`, `TMUX` and `TMUX_PANE` removed, and the settings of D1 given as tmux commands; attach when it already runs (AC3, AC4); verify tests that the server has no prefix key and binds only the window's keys, that a key bound in a test `~/.tmux.conf` is not bound, and that a second `aphelion tui` attaches to the same session
