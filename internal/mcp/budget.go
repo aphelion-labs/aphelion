@@ -24,16 +24,17 @@ const maxAnswer = 10_000
 const errTooLarge = told("aphelion cannot make this answer small enough to show. " +
 	"Ask for less, for example with fewer words or a smaller count.")
 
-// fitErrors cuts the text of each error of a tool to at most maxAnswer
-// bytes, those of the SDK about invalid arguments too, which can repeat
-// what the agent sent (requirement "Answers stay within 10,000 bytes").
+// fitErrors makes the text of each error of a tool tidy and cuts it to at
+// most maxAnswer bytes, those of the SDK about invalid arguments too, which
+// can repeat what the agent sent (requirements "Answers stay within 10,000
+// bytes" and "Text in an answer is tidy").
 func fitErrors(next sdk.MethodHandler) sdk.MethodHandler {
 	return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
 		res, err := next(ctx, method, req)
 		if r, ok := res.(*sdk.CallToolResult); ok && r.IsError {
 			for _, c := range r.Content {
 				if t, ok := c.(*sdk.TextContent); ok {
-					t.Text = fitError(t.Text)
+					t.Text = fitError(tidyError(t.Text))
 				}
 			}
 		}
