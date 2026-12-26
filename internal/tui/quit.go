@@ -204,7 +204,8 @@ func (m Model) wholeQuestion(w int) []string {
 // paneQuestion is the quit question over the list's whole pane, and whether
 // it asks. Names that do not fit are counted, so that y never throws away
 // something that the question neither named nor counted; a pane too small
-// even for the numbers says so instead of asking.
+// even for the numbers says so instead of asking (requirement "The quit
+// question leaves nothing out").
 func (m Model) paneQuestion() (lines []string, asks bool) {
 	if all := m.wholeQuestion(m.width); len(all) <= m.height {
 		return all, true

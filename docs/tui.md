@@ -52,6 +52,8 @@ The window is a tmux window on a tmux server of aphelion's own, with the socket 
 - **The key line**, the window's last line, names aphelion's keys for the pane with the focus. It is grey, and stays in full screen.
 - **The focus.** The line around the pane with the focus is teal; the others are grey. Without colour, the key line shows where the focus is, because it differs between the list and the code.
 - **A session that cannot be opened.** `enter` on a session of another machine says on which machine it runs and opens nothing. `enter` on a session whose folder is gone says so. The message takes the place of the details until the next key.
+- **Open code stays reachable**, whatever happens to its session ([ADR 0024](decisions/0024-the-windows-layout-key-line-focus-and-quitting.md)). While the daemon does not list its session, or no daemon runs, the code has a grey row at the end of the list, with the name the session had and `code open` in place of a status. `enter` shows it, also when its folder is gone. The row goes when you end that Neovim.
+- **After `/clear`** in Claude Code, the process has a new session. The open code goes with it: `enter` on the new session shows the same files. aphelion knows the new session by its process and folder. When there is any doubt, for example because the new session already has code open, both keep a row of their own.
 
 Closing the terminal closes nothing: the window, every Neovim in it and the list keep running, and the next `aphelion tui` shows the same window again. Two terminals can show the window at once; it takes the size of the terminal used last.
 
@@ -93,7 +95,7 @@ The list has one line per session: its marks, its name and its status. A waiting
 
 On a terminal of 80 columns or more, the list side is as wide as its rows need, but at most half the screen; the details take the rest. Narrower than 80 columns, for example in a column beside your editor, the details go below the list, after a line. The list then takes the rows it needs, but at most half of the rows below the header, and the details take the rest. Changing the terminal's size switches between the two at once. There is no smallest terminal size.
 
-The rows are ordered by need: sessions waiting for you, then `working`, then statuses aphelion does not know, then `idle 60s+`, `idle` and `exited`. Within each group the session that started first comes first, so a new session joins the end of its group. When the rows move, the selection stays on its session.
+The rows are ordered by need: sessions waiting for you, then `working`, then statuses aphelion does not know, then `idle 60s+`, `idle` and `exited`, and last open code without its session (`code open`). Within each group the session that started first comes first, so a new session joins the end of its group. When the rows move, the selection stays on its session.
 
 When a row does not fit, the name gives way first, so the marks and the status stay whole. A long name is cut only in its own row and shortens no other row.
 
@@ -138,7 +140,7 @@ Colour only ever adds to a mark or word that is already there, so the screen rea
 |---|---|
 | teal | `aphelion` in the header, the selected session's `▸` and name, and the name atop the details: `#26CEB4` on a dark background, `#167969` on a light one |
 | amber, your terminal's yellow | `!` and the waiting count; on a dark background also the status of a waiting session, which is bold on any background |
-| grey, a colour between your terminal's text colour and its background, as close to the background as a contrast of 4.5:1 allows | idle, `idle 60s+` and exited rows, the labels, the folder, the branch, the lines and the key hint. A selected row's mark and name stay teal |
+| grey, a colour between your terminal's text colour and its background, as close to the background as a contrast of 4.5:1 allows | idle, `idle 60s+`, exited and `code open` rows, the labels, the folder, the branch, the lines and the key hint. A selected row's mark and name stay teal |
 | red, your terminal's red | `no daemon`, `daemon stopped` and `hub off` in the header |
 
 Everything else, a custom status such as `? compacting` too, is drawn in your terminal's normal colour. The screen asks the terminal for its text colour and its background when it starts, and counts the background as dark until the terminal answers. On a light background a waiting status is bold in the normal text colour, because yellow is hard to read there.
@@ -156,7 +158,7 @@ In the list:
 | `j`, `↓` | select the next session |
 | `k`, `↑` | select the previous session |
 | `enter` | open the session's code |
-| `ctrl-l` | move to the code |
+| `ctrl-l` | move to the code beside the list, from every screen of the list; the quit question closes |
 | `alt-s` | show the pane with the focus over the whole window, and back |
 | `?` | show or hide the key help, which lists these keys and the marks |
 | `q`, `ctrl+c` | quit, asking first when code is open ([Quitting](#quitting)) |
@@ -182,7 +184,8 @@ These keys are defined once, in `internal/window/keys.go`, and the key help, the
 ## Without a daemon
 
 - **No daemon.** The screen says that no aphelion daemon is running and shows how to start one. Once a daemon starts, its sessions appear with no key pressed. A socket file left by a daemon that was killed counts as no daemon.
-- **The daemon stopped.** The list is gone at once and the screen says so; nothing on screen looks live. When a daemon starts again, its sessions appear by themselves.
+- **The daemon stopped.** The sessions are gone at once and the screen says so; nothing on screen looks live. When a daemon starts again, its sessions appear by themselves.
+- **Code you opened** keeps a row without a daemon too, which reads `code open` ([The window](#the-window)).
 - **Hub off.** Without `XDG_RUNTIME_DIR` the daemon opens no hub, and the window has no place for its sockets, so `aphelion tui` says so and does not start. Log in through a session that sets the variable, such as a systemd login, and start `aphelion tui` again.
 
 The list notices a daemon by watching the hub's socket path, `$XDG_RUNTIME_DIR/aphelion/hub.sock`, and tries to connect on each change to it, never on a timer (ADR 0019). A daemon that hangs but keeps its socket open still looks live, because the hub sends nothing while nothing changes.

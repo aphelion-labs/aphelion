@@ -116,16 +116,26 @@ While no code is open, the list's pane SHALL take the whole window above the key
 #### Scenario: No code open
 
 - **WHEN** the window opens for the first time
-- **THEN** the list's pane takes the whole width of the window
+- **THEN** the list's pane takes the whole width of the window, from its first line to the line above the key line
+
+#### Scenario: The code ended
+
+- **WHEN** the user ends the Neovim beside the list
+- **THEN** the list's pane takes the whole window again, from its first line to the line above the key line
 
 ### Requirement: The widths follow the list and the window
 
-The widths of the list's pane and the code SHALL follow each list from the hub and each new size of the window without a key press.
+The widths of the list's pane and the code SHALL follow each list from the hub and each new size of the window without a key press. A list that arrives while one pane fills the window SHALL NOT end full screen; its width SHALL apply once full screen ends.
 
 #### Scenario: A longer name arrives
 
 - **WHEN** the code of a session is open and the hub sends a list with a session whose name is longer than every name before
 - **THEN** the list's pane widens for it, up to a third of the window, with no key pressed
+
+#### Scenario: A longer name arrives in full screen
+
+- **WHEN** the code fills the window, the hub sends a list with a session whose name is longer than every name before, and the user then leaves full screen
+- **THEN** the code fills the window until then, and the list's pane is then as wide as that list needs
 
 ### Requirement: Enter opens the session's code in its own Neovim
 
@@ -174,9 +184,75 @@ Each session whose code was opened SHALL keep its own Neovim, running, until the
 - **WHEN** session A's code is on screen and the user opens session B's code
 - **THEN** A's Neovim process still runs
 
+### Requirement: Open code keeps a row
+
+While the hub does not list the session of a running Neovim, also when no daemon runs, the list SHALL show a row for that code, grey, after every session, with the name its session had (draft ADR 0024). `enter` on it SHALL show that Neovim, also when its folder is gone. The row SHALL be there after the list was started again and after `aphelion tui` attached again, and SHALL go when its Neovim ends.
+
+#### Scenario: The session leaves the list
+
+- **WHEN** session A's code is open with an unsaved edit, and the hub sends a list without A
+- **THEN** the last row reads A's name and `code open`, and `enter` on it shows A's Neovim with the unsaved edit
+
+#### Scenario: The daemon stops
+
+- **WHEN** the code of sessions A and B is open and the daemon stops
+- **THEN** the screen says that the daemon stopped and shows a row `code open` for A and for B, and `enter` on each shows its Neovim
+
+#### Scenario: The list is started again
+
+- **WHEN** the hub no longer lists session A, whose code is open, the list's process was killed, and the user runs `aphelion tui` again
+- **THEN** the list shows A's row `code open`, and `enter` on it shows the same Neovim
+
+#### Scenario: Its Neovim ends
+
+- **WHEN** the row of session A reads `code open` and the user ends A's Neovim
+- **THEN** the row is gone
+
+### Requirement: The row of open code makes up no status
+
+The row of open code whose session the hub does not list SHALL read `code open` in place of a status, because the hub says nothing about that session any more (ADR 0008). Its details SHALL show the folder and say why there is no status: that the daemon no longer lists the session, or, without a daemon, what the screen without a daemon says.
+
+#### Scenario: No longer listed
+
+- **WHEN** the hub lists other sessions but not session A, whose code is open, and A's row is selected
+- **THEN** the row and the details read `code open`, not `exited` or `idle`, and the details show the folder and say that the daemon no longer lists the session
+
+#### Scenario: No daemon
+
+- **WHEN** no daemon runs, session A's code is open and its row is selected
+- **THEN** the details say that no daemon runs and show `aphelion daemon`
+
+### Requirement: Open code follows its process to a new session
+
+An agent can give its running process a new session, as Claude Code does on `/clear`. When the session of open code is gone from the list or reads `exited`, and a listed session of this machine that has not ended has the same `pid` and the code's folder as its `cwd`, the code SHALL belong to that session: `enter` on it shows the running Neovim, and the code's title and the quit question name it (draft ADR 0024).
+
+#### Scenario: Enter right after /clear
+
+- **WHEN** session A of process 4101 has its code open with an unsaved edit, the hub sends a list in which A reads `exited` and session B has `pid` 4101 and the same `cwd`, and the user presses `enter` on B
+- **THEN** A's Neovim is shown with the unsaved edit and B's name as its title, and no Neovim was started
+
+#### Scenario: Two sessions in one folder
+
+- **WHEN** sessions A and B of two processes in the same folder both have code open, and both get a new session
+- **THEN** each new session opens the Neovim of its own process, and the list has one row for each
+
+### Requirement: Two sessions never share a Neovim
+
+With any doubt about which session open code belongs to, it SHALL stay with its old session and keep a row of its own: when its process is not known or had ended with its session, when more than one session matches, when the new session has code of its own, or when other open code had the same process and folder.
+
+#### Scenario: The new session has code
+
+- **WHEN** session A's code is open, A left the list, and session B with the same `pid` and folder has code of its own
+- **THEN** B opens its own Neovim, and A's code has a row that reads `code open`
+
+#### Scenario: The process number is used again
+
+- **WHEN** session A, whose code is open, ended with its process, and later another process with the same `pid` runs session C in the same folder
+- **THEN** A's code keeps its own row, and `enter` on C starts a new Neovim
+
 ### Requirement: A session that cannot be opened says why
 
-When the selected session's folder does not exist, `enter` SHALL say that the session's folder is gone, name the folder, and start nothing. When the session's `machine` is not this machine's host name, `enter` SHALL say on which machine the session runs and that its code is not on this one, and start nothing (owner decision, issue #79, 2026-12-25, OD 4 of design.md; a read-only live view of such a session comes with #61 and #55). The message SHALL stay in the list's pane until the next key.
+When the selected session has no open code and its folder does not exist, `enter` SHALL say so, name the folder, and start nothing. When the session's `machine` is not this machine's host name, `enter` SHALL say on which machine it runs and that its code is not on this one, and start nothing (owner decision, issue #79, 2026-12-25, OD 4 of design.md; a read-only live view comes with #61 and #55). The message SHALL stay in the list's pane until the next key.
 
 #### Scenario: Folder gone
 
@@ -190,12 +266,22 @@ When the selected session's folder does not exist, `enter` SHALL say that the se
 
 ### Requirement: ctrl-l moves from the list to the code
 
-In the list, `ctrl-l` SHALL move the focus to the code when code is open, and do nothing otherwise; `ctrl-h` SHALL do nothing (ADR 0022).
+In the list, `ctrl-l` SHALL move the focus to the code when code is beside the list, and do nothing otherwise; `ctrl-h` SHALL do nothing (ADR 0022). `ctrl-l` SHALL do so on every screen of the list: also while the key help is shown, no daemon runs or the hub lists no session, and from the quit question, which it closes, so that the user can save what the question named.
 
 #### Scenario: From the list to the code
 
 - **WHEN** the code of a session is open, the list has the focus and the user presses `ctrl-l`
 - **THEN** the code has the focus
+
+#### Scenario: Without a daemon
+
+- **WHEN** code is beside the list, the list has the focus, the daemon has stopped and the user presses `ctrl-l`
+- **THEN** the code has the focus
+
+#### Scenario: From the quit question
+
+- **WHEN** the quit question is shown and the user presses `ctrl-l`
+- **THEN** the question closes, everything keeps running and the code has the focus
 
 #### Scenario: No code open
 
@@ -255,12 +341,17 @@ With the focus in the list, the key line SHALL name `enter`, `ctrl-l`, `alt-s`, 
 
 ### Requirement: The code's title names its session
 
-The line above the code SHALL show the name of the session whose code it is, cleaned as the requirement "Text from sessions cannot control the terminal" says and shortened at the right with `…` when it does not fit.
+The line above the code SHALL show the name of the session whose code it is, cleaned as the requirement "Text from sessions cannot control the terminal" says and shortened at the right with `…` when it does not fit. When the session gets another name, the line SHALL show the new one.
 
 #### Scenario: Title
 
 - **WHEN** the code of session `9-tui-list` is open
 - **THEN** the line above the code shows `9-tui-list`
+
+#### Scenario: A session is renamed
+
+- **WHEN** the code of session `9-tui-list` is open and the hub sends a list in which that session is called `tui-done`
+- **THEN** the line above the code shows `tui-done` with no key pressed
 
 ### Requirement: The pane with the focus is marked
 
@@ -301,7 +392,7 @@ When the terminal that shows the window closes, the window's tmux server, its Ne
 
 ### Requirement: Quitting asks and closes everything
 
-`q` and `ctrl+c` in the list SHALL quit. When no Neovim of the window runs, they SHALL close the window at once. Otherwise they SHALL first name the sessions whose code is open, name each file with an unsaved edit together with its session, and ask. `y` SHALL then close every Neovim of the window, throwing away its unsaved edits, and then the window; any other key SHALL close the question and keep everything (ADR 0022).
+`q` and `ctrl+c` in the list SHALL quit. When no Neovim of the window runs, they SHALL close the window at once. Otherwise they SHALL first name each file with an unsaved edit together with its session, then name the sessions whose code is open, and ask. `y` SHALL then close every Neovim of the window, throwing away its unsaved edits, and then the window; any other key SHALL close the question and keep everything (ADR 0022).
 
 #### Scenario: An unsaved edit
 
@@ -317,6 +408,20 @@ When the terminal that shows the window closes, the window's tmux server, its Ne
 
 - **WHEN** the code of no session was opened and the user presses `q`
 - **THEN** the window closes without a question
+
+### Requirement: The quit question leaves nothing out
+
+`y` SHALL never throw away something that the quit question neither named nor counted. The question MAY take the list's whole pane. When its names do not fit even there, it SHALL say how many more there are of each kind, and names of unsaved files SHALL be the last to give way. In a pane too small for the numbers, the list SHALL say so instead of asking, and `y` SHALL keep everything.
+
+#### Scenario: More unsaved files than lines
+
+- **WHEN** the window is 80 by 24, twelve sessions have code open, nine of them with three unsaved files each, and the user presses `q` in the list
+- **THEN** the question names unsaved files first, says how many more there are, and asks
+
+#### Scenario: No room for the numbers
+
+- **WHEN** the list's pane has fewer lines than the numbers and the question's keys need, and the user presses `q` and then `y`
+- **THEN** the list says that it is too small to ask, and every Neovim keeps running
 
 ### Requirement: Nothing of the window runs after quitting
 
@@ -391,7 +496,7 @@ One command SHALL open aphelion's window with a full-screen list of the sessions
 
 ### Requirement: Without a daemon the screen says how to start one
 
-When nothing answers on the hub's socket, the screen SHALL say that no aphelion daemon runs on this machine, SHALL show the command `aphelion daemon` that starts one, and SHALL show no session list. When `XDG_RUNTIME_DIR` is not set, `aphelion tui` SHALL say that the hub is off because `XDG_RUNTIME_DIR` is not set, and SHALL start no window, because the window's sockets belong in the same folder (requirement "The sockets are in a folder only the user can read").
+When nothing answers on the hub's socket, the screen SHALL say that no aphelion daemon runs on this machine, SHALL show the command `aphelion daemon` that starts one, and SHALL show no session; only rows of open code stay (requirement "Open code keeps a row"). When `XDG_RUNTIME_DIR` is not set, `aphelion tui` SHALL say that the hub is off because `XDG_RUNTIME_DIR` is not set, and SHALL start no window, because the window's sockets belong in the same folder (requirement "The sockets are in a folder only the user can read").
 
 #### Scenario: Start before the daemon
 
@@ -482,6 +587,105 @@ The screen SHALL use colour only in the roles of draft ADR 0020, and only on top
 
 - **WHEN** the window is drawn with colour, code is open and the code has the focus
 - **THEN** the line around the code is teal and the other lines between panes are grey
+
+### Requirement: The list follows the hub without a key press
+
+Each list the hub sends SHALL replace the whole list on screen and redraw it without a key press (hub requirement "Clients can follow changes", ADR 0017). The TUI SHALL keep no session state of its own between lists. What it shows of open code whose session is not listed comes from the window's running Neovims (requirement "Open code keeps a row").
+
+#### Scenario: A status changes
+
+- **WHEN** the list is open and a session goes from `working` to `waiting: question`
+- **THEN** its row shows `!` and `question` with no key pressed
+
+#### Scenario: A session leaves
+
+- **WHEN** the list is open and the hub sends a list without one of the sessions, whose code is not open
+- **THEN** that session's row is gone with no key pressed
+
+### Requirement: Rows are ordered by need
+
+The rows SHALL be ordered by need: first the waiting sessions, then `working`, then custom statuses, then `idle 60s+`, then `idle`, then `exited`. Within each group the session with the oldest `started_at` SHALL come first (owner decision, issue #9, 2026-12-25). Rows of open code without a listed session SHALL come after all of them, by name (requirement "Open code keeps a row").
+
+#### Scenario: Rows ordered by need
+
+- **WHEN** the hub serves sessions with statuses `exited`, `idle`, `idle 60s+`, `compacting`, `working` and `waiting: question`
+- **THEN** the rows show them in the order `waiting: question`, `working`, `compacting`, `idle 60s+`, `idle`, `exited`
+
+#### Scenario: Oldest first within a group
+
+- **WHEN** the hub serves two `working` sessions that started at different times
+- **THEN** the one that started first is on the higher row
+
+### Requirement: Exited sessions stay in place
+
+An exited session SHALL stay in the list with the word `exited`, last in the order of the sessions, and SHALL also be drawn grey (owner decision, issue #9, 2026-12-25; colour, owner decision, issue #72, 2026-12-25).
+
+#### Scenario: Exited last
+
+- **WHEN** the hub serves an `exited` session and a `working` session
+- **THEN** the exited session is on the last row and shows the word `exited`
+
+### Requirement: The selection stays on its session
+
+When a new list arrives, the selection SHALL stay on the session with the same `session_id`, wherever its row moved. When that session left the list, the selection SHALL move to the session now at the same position, or to the last session when the list got shorter. When the code of the selected session goes to a new session of the same process, the selection SHALL go with it (requirement "Open code follows its process to a new session").
+
+#### Scenario: Rows reorder
+
+- **WHEN** session B is selected and a new list moves B from the second row to the first
+- **THEN** B is still selected and its facts are shown
+
+#### Scenario: Selected session leaves
+
+- **WHEN** the last session is selected and it leaves the list
+- **THEN** the session that is now last is selected
+
+#### Scenario: Selected session after /clear
+
+- **WHEN** session A is selected, its code is open, and its process gets the new session B
+- **THEN** B is selected
+
+### Requirement: A daemon that stops is shown as gone
+
+When the hub's connection ends, the TUI SHALL at once stop showing the sessions and SHALL say that the daemon stopped, never leaving a list on screen that looks live; only rows of open code, which show no status, stay (requirement "Open code keeps a row"). It SHALL then connect again by itself as in the requirement "The TUI connects by itself when a daemon starts".
+
+#### Scenario: Daemon stops
+
+- **WHEN** the list is open, no code is open and the daemon stops
+- **THEN** the screen shows no session and says that the daemon stopped
+
+#### Scenario: Daemon comes back
+
+- **WHEN** the screen says that the daemon stopped and a daemon starts again
+- **THEN** the screen shows that daemon's sessions with no key pressed
+
+### Requirement: Grey is for what is quiet
+
+Grey SHALL mark idle and exited rows, rows of open code without a listed session, folders, branches, labels, lines and the key hint. It SHALL be a mix of the terminal's text colour and its background colour, as close to the background as a contrast of at least 4.5:1 with the background allows (owner decision, issue #84, 2026-12-25; WCAG 2, level AA for normal text, as for the teal of draft ADR 0020). It SHALL NOT be the faint attribute, which some terminals draw darker, nor the terminal's bright black.
+
+#### Scenario: Grey on a light background
+
+- **WHEN** the terminal reports the text colour `#4C4F69` and the background `#EFF1F5` (Catppuccin Latte), and an `idle` session is not selected
+- **THEN** its row is drawn in a colour that lies between the two, with a contrast of at least 4.5:1 with the background and less than the text colour's own
+
+#### Scenario: Grey on a dark background
+
+- **WHEN** the terminal reports the text colour `#D8DEE9` and the background `#2E3440` (Nord), and an `idle` session is not selected
+- **THEN** its row is drawn in a colour that lies between the two, with a contrast of at least 4.5:1 with the background and less than the text colour's own
+
+#### Scenario: Idle and exited are grey
+
+- **WHEN** the screen is drawn with colour, the terminal has reported both colours, sessions read `idle`, `idle 60s+` and `exited`, and none of them is selected
+- **THEN** their rows are drawn in the grey and carry no other colour
+
+#### Scenario: Grey on a selected row
+
+- **WHEN** the screen is drawn with colour, the terminal has reported both colours, and the selected session reads `idle`
+- **THEN** its mark and name are teal, and its status is grey
+
+#### Scenario: No faint text
+
+- **WHEN** the screen is drawn in any state, with or without colour, before or after the terminal reports its colours
+- **THEN** it holds no faint attribute
 
 ## REMOVED Requirements
 

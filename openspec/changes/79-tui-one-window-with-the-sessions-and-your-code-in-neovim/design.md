@@ -133,7 +133,8 @@ Branch                                    │~
 ### Rules the drawings follow
 
 - **Widths.** The list's pane is as wide as its rows need and one space, at most a third of the window. A third is rounded down, as #72 rounds half down, because the list takes at most a third. Past it, names give way first, each only in its own row, as the list already does (requirement "Each session takes one line"). The line between the panes takes one column and the code the rest.
-- **No code open.** The list's pane takes the whole window above the key line and looks exactly as in #72: side by side from 80 columns, stacked below. tmux draws no line above a window with one pane.
+- **No code open.** The list's pane takes the whole window above the key line and looks exactly as in #72: side by side from 80 columns, stacked below. No line stands above it: tmux draws one above every pane at the top, also a single one, so `pane-border-status` is `top` for the window with the list only while code is beside it, and `off` otherwise.
+- **Open code without its session.** When the hub does not list the session of a running Neovim, the list keeps a row for it: last, grey, with the name the session had and `code open` in place of a status. Its details show the folder and one line that the daemon no longer lists the session; without a daemon, the text that the screen without a daemon shows stands there instead (D7).
 - **Colours.** As in #72 inside the list. The lines between panes and the key line are grey, the list's grey; the line around the pane with the focus is teal (D5). With `NO_COLOR` there is no colour, and the key line shows where the focus is, because it differs between the list and the code.
 - **The header's key hint** stays as #72 drew it, cut where the column is narrow. The key line below now always shows the keys, so #82 may drop the hint; this change does not.
 - **The quit question** takes the place of the details in the list's pane: each unsaved file with its session, then each Neovim that has not answered yet, then the sessions whose code is open, then `y quit · any other key keeps everything`. When it does not fit there it takes the whole pane, and names that do not fit even there are counted, so that `y` never throws away something the question neither named nor counted; a pane too small for the numbers does not ask.
@@ -151,7 +152,7 @@ Rejected: a server named with `-L`, whose socket goes to tmux's own folder (`$TM
 
 The list runs as `aphelion tui` in the first pane of the window, in a form that only the window starts. It is the only program that arranges panes, so two keys never race. Each session's Neovim runs in a tmux window of its own, out of sight. `enter` swaps that Neovim's pane into the place of the code, and the pane that was there goes to the hidden window, where its program keeps running untouched, with its size. The prototype measured about 25 ms to show a running editor and about 150 ms for a new one (ADR 0022).
 
-The list's pane width is set by the list whenever the list from the hub or the size of its window changes (requirement "The widths follow the list and the window"). Bubble Tea already tells the list both, so there is no timer.
+The list's pane width is set by the list whenever the list from the hub or the size of its window changes (requirement "The widths follow the list and the window"). Bubble Tea already tells the list both, so there is no timer. While one pane fills the window, a new width must not end full screen, and tmux does not tell the list when full screen ends. So the list gives tmux the width in a hook of the window, `window-layout-changed`, which sets it at the first change that finds no pane in full screen, and then removes itself.
 
 Rejected: ending a Neovim when another session is shown and restoring it later with `:mksession`, which loses unsaved edits and undo; one tmux window per session with a copy of the list in each, which runs one list per session.
 
@@ -163,7 +164,7 @@ Each Neovim socket is named after the tmux pane that holds it, for example `nvim
 
 ### D4. Text from sessions reaches tmux only as text (draft ADR 0023)
 
-tmux expands formats in many arguments, for example in a start folder given with `-c`, which is how `-c '#{pane_current_path}'` works, and it reads `#[...]` as a style when it draws a title. So every value from the hub that aphelion gives to tmux has each `#` doubled, which tmux draws as one `#`, and every program is started as an argument list, never through a shell. The name in the code's title is also cleaned of control and bidirectional characters, as the list already does. The three scenarios of the requirement "Text from sessions is only text to tmux" prove it against the real tmux. If one fails, the implementation changes how that value reaches tmux, and the requirement stays.
+tmux expands formats in many arguments, for example in a start folder given with `-c`, which is how `-c '#{pane_current_path}'` works, and it reads `#[...]` as a style when it draws a title. So a name that tmux draws has each `#` doubled, which tmux draws as one `#`; a folder goes to tmux in an option that `-c` names, because the value of an option is not expanded again; both get a `\` before a last `;`, which would end the tmux command; and every program is started as an argument list, never through a shell. The name in the code's title is also cleaned of control and bidirectional characters, as the list already does. The three scenarios of the requirement "Text from sessions is only text to tmux" prove it against the real tmux. If one fails, the implementation changes how that value reaches tmux, and the requirement stays.
 
 ### D5. The key line, the focus, quitting (draft ADR 0024)
 
@@ -177,6 +178,16 @@ tmux expands formats in many arguments, for example in a start folder given with
 ### D6. What stays
 
 The list itself, its layout, colours, keys `j`, `k`, the arrows and `?`, and its reading of the hub do not change. Inside the window the list's pane is its terminal (requirement "The list's pane is its terminal"), so every requirement of #9 and #72 that speaks of the terminal holds for the pane. The only layout change is that the details are always below the list while code is open, also when the pane is 80 columns or wider, which a long name can cause on a window of 240 columns or more, where a third is 80 (scenario "Beside code on a wide window").
+
+### D7. Open code outlives its session (draft ADR 0024)
+
+Decided on 2026-12-26 in the review of the pull request: code that is open can always be reached, whatever happens to its session. The source is the prototype the owner tried, whose list keeps the row of a session that left the hub while its editor is open, "so unsaved work can still be reached" (`setSessions` in `list.go`). It differs from the prototype in one word: the prototype's row says `exited`, which the hub did not say (ADR 0008), so here it reads `code open`.
+
+- **Where it is stored.** The pane of each Neovim holds the id, the name and the folder of its session and the `pid` of its agent, in tmux pane options. On each list from the hub and each new size, the list reads them and compares them with the sessions. So the rows are right after the list was started again or the terminal came back, and nothing is written to a file. A session that gets another name or process passes it on to its pane, so the title and the quit question follow.
+- **`/clear`.** Claude Code gives the same process a new session id. The daemon then lists the old session as `exited` for up to two minutes, with the same `pid`, beside the new one. When the session of open code is gone or `exited`, and exactly one listed session of this machine that has not ended has its `pid` and folder, the code goes to that session, and the selection with it.
+- **Doubt.** Two sessions must never share a Neovim by mistake, so the code stays where it is, with a row of its own, when its `pid` is not known, when several sessions match, when the new session has code, and when other code had the same `pid` and folder. Claude Code rewrites the entry of a process in place, so the old and the new session come in one list; a session that reads `exited` with no successor in that list ended with its process, and its code forgets the `pid`, because another process can get the same number later.
+
+Rejected: a row kept only in the list's memory, which a restart of the list would lose; matching by folder alone, which mixes two sessions in one folder.
 
 ## Decisions of the owner
 

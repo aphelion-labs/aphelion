@@ -11,7 +11,8 @@ import (
 
 // statusCode stands in place of a status in the row of open code whose
 // session the hub does not list: the hub says nothing about it, so no status
-// is made up (requirement "Open code keeps a row"; ADR 0008; draft ADR 0024).
+// is made up (requirement "The row of open code makes up no status"; ADR
+// 0008; draft ADR 0024).
 const statusCode = "code open"
 
 // Why a row reads statusCode, in its details, while a daemon serves the hub.
@@ -82,8 +83,8 @@ func (m *Model) matchCode(evs []feed.Event) []window.Editor {
 // not ended, with the same process and the folder of the code. With any
 // doubt there is none, so that two sessions never share a Neovim: when more
 // than one session matches, when that session has code of its own, or when
-// other code had the same process and folder (requirement "Open code follows
-// its process to a new session").
+// other code had the same process and folder (requirement "Two sessions
+// never share a Neovim").
 func (m *Model) successor(e window.Editor, eds []window.Editor, evs []feed.Event) (feed.Event, bool) {
 	var next []feed.Event
 	for _, ev := range evs {

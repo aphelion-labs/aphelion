@@ -179,8 +179,8 @@ func partOf(screen, label string) (names []string, more int) {
 // counts every unsaved file, every Neovim that has not answered and every
 // open session, the unsaved files first; where it cannot, it does not ask,
 // and y keeps everything. In a terminal of 80 by 24, whose list beside code
-// is at most 26 by 22, it asks (requirement "Quitting asks and closes
-// everything"; issue #79, "names the file").
+// is at most 26 by 22, it asks (requirement "The quit question leaves
+// nothing out"; issue #79, "names the file").
 func TestQuitNamesOrCountsAll(t *testing.T) {
 	const w, h80x24, tall = smallW / thirds, 22, 60
 	for h := 1; h <= tall; h++ {

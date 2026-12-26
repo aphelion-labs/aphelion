@@ -352,7 +352,8 @@ func (m Model) listRow(i, nameW int) string {
 // room lines: its name, its status, then its latest action, facts, folder and
 // branch, each group under its label and left out when it has nothing to
 // show. Those of open code without its session say why last (requirement
-// "Open code keeps a row"). Details taller than room end in a line … (requirements "Each row
+// "The row of open code makes up no status"). Details taller than room end
+// in a line … (requirements "Each row
 // shows the session as the hub serves it" and "Details cut by the height end
 // with a sign").
 func (m Model) details(w, room int) []string {

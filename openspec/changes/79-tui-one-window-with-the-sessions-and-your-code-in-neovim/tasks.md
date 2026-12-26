@@ -44,6 +44,13 @@ One check can only be done by a person, so it is not a task here: the owner runs
 - [x] 5.3 On `y`, end every Neovim with `:qa!` over its socket, end the tmux server, and remove the sockets (AC9); verify a test that lists the process ids of the server and its Neovims before quitting and finds none of them, and no socket, after `aphelion tui` exits with status 0
 - [x] 5.4 Replace `internal/tui/writes_test.go` by the requirement "The TUI writes only its sockets" (AC4); verify a test with empty `HOME`, XDG folders, `TMPDIR` and working folder that runs the list, the key help and `q` and finds nothing new but the hub's socket and its folder, and a test that every file of a test tmux and Neovim configuration has the same content and modification time after opening two sessions, switching and quitting
 
+### From the review of the pull request, 2026-12-26
+
+- [x] 5.5 Name unsaved files first in the quit question, give it the list's whole pane when it needs it, and count what does not fit (requirement "The quit question leaves nothing out"); verify a test at every height from 1 to 60 lines that `y` quits only where everything is named or counted
+- [x] 5.6 Keep a row for open code whose session the hub does not list, and store what it needs with the Neovim's pane (D7, requirements "Open code keeps a row" and "The row of open code makes up no status"); verify a test in which the session leaves, its folder is removed, the daemon stops, the list is killed and a daemon comes back, and the same Neovim opens each time
+- [x] 5.7 Let open code follow its process to a new session, and keep two rows with any doubt (D7, requirements "Open code follows its process to a new session" and "Two sessions never share a Neovim"); verify a test with `/clear` in two sessions of one folder, and one test for each doubt
+- [x] 5.8 Let `ctrl-l` go to the code from every screen of the list, set the list's width once full screen ends, and draw no line above the list alone; verify a test for each
+
 ## 6. Docs and checks
 
 - [x] 6.1 Update `docs/tui.md` (the window, the keys, inside and outside the user's tmux, the clipboard note of OD 5: inside their own tmux, users set `set-clipboard on` there too; key clashes from design.md "Risks / Trade-offs") and `README.md` (what works today, tmux and Neovim needed for `aphelion tui` only); keep draft ADRs 0023 to 0025 and their rows in `docs/decisions/README.md` in line with what was built; verify the docs name the versions of draft ADR 0025 and no ADR status was changed

@@ -15,7 +15,7 @@ import (
 // that introduced a feature the window uses (draft ADR 0025, its table).
 // docs/tui.md quotes them.
 const (
-	MinTmux = "3.2"   // draws ## as one #, so text from a session stays text
+	MinTmux = "3.2"   // draws ## as one #; a window has a layout hook of its own
 	MinNvim = "0.7.0" // vim.keymap.set, Lua autocommands, --server with --remote-expr
 )
 

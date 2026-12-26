@@ -54,7 +54,8 @@ func rowTexts(m Model) []string {
 
 // Open code goes to a new session only when that session is without doubt
 // the one its process now runs; in every other case both keep a row
-// (requirement "Open code follows its process to a new session").
+// (requirements "Open code follows its process to a new session" and "Two
+// sessions never share a Neovim").
 func TestCodeFollowsProcess(t *testing.T) {
 	const live, ended = session.StatusWorking, session.StatusExited
 	elsewhere := hubLists("b", live, codePID)
