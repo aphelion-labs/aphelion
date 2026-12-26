@@ -44,6 +44,7 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0043](0043-one-keyboard-map-kept-by-a-test-and-shown-on-github-pages.md) | One keyboard map, kept in step with the keys by a test and shown on GitHub Pages | proposed |
 | [0044](0044-only-alt-keys-belong-to-aphelion-in-an-agent.md) | In an agent only alt keys belong to aphelion: `alt-w` goes to the list, `alt-g` switches between code and agent (amends 0022) | accepted |
 | [0045](0045-a-replacement-that-starts-later-leaves-the-old-decision-in-force.md) | A replacement that starts later leaves the old decision in force until then, and the answer says so at the top | proposed |
+| [0050](0050-the-window-learns-24-bit-colour-from-tmuxs-knowledge-of-each-client.md) | The window learns 24-bit colour from tmux's knowledge of each terminal attached | proposed |
 
 ## Process
 
