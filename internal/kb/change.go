@@ -134,7 +134,7 @@ func addLink(ctx context.Context, tx *sql.Tx, st stamp, src *Node, label string,
 	if exists {
 		return conflict("the link %s %s %s exists already. Nothing was changed.", src.ID, label, dst.ID)
 	}
-	return insertLink(ctx, tx, st, src.key, label, dst.key)
+	return insertLink(ctx, tx, st, src.key, label, dst.key, st.at)
 }
 
 // Tag adds tags to a decision or a note, each with the provenance of the
@@ -238,7 +238,8 @@ func (k *KB) Supersede(ctx context.Context, req SupersedeRequest) (Closed, error
 // so that it stays in force until nw starts (draft ADR 0045), or the time of
 // the call when that is not later than old's valid_from, so that no interval
 // ends before it starts, and its expired_at the time of the call (design.md
-// of change 3, D6). It adds the link nw replaces old.
+// of change 3, D6). It adds the link nw replaces old, valid from that
+// valid_to on.
 func closeBy(ctx context.Context, tx *sql.Tx, sc scope, st stamp, old, nw *Node) error {
 	switch {
 	case old.key == nw.key:
@@ -260,7 +261,7 @@ func closeBy(ctx context.Context, tx *sql.Tx, sc scope, st stamp, old, nw *Node)
 		Superseded, validTo, st.at, old.key); err != nil {
 		return err
 	}
-	return insertLink(ctx, tx, st, nw.key, Replaces, old.key)
+	return insertLink(ctx, tx, st, nw.key, Replaces, old.key, validTo)
 }
 
 // Retract closes an active decision or note that was wrong, keeps it with
@@ -307,7 +308,9 @@ func (k *KB) Retract(ctx context.Context, req RetractRequest) (Closed, error) {
 }
 
 // closedNode is the answer about the node key that a call closed: the node,
-// its replaces link or its retraction, and its dependents.
+// its replaces link or its retraction, and its dependents. A node that was
+// just retracted has no replaces link that holds, and the other end of one
+// that was just superseded is in the project, as the call named it.
 func closedNode(ctx context.Context, tx *sql.Tx, sc scope, key int64) (Closed, error) {
 	n, _, err := nodeIn(ctx, tx, sc, key)
 	if err != nil {
@@ -331,10 +334,12 @@ func closedNode(ctx context.Context, tx *sql.Tx, sc scope, key int64) (Closed, e
 	return c, err
 }
 
-// replacedBy returns the latest replaces link to the node key, or nil: a node
-// that was reopened can be replaced again (design.md of change 106, D4).
+// replacedBy returns the replaces link to the node key that holds or is
+// planned, or nil. There is at most one, because only an active node can be
+// replaced; the link of a plan that was retracted is expired, and never tells
+// what replaced a node (design.md of change 106, D11).
 func replacedBy(ctx context.Context, tx *sql.Tx, key int64) (*linkRow, error) {
-	l, err := scanLink(tx.QueryRowContext(ctx, "SELECT "+linkCols+linkFrom+"WHERE l.dst = ? AND l.label = ? ORDER BY l.id DESC LIMIT 1",
+	l, err := scanLink(tx.QueryRowContext(ctx, "SELECT "+linkCols+linkFrom+"WHERE l.dst = ? AND l.label = ? AND l.expired_at IS NULL",
 		key, Replaces))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

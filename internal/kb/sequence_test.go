@@ -2,7 +2,6 @@ package kb
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"math/rand/v2"
@@ -19,16 +18,17 @@ import (
 // the product (ADR 0001).
 const (
 	// sequences is how many sequences are run, one for each seed from 1 on,
-	// so that every run of the test makes the same ones. Of these, four reach
-	// the failed call that the review of #120 found at c6f2d69, so that it does
-	// not hang on one lucky seed; more take seconds under the race detector.
-	sequences = 50
+	// so that every run of the test makes the same ones. They find what the
+	// two reviews of #120 found, at c6f2d69 and at 52004e9, and every rule of
+	// design.md of change 106 that is taken out; more only take longer, and
+	// under the race detector these take several seconds.
+	sequences = 32
 	// sequenceParts is how many parts of the sequences run beside each other,
 	// each with a database of its own. It changes only how long the test takes.
 	sequenceParts = 8
 	// sequenceSteps is the length of a sequence before its end (wayOut): twice
-	// the four steps that lead to that failed call, so that others can stand
-	// between them.
+	// the four steps that lead to the failed call of the first review, so that
+	// others can stand between them.
 	sequenceSteps = 8
 	// sequenceDecisions is how many decisions a sequence writes at most: the
 	// three of that finding, and two that can come between them.
@@ -118,11 +118,10 @@ func generate(seed uint64) []step {
 // decided is a decision of a sequence, as the calls that the hub accepted
 // made it.
 type decided struct {
-	name, id   string
-	start      int      // the day
-	replacedBy []string // by every accepted call, whatever became of it
-	retracted  bool
-	gone       bool // retracted on its start or later: somebody took it away on purpose
+	name, id  string
+	start     int // the day
+	retracted bool
+	gone      bool // retracted on its start or later: somebody took it away on purpose
 }
 
 // title is the title of d. All hold the word that seen searches for.
@@ -130,15 +129,16 @@ func (d *decided) title() string { return "rule " + d.name }
 
 // story runs one sequence in a project of its own.
 type story struct {
-	t         *testing.T
-	s         *shop
-	folder    string
-	day       int
-	decisions []*decided
-	held      map[string]bool   // every decision that a search returned on a day that passed
-	now       seen              // what a search returns today
-	where     string            // in the sequence, for broken
-	broken    map[string]string // what must hold and did not, with how it first failed
+	t          *testing.T
+	s          *shop
+	folder     string
+	day        int
+	decisions  []*decided
+	replacings []*replacing      // every accepted replacement, whatever became of it
+	held       map[string]bool   // every decision that a search returned on a day that passed
+	now        seen              // what a search returns today
+	where      string            // in the sequence, for broken
+	broken     map[string]string // what must hold and did not, with how it first failed
 }
 
 // play runs steps from day 0 and returns what did not hold.
@@ -198,8 +198,13 @@ func (y *story) take(st step) bool {
 	if (d == nil) != (st.call == stepWrite) {
 		return false
 	}
+	// refused is what follows from a call that is not accepted.
+	refused := func(err error, involved ...*decided) bool {
+		y.checkRefusal(st, err, append(involved, old...))
+		return false
+	}
 	ctx := context.Background()
-	var err error
+	var got, want []string // what the answer says, and what the call did
 	switch st.call {
 	case stepWrite:
 		d = &decided{name: st.name, start: y.day + st.start}
@@ -207,30 +212,46 @@ func (y *story) take(st step) bool {
 		for _, o := range old {
 			req.Links = append(req.Links, LinkTo{Label: Replaces, To: o.id})
 		}
-		var res WriteResult
-		if res, err = y.s.kb.Write(ctx, req); err == nil {
-			d.id = res.Node.ID
-			y.decisions = append(y.decisions, d)
+		res, err := y.s.kb.Write(ctx, req)
+		if err != nil {
+			return refused(err)
+		}
+		d.id = res.Node.ID
+		y.decisions = append(y.decisions, d)
+		for _, o := range old {
+			r := y.replace(o, d)
+			want = append(want, r.link(), "closed "+o.id+"; "+r.link())
+		}
+		for i, l := range res.Links {
+			got = append(got, linkText(l.Link), closedText(res.Closed[i]))
 		}
 	case stepSupersede:
-		_, err = y.s.kb.Supersede(ctx, SupersedeRequest{Folder: y.folder, Caller: claude, Old: old[0].id, New: d.id})
+		c, err := y.s.kb.Supersede(ctx, SupersedeRequest{Folder: y.folder, Caller: claude, Old: old[0].id, New: d.id})
+		if err != nil {
+			return refused(err, d)
+		}
+		got = []string{closedText(c)}
+		want = []string{"closed " + old[0].id + "; " + y.replace(old[0], d).link()}
 	case stepLink:
-		_, err = y.s.kb.Link(ctx, LinkRequest{Folder: y.folder, Caller: claude, From: d.id, Label: Replaces, To: old[0].id})
+		res, err := y.s.kb.Link(ctx, LinkRequest{Folder: y.folder, Caller: claude, From: d.id, Label: Replaces, To: old[0].id})
+		if err != nil {
+			return refused(err, d)
+		}
+		r := y.replace(old[0], d)
+		got = []string{linkText(res.Link.Link), closedText(*res.Closed)}
+		want = []string{r.link(), "closed " + old[0].id + "; " + r.link()}
 	case stepRetract:
-		if _, err = y.s.kb.Retract(ctx, RetractRequest{Folder: y.folder, Caller: claude, Node: d.id}); err == nil {
-			d.retracted, d.gone = true, d.start <= y.day
+		c, err := y.s.kb.Retract(ctx, RetractRequest{Folder: y.folder, Caller: claude, Node: d.id})
+		if err != nil {
+			return refused(err, d)
+		}
+		got = []string{closedText(c)}
+		want = []string{"closed " + d.id + "; retracted"}
+		for _, r := range y.retract(d) {
+			want[0] += "; reopened " + r.old.id
 		}
 	}
-	if err != nil {
-		var refusal *Error
-		if !errors.As(err, &refusal) {
-			y.fail("a call succeeds or is refused", "%v", err)
-		}
-		return false
-	}
-	for _, o := range old {
-		o.replacedBy = append(o.replacedBy, d.name)
-	}
+	y.checkAnswer(st, got, want)
 	return true
 }
 
@@ -257,6 +278,7 @@ func (y *story) look(day int) seen {
 	if err != nil {
 		y.t.Fatal(err)
 	}
+	y.checkSearch("a normal search", day, ViewCurrent, res)
 	names := map[string]string{}
 	for _, d := range y.decisions {
 		names[d.id] = d.name
@@ -294,9 +316,9 @@ func (y *story) look(day int) seen {
 func (y *story) chain(d *decided) []*decided {
 	out := []*decided{d}
 	for i := 0; i < len(out); i++ {
-		for _, name := range out[i].replacedBy {
-			if n := y.find(name); !slices.Contains(out, n) {
-				out = append(out, n)
+		for _, r := range y.replacings {
+			if r.old == out[i] && !slices.Contains(out, r.by) {
+				out = append(out, r.by)
 			}
 		}
 	}
@@ -305,8 +327,8 @@ func (y *story) chain(d *decided) []*decided {
 
 // check looks at today and, as reading stores nothing, at each later day
 // until every decision has started, as those days will be if nobody calls
-// again. So it needs no model of the rules: what is announced is compared
-// with what then happens.
+// again. What is announced is compared with what then happens, and what every
+// answer says about replacements with the model (replacing).
 func (y *story) check() {
 	y.t.Helper()
 	on := []int{y.day}
@@ -322,6 +344,7 @@ func (y *story) check() {
 		days = append(days, y.look(day))
 	}
 	y.at(y.day)
+	y.checkAnswers()
 	held := maps.Clone(y.held)
 	for i, v := range days {
 		what := fmt.Sprintf("on day %d", on[i])
@@ -400,8 +423,9 @@ func (y *story) checkPlans(on string, days []seen) {
 // wayOut ends the sequence and checks that no decision is stuck in the state
 // that it led to. It takes the plans back, the last one first, and after each
 // asks once more for every replacement of steps, which may be refused; then
-// it plans a replacement of each decision that holds for the next day, and
-// that day comes.
+// it plans a replacement of each decision that holds for the next day, by a
+// write, a supersede or a link in turn, retracts the last of these plans and
+// then the decision that it was to replace, and the day of the others comes.
 func (y *story) wayOut(steps []step) {
 	y.where = "at the end"
 	do := func(st step) bool {
@@ -431,10 +455,26 @@ func (y *story) wayOut(steps []step) {
 			}
 		}
 	}
-	for _, d := range written {
-		if y.now.shown[d.name] {
-			must(step{call: stepWrite, name: "new " + d.name, old: []string{d.name}, start: 1})
+	last := ""
+	ways := []string{stepWrite, stepSupersede, stepLink}
+	for i, d := range written {
+		if !y.now.shown[d.name] {
+			continue
 		}
+		plan := step{call: stepWrite, name: "new " + d.name, start: 1}
+		way := ways[i%len(ways)]
+		if way == stepWrite {
+			plan.old = []string{d.name}
+		}
+		must(plan)
+		if way != stepWrite {
+			must(step{call: way, name: plan.name, old: []string{d.name}})
+		}
+		last = d.name
+	}
+	if last != "" {
+		must(step{call: stepRetract, name: "new " + last})
+		must(step{call: stepRetract, name: last})
 	}
 	do(step{call: stepDay})
 }

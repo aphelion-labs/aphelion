@@ -222,7 +222,7 @@ func TestComingReplacementThatLeft(t *testing.T) {
 	s.leave(t, s.api)
 	res := s.find(t, "postgres")
 	g := s.get(t, s.web, old)
-	want := &Replacement{Note: comingGoneNote, From: start}
+	want := &Replacement{Note: goneNote, From: start}
 	if len(res.Results) != 1 || !reflect.DeepEqual(res.Results[0].Replacement, want) || !reflect.DeepEqual(g.Replacement, want) {
 		t.Errorf("replacement %+v, get %+v; want %+v", res.Results, g.Replacement, want)
 	}
@@ -428,6 +428,59 @@ func TestReplacementRetractedBeforeItStarts(t *testing.T) {
 	s.supersede(t, s.web, old, dec31)
 	if by := s.get(t, s.web, old).SupersededBy; by == nil || by.Node == nil || by.Node.ID != dec31 {
 		t.Errorf("replaced again: superseded by %+v, want %s", by, dec31)
+	}
+}
+
+// Requirement "A replacement that is retracted before it starts leaves the
+// old node in force", scenario "Old node retracted after its plan", and
+// requirement "Neighbors lists the links of a node", scenario "Plan and
+// retracted plan": after a plan was retracted no answer tells it as a
+// replacement that happened, also when its repository has left the project,
+// and neighbors shows it with when it was to start and when it was retracted
+// (D11).
+func TestRetractedPlanIsNoReplacement(t *testing.T) {
+	t.Parallel()
+	for name, leaves := range map[string]bool{"in the project": false, "repository left": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newShop(t, true)
+			s.join(t, s.web, "shop", "")
+			s.join(t, s.api, "shop", "")
+			old, nw := s.plan(t, s.web, s.api)
+			link := func() []Edge { return s.neighbors(t, s.web, old, Replaces).Links }
+			if l := link(); len(l) != 1 || l[0].From != nw || l[0].ValidFrom != start || l[0].ExpiredAt != "" {
+				t.Errorf("neighbors while %s is planned: %+v, want the link valid from %s", nw, l, start)
+			}
+			const undone, wrong = "2027-01-10T00:00:00Z", "2027-02-10T00:00:00Z"
+			s.clock.set(t, undone)
+			s.retract(t, nw)
+			if leaves {
+				s.leave(t, s.api)
+			}
+			s.clock.set(t, wrong)
+			c := s.retract(t, old)
+			if c.Link != nil || c.Retraction == nil || c.Node.Status != Retracted {
+				t.Errorf("retract %s: link %+v, retraction %+v; want the retraction alone", old, c.Link, c.Retraction)
+			}
+			g := s.get(t, s.web, old)
+			history := s.search(t, SearchRequest{Q: []string{"postgres"}, View: ViewHistory})
+			if g.SupersededBy != nil || len(history.Results) != 1 || history.Results[0].SupersededBy != nil || history.Results[0].RetractedAt != wrong {
+				t.Errorf("get %+v, history %+v; want %s only as retracted", g.SupersededBy, history.Results, old)
+			}
+			b, err := json.Marshal([]any{c, g, history})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(b), `"`+nw+`"`) || strings.Contains(string(b), `"from":""`) {
+				t.Errorf("an answer about %s names %s, or nothing, as what replaced it: %s", old, nw, b)
+			}
+			switch l := link(); {
+			case leaves && len(l) != 0:
+				t.Errorf("neighbors %+v, want no link that leads out of the project", l)
+			case !leaves && (len(l) != 1 || l[0].From != nw || l[0].ValidFrom != start || l[0].ExpiredAt != undone):
+				t.Errorf("neighbors %+v, want the plan, valid from %s and expired at %s", l, start, undone)
+			}
+		})
 	}
 }
 

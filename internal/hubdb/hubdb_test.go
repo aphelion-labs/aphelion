@@ -459,10 +459,12 @@ func TestKnowledgeMigration(t *testing.T) {
 }
 
 // The third migration opens again a decision whose replacement was retracted
-// before it started, as version 2 left it, and changes no other row: not a
-// decision whose replacement is still planned, was retracted on its start or
-// has started (scenario "Retracted before its start by an earlier version" of
-// the knowledge base).
+// before it started, as version 2 left it, and lets the replaces link expire
+// with the retract. It changes no other node: not a decision whose replacement
+// is still planned or was retracted on its start. Every replaces link holds
+// from the end of the decision that it closed, and links with other labels
+// stay as they are (scenario "Retracted before its start by an earlier
+// version" of the knowledge base).
 func TestRetractedPlansMigration(t *testing.T) {
 	path := dbPath(t)
 	d := openOK(t, path, migrations[:2])
@@ -483,8 +485,10 @@ func TestRetractedPlansMigration(t *testing.T) {
 		}
 		exec(t, db, fmt.Sprintf(node, old, "superseded", "2026-12-01T00:00:00Z", start, call))
 		exec(t, db, fmt.Sprintf(node, nw, status, start, "", retractedAt))
-		exec(t, db, fmt.Sprintf(`INSERT INTO links (src, label, dst, valid_from, recorded_at, repository_id, agent, session, machine,
-			branch, commit_sha, source) VALUES (%d, 'replaces', %d, '%s', '%s', 1, 'claude', 's1', 'ana-laptop', '', '', 'agent')`, nw, old, call, call))
+		for _, label := range []string{"replaces", "related to"} {
+			exec(t, db, fmt.Sprintf(`INSERT INTO links (src, label, dst, valid_from, recorded_at, repository_id, agent, session, machine,
+				branch, commit_sha, source) VALUES (%d, '%s', %d, '%s', '%s', 1, 'claude', 's1', 'ana-laptop', '', '', 'agent')`, nw, label, old, call, call))
+		}
 	}
 	const unchanged = "SELECT count(*) FROM nodes WHERE id IN (3, 5) AND status = 'superseded' AND valid_to = '" + start + "' AND expired_at = '" + call + "'" +
 		" OR id IN (2, 6) AND status = 'retracted' AND expired_at IS NOT NULL OR id = 4 AND status = 'active'"
@@ -503,8 +507,15 @@ func TestRetractedPlansMigration(t *testing.T) {
 	if got := intOf(t, db, unchanged); got != 5 {
 		t.Errorf("%d of the 5 other rows are unchanged", got)
 	}
-	if got := intOf(t, db, "SELECT count(*) FROM links"); got != 3 {
-		t.Errorf("%d links, want 3", got)
+	const links = "SELECT count(*) FROM links WHERE recorded_at = '" + call + "' AND "
+	for what, want := range map[string]int{
+		"label = 'replaces' AND valid_from = '" + start + "' AND src = 2 AND expired_at = '2027-01-24T23:59:59Z'": 1,
+		"label = 'replaces' AND valid_from = '" + start + "' AND src IN (4, 6) AND expired_at IS NULL":            2,
+		"label = 'related to' AND valid_from = '" + call + "' AND expired_at IS NULL":                             3,
+	} {
+		if got := intOf(t, db, links+what); got != want {
+			t.Errorf("%d links where %s, want %d", got, what, want)
+		}
 	}
 }
 

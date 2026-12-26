@@ -5,10 +5,10 @@ import (
 	"database/sql"
 )
 
-// goneNote says that the node at the other end of a link is no longer in the
-// project, without its id or title (requirement "A link that leads out of
-// the project is not shown").
-const goneNote = "the node that replaced it is no longer in the project"
+// goneNote says that the node that replaced a node, or that will, is no
+// longer in the project, without its id or title (requirement "A link that
+// leads out of the project is not shown").
+const goneNote = "the node that replaces it is no longer in the project"
 
 // Get returns one node of the project, whatever its status, with every
 // field, who added each tag, the node that superseded it and its retraction

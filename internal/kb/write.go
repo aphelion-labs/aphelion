@@ -234,7 +234,7 @@ func (w *writer) link(ctx context.Context, label string, dst int64) error {
 	if w.done[l] {
 		return nil
 	}
-	if err := insertLink(ctx, w.tx, w.st, w.src, label, dst); err != nil {
+	if err := insertLink(ctx, w.tx, w.st, w.src, label, dst, w.st.at); err != nil {
 		return err
 	}
 	w.done[l] = true
@@ -244,7 +244,8 @@ func (w *writer) link(ctx context.Context, label string, dst int64) error {
 
 // result is the answer to the write. The nodes at the other ends of its links
 // are read in one go; the links carry the time and the stamp of the call, as
-// the node does.
+// the node does, and a replaces link holds from the valid_to of the node that
+// it closed.
 func (w *writer) result(ctx context.Context) (WriteResult, error) {
 	n, _, err := nodeIn(ctx, w.tx, w.sc, w.src)
 	if err != nil {
@@ -259,17 +260,22 @@ func (w *writer) result(ctx context.Context) (WriteResult, error) {
 		return WriteResult{}, err
 	}
 	res := WriteResult{Node: n, Links: []Edge{}, Closed: []Closed{}}
-	for _, l := range w.order {
-		other := others[l.dst]
-		link := Link{From: n.ID, Label: l.label, To: other.ID, ValidFrom: w.st.at, RecordedAt: w.st.at, Provenance: n.Provenance}
-		res.Links = append(res.Links, Edge{Link: link, Other: other, Created: w.created[l.dst]})
-	}
+	closedAt := map[int64]string{}
 	for _, key := range w.closed {
 		c, err := closedNode(ctx, w.tx, w.sc, key)
 		if err != nil {
 			return WriteResult{}, err
 		}
 		res.Closed = append(res.Closed, c)
+		closedAt[key] = c.Node.ValidTo
+	}
+	for _, l := range w.order {
+		other := others[l.dst]
+		link := Link{From: n.ID, Label: l.label, To: other.ID, ValidFrom: w.st.at, RecordedAt: w.st.at, Provenance: n.Provenance}
+		if l.label == Replaces {
+			link.ValidFrom = closedAt[l.dst]
+		}
+		res.Links = append(res.Links, Edge{Link: link, Other: other, Created: w.created[l.dst]})
 	}
 	return res, nil
 }

@@ -2,8 +2,10 @@ package kb
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -43,8 +45,9 @@ func (s *shop) nodeRows(t *testing.T) map[int64]nodeRow {
 // Requirement "Nothing is deleted", scenario "Supersede and retract keep
 // every row" (ADR 0006; AC3): supersede and retract change only the status,
 // valid_to and expired_at of the node they close, and of the node that a
-// replacement retracted before its start was to replace; every other row is
-// still there, unchanged.
+// replacement retracted before its start was to replace, and the expired_at of
+// the replaces link between the two; every other row is still there,
+// unchanged.
 func TestNothingIsDeleted(t *testing.T) {
 	t.Parallel()
 	s := newShop(t, true)
@@ -83,7 +86,15 @@ func TestNothingIsDeleted(t *testing.T) {
 	after := s.dump(t)
 	nodesAfter := s.nodeRows(t)
 
-	// Links, tags and words only grew: every row is still there as it was.
+	// Links, tags and words only grew: every row is still there as it was, but
+	// for the link of the plan that was retracted, which expired.
+	_, k5, _ := parseID(dec5)
+	_, k6, _ := parseID(dec6)
+	for i, row := range before["links"] {
+		if strings.Contains(row, fmt.Sprintf(`%d,"replaces",%d,`, k6, k5)) {
+			before["links"][i] = strings.Replace(row, `"2026-10-01T09:00:00Z",null,`, `"2026-10-01T09:00:00Z","2026-11-01T00:00:00Z",`, 1)
+		}
+	}
 	for _, table := range []string{"repositories", "links", "tags", "words"} {
 		for _, row := range before[table] {
 			if !slices.Contains(after[table], row) {
@@ -115,8 +126,6 @@ func TestNothingIsDeleted(t *testing.T) {
 	}
 	_, k1, _ := parseID(dec1)
 	_, k3, _ := parseID(n3)
-	_, k5, _ := parseID(dec5)
-	_, k6, _ := parseID(dec6)
 	want := map[int64]nodeRow{
 		k1: {rest: nodesBefore[k1].rest, status: Superseded, validTo: "2026-11-01T00:00:00Z", expiredAt: "2026-11-01T00:00:00Z"},
 		k3: {rest: nodesBefore[k3].rest, status: Retracted, validTo: nil, expiredAt: "2026-11-01T00:00:00Z"},

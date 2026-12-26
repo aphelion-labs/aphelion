@@ -15,11 +15,6 @@ import (
 // these functions read what follows from those stored times at the time of a
 // call.
 
-// comingGoneNote says that the node that replaces a node in force is no
-// longer in the project, without its id or title (requirement "A link that
-// leads out of the project is not shown").
-const comingGoneNote = "the node that replaces it is no longer in the project"
-
 // midnight is the end of a stored time that is midnight UTC, which a
 // statement leaves out and shows the date alone (D6).
 const midnight = "T00:00:00Z"
@@ -40,12 +35,13 @@ func shownTime(at string) string {
 }
 
 // replacementOf returns the replacement of n that has not started at now,
-// from n's latest replaces link, or nil if n is not in force that way.
+// from the replaces link to n (replacedBy), or nil if n is not in force that
+// way.
 func replacementOf(ctx context.Context, tx *sql.Tx, sc scope, n Node, now string) (*Replacement, error) {
 	if !inForce(n, now) {
 		return nil, nil
 	}
-	r := &Replacement{Note: comingGoneNote, From: n.ValidTo}
+	r := &Replacement{Note: goneNote, From: n.ValidTo}
 	l, err := replacedBy(ctx, tx, n.key)
 	if err != nil || l == nil {
 		return r, err
@@ -66,9 +62,9 @@ func replacementOf(ctx context.Context, tx *sql.Tx, sc scope, n Node, now string
 // order of the links (D5).
 func replacesOf(ctx context.Context, tx *sql.Tx, sc scope, m Node, now string) ([]Replacement, error) {
 	keys, err := keyColumn(ctx, tx, `SELECT n.id FROM links l JOIN nodes n ON n.id = l.dst
-		WHERE l.src = ? AND l.label = ? AND n.status = ? AND n.valid_from <= ? AND n.valid_to > ?
-		AND l.id = (SELECT max(id) FROM links WHERE dst = n.id AND label = ?) ORDER BY l.id`,
-		m.key, Replaces, Superseded, now, now, Replaces)
+		WHERE l.src = ? AND l.label = ? AND l.expired_at IS NULL
+		AND n.status = ? AND n.valid_from <= ? AND n.valid_to > ? ORDER BY l.id`,
+		m.key, Replaces, Superseded, now, now)
 	if err != nil {
 		return nil, err
 	}
@@ -201,15 +197,19 @@ func notStarted(ctx context.Context, tx *sql.Tx, sc scope, st stamp, old *Node) 
 // (requirement "A replacement that is retracted before it starts leaves the
 // old node in force"). Until then each of them is superseded by m, because a
 // node that has a planned replacement can neither be superseded again nor
-// retracted (design.md of change 106, D4). The replaces links stay. It
+// retracted (design.md of change 106, D4). The replaces links stay and expire
+// with the call, so that nothing reads them as a replacement (D11). It
 // returns the nodes of the project. Retracting m from its start on changes no
-// other node.
+// other node and no link.
 func reopen(ctx context.Context, tx *sql.Tx, sc scope, st stamp, m *Node) ([]Summary, error) {
 	if st.at >= m.ValidFrom {
 		return nil, nil
 	}
 	keys, err := keyColumn(ctx, tx, "SELECT dst FROM links WHERE src = ? AND label = ? ORDER BY id", m.key, Replaces)
 	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE links SET expired_at = ? WHERE src = ? AND label = ?", st.at, m.key, Replaces); err != nil {
 		return nil, err
 	}
 	var out []Summary
