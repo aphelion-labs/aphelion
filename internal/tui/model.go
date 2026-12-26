@@ -64,13 +64,14 @@ func need(status string) int {
 }
 
 // keyMap holds every key the TUI answers to; the help is drawn from it.
-type keyMap struct{ next, prev, help, quit key.Binding }
+type keyMap struct{ next, prev, open, help, quit key.Binding }
 
 // keys are the keys of requirement "Keys", and no others (owner decision 8,
-// issue #9, 2026-12-25).
+// issue #9, 2026-12-25); enter only in the window (issue #79).
 var keys = keyMap{
 	next: key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("", "next session")),
 	prev: key.NewBinding(key.WithKeys("k", "up"), key.WithHelp("", "previous session")),
+	open: key.NewBinding(key.WithKeys("enter"), key.WithHelp("", "open the session's code")),
 	help: key.NewBinding(key.WithKeys("?"), key.WithHelp("", "show or hide this help")),
 	quit: key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("", "quit")),
 }
@@ -82,6 +83,7 @@ type row struct {
 	activityAt             time.Time // zero when the hub sent none
 	running                bool      // the latest action has no result yet
 	folder, branch         string
+	cwd, machine           string // as the hub sent them, to open the code
 	facts                  []session.Fact
 	need                   int
 	started                time.Time
@@ -119,6 +121,18 @@ type Model struct {
 	selID   string // session_id of the selected row
 	help    bool   // the key help is shown
 	err     error  // why the program stopped by itself
+	// win is the window the list runs in, or nil outside it; host is this
+	// machine's name (requirement "Enter opens the session's code in its
+	// own Neovim").
+	win  Window
+	host string
+	// windowW and code: the width of the window and whether code is shown
+	// beside the list, as the window last reported.
+	windowW int
+	code    bool
+	// note stands in place of the details until the next key (design.md
+	// of change 79, "Rules the drawings follow").
+	note string
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when
@@ -136,11 +150,17 @@ func New(ctx context.Context, sock, home string) Model {
 }
 
 // Run shows the list of the hub at sock on the terminal until the user
-// leaves.
-func Run(sock, home string) error {
+// leaves. win is the window the list runs in.
+func Run(sock, home string, win Window) error {
+	host, err := os.Hostname()
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	final, err := tea.NewProgram(New(ctx, sock, home)).Run()
+	m := New(ctx, sock, home)
+	m.win, m.host = win, host
+	final, err := tea.NewProgram(m).Run()
 	if err != nil {
 		return err
 	}
@@ -172,6 +192,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.arrange()
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
 	case tea.ForegroundColorMsg:
@@ -180,6 +201,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.light = !msg.IsDark()
 		m.background = msg.Color
 	case tea.KeyPressMsg:
+		m.note = ""
 		switch {
 		case key.Matches(msg, keys.quit):
 			return m, tea.Quit
@@ -190,10 +212,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.move(1)
 		case key.Matches(msg, keys.prev):
 			m.move(-1)
+		case m.win != nil && key.Matches(msg, keys.open):
+			m = m.open()
 		}
 	case listMsg:
 		m.state = listing
 		m.setList(msg.Sessions)
+		m.arrange()
 		return m, m.next
 	case stateMsg:
 		m.state = state(msg)
@@ -212,6 +237,9 @@ func (m Model) hasList() bool { return m.state == listing && len(m.rows) > 0 }
 // active returns the keys the current screen answers to, in the order of
 // the help.
 func (m Model) active() []key.Binding {
+	if m.hasList() && m.win != nil {
+		return []key.Binding{keys.next, keys.prev, keys.open, keys.help, keys.quit}
+	}
 	if m.hasList() {
 		return []key.Binding{keys.next, keys.prev, keys.help, keys.quit}
 	}
@@ -252,6 +280,7 @@ func (m Model) newRow(ev feed.Event) row {
 	r := row{
 		id: ev.SessionID, name: Clean(ev.Name), status: Clean(ev.Status),
 		folder: Clean(ev.CWD), branch: Clean(ev.Branch), need: need(ev.Status),
+		cwd: ev.CWD, machine: ev.Machine,
 	}
 	if r.need == needCustom {
 		r.status = markCustom + r.status

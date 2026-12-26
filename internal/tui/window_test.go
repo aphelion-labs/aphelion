@@ -1,0 +1,217 @@
+package tui
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/aphelion-labs/aphelion/internal/feed"
+	"github.com/aphelion-labs/aphelion/internal/hub"
+	"github.com/aphelion-labs/aphelion/internal/session"
+)
+
+// shownCode is one call of ShowCode.
+type shownCode struct {
+	id, name, cwd string
+	listW         int
+}
+
+// fakeWindow stands for the window's tmux side: it reports a window width
+// wide with or without code, and records what the list asks of it.
+type fakeWindow struct {
+	width int
+	code  bool
+	fits  []int
+	shown []shownCode
+}
+
+func (f *fakeWindow) Layout() (int, bool, error) { return f.width, f.code, nil }
+
+func (f *fakeWindow) ShowCode(id, name, cwd string, listW int) error {
+	f.shown = append(f.shown, shownCode{id, name, cwd, listW})
+	f.code = true
+	return nil
+}
+
+func (f *fakeWindow) FitList(listW int) error {
+	f.fits = append(f.fits, listW)
+	return nil
+}
+
+// lastFit is the width the list last gave its pane, or 0.
+func (f *fakeWindow) lastFit() int {
+	if len(f.fits) == 0 {
+		return 0
+	}
+	return f.fits[len(f.fits)-1]
+}
+
+// inWindow is the model of the list in the window f, in a pane w by h,
+// after the hub sent evs.
+func inWindow(f *fakeWindow, w, h int, evs ...feed.Event) Model {
+	m := Model{home: home, clock: clockAt(now), win: f}
+	m = update(m, tea.WindowSizeMsg{Width: w, Height: h})
+	return update(m, listMsg(hub.List{Sessions: evs}))
+}
+
+// longName makes its row need 70 columns beside the widest status of
+// drawn(), `? compacting`: marks, name, gap and status.
+var longName = strings.Repeat("x", 70-ansi.StringWidth(markNone+markNone+markGap+colGap+markCustom+"compacting"))
+
+// Beside code the list's pane is as wide as its rows need and one space, at
+// most a third of the window rounded down; past that, names give way and
+// every status stays whole (requirement "The list stands beside the code",
+// scenarios "120 by 36", "200 by 50", "A long name" and "A long name on a
+// wide window"; requirement "The list's pane is its terminal"; task 3.2).
+func TestListWidthBesideCode(t *testing.T) {
+	long := feed.Event{SessionID: "f000", Name: longName, Status: session.StatusWorking}
+	for _, c := range []struct {
+		name  string
+		w, h  int
+		evs   []feed.Event
+		listW int
+		cut   []string // the names that end in …
+	}{
+		{"120x36", largeW, largeH, drawn(), 40, []string{"Nightly dependency audit"}},
+		{"200x50", 200, 50, drawn(), 42, nil},
+		{"long name at 120", largeW, largeH, append(drawn(), long), 40, []string{"Nightly dependency audit", longName}},
+		{"long name at 200", 200, 50, append(drawn(), long), 66, []string{longName}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := &fakeWindow{width: c.w, code: true}
+			m := inWindow(f, c.w, c.h, c.evs...)
+			if got := f.lastFit(); got != c.listW {
+				t.Fatalf("list's pane set to %d columns, want %d", got, c.listW)
+			}
+			// tmux gives the pane its width, less the line above the panes.
+			m = update(m, tea.WindowSizeMsg{Width: c.listW, Height: c.h - 1})
+			if n := len(f.fits); n != 1 {
+				t.Errorf("list's pane set %d times, want once: %v", n, f.fits)
+			}
+			for _, l := range strings.Split(plain(m), "\n") {
+				if ansi.StringWidth(l) > c.listW {
+					t.Errorf("line %q is wider than the pane, %d", l, c.listW)
+				}
+			}
+			for i, r := range m.rows {
+				row := listRows(m)[i]
+				if !strings.HasSuffix(row, listStatus(r)) {
+					t.Errorf("row %q, want its status %q whole", row, listStatus(r))
+				}
+				cut := slices.Contains(c.cut, r.name)
+				if cut == strings.Contains(row, r.name) || cut != strings.Contains(row, tail) {
+					t.Errorf("row %q: want the name cut with %s: %v", row, tail, cut)
+				}
+			}
+		})
+	}
+}
+
+// A list from the hub with a longer name widens the list's pane, up to a
+// third of the window, with no key pressed (requirement "The widths follow
+// the list and the window", scenario "A longer name arrives"; task 3.2).
+func TestLongerNameArrives(t *testing.T) {
+	f := &fakeWindow{width: 200, code: true}
+	m := inWindow(f, 200, 50, drawn()...)
+	m = update(m, tea.WindowSizeMsg{Width: f.lastFit(), Height: 49})
+	longer := "a-session-name-longer-than-every-other"
+	update(m, listMsg(hub.List{Sessions: append(drawn(), feed.Event{SessionID: "f000", Name: longer, Status: session.StatusWorking})}))
+	want := ansi.StringWidth(markNone + markNone + markGap + longer + colGap + markCustom + "compacting" + sidePad)
+	if got := f.fits; len(got) != 2 || got[1] != want {
+		t.Errorf("list's pane set to %v, want 42 and then %d", got, want)
+	}
+}
+
+// Without code the list keeps its own layout over the whole window and sets
+// no width; when the code closes, the list takes the whole window again
+// (requirement "Without code the list takes the whole window"; requirement
+// "An editor the user ends leaves its place"; task 3.8).
+func TestNoCodeWholeWindow(t *testing.T) {
+	f := &fakeWindow{width: largeW}
+	m := inWindow(f, largeW, largeH, drawn()...)
+	if f.fits != nil {
+		t.Errorf("list's pane set to %v without code, want nothing", f.fits)
+	}
+	if !strings.Contains(below(m)[0], lineV) {
+		t.Errorf("no code open: want the details beside the list, got\n%s", plain(m))
+	}
+	f.code = true
+	m = update(m, tea.WindowSizeMsg{Width: 40, Height: largeH - 1})
+	f.code = false // the Neovim ended and tmux gave the list the whole window
+	m = update(m, tea.WindowSizeMsg{Width: largeW, Height: largeH})
+	if m.code || !strings.Contains(below(m)[0], lineV) {
+		t.Errorf("code closed: want the details beside the list again, got\n%s", plain(m))
+	}
+}
+
+// While code is open the details are below the list, also on a pane of 80
+// columns or more (requirement "On a narrow terminal the details go below
+// the list", scenario "Beside code on a wide window"; D6).
+func TestDetailsBelowBesideCode(t *testing.T) {
+	f := &fakeWindow{width: 240, code: true}
+	m := inWindow(f, splitWidth, 50, drawn()...)
+	if l := below(m)[0]; strings.Contains(l, lineV) {
+		t.Errorf("details beside the list, want them below:\n%s", plain(m))
+	}
+	if !strings.Contains(plain(m), "\n"+strings.Repeat(lineH, splitWidth)+"\n9-tui-list") {
+		t.Errorf("want a line and then the details of 9-tui-list below the list:\n%s", plain(m))
+	}
+}
+
+// enter shows the selected session's code with its id, its cleaned name and
+// its folder as the hub sent it, with the list's pane at the width of
+// TestListWidthBesideCode (requirement "Enter opens the session's code in
+// its own Neovim"; tasks 3.3 and 3.7).
+func TestEnterShowsCode(t *testing.T) {
+	cwd := t.TempDir()
+	f := &fakeWindow{width: largeW}
+	m := inWindow(f, largeW, largeH, append(drawn(), feed.Event{
+		SessionID: "0000", Name: "#(x)\x1b[31m", Status: session.StatusWaitingPermission, CWD: cwd,
+		StartedAt: at("2026-12-24T00:00:00Z"),
+	})...)
+	m = press(m, "enter")
+	want := shownCode{"0000", "#(x)\uFFFD[31m", cwd, 40}
+	if len(f.shown) != 1 || f.shown[0] != want {
+		t.Fatalf("ShowCode called %v, want %v", f.shown, want)
+	}
+	if !m.code || strings.Contains(below(m)[0], lineV) {
+		t.Errorf("code open: want the details below the list, got\n%s", plain(m))
+	}
+}
+
+// A session whose folder is gone, or that runs on another machine, says so
+// in place of the details until the next key, and nothing starts; another
+// machine wins also when the same folder exists here (requirement "A
+// session that cannot be opened says why", scenarios "Folder gone" and
+// "Another machine"; task 3.5).
+func TestCannotOpen(t *testing.T) {
+	gone := filepath.Join(t.TempDir(), "gone")
+	for _, c := range []struct {
+		name string
+		ev   feed.Event
+		want string
+	}{
+		{"folder gone", feed.Event{CWD: gone}, "The folder of one is gone: " + gone},
+		{"another machine", feed.Event{CWD: t.TempDir(), Machine: "laptop-b"}, "one runs on laptop-b, so its code is not on this machine."},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			c.ev.SessionID, c.ev.Name, c.ev.Status = "a", "one", session.StatusWorking
+			f := &fakeWindow{width: largeW}
+			m := inWindow(f, largeW, largeH, c.ev)
+			m = press(m, "enter")
+			if f.shown != nil {
+				t.Errorf("ShowCode called %v, want nothing started", f.shown)
+			}
+			if got := joined(detailLines(m)); got != c.want {
+				t.Errorf("details read %q, want %q", got, c.want)
+			}
+			if got := joined(detailLines(press(m, "j"))); got == c.want {
+				t.Error("the message stays after the next key")
+			}
+		})
+	}
+}

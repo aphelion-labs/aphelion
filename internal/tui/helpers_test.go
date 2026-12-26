@@ -264,9 +264,16 @@ func (p probe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // (design.md, "Tests"), with its clock at now, until the test ends.
 func run(t *testing.T, sock string, w, h int) (*teatest.TestModel, *screenShot) {
 	t.Helper()
+	return runIn(t, nil, sock, w, h)
+}
+
+// runIn is run with the list in the window win, or outside a window when
+// win is nil.
+func runIn(t *testing.T, win Window, sock string, w, h int) (*teatest.TestModel, *screenShot) {
+	t.Helper()
 	shot := &screenShot{}
 	m := New(t.Context(), sock, home)
-	m.clock = clockAt(now)
+	m.clock, m.win = clockAt(now), win
 	tm := teatest.NewTestModel(t, probe{m, shot}, teatest.WithInitialTermSize(w, h))
 	return tm, shot
 }

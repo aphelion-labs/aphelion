@@ -302,20 +302,21 @@ func TestKeyHelp(t *testing.T) {
 		labels []string
 	}{
 		{"list", list, []string{"j  ↓", "k  ↑", "?", "q  ctrl+c"}},
+		{"in the window", inWindow(&fakeWindow{width: smallW}, smallW, smallH, drawn()...), []string{"j  ↓", "k  ↑", "enter", "?", "q  ctrl+c"}},
 		{"no list", noList, []string{"?", "q  ctrl+c"}},
 	} {
 		got := helpLabels(press(c.m, "?"))
 		if !slices.Equal(got, c.labels) {
 			t.Errorf("%s: help lists %q, want %q", c.name, got, c.labels)
 		}
-		if c.name == "list" && len(got) != reflect.TypeFor[keyMap]().NumField() {
+		if c.name == "in the window" && len(got) != reflect.TypeFor[keyMap]().NumField() {
 			t.Errorf("help lists %d keys, the key map has %d", len(got), reflect.TypeFor[keyMap]().NumField())
 		}
 		// Every listed key does something on the screen the help came
 		// from; on the list the second session is selected, so both j and
 		// k can move.
 		base := c.m
-		if c.name == "list" {
+		if c.name != "no list" {
 			base = press(base, "j")
 		}
 		for _, label := range got {

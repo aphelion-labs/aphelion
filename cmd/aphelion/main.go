@@ -148,7 +148,7 @@ func runTUI(args []string) error {
 	sock := daemon.HubSocket(os.Getenv("XDG_RUNTIME_DIR"))
 	if *inWindow {
 		home, _ := os.UserHomeDir() // without one, folders are shown in full
-		return tui.Run(sock, home)
+		return tui.Run(sock, home, window.New(filepath.Dir(sock)))
 	}
 	// The window's sockets go in the hub's folder, so without it the window
 	// does not start (requirement "Without a daemon the screen says how to

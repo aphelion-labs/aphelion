@@ -201,13 +201,14 @@ func (m Model) header(state, hint string, split int) []string {
 }
 
 // listLines draws the header, the list and the details of the selected
-// session: side by side from splitWidth columns, else the details below the
-// list (requirements "The list and the selected session sit side by side"
-// and "On a narrow terminal the details go below the list").
+// session: side by side from splitWidth columns without code beside the
+// list, else the details below the list (requirements "The list and the
+// selected session sit side by side" and "On a narrow terminal the details
+// go below the list").
 func (m Model) listLines() []string {
 	hint := keys.help.Keys()[0] + " keys" + titleSep + keys.quit.Keys()[0] + " quit"
 	room := m.height - len(m.header("", "", 0)) // the rows below the header
-	if m.width < splitWidth {
+	if m.width < splitWidth || m.code {
 		n := max(min(len(m.rows), room/halves), 1)
 		list, nameW, statusW := m.visible(n)
 		nameW = max(min(nameW, m.width-ansi.StringWidth(markNone+markNone+markGap+colGap)-statusW), 0)
@@ -339,6 +340,9 @@ func (m Model) listRow(i, nameW int) string {
 func (m Model) details(w, room int) []string {
 	if room <= 0 {
 		return nil
+	}
+	if m.note != "" { // a note stands in place of the details
+		return wrap(m.note, w, "", "")
 	}
 	r := m.rows[m.sel]
 	statusStyle := plainStyle
