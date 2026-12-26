@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -312,6 +313,35 @@ func TestLongError(t *testing.T) {
 	if !isErr || len(text) > maxAnswer || !strings.HasPrefix(text, "validating") || !strings.HasSuffix(text, " more bytes.") {
 		t.Errorf("search with a field of 20,000 bytes: %d bytes (error %v) ending %q, want an error of at most %d that says it goes on",
 			len(text), isErr, text[max(0, len(text)-80):], maxAnswer)
+	}
+}
+
+// An error that is too long is cut between two characters and never inside
+// an escape: neither one of the tool's own nor one in the hub's or the SDK's
+// words (requirement "A long text comes in parts").
+func TestLongErrorKeepsEscapesWhole(t *testing.T) {
+	folder := realDir(t, t.TempDir())
+	h := newHub(t, session("s-1", folder))
+	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
+	partial := regexp.MustCompile(`\\u[0-9a-f]{0,3}($|[^0-9a-f])`)
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+	}{
+		// The hub names the id as it was sent, so the tool writes each
+		// zero-width space as \u200b.
+		{"retract", map[string]any{"node": strings.Repeat("환\u200b", 2_000)}},
+		// The SDK quotes the field's name, with its own \u200b.
+		{"search", map[string]any{"q": []string{"refunds"}, strings.Repeat("환\u200b", 2_000): 1}},
+	} {
+		text, isErr := call(t, cs, c.tool, c.args)
+		body, ok := strings.CutSuffix(text, text[strings.LastIndex(text, " The message goes on for "):])
+		if !isErr || !ok || len(text) > maxAnswer || !utf8.ValidString(text) || !strings.Contains(body, `환\u200b`) {
+			t.Fatalf("%s: %d bytes (error %v), want a cut error of at most %d", c.tool, len(text), isErr, maxAnswer)
+		}
+		if m := partial.FindString(body); m != "" || strings.HasSuffix(body, `\`) {
+			t.Errorf("%s: the error is cut inside an escape: …%s", c.tool, body[max(0, len(body)-20):])
+		}
 	}
 }
 

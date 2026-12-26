@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -34,7 +35,7 @@ func fitErrors(next sdk.MethodHandler) sdk.MethodHandler {
 		if r, ok := res.(*sdk.CallToolResult); ok && r.IsError {
 			for _, c := range r.Content {
 				if t, ok := c.(*sdk.TextContent); ok {
-					t.Text = fitError(tidyError(t.Text))
+					t.Text = fitError(t.Text)
 				}
 			}
 		}
@@ -42,18 +43,37 @@ func fitErrors(next sdk.MethodHandler) sdk.MethodHandler {
 	}
 }
 
-// fitError is the error s within maxAnswer bytes: its start, cut between
-// two characters, and how much was left out.
+// partEscape is an escape at the end of a text that goes on after it, such
+// as one that strconv.Quote wrote into a message: \u and up to three hex
+// digits, \U and up to seven, or \x and up to one.
+var partEscape = regexp.MustCompile(`\\(?:u[0-9a-fA-F]{0,3}|U[0-9a-fA-F]{0,7}|x[0-9a-fA-F]?)$`)
+
+// fitError is the error s, tidy, within maxAnswer bytes: its start, cut
+// between two characters and never inside an escape, and how many bytes of
+// s were left out.
 func fitError(s string) string {
-	if len(s) <= maxAnswer {
-		return s
+	if t := tidyError(s); len(t) <= maxAnswer {
+		return t
 	}
 	const more = " The message goes on for %d more bytes."
-	keep := maxAnswer - len(fmt.Sprintf(more, len(s)))
-	for !utf8.RuneStart(s[keep]) {
-		keep--
+	room := maxAnswer - len(fmt.Sprintf(more, len(s)))
+	var b strings.Builder
+	kept := 0 // bytes of s in b
+	for kept < len(s) {
+		_, size := utf8.DecodeRuneInString(s[kept:])
+		part := tidyError(s[kept : kept+size])
+		if b.Len()+len(part) > room {
+			break
+		}
+		b.WriteString(part)
+		kept += size
 	}
-	return s[:keep] + fmt.Sprintf(more, len(s)-keep)
+	out := b.String()
+	if m := partEscape.FindStringIndex(out); m != nil {
+		kept -= len(out) - m[0] // the escape is text of s, a byte for each byte
+		out = out[:m[0]]
+	}
+	return out + fmt.Sprintf(more, len(s)-kept)
 }
 
 // list is a list of an answer from whose end whole items may be left out
