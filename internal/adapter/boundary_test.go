@@ -23,6 +23,9 @@ const (
 	// tui must import no adapter either (requirement "The TUI reads only the
 	// hub"); the test fails if it did not read it.
 	tui = module + "/internal/tui"
+	// kb must import no adapter either (design.md of change 3, D9); the test
+	// fails if it did not read it.
+	kb = module + "/internal/kb"
 	// moduleDir is the module root relative to this package's directory,
 	// where go test runs the test.
 	moduleDir = "../.."
@@ -80,7 +83,7 @@ func TestOnlyCommandImportsAdapters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, pkg := range []string{hub, tui} {
+	for _, pkg := range []string{hub, tui, kb} {
 		if !checked[pkg] {
 			t.Errorf("did not read the Go files of %s", pkg)
 		}

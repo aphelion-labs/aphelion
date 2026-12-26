@@ -1,0 +1,246 @@
+package kb
+
+import (
+	"context"
+	"database/sql"
+	"slices"
+	"strings"
+)
+
+// Write stores a decision or a note with its tags, an about link to the
+// thing of each file and name, and its links to other nodes, in one
+// transaction: if any part fails, nothing is stored (requirements "A write
+// is all or nothing" and "Notes about the same thing meet"). A replaces link
+// closes the node it leads to, as Supersede does. Nothing else is changed,
+// merged or deleted (ADR 0006).
+func (k *KB) Write(ctx context.Context, req WriteRequest) (WriteResult, error) {
+	in, err := checkWrite(req)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	var res WriteResult
+	err = k.inTx(ctx, func(tx *sql.Tx) error {
+		sc, err := scopeOf(ctx, tx, req.Folder)
+		if err != nil {
+			return err
+		}
+		st, err := k.stamp(ctx, tx, &sc, req.Caller)
+		if err != nil {
+			return err
+		}
+		validFrom := in.validFrom
+		if validFrom == "" {
+			validFrom = st.at
+		}
+		key, err := insertNode(ctx, tx, st, st.repo, in.label, req.Title, false, req.Body, validFrom)
+		if err != nil {
+			return err
+		}
+		for _, t := range in.tags {
+			if _, err := insertTag(ctx, tx, st, key, t); err != nil {
+				return err
+			}
+		}
+		w := writer{tx: tx, sc: sc, st: st, src: key, done: map[linkTo]bool{}}
+		if err := w.about(ctx, req.Files, req.About); err != nil {
+			return err
+		}
+		if err := w.links(ctx, in.links); err != nil {
+			return err
+		}
+		if err := reindex(ctx, tx, key); err != nil {
+			return err
+		}
+		if res, err = w.result(ctx); err != nil {
+			return err
+		}
+		res.Similar, err = similar(ctx, tx, sc, similarTo{node: key, things: w.created, tags: in.tags, count: in.similar})
+		return err
+	})
+	return res, err
+}
+
+// checkedWrite is what checkWrite makes of a write request.
+type checkedWrite struct {
+	label     string
+	tags      []string
+	links     []LinkTo
+	validFrom string // "" for the time of the write
+	similar   int
+}
+
+// checkWrite refuses invalid input before anything is read or stored, and
+// fills in the defaults: the label note, the link label related to, and
+// defaultSimilar similar nodes.
+func checkWrite(req WriteRequest) (checkedWrite, error) {
+	in := checkedWrite{label: req.Label, similar: req.Similar}
+	if in.label == "" {
+		in.label = Note
+	}
+	if err := checkNodeLabel(in.label); err != nil {
+		return in, err
+	}
+	if in.label == Thing {
+		return in, invalid("a thing is only a name and is not written: write a note about it, " +
+			"with the thing in files or about. Nothing was saved.")
+	}
+	if strings.TrimSpace(req.Title) == "" {
+		return in, invalid("title is missing: give the node a title. Nothing was saved.")
+	}
+	if err := req.check(); err != nil {
+		return in, err
+	}
+	if req.ValidFrom != "" {
+		v, err := parseTime("valid_from", req.ValidFrom)
+		if err != nil {
+			return in, err
+		}
+		in.validFrom = v
+	}
+	switch {
+	case in.similar < 0:
+		return in, invalid("similar must be a whole number of at least 1. Nothing was saved.")
+	case in.similar == 0:
+		in.similar = defaultSimilar
+	}
+	tags, err := normalTags(req.Tags)
+	if err != nil {
+		return in, err
+	}
+	in.tags = tags
+	for _, l := range req.Links {
+		if l.Label == "" {
+			l.Label = RelatedTo
+		}
+		if err := checkLinkLabel(l.Label); err != nil {
+			return in, err
+		}
+		in.links = append(in.links, l)
+	}
+	return in, nil
+}
+
+// linkTo is a link of the node being written, to the row dst.
+type linkTo struct {
+	label string
+	dst   int64
+}
+
+// writer adds the links of one write from its node src.
+type writer struct {
+	tx      *sql.Tx
+	sc      scope
+	st      stamp
+	src     int64
+	done    map[linkTo]bool // the links made, so that one named twice is made once
+	order   []linkTo
+	created []int64 // the things this write created
+	closed  []int64 // the nodes its replaces links closed
+}
+
+// about adds an about link to the thing of each file and each name.
+func (w *writer) about(ctx context.Context, files, names []string) error {
+	var refs []thingRef
+	for _, f := range files {
+		ref, err := fileRef(ctx, w.tx, w.sc, f)
+		if err != nil {
+			return err
+		}
+		refs = append(refs, ref)
+	}
+	for _, n := range names {
+		ref, err := nameRef(w.sc, n)
+		if err != nil {
+			return err
+		}
+		refs = append(refs, ref)
+	}
+	for _, ref := range refs {
+		key, created, err := thing(ctx, w.tx, w.st, ref)
+		if err != nil {
+			return err
+		}
+		if created {
+			w.created = append(w.created, key)
+		}
+		if err := w.link(ctx, About, key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// links adds the links to nodes by id. A replaces link closes the node it
+// leads to.
+func (w *writer) links(ctx context.Context, links []LinkTo) error {
+	for _, l := range links {
+		dst, err := nodeByID(ctx, w.tx, w.sc, l.To)
+		if err != nil {
+			return err
+		}
+		if l.Label != Replaces {
+			if err := w.link(ctx, l.Label, dst.key); err != nil {
+				return err
+			}
+			continue
+		}
+		if w.done[linkTo{Replaces, dst.key}] {
+			continue
+		}
+		src, _, err := nodeIn(ctx, w.tx, w.sc, w.src)
+		if err != nil {
+			return err
+		}
+		if err := closeBy(ctx, w.tx, w.st, &dst, &src); err != nil {
+			return err
+		}
+		w.done[linkTo{Replaces, dst.key}] = true
+		w.order = append(w.order, linkTo{Replaces, dst.key})
+		w.closed = append(w.closed, dst.key)
+	}
+	return nil
+}
+
+// link adds the link from the node being written with label to dst, unless
+// this write made it already.
+func (w *writer) link(ctx context.Context, label string, dst int64) error {
+	l := linkTo{label, dst}
+	if w.done[l] {
+		return nil
+	}
+	if err := insertLink(ctx, w.tx, w.st, w.src, label, dst); err != nil {
+		return err
+	}
+	w.done[l] = true
+	w.order = append(w.order, l)
+	return nil
+}
+
+// result is the answer to the write, read back from what it stored.
+func (w *writer) result(ctx context.Context) (WriteResult, error) {
+	n, _, err := nodeIn(ctx, w.tx, w.sc, w.src)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	res := WriteResult{Node: n, Links: []Edge{}, Closed: []Closed{}}
+	for _, l := range w.order {
+		other, _, err := nodeIn(ctx, w.tx, w.sc, l.dst)
+		if err != nil {
+			return WriteResult{}, err
+		}
+		e, err := edge(ctx, w.tx, &n, l.label, &other)
+		if err != nil {
+			return WriteResult{}, err
+		}
+		e.Created = slices.Contains(w.created, l.dst)
+		res.Links = append(res.Links, e)
+	}
+	for _, key := range w.closed {
+		c, err := closedNode(ctx, w.tx, w.sc, key)
+		if err != nil {
+			return WriteResult{}, err
+		}
+		res.Closed = append(res.Closed, c)
+	}
+	return res, nil
+}

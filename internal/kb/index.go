@@ -1,0 +1,213 @@
+package kb
+
+import (
+	"context"
+	"database/sql"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+// The search index (design.md of change 3, D5; draft ADR 0030) is the FTS5
+// table nodes_fts of migration 0002, one row for each node with the node's
+// row as its rowid, and the table words. The calls that store something fill
+// both, because SQL cannot build the hidden column.
+
+// foldTokenizer folds the words of the table words: the tokenizer of
+// nodes_fts without porter, so that a word keeps its ending, which a
+// beginning or a slip is compared with (D5).
+const foldTokenizer = "unicode61 remove_diacritics 2"
+
+// noSpace are the scripts that are written without spaces between words:
+// those that UAX #29, section 4, and UAX #14, class SA, name and that Go's
+// unicode package has as tables (D5; draft ADR 0030).
+var noSpace = []*unicode.RangeTable{
+	unicode.Han, unicode.Hiragana, unicode.Katakana,
+	unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar,
+}
+
+// pair is how many neighbouring characters of a script without spaces are
+// indexed together: the smallest piece that still holds an order (design.md
+// of change 3, "Numbers").
+const pair = 2
+
+// reindex writes the row of the node key in nodes_fts again, from what is
+// stored now, and adds its words to the words of its repository. A write
+// calls it for its node and each new thing, link and tag when they add a
+// name or a tag.
+func reindex(ctx context.Context, tx *sql.Tx, key int64) error {
+	var title, body string
+	var repo int64
+	if err := tx.QueryRowContext(ctx, "SELECT title, body, repository_id FROM nodes WHERE id = ?", key).
+		Scan(&title, &body, &repo); err != nil {
+		return err
+	}
+	tags, err := column(ctx, tx, "SELECT tag FROM tags WHERE node_id = ? ORDER BY rowid", key)
+	if err != nil {
+		return err
+	}
+	names, err := column(ctx, tx, `SELECT t.title FROM links l JOIN nodes t ON t.id = l.dst
+		WHERE l.src = ? AND l.label = ? AND t.label = ? ORDER BY l.id`, key, About, Thing)
+	if err != nil {
+		return err
+	}
+	tagText := strings.Join(tags, " ")
+	hidden := hiddenText(title, body, tags, names)
+	if _, err := tx.ExecContext(ctx, "DELETE FROM nodes_fts WHERE rowid = ?", key); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO nodes_fts (rowid, title, body, tags, hidden) VALUES (?, ?, ?, ?, ?)",
+		key, title, body, tagText, hidden); err != nil {
+		return err
+	}
+	words, err := fold(ctx, tx, strings.Join([]string{title, body, tagText, hidden}, "\n"))
+	if err != nil {
+		return err
+	}
+	for _, w := range words {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO words (repository_id, word) VALUES (?, ?) ON CONFLICT DO NOTHING",
+			repo, w); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// column returns the one column of the rows of the query q.
+func column(ctx context.Context, tx *sql.Tx, q string, args ...any) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// fold returns the different words of text as SQLite's own tokenizer folds
+// them, in its order, by way of a temporary FTS5 table and fts5vocab, so that
+// a query and the notes are always treated alike and no Unicode library is
+// added (D5). The temporary tables belong to the one connection.
+func fold(ctx context.Context, tx *sql.Tx, text string) ([]string, error) {
+	for _, q := range []string{
+		"CREATE VIRTUAL TABLE IF NOT EXISTS temp.fold USING fts5 (text, tokenize = '" + foldTokenizer + "')",
+		"CREATE VIRTUAL TABLE IF NOT EXISTS temp.fold_words USING fts5vocab (temp, fold, row)",
+		"DELETE FROM temp.fold",
+	} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO temp.fold (text) VALUES (?)", text); err != nil {
+		return nil, err
+	}
+	return column(ctx, tx, "SELECT term FROM temp.fold_words")
+}
+
+// hiddenText is the hidden column of a node: what the tokenizer misses (D5).
+// It holds the names of the things the node is about, the parts of the names
+// in camel case, and in scripts without spaces every pair of neighbouring
+// characters and the last character of each run, all from the title, the
+// body, the tags and the names. No answer ever holds it.
+func hiddenText(title, body string, tags, names []string) string {
+	parts := slices.Clone(names)
+	for _, text := range slices.Concat([]string{title, body}, tags, names) {
+		for _, w := range words(text) {
+			if c := camelParts(w); len(c) > 1 {
+				parts = append(parts, strings.Join(c, " "))
+			}
+			parts = append(parts, scriptParts(w)...)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// words splits text at every character that is not a letter, a digit or a
+// mark.
+func words(text string) [][]rune {
+	var out [][]rune
+	for _, f := range strings.FieldsFunc(text, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r)
+	}) {
+		out = append(out, []rune(f))
+	}
+	return out
+}
+
+// camelParts splits a word in camel case before each capital letter that
+// follows a small letter or a digit, and before the last of several capital
+// letters that a small letter follows: getUserById gives get User By Id, and
+// HTTPServer HTTP Server.
+func camelParts(w []rune) []string {
+	var parts []string
+	start := 0
+	for i := 1; i < len(w); i++ {
+		prev, cur := w[i-1], w[i]
+		startsWord := unicode.IsUpper(cur) && (unicode.IsLower(prev) || unicode.IsDigit(prev) ||
+			(unicode.IsUpper(prev) && i+1 < len(w) && unicode.IsLower(w[i+1])))
+		if startsWord {
+			parts = append(parts, string(w[start:i]))
+			start = i
+		}
+	}
+	return append(parts, string(w[start:]))
+}
+
+// scriptParts returns, for a word that holds characters of a script without
+// spaces, each pair of neighbouring characters and the last character of
+// each run of them, such as 检索 索结 结果 果 for 检索结果, and each part in
+// another script as a word of its own: a change between such a script and
+// another one separates words, so API is found in APIの設計 (D5).
+func scriptParts(w []rune) []string {
+	var runs, others [][]rune
+	start, inRun := 0, false
+	for i, r := range w {
+		run := isNoSpace(r) || (inRun && joinsRun(r))
+		if i > 0 && run != inRun {
+			if inRun {
+				runs = append(runs, w[start:i])
+			} else {
+				others = append(others, w[start:i])
+			}
+			start = i
+		}
+		inRun = run
+	}
+	if inRun {
+		runs = append(runs, w[start:])
+	} else {
+		others = append(others, w[start:])
+	}
+	if len(runs) == 0 {
+		return nil
+	}
+	var out []string
+	for _, run := range runs {
+		var pairs []string
+		for i := 0; i+pair <= len(run); i++ {
+			pairs = append(pairs, string(run[i:i+pair]))
+		}
+		out = append(out, strings.Join(append(pairs, string(run[len(run)-1])), " "))
+	}
+	for _, o := range others {
+		out = append(out, string(o))
+	}
+	return out
+}
+
+func isNoSpace(r rune) bool { return unicode.In(r, noSpace...) }
+
+// joinsRun reports whether r continues a run of a script without spaces
+// although it belongs to no script of its own: a letter or a mark that
+// scripts share, such as the long vowel mark ー of Japanese or a voicing
+// mark.
+func joinsRun(r rune) bool {
+	return unicode.In(r, unicode.Common, unicode.Inherited) && (unicode.IsLetter(r) || unicode.IsMark(r))
+}

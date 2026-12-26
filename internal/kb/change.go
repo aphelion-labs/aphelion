@@ -1,0 +1,321 @@
+package kb
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
+
+// Link adds one link from the node From to the node To, or, for an about
+// link, to the thing of File or Name, which it creates if there is none
+// (requirement "Link adds a link between two nodes"). A replaces link closes
+// To as Supersede does.
+func (k *KB) Link(ctx context.Context, req LinkRequest) (LinkResult, error) {
+	label := req.Label
+	if label == "" {
+		label = RelatedTo
+	}
+	if err := checkLinkLabel(label); err != nil {
+		return LinkResult{}, err
+	}
+	if err := req.check(); err != nil {
+		return LinkResult{}, err
+	}
+	targets := 0
+	for _, t := range []string{req.To, req.File, req.Name} {
+		if t != "" {
+			targets++
+		}
+	}
+	switch {
+	case targets != 1:
+		return LinkResult{}, invalid("give exactly one of to, file and name. Nothing was saved.")
+	case req.To == "" && label != About:
+		return LinkResult{}, invalid("only an %s link can lead to a file or a name; link to a node by its id. Nothing was saved.", About)
+	}
+	var res LinkResult
+	err := k.inTx(ctx, func(tx *sql.Tx) error {
+		sc, err := scopeOf(ctx, tx, req.Folder)
+		if err != nil {
+			return err
+		}
+		st, err := k.stamp(ctx, tx, &sc, req.Caller)
+		if err != nil {
+			return err
+		}
+		from, err := nodeByID(ctx, tx, sc, req.From)
+		if err != nil {
+			return err
+		}
+		dst, created, err := linkTarget(ctx, tx, sc, st, req)
+		if err != nil {
+			return err
+		}
+		if dst.key == from.key {
+			return invalid("%s cannot be linked to itself. Nothing was saved.", from.ID)
+		}
+		if label == Replaces {
+			if err := closeBy(ctx, tx, st, &dst, &from); err != nil {
+				return err
+			}
+			c, err := closedNode(ctx, tx, sc, dst.key)
+			if err != nil {
+				return err
+			}
+			res.Closed, dst = &c, c.Node
+		} else {
+			if err := addLink(ctx, tx, st, &from, label, &dst); err != nil {
+				return err
+			}
+			if label == About {
+				if err := reindex(ctx, tx, from.key); err != nil {
+					return err
+				}
+			}
+		}
+		if res.Link, err = edge(ctx, tx, &from, label, &dst); err != nil {
+			return err
+		}
+		res.Link.Created = created
+		want := similarTo{count: defaultSimilar}
+		if created {
+			want.things = []int64{dst.key}
+		}
+		res.Similar, err = similar(ctx, tx, sc, want)
+		return err
+	})
+	return res, err
+}
+
+// linkTarget returns the node that a link call leads to: the node To, or the
+// thing of File or Name, and whether the call created that thing.
+func linkTarget(ctx context.Context, tx *sql.Tx, sc scope, st stamp, req LinkRequest) (Node, bool, error) {
+	if req.To != "" {
+		n, err := nodeByID(ctx, tx, sc, req.To)
+		return n, false, err
+	}
+	var ref thingRef
+	var err error
+	if req.File != "" {
+		ref, err = fileRef(ctx, tx, sc, req.File)
+	} else {
+		ref, err = nameRef(sc, req.Name)
+	}
+	if err != nil {
+		return Node{}, false, err
+	}
+	key, created, err := thing(ctx, tx, st, ref)
+	if err != nil {
+		return Node{}, false, err
+	}
+	n, _, err := nodeIn(ctx, tx, sc, key)
+	return n, created, err
+}
+
+// addLink stores the link src label dst, and refuses it with 409 if it
+// exists (requirement "Links have one of five labels").
+func addLink(ctx context.Context, tx *sql.Tx, st stamp, src *Node, label string, dst *Node) error {
+	exists, err := hasLink(ctx, tx, src.key, label, dst.key)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return conflict("the link %s %s %s exists already. Nothing was changed.", src.ID, label, dst.ID)
+	}
+	return insertLink(ctx, tx, st, src.key, label, dst.key)
+}
+
+// Tag adds tags to a decision or a note, each with the provenance of the
+// call; a tag that the node has already changes nothing (requirement "Tags
+// are free and record who added them").
+func (k *KB) Tag(ctx context.Context, req TagRequest) (TagResult, error) {
+	if err := req.check(); err != nil {
+		return TagResult{}, err
+	}
+	tags, err := normalTags(req.Tags)
+	if err != nil {
+		return TagResult{}, err
+	}
+	if len(tags) == 0 {
+		return TagResult{}, invalid("tags are missing: give at least one tag. Nothing was saved.")
+	}
+	var res TagResult
+	err = k.inTx(ctx, func(tx *sql.Tx) error {
+		sc, err := scopeOf(ctx, tx, req.Folder)
+		if err != nil {
+			return err
+		}
+		st, err := k.stamp(ctx, tx, &sc, req.Caller)
+		if err != nil {
+			return err
+		}
+		n, err := nodeByID(ctx, tx, sc, req.Node)
+		if err != nil {
+			return err
+		}
+		if n.Label == Thing {
+			return invalid("%s is a thing, which has no tags: tag a note about it. Nothing was saved.", n.ID)
+		}
+		var added []string
+		for _, t := range tags {
+			ok, err := insertTag(ctx, tx, st, n.key, t)
+			if err != nil {
+				return err
+			}
+			if ok {
+				added = append(added, t)
+			}
+		}
+		if len(added) > 0 {
+			if err := reindex(ctx, tx, n.key); err != nil {
+				return err
+			}
+		}
+		res.Node = n.ID
+		if res.Tags, err = tagRecords(ctx, tx, n.key); err != nil {
+			return err
+		}
+		res.Similar, err = similar(ctx, tx, sc, similarTo{tags: added, count: defaultSimilar})
+		return err
+	})
+	return res, err
+}
+
+// Supersede closes the node Old, which the node New replaces, and adds the
+// link New replaces Old with the provenance of the call (requirements
+// "Supersede closes the old node" and "Any agent may close a node, on the
+// record").
+func (k *KB) Supersede(ctx context.Context, req SupersedeRequest) (Closed, error) {
+	if err := req.check(); err != nil {
+		return Closed{}, err
+	}
+	var res Closed
+	err := k.inTx(ctx, func(tx *sql.Tx) error {
+		sc, err := scopeOf(ctx, tx, req.Folder)
+		if err != nil {
+			return err
+		}
+		st, err := k.stamp(ctx, tx, &sc, req.Caller)
+		if err != nil {
+			return err
+		}
+		old, err := nodeByID(ctx, tx, sc, req.Old)
+		if err != nil {
+			return err
+		}
+		nw, err := nodeByID(ctx, tx, sc, req.New)
+		if err != nil {
+			return err
+		}
+		if err := closeBy(ctx, tx, st, &old, &nw); err != nil {
+			return err
+		}
+		res, err = closedNode(ctx, tx, sc, old.key)
+		return err
+	})
+	return res, err
+}
+
+// closeBy closes the active decision or note old, which nw replaces: its
+// valid_to becomes nw's valid_from, or the time of the call when that is not
+// later than old's valid_from, so that no interval ends before it starts, and
+// its expired_at the time of the call (D6). It adds the link nw replaces old.
+func closeBy(ctx context.Context, tx *sql.Tx, st stamp, old, nw *Node) error {
+	switch {
+	case old.key == nw.key:
+		return invalid("%s cannot supersede itself. Nothing was saved.", old.ID)
+	case old.Label == Thing || nw.Label == Thing:
+		return invalid("a thing is only a name and is never superseded or supersedes; supersede a decision or a note. Nothing was saved.")
+	case old.Status != Active:
+		return conflict("%s is %s already, so it cannot be superseded. Nothing was changed.", old.ID, old.Status)
+	}
+	validTo := nw.ValidFrom
+	if validTo <= old.ValidFrom {
+		validTo = st.at
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE nodes SET status = ?, valid_to = ?, expired_at = ? WHERE id = ?",
+		Superseded, validTo, st.at, old.key); err != nil {
+		return err
+	}
+	return insertLink(ctx, tx, st, nw.key, Replaces, old.key)
+}
+
+// Retract closes an active decision or note that was wrong, keeps it with
+// its tags and links, and records who retracted it (requirement "Retract
+// closes a node that was wrong").
+func (k *KB) Retract(ctx context.Context, req RetractRequest) (Closed, error) {
+	if err := req.check(); err != nil {
+		return Closed{}, err
+	}
+	var res Closed
+	err := k.inTx(ctx, func(tx *sql.Tx) error {
+		sc, err := scopeOf(ctx, tx, req.Folder)
+		if err != nil {
+			return err
+		}
+		st, err := k.stamp(ctx, tx, &sc, req.Caller)
+		if err != nil {
+			return err
+		}
+		n, err := nodeByID(ctx, tx, sc, req.Node)
+		if err != nil {
+			return err
+		}
+		switch {
+		case n.Label == Thing:
+			return invalid("%s is a thing, which is only a name and is never retracted; retract a decision or a note. Nothing was saved.", n.ID)
+		case n.Status != Active:
+			// A closed interval is never moved.
+			return conflict("%s is %s already, so it cannot be retracted. Nothing was changed.", n.ID, n.Status)
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE nodes SET status = ?, expired_at = ? WHERE id = ?", Retracted, st.at, n.key); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO retractions (node_id, recorded_at, repository_id,
+			agent, session, machine, branch, commit_sha, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			n.key, st.at, st.repo, st.agent, st.session, st.machine, st.branch, st.commit, st.source); err != nil {
+			return err
+		}
+		res, err = closedNode(ctx, tx, sc, n.key)
+		return err
+	})
+	return res, err
+}
+
+// closedNode is the answer about the node key that a call closed: the node,
+// its replaces link or its retraction, and its dependents.
+func closedNode(ctx context.Context, tx *sql.Tx, sc scope, key int64) (Closed, error) {
+	n, _, err := nodeIn(ctx, tx, sc, key)
+	if err != nil {
+		return Closed{}, err
+	}
+	c := Closed{Node: n}
+	if l, err := replacedBy(ctx, tx, key); err != nil {
+		return Closed{}, err
+	} else if l != nil {
+		by, _, err := nodeIn(ctx, tx, sc, l.src)
+		if err != nil {
+			return Closed{}, err
+		}
+		l.From, l.To = by.ID, n.ID
+		c.Link = &l.Link
+	}
+	if c.Retraction, err = retraction(ctx, tx, key); err != nil {
+		return Closed{}, err
+	}
+	c.Dependents, err = dependents(ctx, tx, sc, key)
+	return c, err
+}
+
+// replacedBy returns the replaces link to the node key, or nil.
+func replacedBy(ctx context.Context, tx *sql.Tx, key int64) (*linkRow, error) {
+	l, err := scanLink(tx.QueryRowContext(ctx, "SELECT "+linkCols+linkFrom+"WHERE l.dst = ? AND l.label = ? ORDER BY l.id LIMIT 1",
+		key, Replaces))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &l, nil
+}
