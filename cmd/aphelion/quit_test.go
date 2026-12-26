@@ -4,6 +4,7 @@ package main
 // group 5 of tasks.md), each on tmux servers of its own with a real Neovim.
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -15,10 +16,13 @@ import (
 	"testing"
 )
 
-// The quit question's first keys and labels, as the list draws them.
+// The quit question's first keys and labels, and the label and keys while
+// the Neovims end after y, as the list draws them.
 const (
 	askedYes      = "y quit"
 	askedNoAnswer = "Not answered yet"
+	notEnded      = "Not ended yet"
+	endsNow       = "y ends them now"
 )
 
 // hubFile is the unsaved file of the scenario "An unsaved edit".
@@ -161,12 +165,67 @@ func TestQuitAsksAndKeeps(t *testing.T) {
 	e.nothingRuns(t)
 }
 
-// A Neovim busy in a loop of Lua, which neither answers nor reads keys,
-// still ends when the user answers y, and nothing of the window runs
-// afterwards, not even the process with its buffers that its TUI started
-// (requirements "The quit question waits for no clock" and "Nothing of the
-// window runs after quitting"; task 5.3).
-func TestQuitEndsBusyNeovim(t *testing.T) {
+// historyMark is a word that only the command which session-a's Neovim has
+// in its history holds.
+const historyMark = "aphelion-history-mark"
+
+// nvimState is the folder of the ShaDa file and the swap files of the test's
+// Neovims: XDG_STATE_HOME is not set, so Neovim keeps them below HOME
+// (`:help xdg`, `:help shada-file-name`, `:help 'directory'`).
+func (e *windowEnv) nvimState() string { return filepath.Join(e.home, ".local", "state", "nvim") }
+
+// swapFiles are the swap files the test's Neovims keep.
+func (e *windowEnv) swapFiles(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(e.nvimState(), "swap", "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+// Session-a's Neovim, with a command in its history and an unsaved edit,
+// waits in its hit-enter prompt and so does not answer; q and y close the
+// window with no second y, and the Neovim ended by itself: its ShaDa file
+// holds the command, no swap file is left, and nothing of the window runs
+// (requirements "Quitting lets each Neovim end by itself", scenario "A
+// Neovim in a prompt ends by itself", and "Nothing of the window runs after
+// quitting").
+func TestQuitPromptNeovimEndsByItself(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	sessionsAB(t, e)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+	keepDeadPanes(user)
+	editSession(t, e, priv)
+	if len(e.swapFiles(t)) == 0 {
+		t.Fatalf("session-a's Neovim keeps no swap file in %s", e.nvimState())
+	}
+	priv.run("send-keys", "-t", codePane, `:echo "`+historyMark+`\nb"`, "Enter")
+	waitUntil(t, "session-a's Neovim waits in its prompt", priv.shows(codePane, "Press ENTER"))
+
+	asks(t, priv)
+	waitUntil(t, "the question names session-a as not answering", lineAfter(priv, askedNoAnswer, "session-a"))
+	priv.run("send-keys", "-t", listPane, "y")
+	tuiExits(t, user)
+	e.nothingRuns(t)
+	shada, err := os.ReadFile(filepath.Join(e.nvimState(), "shada", "main.shada"))
+	if err != nil || !bytes.Contains(shada, []byte(historyMark)) {
+		t.Errorf("session-a's ShaDa file does not hold its command history (%v)", err)
+	}
+	if left := e.swapFiles(t); len(left) > 0 {
+		t.Errorf("swap files are left: %v", left)
+	}
+}
+
+// A Neovim busy in a loop of Lua, which neither answers nor reads keys, does
+// not end after y: the list names its session as not ended yet and the
+// window stays; another y ends it, and nothing of the window runs
+// afterwards, not even the process with its buffers that its TUI started,
+// and no socket of the window is left (requirements "Quitting lets each
+// Neovim end by itself", scenario "A Neovim that hangs", "The quit question
+// waits for no clock" and "Nothing of the window runs after quitting").
+func TestQuitHangingNeovim(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sessionsAB(t, e)
@@ -183,8 +242,19 @@ func TestQuitEndsBusyNeovim(t *testing.T) {
 	asks(t, priv)
 	waitUntil(t, "the question names session-a as not answering", lineAfter(priv, askedNoAnswer, "session-a"))
 	priv.run("send-keys", "-t", listPane, "y")
+	waitUntil(t, "the list names session-a as not ended yet", lineAfter(priv, notEnded, "session-a"))
+	if ok, saw := priv.shows(listPane, endsNow)(); !ok {
+		t.Errorf("the list does not show %q:\n%s", endsNow, saw)
+	}
+	if out, err := priv.try("has-session", "-t", "aphelion"); err != nil {
+		t.Fatalf("the window ended without a second y: %v: %s", err, out)
+	}
+	priv.run("send-keys", "-t", listPane, "y")
 	tuiExits(t, user)
 	e.nothingRuns(t)
+	if files, err := os.ReadDir(e.private()); err != nil || len(files) != 1 || files[0].Name() != "hub.sock" {
+		t.Errorf("the private folder holds %v (%v), want only hub.sock", files, err)
+	}
 }
 
 // windowProcesses are those of the window with two sessions' code open: the
