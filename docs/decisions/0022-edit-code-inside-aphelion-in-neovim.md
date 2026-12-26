@@ -70,8 +70,7 @@ Movement follows vim: `j`, `k`, `gg`, `G` and `/` in lists, `]w` and `[w` for th
 - aphelion claims as few keys as it can. Each one is taken away from Neovim or from the agent.
 - The keys that are special to aphelion are always visible on screen.
 - Not used: `alt-w`, `alt-f` and `alt-t`, because Claude Code uses them, and `alt-c`, because `c` means copy to most people.
-- Amended by the owner (2026-12-26, issue #111): `alt-w` goes to the list from anywhere, also when the pane in front hangs. Claude Code uses it only to dismiss or restore the word `ultracode` in a prompt, and Backspace right after the word dismisses it too.
-- Amended by the owner (2026-12-26, issue #10): `alt-g` switches between the code and the agent, and `ctrl-j` and `ctrl-k` are not used. In an agent, every key but aphelion's `alt` keys is the agent's.
+- Amended by ADR 0044 (2026-12-26): `alt-w` goes to the list from anywhere, and `alt-g` switches between the code and the agent. `ctrl-j` and `ctrl-k` are not used, so of `ctrl-h/j/k/l` above only `ctrl-h` and `ctrl-l` remain.
 
 ### tmux, Neovim and closing
 
@@ -88,7 +87,7 @@ The owner's answers of 2026-12-25 to the questions this record had left open:
 Left to the specs, each to be answered by the owner there:
 
 - How the panes share the width and the height. The prototype's shares are placeholders.
-- `ctrl-j` and `ctrl-k` move between panes, so Claude Code cannot use them for a new line and for deleting to the end of the line.
+- `ctrl-j` and `ctrl-k` move between panes, so Claude Code cannot use them for a new line and for deleting to the end of the line. Answered by ADR 0044: aphelion uses neither.
 - `alt-n` replaces the editor used last, which can break up two sessions that are shown side by side.
 - Where the details of a session go, now that code takes the place that the draft for #72 gave them.
 - What opening a teammate's session on another machine shows.
