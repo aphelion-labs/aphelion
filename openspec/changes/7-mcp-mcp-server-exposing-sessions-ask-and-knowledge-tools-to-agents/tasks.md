@@ -27,7 +27,7 @@ Acceptance criteria (AC) are numbered in the order issue #7 lists them: AC1 the 
 
 ## 5. Tools (D2 to D5; draft ADRs 0047 and 0048)
 
-- [ ] 5.1 `sessions`: the project's sessions from `GET /sessions?folder=`, without `raw`, with `start` (AC4); verify the three scenarios of "The sessions tool lists the sessions of the caller's project"
+- [x] 5.1 `sessions`: the project's sessions from `GET /sessions?folder=`, without `raw`, with `start` (AC4); verify the three scenarios of "The sessions tool lists the sessions of the caller's project"
 - [ ] 5.2 `search`, `get` and `neighbors`: the hub's answers, with the hub's defaults, `notice` first and `readOnlyHint` (AC4); verify "Knowledge answers are the hub's answers", "The statement about a coming replacement stays at the top" and "Read tools are marked as reading only"
 - [ ] 5.3 `write`, `link`, `tag`, `supersede` and `retract`, each sending the calling session's agent and session, `source` `agent` and the server's folder (AC7), `link` without the label `replaces`; verify "A write records the calling session" by getting the written note from the hub, "Replacing is said with one tool" and the scenario "Closing a note"
 - [ ] 5.4 The descriptions, the fields and the server's instructions, word for word as in D3 (AC2); verify "Each description stands alone", "The knowledge tools describe labels and tags" and "The server's instructions say when to search and when to write", including the 4,096-character tests
