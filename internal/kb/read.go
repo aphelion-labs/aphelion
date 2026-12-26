@@ -12,9 +12,13 @@ const goneNote = "the node that replaced it is no longer in the project"
 
 // Get returns one node of the project, whatever its status, with every
 // field, who added each tag, the node that superseded it and its retraction
-// (requirement "Get returns one node with its history"). Reading stores
-// nothing.
+// (requirement "Get returns one node with its history"), and a replacement
+// that has not started at either end, with the statement about it
+// (requirements "A node in force shows the replacement that has not started"
+// and "A coming replacement comes with a statement at the top"). Reading
+// stores nothing.
 func (k *KB) Get(ctx context.Context, req NodeRequest) (GetResult, error) {
+	now := k.timestamp()
 	var res GetResult
 	err := k.readTx(ctx, func(tx *sql.Tx) error {
 		sc, n, err := target(ctx, tx, req)
@@ -28,8 +32,19 @@ func (k *KB) Get(ctx context.Context, req NodeRequest) (GetResult, error) {
 		if res.SupersededBy, err = supersededBy(ctx, tx, sc, n); err != nil {
 			return err
 		}
-		res.Retraction, err = retraction(ctx, tx, n.key)
-		return err
+		if res.Retraction, err = retraction(ctx, tx, n.key); err != nil {
+			return err
+		}
+		if res.Replacement, err = replacementOf(ctx, tx, sc, n, now); err != nil {
+			return err
+		}
+		if res.Replaces, err = replacesOf(ctx, tx, sc, n, now); err != nil {
+			return err
+		}
+		var b notice
+		b.add(n.ID, n.Title, res.Replacement, res.Replaces)
+		res.Notice = b.String()
+		return nil
 	})
 	return res, err
 }

@@ -174,14 +174,15 @@ type linkTo struct {
 
 // writer adds the links of one write from its node src.
 type writer struct {
-	tx      *sql.Tx
-	sc      scope
-	st      stamp
-	src     int64
-	done    map[linkTo]bool // the links made, so that one named twice is made once
-	order   []linkTo
-	created map[int64]bool // the things this write created
-	closed  []int64        // the nodes its replaces links closed
+	tx       *sql.Tx
+	sc       scope
+	st       stamp
+	src      int64
+	done     map[linkTo]bool // the links made, so that one named twice is made once
+	order    []linkTo
+	created  map[int64]bool // the things this write created
+	closed   []int64        // the nodes its replaces links closed
+	reopened [][]Summary    // for each of closed, the nodes that closing it reopened
 }
 
 // about adds an about link to each thing.
@@ -217,12 +218,14 @@ func (w *writer) links(ctx context.Context, links []nodeLink) error {
 		if err != nil {
 			return err
 		}
-		if err := closeBy(ctx, w.tx, w.st, &dst, &src); err != nil {
+		reopened, err := closeBy(ctx, w.tx, w.sc, w.st, &dst, &src)
+		if err != nil {
 			return err
 		}
 		w.done[linkTo{Replaces, dst.key}] = true
 		w.order = append(w.order, linkTo{Replaces, dst.key})
 		w.closed = append(w.closed, dst.key)
+		w.reopened = append(w.reopened, reopened)
 	}
 	return nil
 }
@@ -264,11 +267,12 @@ func (w *writer) result(ctx context.Context) (WriteResult, error) {
 		link := Link{From: n.ID, Label: l.label, To: other.ID, ValidFrom: w.st.at, RecordedAt: w.st.at, Provenance: n.Provenance}
 		res.Links = append(res.Links, Edge{Link: link, Other: other, Created: w.created[l.dst]})
 	}
-	for _, key := range w.closed {
+	for i, key := range w.closed {
 		c, err := closedNode(ctx, w.tx, w.sc, key)
 		if err != nil {
 			return WriteResult{}, err
 		}
+		c.Reopened = w.reopened[i]
 		res.Closed = append(res.Closed, c)
 	}
 	return res, nil

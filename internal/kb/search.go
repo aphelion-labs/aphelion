@@ -64,13 +64,14 @@ func ParsePlace(what, s string) (int, error) {
 type checkedSearch struct {
 	view   string
 	at     string // the time the view looks at, as it is stored
+	now    string // the time of the call, as it is stored
 	labels []string
 }
 
 // checkSearch refuses invalid input before anything is read, and fills in
 // the defaults: the current view at now and the labels decision and note.
 func checkSearch(req SearchRequest, now string) (checkedSearch, error) {
-	in := checkedSearch{view: req.View, at: now, labels: defaultLabels}
+	in := checkedSearch{view: req.View, at: now, now: now, labels: defaultLabels}
 	if len(req.Q) == 0 {
 		return in, invalid("q is missing: give the words to search for, one q for each phrasing.")
 	}
@@ -205,6 +206,14 @@ func (s *search) run(ctx context.Context) (SearchResult, error) {
 		return SearchResult{}, err
 	}
 	res.Next = s.next(res)
+	var b notice
+	for _, r := range res.Results {
+		b.add(r.ID, r.Title, r.Replacement, r.Replaces)
+	}
+	for _, h := range res.Hidden.Results {
+		b.add(h.ID, h.Title, h.Replacement, h.Replaces)
+	}
+	res.Notice = b.String()
 	return res, nil
 }
 
@@ -341,34 +350,27 @@ func (s *search) missesOf(k int64, f fact) []string {
 }
 
 // viewReason returns why the view hides a node, or "" if it shows it
-// (requirement "Search shows what is valid now by default"). Current shows
-// what is active, open and valid from now or before; as of T what was
-// recorded and not yet expired at T and valid at T, an empty end counting as
-// open; history everything. Times are stored so that text order is time
-// order (D6).
+// (requirement "Search shows what is valid now by default"). As of T shows
+// what was recorded and not yet expired at T and valid at T, an empty end
+// counting as open; a superseded node counts as expired only from its
+// valid_to on, when the node that replaces it starts (draft ADR 0045).
+// Current is as of the time of the call; history shows everything. Times are
+// stored so that text order is time order (D6).
 func (s *search) viewReason(f fact) string {
+	if s.in.view == ViewHistory {
+		return ""
+	}
 	at := s.in.at
-	switch s.in.view {
-	case ViewCurrent:
-		switch {
-		case f.status != Active:
-			return f.status
-		case f.validFrom > at:
-			return NotYetValid
-		case f.validTo != "" || f.expiredAt != "":
-			return NoLongerValid
-		}
-	case ViewAsOf:
-		switch {
-		case f.recordedAt > at:
-			return NotYetRecorded
-		case f.expiredAt != "" && f.expiredAt <= at:
-			return f.status
-		case f.validFrom > at:
-			return NotYetValid
-		case f.validTo != "" && f.validTo <= at:
-			return NoLongerValid
-		}
+	coming := f.status == Superseded && f.validTo > at
+	switch {
+	case f.recordedAt > at:
+		return NotYetRecorded
+	case f.expiredAt != "" && f.expiredAt <= at && !coming:
+		return f.status
+	case f.validFrom > at:
+		return NotYetValid
+	case f.validTo != "" && f.validTo <= at:
+		return NoLongerValid
 	}
 	return ""
 }
@@ -466,6 +468,12 @@ func (s *search) result(ctx context.Context, k int64, best int, marks bool) (Res
 		return Result{}, err
 	}
 	if r.ContradictedBy, err = contradictions(ctx, s.tx, s.sc, k); err != nil {
+		return Result{}, err
+	}
+	if r.Replacement, err = replacementOf(ctx, s.tx, s.sc, n, s.in.now); err != nil {
+		return Result{}, err
+	}
+	if r.Replaces, err = replacesOf(ctx, s.tx, s.sc, n, s.in.now); err != nil {
 		return Result{}, err
 	}
 	if marks {

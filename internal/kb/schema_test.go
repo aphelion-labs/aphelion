@@ -42,8 +42,9 @@ func (s *shop) nodeRows(t *testing.T) map[int64]nodeRow {
 
 // Requirement "Nothing is deleted", scenario "Supersede and retract keep
 // every row" (ADR 0006; AC3): supersede and retract change only the status,
-// valid_to and expired_at of the node they close; every other row is still
-// there, unchanged.
+// valid_to and expired_at of the node they close, and of the node that a
+// replacement retracted before its start was to replace; every other row is
+// still there, unchanged.
 func TestNothingIsDeleted(t *testing.T) {
 	t.Parallel()
 	s := newShop(t, true)
@@ -62,6 +63,11 @@ func TestNothingIsDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	dec4 := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "orders are paid on delivery"}).Node.ID
+	dec5 := s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "refunds go to the card"}).Node.ID
+	dec6 := s.write(t, WriteRequest{
+		Folder: s.web, Label: Decision, Title: "refunds go to a voucher",
+		ValidFrom: "2026-12-01T00:00:00Z", Links: []LinkTo{{Label: Replaces, To: dec5}},
+	}).Node.ID
 
 	before := s.dump(t)
 	nodesBefore := s.nodeRows(t)
@@ -69,8 +75,10 @@ func TestNothingIsDeleted(t *testing.T) {
 	if _, err := s.kb.Supersede(ctx, SupersedeRequest{Folder: s.web, Caller: codex, Old: dec1, New: dec4}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.kb.Retract(ctx, RetractRequest{Folder: s.web, Caller: codex, Node: n3}); err != nil {
-		t.Fatal(err)
+	for _, n := range []string{n3, dec6} {
+		if _, err := s.kb.Retract(ctx, RetractRequest{Folder: s.web, Caller: codex, Node: n}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	after := s.dump(t)
 	nodesAfter := s.nodeRows(t)
@@ -86,7 +94,7 @@ func TestNothingIsDeleted(t *testing.T) {
 	if added := len(after["links"]) - len(before["links"]); added != 1 {
 		t.Errorf("%d links added, want the one replaces link", added)
 	}
-	if len(before["retractions"]) != 0 || len(after["retractions"]) != 1 {
+	if len(before["retractions"]) != 0 || len(after["retractions"]) != 2 {
 		t.Errorf("retractions %v, then %v", before["retractions"], after["retractions"])
 	}
 
@@ -107,9 +115,13 @@ func TestNothingIsDeleted(t *testing.T) {
 	}
 	_, k1, _ := parseID(dec1)
 	_, k3, _ := parseID(n3)
+	_, k5, _ := parseID(dec5)
+	_, k6, _ := parseID(dec6)
 	want := map[int64]nodeRow{
 		k1: {rest: nodesBefore[k1].rest, status: Superseded, validTo: "2026-11-01T00:00:00Z", expiredAt: "2026-11-01T00:00:00Z"},
 		k3: {rest: nodesBefore[k3].rest, status: Retracted, validTo: nil, expiredAt: "2026-11-01T00:00:00Z"},
+		k5: {rest: nodesBefore[k5].rest, status: Active, validTo: nil, expiredAt: nil},
+		k6: {rest: nodesBefore[k6].rest, status: Retracted, validTo: nil, expiredAt: "2026-11-01T00:00:00Z"},
 	}
 	if !reflect.DeepEqual(closed, want) {
 		t.Errorf("changed nodes %v, want %v", closed, want)

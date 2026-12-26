@@ -169,15 +169,29 @@ type SupersededBy struct {
 	At   string   `json:"at"`
 }
 
+// Replacement is one end of a replacement that has not started: the node at
+// that end, and From, when the new node starts. When that node is no longer
+// in the project, Node is nil and Note says so, without its id or title
+// (requirements "A node in force shows the replacement that has not started"
+// and "A link that leads out of the project is not shown").
+type Replacement struct {
+	Node *Summary `json:"node,omitempty"`
+	Note string   `json:"note,omitempty"`
+	From string   `json:"from"`
+}
+
 // Closed is a node that a call closed, how, and the active nodes of the
 // project that depend on it (requirement "Closing a node names what depended
 // on it"). Link is the replaces link of a supersede, Retraction the record of
-// a retract.
+// a retract, and Reopened the nodes that the closed node was to replace and
+// that are active again because it ended before it started (requirement "A
+// replacement that ends before it starts leaves the old node in force").
 type Closed struct {
 	Node       Node        `json:"node"`
 	Link       *Link       `json:"link,omitempty"`
 	Retraction *Retraction `json:"retraction,omitempty"`
 	Dependents []Summary   `json:"dependents"`
+	Reopened   []Summary   `json:"reopened,omitempty"`
 }
 
 // WriteResult is the answer to a write: the node, its links each with
@@ -208,12 +222,18 @@ type TagResult struct {
 
 // GetResult is the answer to get: the node, who added each tag, and how it
 // was closed if it was (requirement "Get returns one node with its
-// history").
+// history"). Replacement and Replaces are its replacement that has not
+// started, and the nodes in force that it replaces from a later time; Notice
+// is the statement about them (requirement "A coming replacement comes with
+// a statement at the top").
 type GetResult struct {
+	Notice       string        `json:"notice,omitempty"`
 	Node         Node          `json:"node"`
 	Tagged       []TagRecord   `json:"tagged"`
 	SupersededBy *SupersededBy `json:"superseded_by,omitempty"`
 	Retraction   *Retraction   `json:"retraction,omitempty"`
+	Replacement  *Replacement  `json:"replacement,omitempty"`
+	Replaces     []Replacement `json:"replaces,omitempty"`
 }
 
 // NeighborsResult is the answer to neighbors: the node and every link at it
@@ -244,8 +264,11 @@ type SearchRequest struct {
 // view and the filters let through, WithAllWords those of them that hold all
 // the words of a phrasing; NextStart, if not 0, is the place of the next
 // result. Things are the things that File or Name stood for, Words how each
-// word of each phrasing was found, and Next what to try next.
+// word of each phrasing was found, and Next what to try next. Notice is the
+// statement about the replacements that have not started (requirement "A
+// coming replacement comes with a statement at the top").
 type SearchResult struct {
+	Notice       string     `json:"notice,omitempty"`
 	Project      string     `json:"project"`
 	Matches      int        `json:"matches"`
 	WithAllWords int        `json:"with_all_words"`
@@ -260,7 +283,10 @@ type SearchResult struct {
 // Result is a node that a search found: the things it is about, the words
 // of the query that it does not hold in the phrasing where it has its best
 // place, and the active nodes that contradict it. In the history view a
-// closed node is marked with what superseded it or when it was retracted.
+// closed node is marked with what superseded it or when it was retracted. In
+// every view a node in force carries its replacement that has not started,
+// and that node the nodes it replaces (requirement "A node in force shows the
+// replacement that has not started").
 type Result struct {
 	ID             string        `json:"id"`
 	Label          string        `json:"label"`
@@ -275,6 +301,8 @@ type Result struct {
 	ContradictedBy []NodeRef     `json:"contradicted_by"`
 	SupersededBy   *SupersededBy `json:"superseded_by,omitempty"`
 	RetractedAt    string        `json:"retracted_at,omitempty"`
+	Replacement    *Replacement  `json:"replacement,omitempty"`
+	Replaces       []Replacement `json:"replaces,omitempty"`
 
 	key int64
 }
