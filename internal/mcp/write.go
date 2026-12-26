@@ -11,36 +11,41 @@ import (
 
 // The inputs of the tools that store something: the fields of the hub's
 // calls but the folder and the caller, which the server gives (design.md,
-// D3, "The fields", and D6).
+// D3, "The fields", and D6), each described as "The fields" says.
 type (
 	writeIn struct {
-		Label     string      `json:"label,omitempty"`
-		Title     string      `json:"title"`
-		Body      string      `json:"body,omitempty"`
-		Tags      []string    `json:"tags,omitempty"`
-		Files     []string    `json:"files,omitempty"`
-		About     []string    `json:"about,omitempty"`
-		Links     []kb.LinkTo `json:"links,omitempty"`
-		ValidFrom string      `json:"valid_from,omitempty"`
-		Similar   int         `json:"similar,omitempty"`
+		Label     string   `json:"label,omitempty" jsonschema:"Without it, note."`
+		Title     string   `json:"title" jsonschema:"One line that says the point by itself."`
+		Body      string   `json:"body,omitempty" jsonschema:"The details and the reasons."`
+		Tags      []string `json:"tags,omitempty" jsonschema:"Words of your own, each with #, such as #payments. Prefer tags that the project has already."`
+		Files     []string `json:"files,omitempty" jsonschema:"The files it is about. A relative path starts at the folder of your session."`
+		About     []string `json:"about,omitempty" jsonschema:"Other names it is about, such as a service, an interface or a person."`
+		Links     []linkTo `json:"links,omitempty" jsonschema:"Links from the new one to decisions and notes that exist."`
+		ValidFrom string   `json:"valid_from,omitempty" jsonschema:"When it starts to hold, such as 2027-03-01T00:00:00Z, if not now. With a later time it is a plan, and what it replaces holds until then."`
+		Similar   int      `json:"similar,omitempty" jsonschema:"How many similar entries to list. Without it, up to 5."`
+	}
+	// linkTo is kb.LinkTo with the descriptions of its fields.
+	linkTo struct {
+		Label string `json:"label" jsonschema:"replaces closes that one; contradicts: both cannot be right; depends on: the new one rests on it; related to: anything else."`
+		To    string `json:"to" jsonschema:"Its id, such as dec-1."`
 	}
 	linkIn struct {
-		From  string `json:"from"`
-		Label string `json:"label,omitempty"`
-		To    string `json:"to,omitempty"`
-		File  string `json:"file,omitempty"`
-		Name  string `json:"name,omitempty"`
+		From  string `json:"from" jsonschema:"The id of the decision or note that the link starts at, such as note-4."`
+		Label string `json:"label,omitempty" jsonschema:"Without it, related to."`
+		To    string `json:"to,omitempty" jsonschema:"The id at the other end. Give exactly one of to, file and name."`
+		File  string `json:"file,omitempty" jsonschema:"With about: the file. A relative path starts at the folder of your session."`
+		Name  string `json:"name,omitempty" jsonschema:"With about: another name, such as Stripe."`
 	}
 	tagIn struct {
-		Node string   `json:"node"`
-		Tags []string `json:"tags"`
+		Node string   `json:"node" jsonschema:"The id of the decision or note, such as note-4."`
+		Tags []string `json:"tags" jsonschema:"The tags, each with #, such as #payments."`
 	}
 	supersedeIn struct {
-		Old string `json:"old"`
-		New string `json:"new"`
+		Old string `json:"old" jsonschema:"The id of the older one, which is closed, such as dec-1."`
+		New string `json:"new" jsonschema:"The id of the newer one, which takes its place, such as dec-7."`
 	}
 	retractIn struct {
-		Node string `json:"node"`
+		Node string `json:"node" jsonschema:"The id of the decision or note, such as note-4."`
 	}
 )
 
@@ -79,9 +84,13 @@ func (s *server) addWrites(srv *sdk.Server) {
 		p["links"].Items.Properties["label"].Enum = enum(kb.Replaces, kb.Contradicts, kb.DependsOn, kb.RelatedTo)
 		p["similar"].Minimum = atLeastOne
 	}, func(in writeIn, c kb.Caller) any {
+		var links []kb.LinkTo
+		for _, l := range in.Links {
+			links = append(links, kb.LinkTo(l))
+		}
 		return kb.WriteRequest{
 			Folder: s.folder, Caller: c, Label: in.Label, Title: in.Title, Body: in.Body, Tags: in.Tags,
-			Files: in.Files, About: in.About, Links: in.Links, ValidFrom: in.ValidFrom, Similar: in.Similar,
+			Files: in.Files, About: in.About, Links: links, ValidFrom: in.ValidFrom, Similar: in.Similar,
 		}
 	})
 
