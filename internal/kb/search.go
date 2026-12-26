@@ -566,17 +566,19 @@ func (s *search) explain(ctx context.Context, results []Result) ([]Phrasing, err
 // next suggests in plain words what to try next (requirement "An answer
 // says what to try next").
 func (s *search) next(res SearchResult) []string {
+	const otherWords = "Ask again in other words; one call can hold several phrasings."
 	out := []string{}
-	if s.onlyCommon() {
+	switch near := s.nearFull(); {
+	case s.onlyCommon():
 		out = append(out, "The query holds only common words, which a search leaves out. "+
 			"Ask with the words that name what you look for; one call can hold several phrasings.")
-	} else if !s.nearFull() {
-		if res.Matches > 0 {
-			out = append(out, "No note holds all the words, so these are only partial matches. "+
-				"Ask again in other words; one call can hold several phrasings.")
-		} else {
-			out = append(out, "No note holds all the words. Ask again in other words; one call can hold several phrasings.")
-		}
+	case !near && res.Matches > 0:
+		out = append(out, "No note holds all the words, so these are only partial matches. "+otherWords)
+	case !near:
+		out = append(out, "No note holds all the words. "+otherWords)
+	case res.Matches > 0 && res.WithAllWords == 0:
+		// A node that the view or a filter left out holds all the words.
+		out = append(out, "No result holds all the words, so these are only partial matches.")
 	}
 	for _, filter := range []string{filterLabel, filterRepository, filterThing} {
 		if msg := s.leftOut(filter); msg != "" {
