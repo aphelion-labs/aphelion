@@ -47,7 +47,8 @@ func New(dir string) Server { return Server{Socket: filepath.Join(dir, socketNam
 // the terminal closes, this process ends with it and the window keeps
 // running (requirement "Closing the terminal closes nothing"); when the
 // window ends, it removes the sockets (requirement "Nothing of the window
-// runs after quitting").
+// runs after quitting"). A list that ended while code is open is started
+// again before attaching, and an error that ended the list is returned.
 func Open(dir string, list []string) error {
 	s := New(dir)
 	if err := s.CheckPrograms(); err != nil {
@@ -58,14 +59,21 @@ func Open(dir string, list []string) error {
 	}
 	var err error
 	if s.Command("has-session", "-t", sessionName).Run() == nil {
+		if err := s.restoreList(list); err != nil {
+			return fmt.Errorf("start the list again: %w", err)
+		}
 		err = onTerminal(s.Command("attach-session", "-t", sessionName))
 	} else {
 		err = onTerminal(s.Command(startArgs(list)...))
 	}
+	listErr := s.listError()
 	if s.Command("has-session", "-t", sessionName).Run() == nil {
-		return err
+		if listErr != nil {
+			listErr = fmt.Errorf("the list ended: %w\nThe code you opened stays open with its unsaved edits; aphelion tui shows it again", listErr)
+		}
+		return errors.Join(err, listErr)
 	}
-	return errors.Join(err, s.removeSockets())
+	return errors.Join(err, listErr, s.removeSockets())
 }
 
 // Command is tmux with args on this server: `-S` names its socket, and TMUX

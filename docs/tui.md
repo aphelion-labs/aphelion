@@ -61,7 +61,9 @@ Closing the terminal closes nothing: the window, every Neovim in it and the list
 
 Quitting throws unsaved edits away, ends every Neovim, also one that waits in a prompt or does not answer, and ends aphelion's tmux server. `aphelion tui` then removes its sockets. Nothing of the window runs afterwards.
 
-A window that is left running, for example after the terminal closed or after a crash, ends with:
+When the list itself ends with an error, `aphelion tui` ends and prints it. Code you opened stays open with its unsaved edits, and the next `aphelion tui` shows it again beside a new list. If the list was killed, only the code stays on screen; close the terminal, or run `aphelion tui` in another one, to get the list back.
+
+To end a window that was left running, without opening it:
 
 ```sh
 tmux -S "$XDG_RUNTIME_DIR/aphelion/tmux.sock" kill-server

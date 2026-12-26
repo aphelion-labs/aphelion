@@ -58,6 +58,9 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 | tmux | `resize-pane -x` (the list's width) and `resize-pane -Z` (`alt-s`) | 1.8 | `CHANGES` "FROM 1.7 TO 1.8" |
 | tmux | `display-message -p` with `#{window_width}` and `#{window_panes}` (the list's width, and whether code is shown) | 1.7 | `-p`: `CHANGES` "FROM 1.1 TO 1.2"; `format.c` has `window_panes` at tag 1.7 and not at tag 1.6 |
 | tmux | `list-panes -s -F` (every pane of aphelion's session, also in the hidden windows) | 1.7 | `CHANGES` "FROM 1.6 TO 1.7"; `cmd-list-panes.c` takes `-s` and `-F` at tag 1.7 |
+| tmux | `split-window -h -b` and `new-window -t` (a list that ended is started again left of the code, or in a window of its own) | 2.0 | `-b`: `CHANGES` "FROM 1.9a TO 2.0"; `new-window -t`: `cmd-new-window.c` takes it at tag 1.0 |
+| tmux | `exit-empty` (the server keeps an error of the list until `aphelion tui` has read it) | 2.7 | `CHANGES` "FROM 2.6 TO 2.7" |
+| tmux | `show-options -sqv`, `set-option -s -u`, `list-clients -t` and `detach-client -s` (the list's error, and the terminals it goes to) | 1.8 | `-q`: `CHANGES` "FROM 1.7 TO 1.8", and `cmd-show-options.c` takes `-v` at tag 1.8 and not at tag 1.7; `list-clients -t` and `detach-client -s`: "FROM 1.4 TO 1.5"; `cmd-set-option.c` takes `-u` at tag 1.5 |
 | tmux | `set-clipboard on`: passes a program's OSC 52 copy on to the terminal | 2.6 | `CHANGES` "FROM 2.5 TO 2.6", which makes `on` one of three states: send copies out and accept them from programs inside |
 | tmux | `escape-time` (Esc in Neovim without a delay, and never taken for alt) | 1.2 | `CHANGES` "FROM 1.1 TO 1.2" |
 | tmux | `focus-events on` | 1.9 | `CHANGES` "FROM 1.7 TO 1.8" adds focus notifications without naming the option; `options-table.c` has `focus-events` at tag 1.9 and not at 1.8 |
