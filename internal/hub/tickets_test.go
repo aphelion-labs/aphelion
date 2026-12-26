@@ -168,7 +168,7 @@ func serveTickets(t *testing.T) *ticketsHub {
 		},
 		Clock: clk,
 	})
-	h := hub.New(svc)
+	h := hub.New(svc, nil) // no database: these tests make no project call
 	sock := filepath.Join(t.TempDir(), "hub.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {

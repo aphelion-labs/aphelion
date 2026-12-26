@@ -3,6 +3,7 @@
 //	aphelion --version   print the version
 //	aphelion daemon      write this machine's session feed to stdout
 //	aphelion tui         show the live list of this machine's sessions
+//	aphelion project     put this repository into a project or take it out
 package main
 
 import (
@@ -20,6 +21,7 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/adapter/claudecode"
 	"github.com/aphelion-labs/aphelion/internal/daemon"
+	"github.com/aphelion-labs/aphelion/internal/hubdb"
 	"github.com/aphelion-labs/aphelion/internal/session"
 	"github.com/aphelion-labs/aphelion/internal/tickets"
 	"github.com/aphelion-labs/aphelion/internal/tui"
@@ -31,13 +33,15 @@ import (
 var version = "dev"
 
 // usage is the help text: daemon (requirement "Daemon command writes the feed
-// to stdout") and tui (owner decision 1, issue #9, 2026-12-25; requirement
-// "One command opens the session list").
+// to stdout"), tui (owner decision 1, issue #9, 2026-12-25; requirement
+// "One command opens the session list") and project (requirement "One
+// command puts a repository into a project").
 const usage = `usage: aphelion [--version] <command>
 
 commands:
-  daemon   write this machine's session feed to stdout as NDJSON until interrupted
-  tui      show the live list of this machine's sessions until you press q
+  daemon    write this machine's session feed to stdout as NDJSON until interrupted
+  tui       show the live list of this machine's sessions until you press q
+  project   put this repository into a project, or take it out again
 `
 
 func main() {
@@ -69,6 +73,8 @@ func run(args []string, stdout io.Writer) error {
 		return runDaemon(context.Background(), rest, stdout, env)
 	case "tui":
 		return runTUI(rest)
+	case "project":
+		return runProject(rest, stdout)
 	default:
 		top.Usage()
 		return fmt.Errorf("unknown command %q", cmd)
@@ -85,6 +91,7 @@ type daemonEnv struct {
 	now       func() time.Time
 	hookAddr  string
 	hubSocket string          // "" turns the hub off
+	hubDB     string          // the hub's database file, opened only while the hub is on
 	tickets   tickets.Options // zero means GitHub, gh's token, git and the system clock
 	coalesce  time.Duration
 	rescan    time.Duration
@@ -92,9 +99,14 @@ type daemonEnv struct {
 
 // defaultDaemonEnv is this machine: the Claude Code directory, /proc, the
 // hook log directory, the host name and the clock, with the recorded owner
-// decisions for the hook address, the hub's socket and the snapshot timing.
+// decisions for the hook address, the hub's socket and database, and the
+// snapshot timing.
 func defaultDaemonEnv() (daemonEnv, error) {
 	dir, err := claudecode.DefaultDir()
+	if err != nil {
+		return daemonEnv{}, err
+	}
+	home, err := os.UserHomeDir()
 	if err != nil {
 		return daemonEnv{}, err
 	}
@@ -106,6 +118,7 @@ func defaultDaemonEnv() (daemonEnv, error) {
 		claudeDir: dir, proc: claudecode.ProcFS(), hookDir: claudecode.DefaultHookDir(),
 		machine: host, now: time.Now,
 		hookAddr: daemon.HookAddr, hubSocket: daemon.HubSocket(os.Getenv("XDG_RUNTIME_DIR")),
+		hubDB:    hubdb.Path(os.Getenv("XDG_DATA_HOME"), home),
 		coalesce: daemon.Coalesce, rescan: daemon.Rescan,
 	}, nil
 }
@@ -149,7 +162,13 @@ func runDaemon(ctx context.Context, args []string, stdout io.Writer, env daemonE
 	src := claudecode.NewSource(os.DirFS(env.claudeDir), env.claudeDir, env.proc, env.hookDir)
 	return daemon.Run(ctx, daemon.Config{
 		Sources: []session.Source{src}, Out: stdout, Machine: env.machine, Now: env.now,
-		Logf: log.Printf, HookAddr: env.hookAddr, HubSocket: env.hubSocket, Tickets: env.tickets,
+		Logf: logClean, HookAddr: env.hookAddr, HubSocket: env.hubSocket, HubDB: env.hubDB, Tickets: env.tickets,
 		Coalesce: env.coalesce, Rescan: env.rescan,
 	})
+}
+
+// logClean logs a message in which names cannot control the terminal (ADR
+// 0029).
+func logClean(format string, args ...any) {
+	log.Print(tui.Clean(fmt.Sprintf(format, args...)))
 }

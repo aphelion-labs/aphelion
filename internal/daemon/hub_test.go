@@ -18,15 +18,17 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/hub"
+	"github.com/aphelion-labs/aphelion/internal/hubdb"
 	"github.com/aphelion-labs/aphelion/internal/session"
 )
 
 // hubURL is any http URL; the unix client below ignores its host.
 const hubURL = "http://hub"
 
-// withHub sets the hub's socket.
-func withHub(socket string) func(*Config) {
-	return func(c *Config) { c.HubSocket = socket }
+// withHub sets the hub's socket, and its database in a temporary directory.
+func withHub(t *testing.T, socket string) func(*Config) {
+	db := hubdb.Path(t.TempDir(), "")
+	return func(c *Config) { c.HubSocket, c.HubDB = socket, db }
 }
 
 // unixClient is an HTTP client that connects to the Unix socket at path.
@@ -109,7 +111,7 @@ func TestHubSocketModes(t *testing.T) {
 	}
 	src := &fakeSource{}
 	src.set(working("s1"))
-	events, _ := runDaemon(t, src, withHub(sock))
+	events, _ := runDaemon(t, src, withHub(t, sock))
 	receive(t, events, "snapshot line")
 
 	info, err := os.Lstat(sock)
@@ -152,7 +154,7 @@ func TestHubReplacesLeftoverSocket(t *testing.T) {
 
 	src := &fakeSource{}
 	src.set(working("s1"))
-	events, _ := runDaemon(t, src, withHub(sock))
+	events, _ := runDaemon(t, src, withHub(t, sock))
 	receive(t, events, "snapshot line")
 	if got := statuses(fetch(t, sock)); got != "s1=working" {
 		t.Errorf("hub serves %q", got)
@@ -186,7 +188,7 @@ func TestHubOffWithoutRuntimeDir(t *testing.T) {
 	var logs logBuffer
 	src := &fakeSource{}
 	src.set(working("s1"))
-	events, _ := runDaemon(t, src, withHub(""), func(c *Config) { c.Logf = logs.logf })
+	events, _ := runDaemon(t, src, withHub(t, ""), func(c *Config) { c.Logf = logs.logf })
 	if ev := receive(t, events, "snapshot line"); ev.SessionID != "s1" {
 		t.Errorf("first line %+v, want the snapshot of s1", ev)
 	}
@@ -202,7 +204,7 @@ func TestHubPublishesOnlyOnChange(t *testing.T) {
 	sock := HubSocket(t.TempDir())
 	src := &fakeSource{}
 	src.set(working("s1"), working("s2"))
-	events, _ := runDaemon(t, src, withHub(sock))
+	events, _ := runDaemon(t, src, withHub(t, sock))
 	receive(t, events, "snapshot line")
 	lines := watchHub(t, sock)
 	if got := statuses(receive(t, lines, "first list")); got != "s1=working s2=working" {
@@ -235,7 +237,7 @@ func TestHubPublishesOnlyOnChange(t *testing.T) {
 // The hub is updated before the feed is written, so a reader of stdout that
 // has stalled does not hold it back.
 func TestHubUpdatedWhileStdoutStalls(t *testing.T) {
-	sock := HubSocket(t.TempDir())
+	sock, db := HubSocket(t.TempDir()), hubdb.Path(t.TempDir(), "")
 	src := &fakeSource{}
 	src.set(working("s1"))
 	_, stdout := io.Pipe() // never read
@@ -244,7 +246,7 @@ func TestHubUpdatedWhileStdoutStalls(t *testing.T) {
 	go func() {
 		done <- Run(ctx, Config{
 			Sources: []session.Source{src}, Out: stdout, Machine: "test", Now: time.Now, Logf: t.Logf,
-			HookAddr: "127.0.0.1:0", HubSocket: sock, Coalesce: testCoalesce, Rescan: testRescan,
+			HookAddr: "127.0.0.1:0", HubSocket: sock, HubDB: db, Coalesce: testCoalesce, Rescan: testRescan,
 		})
 	}()
 	// The socket exists once Run listens; until then a fetch is refused.

@@ -47,6 +47,7 @@ Chosen option: 1, because typed notes with typed links already are a property gr
 - Open decision: the canonical key normaliser, so `file:watch.go` and `file:internal/daemon/watch.go` cannot drift apart.
 - Open decision: the 03 PoC retrieval constants: RRF k=60 (the literature's zero-label default), a candidate pool of max(3k, 30) per list, BM25 column weights 3, 1 and 0.5, the per-edge-type hop weights, the default hop count, and five similar notes returned on write.
 - Open decision: KB scope (per repo, per project or org-wide), and who may supersede or retract another agent's decision.
+- Amended by draft ADR 0029 (2026-12-25): knowledge belongs to a project of one or more repositories.
 - Future ticket: an interactive knowledge-graph view in the TUI behind a keybinding, rendered with braille characters. The owner's note, verbatim: "See `/home/arnav/TEMP/fdg-render-test`". That path was not present on megatron on 2026-10-17. File it as a GitHub issue once the repository exists.
 
 ### Consequences

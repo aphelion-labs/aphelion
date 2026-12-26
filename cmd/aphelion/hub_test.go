@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -28,6 +29,7 @@ import (
 	"testing"
 
 	"github.com/aphelion-labs/aphelion/internal/daemon"
+	"github.com/aphelion-labs/aphelion/internal/hubdb"
 )
 
 // permDemo is the recorded session of pid 4266 (testdata/README.md).
@@ -38,12 +40,14 @@ const permDemo = "5b0f2c1e-8a4d-4c6b-9e21-3f7a1d2c4b55"
 const tcpListen = "0A"
 
 // startHub starts aphelion daemon over a copy of the recorded inputs with
-// the hub under runtimeDir, as defaultDaemonEnv would for that
-// XDG_RUNTIME_DIR, and waits for the snapshot lines.
-func startHub(t *testing.T, claudeDir, hookDir, runtimeDir string, sessions int) (*syncBuffer, <-chan error, string) {
+// the hub under runtimeDir and its database under dataDir, as
+// defaultDaemonEnv would for that XDG_RUNTIME_DIR and XDG_DATA_HOME, and
+// waits for the snapshot lines.
+func startHub(t *testing.T, claudeDir, hookDir, runtimeDir, dataDir string, sessions int) (*syncBuffer, <-chan error, string) {
 	t.Helper()
 	env := recordedEnv(claudeDir, hookDir)
 	env.hubSocket = daemon.HubSocket(runtimeDir)
+	env.hubDB = hubdb.Path(dataDir, "")
 	var out syncBuffer
 	done := startEnv(env, &out)
 	waitLines(t, &out, sessions, done)
@@ -78,7 +82,7 @@ func fetchHub(t *testing.T, sock string) []map[string]any {
 // inside the daemon with no network", scenario "Nothing to set up").
 func TestDaemonHubServesFeed(t *testing.T) {
 	claudeDir, hookDir := copyRecorded(t)
-	out, done, sock := startHub(t, claudeDir, hookDir, t.TempDir(), recordedSessions)
+	out, done, sock := startHub(t, claudeDir, hookDir, t.TempDir(), t.TempDir(), recordedSessions)
 	got := fetchHub(t, sock)
 	stdout := out.String()
 	interrupt(t, done)
@@ -102,10 +106,13 @@ func TestDaemonHubServesFeed(t *testing.T) {
 	}
 }
 
-// Without XDG_RUNTIME_DIR the daemon logs that the hub is off and writes the
-// feed as usual (scenario "No runtime directory").
+// Without XDG_RUNTIME_DIR the daemon logs that the hub is off, writes the
+// feed as usual, and creates no database (scenarios "No runtime directory"
+// and "Hub off").
 func TestDaemonHubOffWithoutRuntimeDir(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", "")
+	dataDir := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", dataDir)
 	def, err := defaultDaemonEnv()
 	if err != nil {
 		t.Fatal(err)
@@ -118,13 +125,16 @@ func TestDaemonHubOffWithoutRuntimeDir(t *testing.T) {
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	claudeDir, hookDir := copyRecorded(t)
 	env := recordedEnv(claudeDir, hookDir)
-	env.hubSocket = def.hubSocket
+	env.hubSocket, env.hubDB = def.hubSocket, def.hubDB
 	var out syncBuffer
 	done := startEnv(env, &out)
 	waitLines(t, &out, recordedSessions, done)
 	interrupt(t, done)
 	if !strings.Contains(logs.String(), "hub is off") {
 		t.Errorf("log %q does not say that the hub is off", logs.String())
+	}
+	if entries, err := os.ReadDir(dataDir); err != nil || len(entries) != 0 {
+		t.Errorf("XDG_DATA_HOME holds %v (%v), want nothing", entries, err)
 	}
 }
 
@@ -142,6 +152,28 @@ func TestDaemonHubSocketPath(t *testing.T) {
 	}
 }
 
+// The hub's database is under XDG_DATA_HOME, and under ~/.local/share when
+// that is unset or relative (scenarios "First start" and "Another data
+// directory").
+func TestDaemonHubDBPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for dataHome, want := range map[string]string{
+		"/data/ana": "/data/ana/aphelion/hub.db",
+		"":          filepath.Join(home, ".local", "share", "aphelion", "hub.db"),
+		"data":      filepath.Join(home, ".local", "share", "aphelion", "hub.db"),
+	} {
+		t.Setenv("XDG_DATA_HOME", dataHome)
+		env, err := defaultDaemonEnv()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if env.hubDB != want {
+			t.Errorf("XDG_DATA_HOME %q: database %q, want %q", dataHome, env.hubDB, want)
+		}
+	}
+}
+
 // The only TCP or UDP socket of the process is the hook listener (scenario
 // "No network listener").
 func TestDaemonOnlyNetworkListenerIsHookAddr(t *testing.T) {
@@ -149,7 +181,7 @@ func TestDaemonOnlyNetworkListenerIsHookAddr(t *testing.T) {
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	claudeDir, hookDir := copyRecorded(t)
-	_, done, sock := startHub(t, claudeDir, hookDir, t.TempDir(), recordedSessions)
+	_, done, sock := startHub(t, claudeDir, hookDir, t.TempDir(), t.TempDir(), recordedSessions)
 	fetchHub(t, sock) // the hub is serving
 	got := netSockets(t)
 	interrupt(t, done)
@@ -223,26 +255,31 @@ func procAddr(t *testing.T, s string) string {
 }
 
 // After a restart with one session gone the hub does not serve it, and the
-// daemon wrote no file other than its socket and the hook log (requirement
-// "Hub keeps its state in memory only").
+// daemon wrote no file other than its socket, the hook log and the database
+// with SQLite's files beside it, and the database holds no session state
+// (requirement "Hub keeps its state in memory only").
 func TestDaemonHubRestartDropsGoneSession(t *testing.T) {
-	runtimeDir := t.TempDir()
+	runtimeDir, dataDir := t.TempDir(), t.TempDir()
 	claudeDir, _ := copyRecorded(t)
 	// The hook log where the daemon keeps it with XDG_RUNTIME_DIR set.
 	hookDir := filepath.Join(runtimeDir, "aphelion", "hooks", "claude-code")
 	copyHooks(t, hookDir)
 	runtimeBefore, claudeBefore := files(t, runtimeDir), files(t, claudeDir)
 
-	_, done, sock := startHub(t, claudeDir, hookDir, runtimeDir, recordedSessions)
+	_, done, sock := startHub(t, claudeDir, hookDir, runtimeDir, dataDir, recordedSessions)
 	if ids := sessionIDs(fetchHub(t, sock)); !slices.Contains(ids, permDemo) {
 		t.Fatalf("first run serves %v, want %s among them", ids, permDemo)
 	}
-	running := files(t, runtimeDir)
+	running, dataRunning := files(t, runtimeDir), slices.Sorted(maps.Keys(files(t, dataDir)))
 	interrupt(t, done)
 	wantRunning := maps.Clone(runtimeBefore)
 	wantRunning[filepath.Join("aphelion", "hub.sock")] = "socket"
 	if !reflect.DeepEqual(running, wantRunning) {
 		t.Errorf("files under XDG_RUNTIME_DIR while running:\n%v\nwant\n%v", running, wantRunning)
+	}
+	db := filepath.Join("aphelion", "hub.db")
+	if want := []string{db, db + "-shm", db + "-wal"}; !slices.Equal(dataRunning, want) {
+		t.Errorf("files under XDG_DATA_HOME while running %q, want %q", dataRunning, want)
 	}
 	if after := files(t, claudeDir); !reflect.DeepEqual(after, claudeBefore) {
 		t.Errorf("files under the Claude Code directory changed during the first run")
@@ -261,7 +298,7 @@ func TestDaemonHubRestartDropsGoneSession(t *testing.T) {
 	}
 	claudeBefore = files(t, claudeDir)
 
-	_, done, sock = startHub(t, claudeDir, hookDir, runtimeDir, recordedSessions-1)
+	_, done, sock = startHub(t, claudeDir, hookDir, runtimeDir, dataDir, recordedSessions-1)
 	ids := sessionIDs(fetchHub(t, sock))
 	interrupt(t, done)
 	if len(ids) != recordedSessions-1 || slices.Contains(ids, permDemo) {
@@ -273,6 +310,47 @@ func TestDaemonHubRestartDropsGoneSession(t *testing.T) {
 	if after := files(t, claudeDir); !reflect.DeepEqual(after, claudeBefore) {
 		t.Errorf("files under the Claude Code directory changed during the second run")
 	}
+	if after := slices.Sorted(maps.Keys(files(t, dataDir))); !slices.Equal(after, []string{db}) {
+		t.Errorf("files under XDG_DATA_HOME after the runs %q, want %q", after, db)
+	}
+	if tables := tableRows(t, filepath.Join(dataDir, db)); !reflect.DeepEqual(tables, map[string]int{"repositories": 0}) {
+		t.Errorf("tables and their rows %v, want only an empty repositories", tables)
+	}
+}
+
+// tableRows opens the database file at path and counts the rows of each
+// table.
+func tableRows(t *testing.T, path string) map[string]int {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	rows, err := db.Query("SELECT name FROM sqlite_schema WHERE type = 'table'")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]int{}
+	for _, name := range names {
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM "` + name + `"`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		out[name] = n
+	}
+	return out
 }
 
 func sessionIDs(ss []map[string]any) []string {
