@@ -230,6 +230,67 @@ func TestMigrateFromEachVersion(t *testing.T) {
 	}
 }
 
+// The second migration adds the tables of the knowledge base, from an empty
+// database and from one at version 1, whose rows in repositories are all
+// kept with their ids (design.md of change 3, D8).
+func TestKnowledgeMigration(t *testing.T) {
+	for from := range 2 {
+		t.Run("from "+strconv.Itoa(from), func(t *testing.T) {
+			path := dbPath(t)
+			d := openOK(t, path, migrations[:from])
+			db, _ := d.SQL()
+			if from == 1 {
+				exec(t, db, "INSERT INTO repositories (id, folder, project, name) VALUES (3, '/code/shop-web', 'shop', 'shop-web'), (7, '/code/shop-api', 'shop', 'shop-api')")
+			}
+			if err := d.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			d = openOK(t, path, migrations)
+			db, _ = d.SQL()
+			if got := intOf(t, db, "PRAGMA user_version"); got != 2 {
+				t.Errorf("user_version %d, want 2", got)
+			}
+			if from == 0 {
+				exec(t, db, "INSERT INTO repositories (id, folder, project, name) VALUES (3, '/code/shop-web', 'shop', 'shop-web'), (7, '/code/shop-api', 'shop', 'shop-api')")
+			}
+			if got := intOf(t, db, "SELECT count(*) FROM repositories WHERE (id, folder) IN (VALUES (3, '/code/shop-web'), (7, '/code/shop-api'))"); got != 2 {
+				t.Errorf("%d of the 2 repositories kept with their ids", got)
+			}
+			for _, table := range []string{"nodes", "links", "tags", "retractions", "words", "nodes_fts"} {
+				if got := intOf(t, db, "SELECT count(*) FROM \""+table+"\""); got != 0 {
+					t.Errorf("%d rows in %s, want 0", got, table)
+				}
+			}
+
+			const node = `INSERT INTO nodes (id, repository_id, label, title, is_file, body, status, valid_from, recorded_at,
+				agent, session, machine, branch, commit_sha, source) VALUES (%d, 7, '%s', '%s', %d, '', 'active',
+				'2026-12-26T10:00:00Z', '2026-12-26T10:00:00Z', 'claude-code', 's1', 'ana-laptop', 'main', '', 'agent')`
+			exec(t, db, fmt.Sprintf(node, 1, "note", "Connections to the café are pooled", 0))
+			exec(t, db, fmt.Sprintf(node, 2, "thing", "src/db.go", 1))
+			exec(t, db, fmt.Sprintf(node, 3, "thing", "src/db.go", 0)) // a name, not the file
+			if _, err := db.Exec(fmt.Sprintf(node, 4, "thing", "src/db.go", 1)); err == nil {
+				t.Error("a second thing with the same repository, is_file and name was stored")
+			}
+			const link = `INSERT INTO links (src, label, dst, valid_from, recorded_at, repository_id,
+				agent, session, machine, branch, commit_sha, source) VALUES (1, 'about', %d, '2026-12-26T10:00:00Z',
+				'2026-12-26T10:00:00Z', 3, 'claude-code', 's1', 'ana-laptop', '', '', 'agent')`
+			exec(t, db, fmt.Sprintf(link, 2))
+			for _, dst := range []int{2, 99} { // the same link again, and a node that does not exist
+				if _, err := db.Exec(fmt.Sprintf(link, dst)); err == nil {
+					t.Errorf("link to %d was stored", dst)
+				}
+			}
+
+			// English endings and accents are folded (D5).
+			exec(t, db, "INSERT INTO nodes_fts (rowid, title, body, tags, hidden) VALUES (1, 'Connections to the café are pooled', '', '', 'src/db.go')")
+			if got := intOf(t, db, "SELECT rowid FROM nodes_fts WHERE nodes_fts MATCH 'connect AND cafe'"); got != 1 {
+				t.Errorf("search found node %d, want 1", got)
+			}
+		})
+	}
+}
+
 // wantOff checks that d is off with a message that names the file, the
 // reason and what to do, and an answer that also says that nothing was read
 // or saved (requirement "A strong message says what is off").
@@ -267,7 +328,8 @@ func TestMigrationFails(t *testing.T) {
 
 	failing := "CREATE TABLE half (x INTEGER); INSERT INTO missing VALUES (1);"
 	d = open(path, append(append([]string{}, migrations...), failing))
-	wantOff(t, d, path, "could not be updated from schema 1 to 2", todoReport)
+	last := len(migrations)
+	wantOff(t, d, path, fmt.Sprintf("could not be updated from schema %d to %d", last, last+1), todoReport)
 	if strings.Contains(d.Off().Error(), unchanged) {
 		t.Errorf("message %q claims an unchanged file", d.Off())
 	}
@@ -275,8 +337,8 @@ func TestMigrationFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	db = raw(t, path)
-	if got := intOf(t, db, "PRAGMA user_version"); got != 1 {
-		t.Errorf("user_version %d after the failed migration, want 1", got)
+	if got := intOf(t, db, "PRAGMA user_version"); got != last {
+		t.Errorf("user_version %d after the failed migration, want %d", got, last)
 	}
 	if got := intOf(t, db, "SELECT count(*) FROM sqlite_schema WHERE name = 'half'"); got != 0 {
 		t.Error("the failed migration left its table behind")

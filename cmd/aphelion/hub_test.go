@@ -332,13 +332,19 @@ func TestDaemonHubRestartDropsGoneSession(t *testing.T) {
 	if after := slices.Sorted(maps.Keys(files(t, dataDir))); !slices.Equal(after, []string{db}) {
 		t.Errorf("files under XDG_DATA_HOME after the runs %q, want %q", after, db)
 	}
-	if tables := tableRows(t, filepath.Join(dataDir, db)); !reflect.DeepEqual(tables, map[string]int{"repositories": 0}) {
-		t.Errorf("tables and their rows %v, want only an empty repositories", tables)
+	if tables := tableRows(t, filepath.Join(dataDir, db)); !reflect.DeepEqual(tables, emptyTables()) {
+		t.Errorf("tables and their rows %v, want only the empty tables of the migrations %v", tables, emptyTables())
 	}
 }
 
+// emptyTables is what tableRows gives for a database that holds nothing.
+func emptyTables() map[string]int {
+	return map[string]int{"repositories": 0, "nodes": 0, "links": 0, "tags": 0, "retractions": 0, "words": 0, "nodes_fts": 0}
+}
+
 // tableRows opens the database file at path and counts the rows of each
-// table.
+// table, leaving out SQLite's own tables and those that a virtual table keeps
+// for itself.
 func tableRows(t *testing.T, path string) map[string]int {
 	t.Helper()
 	db, err := sql.Open("sqlite", path)
@@ -346,7 +352,7 @@ func tableRows(t *testing.T, path string) map[string]int {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	rows, err := db.Query("SELECT name FROM sqlite_schema WHERE type = 'table'")
+	rows, err := db.Query("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'")
 	if err != nil {
 		t.Fatal(err)
 	}
