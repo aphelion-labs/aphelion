@@ -2,8 +2,10 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strconv"
+	"unicode/utf8"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -32,11 +34,25 @@ type nodeIn struct {
 	Name string `json:"name,omitempty" jsonschema:"A thing by its other name, such as Stripe, instead of an id."`
 }
 
-// neighborsIn is nodeIn with the label of the links to keep.
+// getIn is nodeIn with the place in a long body from which to read on.
+type getIn struct {
+	nodeIn
+	BodyStart int `json:"body_start,omitempty" jsonschema:"Where to read on in a long text, as cut in the answer before said."`
+}
+
+// neighborsIn is nodeIn with the label of the links to keep, and the place
+// in the list from which to go on, which the tool pages itself.
 type neighborsIn struct {
 	nodeIn
 	Label string `json:"label,omitempty" jsonschema:"Only links with this label."`
+	Start int    `json:"start,omitempty" jsonschema:"Where to go on, as cut or next in the answer before said."`
 }
+
+// tagged is the list of who added each tag of a node that get answers. No
+// call answers it in parts, so cut names none; the node's tags hold them
+// all.
+var tagged = rest("tagged", "record of who added a tag to %[1]s was", "records of who added a tag to %[1]s were",
+	"The tags of %[1]s are all in its tags.")
 
 // set puts value into q as name, if it was given; the hub takes its default
 // for every field that the agent left out (requirement "Knowledge answers
@@ -86,7 +102,7 @@ func (s *server) addReads(srv *sdk.Server) {
 		if in.Start > 0 {
 			q.Set("start", strconv.Itoa(in.Start))
 		}
-		return relay(s.hub.get(ctx, "/kb/search", q))
+		return s.search(ctx, q, in.Start)
 	})
 
 	add(srv, &sdk.Tool{
@@ -95,8 +111,18 @@ func (s *server) addReads(srv *sdk.Server) {
 			"and whether it was replaced or retracted. Use it when you have an id such as dec-1, or the file or name of a thing, and search did not show enough, " +
 			"or to read on in a long text that was cut. A thing is a file or another name that notes are about. " +
 			"To find something by words, use search; to see what is linked to it, use neighbors.",
-	}, theKnowledge, nil, func(ctx context.Context, in nodeIn) ([]byte, error) {
-		return relay(s.hub.get(ctx, "/kb/node", s.query(in)))
+	}, theKnowledge, func(p map[string]*jsonschema.Schema) {
+		p["body_start"].Minimum = atLeastOne
+	}, func(ctx context.Context, in getIn) ([]byte, error) {
+		v, err := s.fetch(ctx, "/kb/node", s.query(in.nodeIn))
+		if err != nil {
+			return nil, err
+		}
+		gap, err := bodyFrom(v.get("node"), in.BodyStart)
+		if err != nil {
+			return nil, err
+		}
+		return fit(v, []list{tagged}, nil, gap)
 	})
 
 	add(srv, &sdk.Tool{
@@ -108,9 +134,84 @@ func (s *server) addReads(srv *sdk.Server) {
 			"It shows titles only: for a text, use get with its id. To find something by words, use search.",
 	}, theKnowledge, func(p map[string]*jsonschema.Schema) {
 		p["label"].Enum = enum(kb.Replaces, kb.Contradicts, kb.About, kb.DependsOn, kb.RelatedTo)
+		p["start"].Minimum = atLeastOne
 	}, func(ctx context.Context, in neighborsIn) ([]byte, error) {
 		q := s.query(in.nodeIn)
 		set(q, "label", in.Label)
-		return relay(s.hub.get(ctx, "/kb/neighbors", q))
+		v, err := s.fetch(ctx, "/kb/neighbors", q)
+		if err != nil {
+			return nil, err
+		}
+		v.get("links").from(in.Start)
+		return fit(v, []list{paged("links", "link was", "links were", in.Start)}, nil, 0)
 	})
+}
+
+// search asks the hub for the search q, whose results begin at the place
+// start. When the answer is too large, it asks once more for as many
+// results as fit, so that notice, next_start and next are the hub's own for
+// what the answer holds; count limits the hidden nodes too (design.md, D4,
+// "A search is asked again"; requirement "The statement about a coming
+// replacement stays at the top").
+func (s *server) search(ctx context.Context, q url.Values, start int) ([]byte, error) {
+	v, err := s.fetch(ctx, "/kb/search", q)
+	if err != nil {
+		return nil, err
+	}
+	results, hidden := v.get("results"), v.get("hidden").get("results")
+	asked, askedHidden := len(results.items), len(hidden.items)
+	cut := func(n, h int) []string {
+		var out []string
+		if n < asked {
+			out = append(out, paged("results", "result was", "results were", start).rest(nil, asked-n, n))
+		}
+		if h < askedHidden {
+			s, them := leftOut(askedHidden-h, "hidden result was", "hidden results were")
+			out = append(out, fmt.Sprintf("%s Search with the view %s to get %s as results.", s, kb.ViewHistory, them))
+		}
+		return out
+	}
+	n := asked
+	for n > 1 && len(v.encode(cut(n, hidden.shown))) > maxAnswer {
+		n--
+		results.shown, hidden.shown = n, min(n, len(hidden.items))
+	}
+	for n < asked {
+		q.Set("count", strconv.Itoa(n))
+		if v, err = s.fetch(ctx, "/kb/search", q); err != nil {
+			return nil, err
+		}
+		hidden = v.get("hidden").get("results")
+		// What the answer holds can differ from the first answer's;
+		// then it asks with one fewer.
+		if n == 1 || len(v.encode(cut(n, len(hidden.items)))) <= maxAnswer {
+			return fit(v, nil, cut(n, len(hidden.items)), 0)
+		}
+		n--
+	}
+	return fit(v, nil, nil, 0)
+}
+
+// bodyFrom leaves out of the body of node the bytes before start, a place
+// counted from 1, and returns how many it left out (requirement "A long text
+// comes in parts", scenario "Wrong place").
+func bodyFrom(node *value, start int) (int, error) {
+	if start == 0 {
+		return 0, nil
+	}
+	body := node.get("body")
+	if body == nil {
+		// The hub leaves out a body that is empty.
+		body = &value{kind: '"'}
+	}
+	switch from := start - 1; {
+	case from >= len(body.text):
+		return 0, told(fmt.Sprintf("body_start %d is past the end of the body of %s, which has %d bytes.", start, nodeID(node), len(body.text)))
+	case !utf8.RuneStart(body.text[from]):
+		return 0, told(fmt.Sprintf("body_start %d is inside a character of the body of %s. Use the body_start that cut named.", start, nodeID(node)))
+	default:
+		body.text = body.text[from:]
+		body.keep = len(body.text)
+		return from, nil
+	}
 }

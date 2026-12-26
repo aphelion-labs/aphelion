@@ -27,19 +27,15 @@ func (s *server) addSessions(srv *sdk.Server) {
 	}, theSessions, func(p map[string]*jsonschema.Schema) {
 		p["start"].Minimum = atLeastOne
 	}, func(ctx context.Context, in sessionsIn) ([]byte, error) {
-		b, err := s.hub.get(ctx, "/sessions", url.Values{"folder": {s.folder}})
+		v, err := s.fetch(ctx, "/sessions", url.Values{"folder": {s.folder}})
 		if err != nil {
 			return nil, err
 		}
-		v, err := parse(b)
-		if err != nil {
-			return nil, err
-		}
-		list := v.get("sessions")
-		for _, ev := range list.items {
+		evs := v.get("sessions")
+		for _, ev := range evs.items {
 			ev.drop("raw")
 		}
-		list.from(in.Start)
-		return v.encode(nil), nil
+		evs.from(in.Start)
+		return fit(v, []list{paged("sessions", "session was", "sessions were", in.Start)}, nil, 0)
 	})
 }
