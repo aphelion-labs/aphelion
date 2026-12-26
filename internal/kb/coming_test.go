@@ -376,10 +376,17 @@ func TestRefusedWhileAReplacementIsPlanned(t *testing.T) {
 		t.Error("a refused call changed the database")
 	}
 
+	// Scenario "Another plan instead": what the refusals say to do.
 	s.retract(t, nw)
 	s.supersede(t, s.web, old, dec30)
-	if by := s.get(t, s.web, old).Replacement; by == nil || by.Node == nil || by.Node.ID != dec30 {
-		t.Errorf("%s is to be replaced by %+v, want %s", old, by, dec30)
+	res := s.find(t, "postgres")
+	if len(res.Results) != 1 || res.Results[0].ID != old || res.Results[0].Replacement == nil || res.Results[0].Replacement.Node == nil ||
+		res.Results[0].Replacement.Node.ID != dec30 || !strings.Contains(res.Notice, dec30+" ") || strings.Contains(res.Notice, nw+" ") {
+		t.Errorf("after another plan: %+v, notice %q; want %s with only %s as its replacement", res.Results, res.Notice, old, dec30)
+	}
+	s.clock.set(t, "2027-02-01T00:00:00Z")
+	if res := s.find(t, "duckdb postgres"); len(res.Results) != 1 || res.Results[0].ID != dec30 || res.Notice != "" {
+		t.Errorf("when %s starts: %q, notice %q", dec30, titles(res.Results), res.Notice)
 	}
 }
 
