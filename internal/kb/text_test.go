@@ -28,6 +28,9 @@ func (s *shop) serve(t *testing.T, req *http.Request, res any) int {
 	rec := httptest.NewRecorder()
 	s.kb.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
+		if err := json.Unmarshal(rec.Body.Bytes(), &s.refusal); err != nil {
+			t.Fatal(err)
+		}
 		return rec.Code
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), res); err != nil {
@@ -125,5 +128,39 @@ func TestPastedOutput(t *testing.T) {
 	}
 	if got := s.find(t, "pan\xffic \xed\xa0\x80 crash"); len(got.Results) != 1 {
 		t.Errorf("bytes that are not text in a query: %d results", len(got.Results))
+	}
+}
+
+// Requirement "A refused call stores nothing and says why": only a call that
+// stores something says that it stored nothing.
+func TestRefusalOfARead(t *testing.T) {
+	s := newShop(t, false)
+	for _, v := range []url.Values{
+		{"id": {"note-9"}}, {"id": {"nine"}}, {"name": {"Stripe"}}, {"name": {"\uFFFD"}}, {"file": {"\uFFFD"}}, {"file": {" "}},
+		{"id": {"note-9"}, "folder": {"shop-web"}}, {"id": {"note-9"}, "folder": {s.web + "/gone"}},
+	} {
+		if !v.Has("folder") {
+			v.Set("folder", s.web)
+		}
+		for _, path := range []string{"/kb/node", "/kb/neighbors"} {
+			if code := s.ask(t, path, v, nil); code != http.StatusNotFound && code != http.StatusBadRequest || s.refusal["error"] == "" ||
+				strings.Contains(s.refusal["error"], "saved") {
+				t.Errorf("GET %s %v: %d %q", path, v, code, s.refusal["error"])
+			}
+		}
+	}
+	for param, bad := range map[string]string{"at": "yesterday", "repository": "\uFFFD", "name": " ", "folder": ""} {
+		v := url.Values{"folder": {s.web}, "q": {"x"}}
+		v.Set(param, bad)
+		if param == "at" {
+			v.Set("view", ViewAsOf)
+		}
+		if code := s.ask(t, "/kb/search", v, nil); code != http.StatusBadRequest || strings.Contains(s.refusal["error"], "saved") {
+			t.Errorf("GET /kb/search with %s %q: %d %q", param, bad, code, s.refusal["error"])
+		}
+	}
+	if code := s.post(t, "/kb/retract", `{"folder": "`+s.web+`", "agent": "a", "session": "s", "source": "agent", "node": "note-9"}`, nil); code != http.StatusNotFound ||
+		s.refusal["error"] != "there is no node note-9. Nothing was saved." {
+		t.Errorf("POST /kb/retract: %d %q", code, s.refusal["error"])
 	}
 }

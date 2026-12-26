@@ -360,7 +360,7 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/search 
     {"q": "card payments", "words": [{"word": "card", "found": "whole"}, {"word": "payments", "found": "whole"}]}
   ],
   "hidden": {"matches": 0, "results": []},
-  "next": ["The filter label decision left out 1 nodes that match, in shop-web (1); the search covers them without the filter."]
+  "next": ["The filter label decision left out 1 node that matches, in shop-web (1); the search covers it without the filter."]
 }
 ```
 
@@ -414,7 +414,7 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/node --
 ```
 
 ```json
-{"error": "there is no node note-99. Nothing was saved."}
+{"error": "there is no node note-99."}
 ```
 
 409:

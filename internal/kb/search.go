@@ -586,14 +586,26 @@ func (s *search) next(res SearchResult) []string {
 		}
 	}
 	if res.Matches == 0 && res.Hidden.Matches > 0 {
-		out = append(out, fmt.Sprintf("%d nodes match that the view %s hides; they are listed in hidden. "+
-			"Search with the view %s to get them as results.", res.Hidden.Matches, s.in.view, ViewHistory))
+		out = append(out, oneOrMany(res.Hidden.Matches,
+			"1 node matches that the view %[2]s hides; it is listed in hidden. Search with the view %[3]s to get it as a result.",
+			"%[1]d nodes match that the view %[2]s hides; they are listed in hidden. Search with the view %[3]s to get them as results.",
+			s.in.view, ViewHistory))
 	}
 	if res.NextStart > 0 {
-		out = append(out, fmt.Sprintf("%d more nodes match; ask again with start %d to get them.",
-			res.Matches-res.NextStart+1, res.NextStart))
+		out = append(out, oneOrMany(res.Matches-res.NextStart+1,
+			"1 more node matches; ask again with start %[2]d to get it.",
+			"%[1]d more nodes match; ask again with start %[2]d to get them.", res.NextStart))
 	}
 	return out
+}
+
+// oneOrMany is the sentence one for n = 1, else many, with n and args filled
+// in.
+func oneOrMany(n int, one, many string, args ...any) string {
+	if n == 1 {
+		many = one
+	}
+	return fmt.Sprintf(many, append([]any{n}, args...)...)
 }
 
 // onlyCommon reports whether every phrasing holds words, all of them common.
@@ -654,8 +666,9 @@ func (s *search) leftOut(filter string) string {
 		repos = append(repos, fmt.Sprintf("%s (%d)", r, c))
 	}
 	slices.Sort(repos)
-	return fmt.Sprintf("The filter %s left out %d nodes that match, in %s; the search covers them without the filter.",
-		what, n, strings.Join(repos, ", "))
+	return oneOrMany(n, "The filter %[2]s left out 1 node that matches, in %[3]s; the search covers it without the filter.",
+		"The filter %[2]s left out %[1]d nodes that match, in %[3]s; the search covers them without the filter.",
+		what, strings.Join(repos, ", "))
 }
 
 // keyColumn returns the one column of the rows of the query q, as rows of

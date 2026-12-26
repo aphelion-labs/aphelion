@@ -120,6 +120,7 @@ type shop struct {
 	db             *sql.DB
 	kb             *KB
 	clock          *clock
+	refusal        map[string]string // the answer to the last call over HTTP that was refused
 }
 
 func newShop(t *testing.T, withGit bool) *shop {

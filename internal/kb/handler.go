@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/aphelion-labs/aphelion/internal/hubdb"
 )
@@ -57,8 +58,18 @@ func handleGet[Req, Res any](parse func(url.Values) (Req, error), call func(cont
 			return
 		}
 		res, err := call(r.Context(), req)
-		reply(w, res, err)
+		reply(w, res, ofRead(err))
 	})
+}
+
+// ofRead is err as a call that reads answers it: the checks that all calls
+// share end with what matters only to one that stores something.
+func ofRead(err error) error {
+	var refused *Error
+	if errors.As(err, &refused) {
+		return &Error{refused.Status, strings.TrimSuffix(refused.Msg, " Nothing was saved.")}
+	}
+	return err
 }
 
 func nodeRequest(v url.Values) (NodeRequest, error) {

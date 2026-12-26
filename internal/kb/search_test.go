@@ -298,6 +298,28 @@ func TestWhatToTryNext(t *testing.T) {
 	}
 }
 
+// Requirement "An answer says what to try next": one node is not "1 nodes".
+func TestOneNodeInSuggestions(t *testing.T) {
+	s := newShop(t, false)
+	s.write(t, WriteRequest{Folder: s.web, Label: Decision, Title: "refunds take a week"})
+	s.note(t, s.web, "refunds need a receipt")
+	closed := s.note(t, s.web, "the voucher expires")
+	if _, err := s.kb.Retract(context.Background(), RetractRequest{Folder: s.web, Caller: claude, Node: closed}); err != nil {
+		t.Fatal(err)
+	}
+	for want, req := range map[string]SearchRequest{
+		"The filter label decision left out 1 node that matches, in shop-web (1); the search covers it without the filter.": {Q: []string{"refunds"}, Labels: []string{Decision}},
+		"1 more node matches; ask again with start 2 to get it.":                                                            {Q: []string{"refunds"}, Count: 1},
+		"1 node matches that the view current hides; it is listed in hidden. Search with the view history to get it as a result.": {
+			Q: []string{"voucher"},
+		},
+	} {
+		if got := s.search(t, req).Next; len(got) != 1 || got[0] != want {
+			t.Errorf("next %q, want %q", got, want)
+		}
+	}
+}
+
 // view searches word in view at at, and returns the titles of the results
 // and each hidden title with its reason.
 func (s *shop) view(t *testing.T, word, view, at string) ([]string, map[string]string) {
@@ -481,7 +503,7 @@ func TestNarrowedToOneThing(t *testing.T) {
 	if len(res.Things) != 1 || res.Things[0].Name != watch || len(res.Results) != 2 {
 		t.Errorf("part of a path: things %+v, results %q", res.Things, titles(res.Results))
 	}
-	if !strings.Contains(strings.Join(res.Next, " "), "file watch.go left out 1 nodes") {
+	if !strings.Contains(strings.Join(res.Next, " "), "file watch.go left out 1 node that matches") {
 		t.Errorf("part of a path: next %q", res.Next)
 	}
 
