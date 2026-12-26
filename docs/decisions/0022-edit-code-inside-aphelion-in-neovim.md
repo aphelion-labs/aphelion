@@ -70,6 +70,8 @@ Movement follows vim: `j`, `k`, `gg`, `G` and `/` in lists, `]w` and `[w` for th
 - aphelion claims as few keys as it can. Each one is taken away from Neovim or from the agent.
 - The keys that are special to aphelion are always visible on screen.
 - Not used: `alt-w`, `alt-f` and `alt-t`, because Claude Code uses them, and `alt-c`, because `c` means copy to most people.
+- Amended by the owner (2026-12-26, issue #111): `alt-w` goes to the list from anywhere, also when the pane in front hangs. Claude Code uses it only to dismiss or restore the word `ultracode` in a prompt, and Backspace right after the word dismisses it too.
+- Amended by the owner (2026-12-26, issue #10): `alt-g` switches between the code and the agent, and `ctrl-j` and `ctrl-k` are not used. In an agent, every key but aphelion's `alt` keys is the agent's.
 
 ### tmux, Neovim and closing
 
