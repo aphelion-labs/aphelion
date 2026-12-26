@@ -63,6 +63,10 @@ Closing the terminal closes nothing: the window, every Neovim in it and the list
 
 Quitting throws unsaved edits away, ends every Neovim, also one that waits in a prompt or does not answer, and ends aphelion's tmux server. `aphelion tui` then removes its sockets. Nothing of the window runs afterwards.
 
+After `y`, the Neovims end one after another, each once the one before has ended, so that each writes its history to Neovim's ShaDa file in turn and none is lost. Those that answered the question go first, then those that did not. A Neovim counts as ended only when its process has ended. While some have not, the list shows them under "Not ended yet", in the order they will end, and its last line, for example `y ends 9-tui-list now`, names the one being ended. If that one hangs, or refuses to quit, for example because an autocommand of yours stops `:qa!`, a second `y` ends it by its process, and the rest still end by themselves. Any other key changes nothing.
+
+A Neovim that you run outside aphelion can write the same ShaDa file at the moment aphelion ends one of its own. aphelion cannot order that one, but its own Neovims never stop at "Press ENTER" because of it.
+
 When the list itself ends with an error, `aphelion tui` ends and prints it. Code you opened stays open with its unsaved edits, and the next `aphelion tui` shows it again beside a new list. If the list was killed, only the code stays on screen; close the terminal, or run `aphelion tui` in another one, to get the list back.
 
 To end a window that was left running, without opening it:
@@ -159,6 +163,7 @@ In the list:
 | `k`, `↑` | select the previous session |
 | `enter` | open the session's code |
 | `ctrl-l` | move to the code beside the list, from every screen of the list; the quit question closes |
+| `alt-w` | nothing in the list; listed in the key help because it comes here from the code |
 | `alt-s` | show the pane with the focus over the whole window, and back |
 | `?` | show or hide the key help, which lists these keys and the marks |
 | `q`, `ctrl+c` | quit, asking first when code is open ([Quitting](#quitting)) |
@@ -170,16 +175,18 @@ In the code, every key is Neovim's, except:
 | Key | Does |
 |---|---|
 | `ctrl-h`, `ctrl-l` | in normal mode, move to the split on the left or right; from the leftmost split, `ctrl-h` moves to the list, and in the rightmost split `ctrl-l` does nothing |
+| `alt-w` | move to the list, in every mode and whatever Neovim does: also when it hangs or waits in a prompt |
 | `alt-s` | show the pane with the focus over the whole window, and back |
 
-Moving the focus to the other pane also ends full screen. In insert mode and in a terminal inside Neovim, `ctrl-h` and `ctrl-l` are Neovim's, as usual.
+Moving the focus to the other pane also ends full screen. In insert mode and in a terminal inside Neovim, `ctrl-h` and `ctrl-l` are Neovim's, as usual. aphelion's tmux server takes `alt-w` and `alt-s` before Neovim sees them, which is why they work when Neovim does not read keys.
 
 These keys are defined once, in `internal/window/keys.go`, and the key help, the key line, tmux and Neovim all take them from there.
 
 ### Key clashes
 
 - **Your Neovim maps `ctrl-h` or `ctrl-l` itself**, for example with vim-tmux-navigator. In the Neovims that aphelion starts, aphelion's normal-mode mappings are made after your configuration has loaded, so they replace yours there; your mappings in other modes stay. A later version lets you change aphelion's keys (#82).
-- **Your terminal takes `alt-s`** for itself, or sends another character for it, as macOS terminals do with Option. Set the terminal to send Alt as Meta: in macOS Terminal "Use Option as Meta key", in iTerm2 the Option key as "Esc+". A later version lets you change the key (#82).
+- **Your terminal takes `alt-s` or `alt-w`** for itself, or sends another character for it, as macOS terminals do with Option. Set the terminal to send Alt as Meta: in macOS Terminal "Use Option as Meta key", in iTerm2 the Option key as "Esc+". A later version lets you change the key (#82).
+- **Programs in the window never get `alt-w`.** Neovim has no default for it; in insert mode it would act as `Esc` and then `w`. zsh's emacs mode copies the region with it and Emacs saves the region with it (`kill-ring-save`); in the window neither works with `alt-w`. As with `alt-s`, `Esc` and `w` typed within 10 ms count as `alt-w`.
 
 ## Without a daemon
 

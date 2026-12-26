@@ -15,8 +15,8 @@
 
 ## 3. Documentation
 
-- [ ] 3.1 Amend draft ADR 0024, "Keys" and "Quitting", keeping its status `proposed`, and add the new requirements to its Confirmation. Verify: the ADR names `alt-w`, one after another, ended only when the process has, and the second `y` ending only the current one.
-- [ ] 3.2 `docs/tui.md`: `alt-w` in the keys and key clashes; "Quitting" names "Not ended yet", the second `y` and the order. Verify: by reading.
+- [x] 3.1 Amend draft ADR 0024, "Keys" and "Quitting", keeping its status `proposed`, and add the new requirements to its Confirmation. Verify: the ADR names `alt-w`, one after another, ended only when the process has, and the second `y` ending only the current one.
+- [x] 3.2 `docs/tui.md`: `alt-w` in the keys and key clashes; "Quitting" names "Not ended yet", the second `y` and the order. Verify: by reading.
 
 ## 4. Integration
 
