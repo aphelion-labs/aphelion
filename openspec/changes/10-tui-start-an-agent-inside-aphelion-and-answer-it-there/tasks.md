@@ -51,4 +51,4 @@ One check can only be done by a person with a real agent, so it is not a task he
 
 ## 7. Checks across the change
 
-- [ ] 7.1 Run `make check`; verify it passes, with no file over 1,500 lines and no unnamed number literal
+- [x] 7.1 Run `make check`; verify it passes, with no file over 1,500 lines and no unnamed number literal
