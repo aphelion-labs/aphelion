@@ -38,6 +38,7 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0032](0032-link-sessions-to-pull-requests-by-head-branch-and-to-issues-by-number-or-keyword.md) | Sessions are linked to pull requests by head branch, and to issues by the branch's number or GitHub's closing keywords | proposed |
 | [0033](0033-aphelion-is-general-purpose.md) | aphelion is general purpose; how this project is built is not part of the product (amends 0005, 0007, 0015 and 0022) | accepted |
 | [0034](0034-names-in-links-and-closing-notes.md) | Links carry their repository, file paths are tidied and other names kept, and any agent may close a note on the record (amends 0006) | proposed |
+| [0044](0044-only-alt-keys-belong-to-aphelion-in-an-agent.md) | In an agent only alt keys belong to aphelion: `alt-w` goes to the list, `alt-g` switches between code and agent (amends 0022) | accepted |
 
 ## Process
 
