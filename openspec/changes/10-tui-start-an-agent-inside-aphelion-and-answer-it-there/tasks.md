@@ -47,7 +47,7 @@ One check can only be done by a person with a real agent, so it is not a task he
 
 ## 6. Documentation
 
-- [ ] 6.1 Update `docs/tui.md`: starting an agent, the folder question, `a`, `alt-n`, `alt-g`, that every other key in an agent is the agent's, the hooks aphelion gives its agents and that `disableAllHooks` turns them off too, a `claude` that is a script around the real one, and agent teams in tmux panes; update README.md's "what works today"; verify by review against the tui delta spec
+- [x] 6.1 Update `docs/tui.md`: starting an agent, the folder question, `a`, `alt-n`, `alt-g`, that every other key in an agent is the agent's, the hooks aphelion gives its agents and that `disableAllHooks` turns them off too, a `claude` that is a script around the real one, and agent teams in tmux panes; update README.md's "what works today"; verify by review against the tui delta spec
 
 ## 7. Checks across the change
 
