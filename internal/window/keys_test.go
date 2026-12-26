@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // The key line names, for the list, enter, ctrl-l, alt-s, ? and q, and for
@@ -19,10 +20,16 @@ func TestKeyLine(t *testing.T) {
 		want string
 	}{
 		{func(k Key) string { return k.List }, "enter open · ctrl-l code · alt-s full screen · ? keys · q quit"},
-		{func(k Key) string { return k.Code }, "ctrl-h ctrl-l move between splits and the list (normal mode) · alt-w list · alt-s full screen"},
+		{func(k Key) string { return k.Code }, "ctrl-h ctrl-l splits and list (normal mode) · alt-w list · alt-s full screen"},
 	} {
 		if got := keyLine(c.text); got != c.want {
 			t.Errorf("key line %q, want %q", got, c.want)
+		}
+		// ADR 0022: aphelion's keys are always visible. 80 columns is the width
+		// of requirement "On a narrow terminal the details go below the list";
+		// tmux draws one space before the line.
+		if w := utf8.RuneCountInString(c.want) + 1; w > 80 {
+			t.Errorf("key line %q needs %d columns, more than 80", c.want, w)
 		}
 	}
 }

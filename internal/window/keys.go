@@ -21,7 +21,7 @@ type Key struct {
 // moveText is the key line's text of ctrl-h and ctrl-l in the code, which
 // Neovim maps in normal mode only (requirement "The key line names the keys
 // of the pane with the focus").
-const moveText = "move between splits and the list (normal mode)"
+const moveText = "splits and list (normal mode)"
 
 // The keys of the window (requirements "Keys", "ctrl-l moves from the list
 // to the code", "ctrl-h and ctrl-l in Neovim go through its splits first",
