@@ -43,7 +43,7 @@ Acceptance criteria (AC) are numbered in the order issue #7 lists them: AC1 the 
 
 ## 7. Integration
 
-- [ ] 7.1 Build the binary in a test, start it with the go-sdk `CommandTransport`, list all nine tools and call each one against a hub in a temporary folder (AC9); verify the test passes under `go test -race ./...` and is reported in CI's coverage
+- [x] 7.1 Build the binary in a test, start it with the go-sdk `CommandTransport`, list all nine tools and call each one against a hub in a temporary folder (AC9); verify the test passes under `go test -race ./...` and is reported in CI's coverage
 - [ ] 7.2 Run `make check`; verify it passes, including golangci-lint's `mnd` with every named constant citing a requirement or an ADR
 
 ## Workflow follow-up
