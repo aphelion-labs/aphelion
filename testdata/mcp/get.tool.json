@@ -1,0 +1,31 @@
+{
+  "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+  },
+  "description": "Show one decision, note or thing of the project's knowledge base with all its details: its text, who wrote it and when, its tags, and whether it was replaced or retracted. Use it when you have an id such as dec-1, or the file or name of a thing, and search did not show enough, or to read on in a long text that was cut. A thing is a file or another name that notes are about. To find something by words, use search; to see what is linked to it, use neighbors.",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "body_start": {
+        "description": "Where to read on in a long text, as cut in the answer before said.",
+        "minimum": 1,
+        "type": "integer"
+      },
+      "file": {
+        "description": "A thing by its file path, instead of an id.",
+        "type": "string"
+      },
+      "id": {
+        "description": "An id, such as dec-1, note-4 or thing-2. Give exactly one of id, file and name.",
+        "type": "string"
+      },
+      "name": {
+        "description": "A thing by its other name, such as Stripe, instead of an id.",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "name": "get"
+}

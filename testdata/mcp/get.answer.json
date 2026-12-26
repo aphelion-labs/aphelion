@@ -1,0 +1,41 @@
+{
+  "node": {
+    "id": "dec-1",
+    "label": "decision",
+    "title": "Refunds take five days",
+    "body": "The bank needs five working days.",
+    "tags": [
+      "#refunds"
+    ],
+    "repository": "notes",
+    "status": "active",
+    "valid_from": "<time>",
+    "valid_to": "",
+    "recorded_at": "<time>",
+    "expired_at": "",
+    "provenance": {
+      "agent": "claude-code",
+      "session": "s-1",
+      "machine": "ana-laptop",
+      "repository": "notes",
+      "branch": "",
+      "commit": "",
+      "source": "agent"
+    }
+  },
+  "tagged": [
+    {
+      "tag": "#refunds",
+      "recorded_at": "<time>",
+      "provenance": {
+        "agent": "claude-code",
+        "session": "s-1",
+        "machine": "ana-laptop",
+        "repository": "notes",
+        "branch": "",
+        "commit": "",
+        "source": "agent"
+      }
+    }
+  ]
+}

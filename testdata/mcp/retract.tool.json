@@ -1,0 +1,17 @@
+{
+  "description": "Take back a decision or note of the project's knowledge base that was wrong, or a plan that has not started: it is closed and stays on the record with who took it back. Use it only when nothing takes its place, whoever wrote it. If a newer one does, use supersede, or write with a replaces link, so that readers are led to it. Retracting a plan before it starts leaves what it was to replace in force; retracting something that has started does not bring back what it replaced. One that waits for its planned replacement can only be retracted after that plan. The answer names what depends on it: check whether that still holds.",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "node": {
+        "description": "The id of the decision or note, such as note-4.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "node"
+    ],
+    "type": "object"
+  },
+  "name": "retract"
+}
