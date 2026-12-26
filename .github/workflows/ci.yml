@@ -44,11 +44,15 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # Not the default, go.mod: see `lint`.
+          cache-dependency-path: go.sum
       - run: go build ./...
       - run: make check-sqlite-libc
       - run: go vet ./...
+      # A package whose tests hang ends after five minutes, not after Go's ten
+      # (owner, issue #103, 2026-12-26).
       - name: go test
-        run: go test -race -coverprofile=coverage.out ./...
+        run: go test -race -timeout 5m -coverprofile=coverage.out ./...
       # Coverage is informational only until a baseline exists (Blueprint,
       # "Coverage"); no threshold is enforced here.
       - name: coverage (informational)
@@ -71,6 +75,12 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # Each job has a key of its own. Under the default key, go.mod alone,
+          # only the first of the two to finish can save, and the other compiles
+          # everything again on every run (issue #103).
+          cache-dependency-path: |
+            go.mod
+            Makefile
       # golangci-lint runs through `go run` at the Makefile's pinned version, so
       # CI and the local hooks use one pin.
       - run: make lint
