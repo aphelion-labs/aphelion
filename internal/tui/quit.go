@@ -18,7 +18,8 @@ const (
 	questionPrompt = "y quit · any other key keeps everything"
 )
 
-// yes is the key that answers the quit question with quitting.
+// yes is the key that answers the quit question with quitting (requirement
+// "Quitting asks and closes everything"; draft ADR 0024).
 const yes = "y"
 
 // question is the quit question while it is shown: the window's Neovims,

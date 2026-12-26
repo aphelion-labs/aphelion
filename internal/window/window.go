@@ -119,7 +119,9 @@ func settings() [][]string {
 	)
 }
 
-// Global options with the key line's text for each kind of pane.
+// Global options with the key line's text for each kind of pane
+// (requirement "The key line names the keys of the pane with the focus";
+// draft ADR 0024).
 const (
 	optKeysList = "@aphelion_keys_list"
 	optKeysCode = "@aphelion_keys_code"
