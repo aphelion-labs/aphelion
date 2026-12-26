@@ -11,20 +11,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aphelion-labs/aphelion/internal/adapter/claudecode"
 	"github.com/aphelion-labs/aphelion/internal/feed"
 )
 
-// settingsFlag is the one flag that the stand-in for Claude Code gets
-// (requirement "The adapter says how its agent starts", scenario "Only the
-// hooks").
-const settingsFlag = "--settings"
-
 // agentRuns checks what the stand-in of process pid recorded: it works in
-// folder, as the Neovim above it does, whose socket is sock, and got
-// --settings and the hooks' JSON as its only arguments, which name neither
-// the folder nor any of texts (requirements "One key asks for a folder and
-// starts an agent there" and "Nothing from outside reaches the agent's
-// command line").
+// folder, as the Neovim above it does, whose socket is sock, and got the
+// arguments of Claude Code's start command, --settings with the hooks and the
+// rule for aphelion's tools and --mcp-config with its server, which name
+// neither the folder nor any of texts (requirements "One key asks for a
+// folder and starts an agent there", "The adapter says how its agent starts",
+// scenario "Only the hooks", and "Nothing from outside reaches the
+// agent's command line").
 func agentRuns(t *testing.T, e *windowEnv, priv tmuxServer, a fakeAgent, pid, folder string, texts ...string) {
 	t.Helper()
 	args, cwd := a.ran(t, pid)
@@ -35,8 +33,8 @@ func agentRuns(t *testing.T, e *windowEnv, priv tmuxServer, a fakeAgent, pid, fo
 	if cwd != want {
 		t.Errorf("the stand-in works in %q, want %q", cwd, want)
 	}
-	if len(args) != 2 || args[0] != settingsFlag || !json.Valid([]byte(args[1])) {
-		t.Errorf("the stand-in got %q, want %s and the hooks' JSON", args, settingsFlag)
+	if _, start := (claudecode.Starter{}).StartCommand(aphelionBinary(t)); !slices.Equal(args, start) {
+		t.Errorf("the stand-in got %q, want %q", args, start)
 	}
 	for _, text := range append(texts, folder, filepath.Base(folder)) {
 		if slices.ContainsFunc(args, func(a string) bool { return strings.Contains(a, text) }) {
@@ -103,8 +101,9 @@ type hookSettings struct {
 // onlyAphelionHooks returns the hook command of settings, the JSON that the
 // stand-in got with --settings, and fails t unless that holds nothing but
 // aphelion's seven hooks, each one command hook that runs the aphelion
-// binary with hook claude-code (requirement "The user's agent settings stay
-// as they are", scenario "The user's settings unchanged").
+// binary with hook claude-code, and the rule for aphelion's tools
+// (requirement "The user's agent settings stay as they are", scenario "The
+// user's settings unchanged").
 func onlyAphelionHooks(t *testing.T, settings string) string {
 	t.Helper()
 	var top map[string]json.RawMessage
@@ -115,8 +114,8 @@ func onlyAphelionHooks(t *testing.T, settings string) string {
 	if err := json.Unmarshal([]byte(settings), &s); err != nil {
 		t.Fatal(err)
 	}
-	if len(top) != 1 || top["hooks"] == nil {
-		t.Errorf("--settings holds more than hooks: %s", settings)
+	if len(top) != 2 || top["hooks"] == nil || top["permissions"] == nil {
+		t.Errorf("--settings holds more than hooks and permissions: %s", settings)
 	}
 	events := slices.Sorted(maps.Keys(s.Hooks))
 	if !slices.Equal(events, aphelionHooks) {
@@ -131,16 +130,19 @@ func onlyAphelionHooks(t *testing.T, settings string) string {
 	return want
 }
 
-// The user's own Claude Code settings with a hook of theirs and a project's
-// local settings are byte for byte the same after an agent was started and
-// the window quit, and the agent got only aphelion's hooks (requirement
-// "The user's agent settings stay as they are"; AC3; task 3.6).
+// The user's own Claude Code settings with a hook of theirs and a rule that
+// denies one of aphelion's tools, and a project's local settings, are byte
+// for byte the same after an agent was started and the window quit, and the
+// agent got only aphelion's hooks and the rule for its tools, the same start
+// command as without the user's rule (requirements "The user's agent settings
+// stay as they are"; AC3; task 3.6 of change 10; and "A rule that denies a
+// tool wins", scenario "The user denies a tool", of change 7).
 func TestAgentKeepsUserSettings(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
 	e.write(t, filepath.Join("home", ".claude", "settings.json"),
-		`{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]}}`+"\n", 0o600)
+		`{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]},"permissions":{"deny":["mcp__aphelion__search"]}}`+"\n", 0o600)
 	project := e.folder(t, "project")
 	e.write(t, filepath.Join("project", ".claude", "settings.local.json"), `{"permissions":{"allow":["Bash(ls)"]}}`+"\n", 0o600)
 	userDir, projectDir := filepath.Join(e.home, ".claude"), filepath.Join(project, ".claude")
@@ -150,6 +152,9 @@ func TestAgentKeepsUserSettings(t *testing.T) {
 	keepDeadPanes(user)
 	pid := startAgentIn(t, a, user, priv, project)
 	args, _ := a.ran(t, pid)
+	if _, start := (claudecode.Starter{}).StartCommand(aphelionBinary(t)); !slices.Equal(args, start) {
+		t.Errorf("the stand-in got %q, want the start command without the user's rule, %q", args, start)
+	}
 	onlyAphelionHooks(t, args[1])
 	asksFromTerminal(t, user, priv)
 	typeKeys(user, "y")
