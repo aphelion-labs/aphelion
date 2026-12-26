@@ -1,7 +1,9 @@
 package claudecode
 
 import (
+	"encoding/json"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,10 +11,50 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/aphelion-labs/aphelion/internal/session"
 )
 
 // testHookDir is the recorded hook log directory (testdata/README.md).
 const testHookDir = "testdata/hooks"
+
+// openHooks gives dir mode 0700 and opens it, as PrepareHookDir leaves and
+// opens the hook log directory.
+func openHooks(t *testing.T, dir string) *os.Root {
+	t.Helper()
+	if err := os.Chmod(dir, hookDirPerm); err != nil {
+		t.Fatal(err)
+	}
+	hooks, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = hooks.Close() })
+	return hooks
+}
+
+// testHooks opens a copy of the recorded hook logs in a new folder, which the
+// check before each use accepts; testdata/hooks has whatever mode the
+// checkout gave it.
+func testHooks(t *testing.T) *os.Root {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(testHookDir)); err != nil {
+		t.Fatal(err)
+	}
+	return openHooks(t, dir)
+}
+
+// prepareHooks is PrepareHookDir, with the folder closed at the end of the
+// test.
+func prepareHooks(t *testing.T, dir string) (*os.Root, error) {
+	t.Helper()
+	hooks, err := PrepareHookDir(dir)
+	if err == nil {
+		t.Cleanup(func() { _ = hooks.Close() })
+	}
+	return hooks, err
+}
 
 // TestReadHookLogReplay replays every recorded hook log (AC3): each complete
 // record is read, and a line that is not JSON or is half-written is skipped.
@@ -83,7 +125,8 @@ func TestHookFactsReplay(t *testing.T) {
 // back with the reader.
 func TestAppendHookRecordRoundTrip(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "aphelion", "hooks", "claude-code")
-	if err := PrepareHookDir(dir); err != nil {
+	hooks, err := prepareHooks(t, dir)
+	if err != nil {
 		t.Fatal(err)
 	}
 	want := []hookRecord{
@@ -91,7 +134,7 @@ func TestAppendHookRecordRoundTrip(t *testing.T) {
 		{ReceivedAt: at(t, "2026-10-17T18:11:30.7Z"), Event: "Notification", SessionID: "s1", NotificationType: "permission_prompt"},
 	}
 	for _, r := range want {
-		if err := appendHookRecord(dir, r); err != nil {
+		if err := appendHookRecord(hooks, r); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -160,7 +203,7 @@ func TestPrepareHookDirFirstStart(t *testing.T) {
 			top = filepath.Dir(filepath.Dir(dir))
 		}
 		for range 2 {
-			if err := PrepareHookDir(dir); err != nil {
+			if _, err := prepareHooks(t, dir); err != nil {
 				t.Fatalf("XDG_RUNTIME_DIR set %v: %v", xdg, err)
 			}
 		}
@@ -207,9 +250,83 @@ func TestPrepareHookDirOpenWithLink(t *testing.T) {
 	if err := os.Symlink(target, filepath.Join(dir, hookLogName("5b0f2c1e-8a4d-4c6b-9e21-3f7a1d2c4b55"))); err != nil {
 		t.Fatal(err)
 	}
-	wantRefused(t, PrepareHookDir(dir), dir)
+	_, err := prepareHooks(t, dir)
+	wantRefused(t, err, dir)
 	if got, err := os.ReadFile(target); err != nil || string(got) != content {
 		t.Errorf("link target holds %q (%v), want %q", got, err, content)
+	}
+}
+
+// The scenario "Folder replaced while the daemon runs", item 1 of issue #94:
+// after the start check the folders are deleted, and another user makes them
+// again, open to others, with a link named after a session whose target
+// holds a hook record. A hook for that session is refused, the link's target
+// is unchanged, and the record it holds is not read.
+func TestHookDirReplacedWhileRunning(t *testing.T) {
+	dir, top := tempHookDir(t)
+	hooks, err := prepareHooks(t, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := recordedSource(t, hooks)
+	if got := snapshot(t, s, testWithin)[idWorker].Status; got != session.StatusWorking {
+		t.Fatalf("before: %q", got)
+	}
+
+	if err := os.RemoveAll(top); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{top, filepath.Dir(dir), dir} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(d, 0o777); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := hook(t, "18:11:40", hookPermissionRequest, "Bash", "")
+	r.SessionID = idWorker
+	planted, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planted = append(planted, '\n')
+	target := filepath.Join(t.TempDir(), "victim")
+	if err := os.WriteFile(target, planted, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, hookLogName(idWorker))); err != nil {
+		t.Fatal(err)
+	}
+
+	w := postHook(t, s.HookHandler(), `{"session_id":"`+idWorker+`","hook_event_name":"Stop"}`)
+	if w.Code != http.StatusInternalServerError {
+		t.Errorf("hook answered %d, want 500", w.Code)
+	}
+	if got, err := os.ReadFile(target); err != nil || string(got) != string(planted) {
+		t.Errorf("link target holds %q (%v), want %q", got, err, planted)
+	}
+	if got := snapshot(t, s, testWithin)[idWorker]; got.Status != session.StatusWorking {
+		t.Errorf("after: %q (facts %q), the planted record was read", got.Status, got.StatusFacts)
+	}
+}
+
+// A hook log directory opened to others while the daemon runs is neither
+// written to nor read from.
+func TestHookDirOpenedWhileRunning(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := recordedSource(t, openHooks(t, dir))
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if w := postHook(t, s.HookHandler(), `{"session_id":"`+idWorker+`","hook_event_name":"Stop"}`); w.Code != http.StatusInternalServerError {
+		t.Errorf("hook answered %d, want 500", w.Code)
+	}
+	if es, _ := os.ReadDir(dir); len(es) != 0 {
+		t.Errorf("recorded %v", es)
+	}
+	if _, err := s.Snapshot(at(t, testWithin)); err == nil || !strings.Contains(err.Error(), " "+dir+" ") {
+		t.Errorf("snapshot error %v, want one that names %s", err, dir)
 	}
 }
 
@@ -223,7 +340,8 @@ func TestPrepareHookDirLink(t *testing.T) {
 	if err := os.Symlink(owned, top); err != nil {
 		t.Fatal(err)
 	}
-	wantRefused(t, PrepareHookDir(dir), top)
+	_, err := prepareHooks(t, dir)
+	wantRefused(t, err, top)
 	if es, err := os.ReadDir(owned); err != nil || len(es) != 0 {
 		t.Errorf("wrote %v through the link (%v)", es, err)
 	}

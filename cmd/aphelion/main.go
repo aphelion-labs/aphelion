@@ -178,12 +178,14 @@ func runDaemon(ctx context.Context, args []string, stdout io.Writer, env daemonE
 	}
 	// The hook log directory is checked before anything is served
 	// (requirement "Hook log directory is private to the user").
-	if err := claudecode.PrepareHookDir(env.hookDir); err != nil {
+	hooks, err := claudecode.PrepareHookDir(env.hookDir)
+	if err != nil {
 		return err
 	}
+	defer func() { _ = hooks.Close() }()
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	src := claudecode.NewSource(os.DirFS(env.claudeDir), env.claudeDir, env.proc, env.hookDir)
+	src := claudecode.NewSource(os.DirFS(env.claudeDir), env.claudeDir, env.proc, hooks)
 	return daemon.Run(ctx, daemon.Config{
 		Sources: []session.Source{src}, Out: stdout, Machine: env.machine, Now: env.now,
 		Logf: logClean, HookAddr: env.hookAddr, HubSocket: env.hubSocket, HubDB: env.hubDB, Tickets: env.tickets,

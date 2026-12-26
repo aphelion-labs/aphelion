@@ -52,7 +52,7 @@ func TestProcessLive(t *testing.T) {
 // TestSnapshotUnreapedProcess is the scenario "Unreaped process": a session
 // whose process is a zombie with the recorded start time ends.
 func TestSnapshotUnreapedProcess(t *testing.T) {
-	s, _ := recordedSource(t, testHookDir)
+	s, _ := recordedSource(t, testHooks(t))
 	d := feed.Differ{Machine: "test"}
 	d.Next(s.mustSnapshot(t, testWithin), at(t, testWithin))
 

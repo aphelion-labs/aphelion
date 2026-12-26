@@ -45,17 +45,23 @@ func DefaultHookDir() string {
 }
 
 // PrepareHookDir creates dir, the hook log directory as DefaultHookDir gives
-// it, and checks that no other user can reach it. Each folder from aphelion,
-// or aphelion-<uid>, down to dir must be a directory, not a symbolic link,
-// owned by this user, with no permission for group or others; a missing one
-// is created so. Otherwise the error names the folder (requirement "Hook log
-// directory is private to the user", draft ADR 0026). Once the top folder is
-// private nobody else can change what is inside it, so the check holds while
-// the daemon runs.
-func PrepareHookDir(dir string) error { return prepareHookDir(dir, os.Getuid()) }
+// it, checks that no other user can reach it, and opens it. Each folder from
+// aphelion, or aphelion-<uid>, down to dir must be a directory, not a symbolic
+// link, owned by this user, with no permission for group or others; a missing
+// one is created so. Otherwise the error names the folder (requirement "Hook
+// log directory is private to the user", draft ADR 0026). The daemon reads
+// and writes hook logs only through the returned folder, never through the
+// path again, so a folder that is deleted while it runs and made again by
+// someone else is never used (issue #94).
+func PrepareHookDir(dir string) (*os.Root, error) {
+	if err := prepareHookDir(dir, os.Getuid()); err != nil {
+		return nil, err
+	}
+	return os.OpenRoot(dir)
+}
 
-// prepareHookDir is PrepareHookDir for the user uid, so that a test can
-// check folders against another user.
+// prepareHookDir is the check of PrepareHookDir for the user uid, so that a
+// test can check folders against another user.
 func prepareHookDir(dir string, uid int) error {
 	hooks := filepath.Dir(dir)
 	for _, d := range []string{filepath.Dir(hooks), hooks, dir} {
@@ -66,21 +72,41 @@ func prepareHookDir(dir string, uid int) error {
 		if err != nil {
 			return err
 		}
-		owner, known := fileOwner(fi)
-		switch {
-		case fi.Mode()&fs.ModeSymlink != 0:
-			return fmt.Errorf("hook log directory: %s is a symbolic link", d)
-		case !fi.IsDir():
-			return fmt.Errorf("hook log directory: %s is not a directory", d)
-		case !known:
-			return fmt.Errorf("hook log directory: cannot tell who owns %s", d)
-		case owner != uid:
-			return fmt.Errorf("hook log directory: %s is owned by user %d, not %d", d, owner, uid)
-		case fi.Mode().Perm()&^hookDirPerm != 0:
-			return fmt.Errorf("hook log directory: %s has mode %v, open to group or others", d, fi.Mode().Perm())
+		if err := checkHookFolder(d, fi, uid); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// checkHookFolder fails unless fi, the folder d, is a directory, not a
+// symbolic link, owned by uid, with no permission for group or others.
+func checkHookFolder(d string, fi fs.FileInfo, uid int) error {
+	owner, known := fileOwner(fi)
+	switch {
+	case fi.Mode()&fs.ModeSymlink != 0:
+		return fmt.Errorf("hook log directory: %s is a symbolic link", d)
+	case !fi.IsDir():
+		return fmt.Errorf("hook log directory: %s is not a directory", d)
+	case !known:
+		return fmt.Errorf("hook log directory: cannot tell who owns %s", d)
+	case owner != uid:
+		return fmt.Errorf("hook log directory: %s is owned by user %d, not %d", d, owner, uid)
+	case fi.Mode().Perm()&^hookDirPerm != 0:
+		return fmt.Errorf("hook log directory: %s has mode %v, open to group or others", d, fi.Mode().Perm())
+	}
+	return nil
+}
+
+// checkHookRoot checks again, before each use, that hooks, the open hook log
+// directory, is still this user's with no permission for group or others, in
+// case its mode was changed while the daemon runs (issue #94).
+func checkHookRoot(hooks *os.Root) error {
+	fi, err := hooks.Stat(".")
+	if err != nil {
+		return err
+	}
+	return checkHookFolder(hooks.Name(), fi, os.Getuid())
 }
 
 // hookRecord is one line of a session's hook log. It holds the five fields
@@ -101,17 +127,21 @@ func hookLogName(sessionID string) string {
 	return slug(sessionID) + hookLogExt
 }
 
-// appendHookRecord adds one record to its session's hook log in dir. The
-// hook log directory is aphelion's own, outside the Claude Code directory, so
-// it is written with os rather than through the read-only Claude fs.FS. dir
-// is never created here: PrepareHookDir made and checked it at start, and a
-// folder created later could be another user's (draft ADR 0026).
-func appendHookRecord(dir string, r hookRecord) error {
+// appendHookRecord adds one record to its session's hook log in hooks, the
+// hook log directory PrepareHookDir opened. The hook log directory is
+// aphelion's own, outside the Claude Code directory, so it is written with os
+// rather than through the read-only Claude fs.FS. It is never created again
+// here, and a deleted one is not written to: creating a file in it fails
+// (draft ADR 0026, issue #94).
+func appendHookRecord(hooks *os.Root, r hookRecord) error {
 	b, err := json.Marshal(r)
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, hookLogName(r.SessionID)), os.O_APPEND|os.O_CREATE|os.O_WRONLY, hookLogPerm)
+	if err := checkHookRoot(hooks); err != nil {
+		return err
+	}
+	f, err := hooks.OpenFile(hookLogName(r.SessionID), os.O_APPEND|os.O_CREATE|os.O_WRONLY, hookLogPerm)
 	if err != nil {
 		return err
 	}
