@@ -217,7 +217,7 @@ func TestQuitAgentAndHangingNeovim(t *testing.T) {
 	hangs(t, user, dirA)
 
 	asksFromTerminal(t, user, priv)
-	waitUntil(t, "the question names session-a as not answering", lineAfter(priv, askedNoAnswer, "session-a"))
+	waitUntil(t, "the question names only session-a as not answering", priv.shows(listPane, askedNoAnswer+"\n  session-a\n\n"))
 	typeKeys(user, "y")
 	waitUntil(t, "session-a and the agent b are not ended yet",
 		partHas(priv, notEnded, []string{"session-a", agentNotEnded("b")}, []string{"  b\n"}))
