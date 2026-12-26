@@ -53,6 +53,7 @@ func TestAnswerOfD7(t *testing.T) {
   "results": [
     { "id": "note-12", "label": "note", "tags": ["#api", "#auth"], "repository": "shop-api",
       "title": "Signing in goes through POST /api/v1/sessions", "body": "...",
+      "written_by": { "agent": "claude", "session": "s-claude", "at": "2026-10-01T09:00:00Z" },
       "about": [{ "id": "thing-4", "name": "src/routes/session.ts" }],
       "missing": ["endpoint"], "contradicted_by": [] }
   ],
@@ -76,6 +77,72 @@ func TestAnswerOfD7(t *testing.T) {
 	}
 	if !reflect.DeepEqual(g, wnt) {
 		t.Errorf("answer\n%s\nwant\n%s", got, want)
+	}
+}
+
+// Requirement "A search result says who wrote it", scenarios "Result with
+// its origin" and "Hidden node".
+func TestWrittenBy(t *testing.T) {
+	t.Parallel()
+	s := newShop(t, false)
+	s.clock.set(t, "2026-12-26T09:14:02Z")
+	old := s.write(t, WriteRequest{
+		Folder: s.web, Caller: Caller{Agent: "claude-code", Session: "s-41", Source: "agent"},
+		Label: Decision, Title: "Card payments go through Stripe",
+	}).Node.ID
+	s.clock.set(t, "2026-12-26T09:20:31Z")
+	nw := s.write(t, WriteRequest{
+		Folder: s.web, Caller: Caller{Agent: "codex", Session: "s-7", Source: "agent"},
+		Label: Decision, Title: "Card payments go through Adyen", Links: []LinkTo{{Label: Replaces, To: old}},
+	}).Node.ID
+	wantOld := WrittenBy{Agent: "claude-code", Session: "s-41", At: "2026-12-26T09:14:02Z"}
+	wantNew := WrittenBy{Agent: "codex", Session: "s-7", At: "2026-12-26T09:20:31Z"}
+
+	t.Run("result with its origin", func(t *testing.T) {
+		by := map[string]WrittenBy{}
+		for _, r := range s.search(t, SearchRequest{Q: []string{"card payments"}, View: ViewHistory}).Results {
+			by[r.ID] = r.WrittenBy
+		}
+		if !reflect.DeepEqual(by, map[string]WrittenBy{old: wantOld, nw: wantNew}) {
+			t.Errorf("written_by %+v, want %s by %+v and %s by %+v", by, old, wantOld, nw, wantNew)
+		}
+	})
+	t.Run("hidden node", func(t *testing.T) {
+		res := s.find(t, "card payments")
+		if len(res.Hidden.Results) != 1 || res.Hidden.Results[0].ID != old {
+			t.Fatalf("hidden %+v, want %s", res.Hidden.Results, old)
+		}
+		if got := res.Hidden.Results[0].WrittenBy; got != wantOld {
+			t.Errorf("hidden written_by %+v, want %+v", got, wantOld)
+		}
+		b, err := json.Marshal(res.Hidden.Results[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := `"written_by":{"agent":"claude-code","session":"s-41","at":"2026-12-26T09:14:02Z"}`; !strings.Contains(string(b), want) {
+			t.Errorf("hidden node %s, want %s", b, want)
+		}
+	})
+}
+
+// Requirement "A search result says who wrote it", scenario "Imported
+// without a session".
+func TestWrittenByImport(t *testing.T) {
+	t.Parallel()
+	s := newShop(t, false)
+	id := s.write(t, WriteRequest{
+		Folder: s.web, Caller: Caller{Agent: "importer", Source: sourceImport}, Title: "Webhooks are retried for three days",
+	}).Node.ID
+	res := s.find(t, "webhooks")
+	if len(res.Results) != 1 || res.Results[0].ID != id {
+		t.Fatalf("results %+v, want %s", res.Results, id)
+	}
+	b, err := json.Marshal(res.Results[0].WrittenBy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"agent":"importer","at":"2026-10-01T09:00:00Z"}`; string(b) != want {
+		t.Errorf("written_by %s, want %s", b, want)
 	}
 }
 
