@@ -150,20 +150,26 @@ func diedChannel(pane string) string { return "aphelion-died-" + strings.TrimPre
 // EndAgent asks the agent a to end with SIGTERM, because aphelion types
 // nothing into it, and returns only once its process has ended, by itself
 // or because KillAgent or Close killed it (requirement "Quitting lets each
-// agent end by itself"; design.md of change 10, D6). It hears of the end
-// from tmux's hook pane-died of the agent's pane, which signals a channel
-// of wait-for, so nothing polls and no clock decides that the agent hangs.
-// The hook is set before EndAgent looks whether the agent has ended, and
-// tmux keeps a signal that no one waits for yet (cmd-wait-for.c), so an end
-// in between is not missed. It also returns when tmux no longer answers,
-// as when Close has ended the window.
+// agent end by itself"; design.md of change 10, D6). It waits on the process
+// itself (awaitEnd), so nothing polls and no clock decides that the agent
+// hangs. tmux is not asked, because up to 3.5a one built with utempter, as
+// Debian and Ubuntu build it, can miss that a program has ended and then
+// never runs its hook pane-died (draft ADR 0025).
+//
+// Where the system cannot wait on a process, EndAgent hears of the end from
+// that hook, which signals a channel of wait-for. The hook is set before
+// EndAgent looks whether the agent has ended, and tmux keeps a signal that no
+// one waits for yet (cmd-wait-for.c), so an end in between is not missed. It
+// then also returns when tmux no longer answers, as when Close has ended the
+// window.
 func (s Server) EndAgent(a Agent) {
-	ch := diedChannel(a.Pane)
-	if s.run("set-hook", "-p", "-t", a.Pane, "pane-died", "wait-for -S "+ch) != nil || s.dead(a.Pane) {
+	p, err := os.FindProcess(a.Pid) // before dead, so that it is the agent's process and none with its number later
+	if err != nil || s.dead(a.Pane) || p.Signal(syscall.SIGTERM) != nil || awaitEnd(p) {
 		return
 	}
-	if p, err := os.FindProcess(a.Pid); err == nil {
-		_ = p.Signal(syscall.SIGTERM)
+	ch := diedChannel(a.Pane)
+	if s.run("set-hook", "-p", "-t", a.Pane, "pane-died", "wait-for -S "+ch) != nil {
+		return
 	}
 	for !s.dead(a.Pane) {
 		if s.run("wait-for", ch) != nil {
