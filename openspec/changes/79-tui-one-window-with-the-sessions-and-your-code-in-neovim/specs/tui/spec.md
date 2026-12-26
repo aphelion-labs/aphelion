@@ -405,7 +405,7 @@ When nothing answers on the hub's socket, the screen SHALL say that no aphelion 
 
 ### Requirement: Keys
 
-`j` and the down arrow SHALL select the next session, `k` and the up arrow the previous one, `enter` SHALL open the selected session's code (requirement "Enter opens the session's code in its own Neovim"), `ctrl-l` SHALL move to the code (requirement "ctrl-h and ctrl-l move between the list and the code"), `alt-s` SHALL show the list over the whole window and back (requirement "alt-s is full screen and back"), `?` SHALL show and hide the key help, and `q` and `ctrl+c` SHALL quit (requirement "Quitting asks and closes everything"). Owner decision, issue #9, 2026-12-25: the list answers to no other key; issue #79 adds `enter`, `ctrl-l` and `alt-s` (ADR 0022).
+`j` and the down arrow SHALL select the next session, `k` and the up arrow the previous one, `enter` SHALL open the selected session's code, `ctrl-l` SHALL move to the code, `alt-s` SHALL show the list over the whole window and back, `?` SHALL show and hide the key help, and `q` and `ctrl+c` SHALL quit; the requirements below say how. Owner decision, issue #9, 2026-12-25: the list answers to no other key; issue #79 adds `enter`, `ctrl-l` and `alt-s` (ADR 0022).
 
 #### Scenario: Other keys do nothing
 
@@ -447,7 +447,7 @@ While no code is open beside the list and the list's pane is 80 columns wide or 
 
 ### Requirement: On a narrow terminal the details go below the list
 
-When the list's pane is narrower than 80 columns, or code is open beside the list, the screen SHALL show the details of the selected session below the list, over the whole width of the list's pane, separated by a horizontal line (issue #79: the list column shows the details below the list). The list SHALL take the rows it needs, but at most half of the rows below the header, and always the selected session's row; the line and the details SHALL take the rest (owner decision, issue #72, 2026-12-25). The header is the header line and the horizontal line under it.
+When the list's pane is narrower than 80 columns, or code is open beside it (issue #79), the screen SHALL show the selected session's details below the list, across the pane's width, after a horizontal line. The list SHALL take the rows it needs, at most half of the rows below the header and always the selected session's row; the line and the details SHALL take the rest (owner decision, issue #72, 2026-12-25). The header is the header line and the horizontal line under it.
 
 #### Scenario: 79 columns against 80
 
