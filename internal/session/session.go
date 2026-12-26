@@ -102,6 +102,13 @@ type Source interface {
 	WatchPaths() []string
 }
 
+// MaxHookBody is the largest hook body the daemon takes, 10 MB read as
+// 10,485,760 bytes; the hook command sends none larger. Owner decisions on
+// issue #45: 10 MB, about 20 times the largest tool result in 208 local
+// transcripts, to protect the daemon's memory (2026-12-24), meaning 10 << 20
+// bytes (OD 3 (b), 2026-12-25); requirement "Hook bodies are limited in size".
+const MaxHookBody = 10 << 20
+
 // HookReceiver is implemented by a Source that receives its agent's hooks.
 // The daemon checks each source for it and mounts HookHandler at
 // POST /hooks/<Agent()> on its hook listener (ADR 0014).
