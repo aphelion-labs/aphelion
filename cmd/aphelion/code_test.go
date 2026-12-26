@@ -359,12 +359,12 @@ func TestEnterOpensCode(t *testing.T) {
 func TestNeovimStartsAtItsSize(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
-	real, err := exec.LookPath("nvim")
+	nvim, err := exec.LookPath("nvim")
 	if err != nil {
 		t.Fatal(err)
 	}
 	log := filepath.Join(e.base, "sizes")
-	e.write(t, filepath.Join("bin", "nvim"), "#!/bin/sh\ncase \"$*\" in *--listen*) stty size >>'"+log+"' ;; esac\nexec '"+real+"' \"$@\"\n", 0o700)
+	e.write(t, filepath.Join("bin", "nvim"), "#!/bin/sh\ncase \"$*\" in *--listen*) stty size >>'"+log+"' ;; esac\nexec '"+nvim+"' \"$@\"\n", 0o700)
 	sessionsAB(t, e)
 	_, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
 	want := ""
