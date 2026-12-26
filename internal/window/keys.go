@@ -62,18 +62,22 @@ var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyLeft, KeyRight, KeyList, KeyFull,
 // the list's header (drawings A and B of the change's design.md).
 const keySep = " · "
 
-// keyLine is the key line's text for one kind of pane: each key that text
+// keyLine is KeyLine of the window's own keys.
+func keyLine(text func(Key) string) string { return KeyLine(Keys, text) }
+
+// KeyLine is the key line's text for one kind of pane: each key that text
 // gives a text, by its first name and with that text; keys next to each
-// other with the same text share it (drawings A and B).
-func keyLine(text func(Key) string) string {
+// other with the same text share it (drawings A and B). The keyboard map
+// shows the same line (issue 115).
+func KeyLine(keys []Key, text func(Key) string) string {
 	var parts, names []string
-	for i, k := range Keys {
+	for i, k := range keys {
 		t := text(k)
 		if t == "" {
 			continue
 		}
 		names = append(names, k.Names[0])
-		if i+1 < len(Keys) && text(Keys[i+1]) == t {
+		if i+1 < len(keys) && text(keys[i+1]) == t {
 			continue
 		}
 		parts = append(parts, strings.Join(names, " ")+" "+t)
