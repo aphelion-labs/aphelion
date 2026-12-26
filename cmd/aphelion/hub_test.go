@@ -293,6 +293,7 @@ func TestDaemonHubRestartDropsGoneSession(t *testing.T) {
 	interrupt(t, done)
 	wantRunning := maps.Clone(runtimeBefore)
 	wantRunning[filepath.Join("aphelion", "hub.sock")] = "socket"
+	wantRunning[filepath.Join("aphelion", "hooks.sock")] = "socket"
 	if !reflect.DeepEqual(running, wantRunning) {
 		t.Errorf("files under XDG_RUNTIME_DIR while running:\n%v\nwant\n%v", running, wantRunning)
 	}
