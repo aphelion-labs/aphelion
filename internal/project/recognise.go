@@ -1,26 +1,36 @@
 package project
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 )
 
 // maxGitFile is the most that is read of a file that a folder brings along:
 // 1 MiB, which is git's own limit for a .git file (ADR 0029).
 const maxGitFile = 1 << 20
 
+// mine reports whether the file that info describes belongs to the account
+// that runs aphelion. It can be replaced in tests.
+var mine = ownFile
+
 // Recognise returns the folder that stands for folder: the main working
 // folder of its git repository, or the folder itself when it is in none
 // (ADR 0029; requirements "A repository is known by where it is" and "A
 // folder cannot claim to belong to another repository"). folder must be the
-// absolute path of a directory.
+// absolute path of a directory, and both paths valid UTF-8.
 //
 // It reads the folders and does not ask git, because git believes the
 // configuration that a downloaded folder brings along.
 func Recognise(folder string) (string, error) {
+	if err := checkText(folder); err != nil {
+		return "", err
+	}
 	if !filepath.IsAbs(folder) {
 		return "", fmt.Errorf("%q is not an absolute path", folder)
 	}
@@ -35,58 +45,85 @@ func Recognise(folder string) (string, error) {
 	if !info.IsDir() {
 		return "", fmt.Errorf("%s is not a folder", folder)
 	}
+	r := find(folder)
+	return r, checkText(r)
+}
+
+// checkText refuses a name that is not valid UTF-8 or holds U+FFFD. JSON
+// puts U+FFFD in place of each bad byte, so such a name could arrive as the
+// name of another folder, which a download can provide (ADR 0029).
+func checkText(name string) error {
+	if strings.ContainsRune(name, unicode.ReplacementChar) { // also finds bad bytes
+		return fmt.Errorf("%q is not valid UTF-8, so it could be mistaken for another name: rename it first", name)
+	}
+	return nil
+}
+
+// find looks from folder upwards for the first folder that holds anything
+// called .git, or that is a git directory itself, such as a bare repository.
+// It never looks above that one, whatever state it is in: otherwise a
+// download with a .git that git reads and aphelion does not would get into
+// the repository around it.
+func find(folder string) string {
 	for dir := folder; ; dir = filepath.Dir(dir) {
-		if g := gitDir(dir); g != "" {
-			return mainFolder(dir, g), nil
+		stands := workingFolder
+		info, err := os.Lstat(filepath.Join(dir, ".git"))
+		if errors.Is(err, fs.ErrNotExist) && isGitDir(dir) {
+			stands = mainFolder
+			info, err = os.Lstat(filepath.Join(dir, "HEAD"))
 		}
-		if dir == filepath.Dir(dir) {
+		switch {
+		case err == nil && !mine(info):
+			// In a shared folder such as /tmp anybody can put a .git, which
+			// must not claim everybody's folders. git refuses it too.
+			return folder
+		case !errors.Is(err, fs.ErrNotExist):
+			return stands(dir)
+		case dir == filepath.Dir(dir):
 			// Not in a repository: the folder stands for itself, and not
 			// for the folders below it.
-			return folder, nil
+			return folder
 		}
 	}
 }
 
-// mainFolder returns the main working folder of the repository that dir is a
-// working folder of. g is the git directory that dir names. dir stands for
-// another folder only as a worktree that the repository lists: g is then an
-// entry worktrees/<name> in the repository's git directory, and the file
-// gitdir in it names dir. An entry inside dir proves nothing, because dir
-// brings it along.
-func mainFolder(dir, g string) string {
-	common := commonDir(g)
-	listed := readPath(filepath.Join(g, "gitdir"), "")
-	if common == "" || within(g, dir) || resolve(filepath.Dir(listed)) != dir {
+// workingFolder returns what dir, which holds a .git, stands for. That is
+// dir, unless it is a worktree that a repository lists: its .git then names
+// an entry worktrees/<name> in the repository's git directory, and the file
+// gitdir in that entry names dir. An entry inside dir proves nothing,
+// because dir brings it along.
+func workingFolder(dir string) string {
+	entry := gitDir(dir)
+	common := commonDir(entry)
+	if common == "" || within(entry, dir) ||
+		resolve(filepath.Dir(readPath(filepath.Join(entry, "gitdir"), ""))) != dir {
 		return dir
 	}
-	// The main working folder holds the git directory, or is the one that a
-	// submodule's configuration names. Either has to name the git directory
-	// too, because the configuration may be a download's.
-	for _, main := range []string{filepath.Dir(common), resolve(configured(common))} {
-		if main != "" && gitDir(main) == common {
+	return mainFolder(common)
+}
+
+// mainFolder returns the main working folder of the repository with the git
+// directory g: the folder that holds g, or the one that a submodule's
+// configuration names. Either has to name g too, because the configuration
+// may be a download's. Otherwise g stands for itself: it is bare, or git
+// does not record where the main folder is.
+func mainFolder(g string) string {
+	for _, main := range []string{filepath.Dir(g), resolve(configured(g))} {
+		if main != "" && gitDir(main) == g {
 			return main
 		}
 	}
-	return common // bare, or git does not record where the main folder is
+	return g
 }
 
-// gitDir returns the git directory that .git in dir is, links to or names,
-// with symbolic links resolved, or "" when there is none. As for git, a .git
-// of another account does not count: in a shared folder such as /tmp it
-// would claim everybody's folders.
+// gitDir returns what .git in dir is, links to or names, with symbolic
+// links resolved, or "" when that does not exist.
 func gitDir(dir string) string {
 	dotGit := filepath.Join(dir, ".git")
-	if !mine(dotGit) {
-		return ""
-	}
-	g := resolve(dotGit)
 	if named := readPath(dotGit, "gitdir: "); named != "" {
-		g = resolve(named)
+		return resolve(named)
 	}
-	if isGitDir(g) || commonDir(g) != "" {
-		return g
-	}
-	return ""
+	return resolve(dotGit)
 }
 
 // commonDir returns the git directory of the repository in which g is the
@@ -101,11 +138,8 @@ func commonDir(g string) string {
 
 // isGitDir reports whether dir holds what git requires of a git directory.
 func isGitDir(dir string) bool {
-	if dir == "" {
-		return false
-	}
 	for _, name := range []string{"HEAD", "objects", "refs"} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err != nil {
 			return false
 		}
 	}
@@ -142,19 +176,20 @@ func from(dir, path string) string {
 	return filepath.Join(dir, path)
 }
 
-// read returns what a regular file of at most maxGitFile holds, or "". A
-// download may bring a pipe, on which a read would wait for ever, or a link
-// to a file without an end.
+// read returns what file holds, or "" if it is not a regular file of at most
+// maxGitFile. A download may bring a pipe, on which a read would wait for
+// ever, or a link to any file of the user: one without an end, or the hub's
+// own database, whose locks are lost when the hub closes it a second time.
 func read(file string) string {
-	info, err := os.Stat(file)
-	if err != nil || !info.Mode().IsRegular() {
-		return ""
-	}
-	f, err := os.Open(file)
+	f, err := openFile(file)
 	if err != nil {
 		return ""
 	}
 	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
 	b, err := io.ReadAll(io.LimitReader(f, maxGitFile+1))
 	if err != nil || len(b) > maxGitFile {
 		return ""

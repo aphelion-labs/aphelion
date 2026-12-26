@@ -21,12 +21,16 @@ func hermetic(t *testing.T) {
 	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
 		t.Setenv(k, "ana@example.com")
 	}
-	// t.Setenv restores them after the test; git reads an empty one as a path.
-	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE"} {
-		t.Setenv(k, "")
-		if err := os.Unsetenv(k); err != nil {
-			t.Fatal(err)
-		}
+	unset(t, "GIT_DIR")
+	unset(t, "GIT_WORK_TREE")
+}
+
+// unset removes the variable k until the test ends.
+func unset(t *testing.T, k string) {
+	t.Helper()
+	t.Setenv(k, "") // restores it after the test; git reads an empty one as a path
+	if err := os.Unsetenv(k); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -83,9 +87,9 @@ func recognise(t *testing.T, folder string) string {
 }
 
 // Each folder stands for the main working folder of its repository, or for
-// itself (ADR 0029; requirements "Every folder belongs to
-// one project", "A repository is known by where it is" and "A folder cannot
-// claim to belong to another repository").
+// itself (ADR 0029; requirements "Every folder belongs to one project", "A
+// repository is known by where it is" and "A folder cannot claim to belong
+// to another repository").
 func TestRecognise(t *testing.T) {
 	hermetic(t)
 	root := realPath(t, t.TempDir())
@@ -142,9 +146,6 @@ func TestRecognise(t *testing.T) {
 
 	notes := mkdir(t, filepath.Join(root, "notes"))
 	below := mkdir(t, filepath.Join(notes, "2026"))
-	mkdir(t, filepath.Join(notes, ".git")) // empty, so no repository
-	emptyGit := mkdir(t, filepath.Join(web, "empty"))
-	mkdir(t, filepath.Join(emptyGit, ".git"))
 
 	for _, tc := range []struct {
 		name, folder, want string
@@ -165,8 +166,10 @@ func TestRecognise(t *testing.T) {
 		{"worktree with a newline in its name", lines, web},
 		{"worktree with relative links", relative, web},
 		{"worktree moved by hand", moved, moved}, // the repository lists the old place
-		{"subfolder with an empty .git", emptyGit, web},
 		{"in the git directory", filepath.Join(web, ".git", "hooks"), web},
+		{"in the entry of a worktree", filepath.Join(web, ".git", "worktrees", "relative"), web},
+		{"in the git directory of a submodule", filepath.Join(web, ".git", "modules", "lib", "hooks"), sub},
+		{"in a bare repository", filepath.Join(root, "bare.git", "hooks"), filepath.Join(root, "bare.git")},
 		{"separate git directory", sep, sep},
 		// git records nowhere which folder has a separate git directory.
 		{"worktree of a separate git directory", filepath.Join(root, "sep-fix"), filepath.Join(root, "sep.git")},

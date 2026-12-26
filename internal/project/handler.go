@@ -32,6 +32,12 @@ func HandleLeave(db *hubdb.DB) http.Handler {
 	})
 }
 
+// Check refuses a request with a name that would not arrive as it is. The
+// command calls it before it writes JSON, and the hub after it read it.
+func (r Request) Check() error {
+	return errors.Join(checkText(r.Folder), checkText(r.Project), checkText(r.As))
+}
+
 // handle decodes the request, runs call and answers with its result as
 // JSON, or with {"error": "..."}: 400 for invalid input, 404 for a folder
 // the hub does not know, 409 for a name that is taken, and 503 with the
@@ -43,6 +49,10 @@ func handle(db *hubdb.DB, call func(context.Context, *sql.DB, Request) (any, err
 		var req Request
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			answer(w, http.StatusBadRequest, errorBody("the body is not a JSON object with folder, project and as: "+err.Error()))
+			return
+		}
+		if err := req.Check(); err != nil {
+			answer(w, http.StatusBadRequest, errorBody(err.Error()))
 			return
 		}
 		sqlDB, err := db.SQL()

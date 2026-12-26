@@ -4,6 +4,7 @@ package project
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -69,20 +70,74 @@ func fifo(t *testing.T, path string) {
 	}
 }
 
-// A .git that belongs to another account claims nothing, as in git: in a
-// shared folder such as /tmp anybody could put one above the user's folders
-// (ADR 0029).
-func TestRecogniseIgnoresOtherAccounts(t *testing.T) {
-	hermetic(t)
-	web := newRepo(t, filepath.Join(t.TempDir(), "shop-web"))
-	src := mkdir(t, filepath.Join(web, "src"))
-	if got := recognise(t, src); got != web {
-		t.Fatalf("Recognise(%s) = %s, want %s", src, got, web)
+// foreign makes path count as a file of another account until the test ends.
+func foreign(t *testing.T, path string) {
+	t.Helper()
+	theirs, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Cleanup(func() { geteuid = os.Geteuid })
-	geteuid = func() int { return os.Geteuid() + 1 }
-	if got := recognise(t, src); got != src {
-		t.Errorf("Recognise(%s) = %s for another account, want the folder itself", src, got)
+	t.Cleanup(func() { mine = ownFile })
+	mine = func(info fs.FileInfo) bool { return !os.SameFile(info, theirs) && ownFile(info) }
+}
+
+// ownFile tells the user's files from those of another account.
+func TestOwnFile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root owns / too")
+	}
+	for path, want := range map[string]bool{t.TempDir(): true, "/": false} {
+		info, err := os.Lstat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ownFile(info); got != want {
+			t.Errorf("ownFile(%s) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+// Only a regular file of at most maxGitFile is read, and never through a
+// link: a download can link to a file that never ends, or to the hub's own
+// database, whose locks are lost when the hub closes it a second time (ADR
+// 0029).
+func TestRead(t *testing.T) {
+	dir := t.TempDir()
+	path := func(name string) string { return filepath.Join(dir, name) }
+	write(t, path("file"), "gitdir: x\n")
+	write(t, path("largest"), strings.Repeat("x", maxGitFile))
+	write(t, path("larger"), strings.Repeat("x", maxGitFile+1))
+	symlink(t, "file", path("link"))
+	symlink(t, "/dev/zero", path("device"))
+	fifo(t, path("pipe"))
+	pipe, err := os.OpenFile(path("pipe"), os.O_RDWR, 0) // so that a read waits
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pipe.Close() }()
+	for name, want := range map[string]int{
+		"file": len("gitdir: x\n"), "largest": maxGitFile, "larger": 0,
+		"link": 0, "device": 0, "pipe": 0, ".": 0, "missing": 0,
+	} {
+		if got := len(read(path(name))); got != want {
+			t.Errorf("read(%s) returned %d bytes, want %d", name, got, want)
+		}
+	}
+}
+
+// A path that is not valid UTF-8, or holds the U+FFFD that JSON puts in
+// place of a bad byte, is refused: as another name it could reach another
+// repository (ADR 0029).
+func TestRecogniseRefusesBadNames(t *testing.T) {
+	root := realPath(t, t.TempDir())
+	bad := mkdir(t, filepath.Join(root, "caf\xe9"))
+	link := filepath.Join(root, "link")
+	symlink(t, bad, link)
+	symlink(t, mkdir(t, filepath.Join(root, "shop-api")), filepath.Join(root, "caf\uFFFD"))
+	for _, folder := range []string{bad, link, filepath.Join(root, "caf\uFFFD")} {
+		if got, err := Recognise(folder); err == nil || !strings.Contains(err.Error(), "not valid UTF-8") {
+			t.Errorf("Recognise(%q) = %q, %v, want an error that it is not valid UTF-8", folder, got, err)
+		}
 	}
 }
 
@@ -97,10 +152,8 @@ func TestDownloadStandsForItself(t *testing.T) {
 		fill func(t *testing.T, x string, w world)
 		from string // the folder of the call, below the download
 		want string // what it stands for, if not from
-		// noGit says that the download has no valid git directory. In a
-		// repository it is then a subfolder like any other, so it is only
-		// tried in a folder without git.
-		noGit bool
+		// foreign is what belongs to another account, below the download.
+		foreign string
 	}{
 		{name: "core.worktree names a repository", fill: func(t *testing.T, x string, w world) {
 			config(t, x, "[core]\n\tworktree = "+w.api+"\n")
@@ -217,7 +270,7 @@ func TestDownloadStandsForItself(t *testing.T) {
 			write(t, filepath.Join(x, "commondir"), "../..\n")
 			write(t, filepath.Join(x, "gitdir"), filepath.Join(src, ".git")+"\n")
 			write(t, filepath.Join(src, ".git"), "gitdir: ..\n")
-		}, noGit: true},
+		}},
 		{name: "the download itself as an entry and a git directory", from: "src", fill: func(t *testing.T, x string, _ world) {
 			src := mkdir(t, filepath.Join(x, "src"))
 			gitIn(t, x, "init", "-q", "--bare")
@@ -244,25 +297,90 @@ func TestDownloadStandsForItself(t *testing.T) {
 		}},
 		{name: ".git is a pipe", fill: func(t *testing.T, x string, _ world) {
 			fifo(t, filepath.Join(x, ".git"))
-		}, noGit: true},
+		}},
 		{name: ".git links to a file without an end", fill: func(t *testing.T, x string, _ world) {
 			// A regular file of size 0 that holds hundreds of gigabytes.
 			symlink(t, "/proc/self/pagemap", filepath.Join(x, ".git"))
-		}, noGit: true},
+		}},
 		{name: ".git links to itself", fill: func(t *testing.T, x string, _ world) {
 			symlink(t, ".git", filepath.Join(x, ".git"))
-		}, noGit: true},
-		{name: ".git file without sense", fill: func(t *testing.T, x string, _ world) {
-			write(t, filepath.Join(x, ".git"), "gitdir: \x00\n")
-		}, noGit: true},
+		}},
+		{name: ".git links to nothing", fill: func(t *testing.T, x string, _ world) {
+			symlink(t, "/nowhere/x", filepath.Join(x, ".git"))
+		}},
+		{name: ".git is an empty folder", from: "src", want: ".", fill: func(t *testing.T, x string, _ world) {
+			mkdir(t, filepath.Join(x, "src"))
+			mkdir(t, filepath.Join(x, ".git"))
+		}},
+		{name: ".git is an empty file", fill: func(t *testing.T, x string, _ world) {
+			write(t, filepath.Join(x, ".git"), "")
+		}},
+		{name: ".git file names nothing", from: "src", want: ".", fill: func(t *testing.T, x string, _ world) {
+			mkdir(t, filepath.Join(x, "src"))
+			write(t, filepath.Join(x, ".git"), "gitdir: /nowhere/x\n")
+		}},
 		{name: ".git file names the folder above", fill: func(t *testing.T, x string, _ world) {
 			write(t, filepath.Join(x, ".git"), "gitdir: ../..\n")
-		}, noGit: true},
+		}},
+		{name: ".git file with a NUL after the path", fill: func(t *testing.T, x string, _ world) {
+			gitIn(t, x, "init", "-q", "--bare", "meta")
+			write(t, filepath.Join(x, ".git"), "gitdir: meta\x00\n")
+		}},
+		{name: ".git file goes through a link and back", fill: func(t *testing.T, x string, _ world) {
+			gitIn(t, x, "init", "-q", "--bare", "a/meta")
+			mkdir(t, filepath.Join(x, "a", "b"))
+			symlink(t, "a/b", filepath.Join(x, "link"))
+			write(t, filepath.Join(x, ".git"), "gitdir: link/../meta\n")
+		}},
+		{name: ".git file above the limit", fill: func(t *testing.T, x string, _ world) {
+			gitIn(t, x, "init", "-q", "--bare", "meta")
+			write(t, filepath.Join(x, ".git"), "gitdir: meta"+strings.Repeat("\n", maxGitFile))
+		}},
+		{name: ".git that cannot be read", from: "src", want: ".", fill: func(t *testing.T, x string, _ world) {
+			config(t, x, "")
+			mkdir(t, filepath.Join(x, "src"))
+			if err := os.Chmod(filepath.Join(x, ".git"), 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(filepath.Join(x, ".git"), 0o700) })
+		}},
+		{name: "folder that cannot be entered", fill: func(t *testing.T, x string, _ world) {
+			if err := os.Chmod(x, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(x, 0o700) })
+		}},
+		{name: "HEAD links to a branch without a commit", fill: func(t *testing.T, x string, _ world) {
+			config(t, x, "")
+			symlink(t, "refs/heads/main", filepath.Join(x, ".git", "HEAD"))
+		}},
+		{name: "commondir in place of objects and refs", fill: func(t *testing.T, x string, w world) {
+			config(t, x, "")
+			write(t, filepath.Join(x, ".git", "commondir"), filepath.Join(w.api, ".git")+"\n")
+			for _, name := range []string{"objects", "refs"} {
+				if err := os.RemoveAll(filepath.Join(x, ".git", name)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}},
+		{name: "bare repository", from: "hooks", want: ".", fill: func(t *testing.T, x string, w world) {
+			gitIn(t, x, "init", "-q", "--bare")
+			mkdir(t, filepath.Join(x, "hooks"))
+			write(t, filepath.Join(x, "config"), "[core]\n\tbare = false\n\tworktree = "+w.api+"\n")
+		}},
+		{name: ".git of another account", foreign: ".git", from: "src", fill: func(t *testing.T, x string, _ world) {
+			config(t, x, "")
+			mkdir(t, filepath.Join(x, "src"))
+		}},
+		{name: ".git file of another account", foreign: ".git", fill: func(t *testing.T, x string, _ world) {
+			write(t, filepath.Join(x, ".git"), "gitdir: /nowhere/x\n")
+		}},
+		{name: "bare repository of another account", foreign: "HEAD", from: "hooks", fill: func(t *testing.T, x string, _ world) {
+			gitIn(t, x, "init", "-q", "--bare")
+			mkdir(t, filepath.Join(x, "hooks"))
+		}},
 	} {
 		for _, place := range []string{"in a repository", "in a folder without git"} {
-			if tc.noGit && place == "in a repository" {
-				continue
-			}
 			t.Run(tc.name+"/"+place, func(t *testing.T) {
 				w := world{shop: newShop(t)}
 				newRepo(t, w.api)
@@ -278,6 +396,9 @@ func TestDownloadStandsForItself(t *testing.T) {
 				x := mkdir(t, filepath.Join(w.above, "worktrees", "evil"))
 				before := rows(t, w.db)
 				tc.fill(t, x, w)
+				if tc.foreign != "" {
+					foreign(t, filepath.Join(x, tc.foreign))
+				}
 
 				from, want := filepath.Join(x, tc.from), filepath.Join(x, tc.want)
 				if tc.want == "" {
