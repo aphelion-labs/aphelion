@@ -1,12 +1,15 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"image/color"
 	"os"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
 // Window is the tmux side of aphelion's window, which the list calls when it
@@ -29,6 +32,14 @@ type Window interface {
 	// and the line of the pane with the focus in teal; nil draws without
 	// colour.
 	Colours(grey, teal color.Color) error
+	// Editors lists the window's Neovims.
+	Editors() ([]window.Editor, error)
+	// Unsaved asks the Neovim on sock for the names of its buffers with
+	// unsaved edits, and waits for its answer until ctx ends.
+	Unsaved(ctx context.Context, sock string) ([]string, error)
+	// Close ends every Neovim, those in answered and the others, and then
+	// the window, with the list in it.
+	Close(answered, others []window.Editor) error
 }
 
 // thirds: beside code, the list's pane is at most a third of the window's

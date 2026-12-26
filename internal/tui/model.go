@@ -139,6 +139,11 @@ type Model struct {
 	// note stands in place of the details until the next key (design.md
 	// of change 79, "Rules the drawings follow").
 	note string
+	// asking is the quit question while it is shown, in place of the
+	// details; closing: the user answered it with y (requirement "Quitting
+	// asks and closes everything").
+	asking  *question
+	closing bool
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when
@@ -170,10 +175,14 @@ func Run(sock, home string, win Window) error {
 	if err != nil {
 		return err
 	}
-	if m, ok := final.(Model); ok {
-		return m.err
+	m, _ = final.(Model)
+	if m.asking != nil {
+		m.asking.stop()
 	}
-	return nil
+	if m.closing {
+		return win.Close(m.asking.split())
+	}
+	return m.err
 }
 
 // Init starts following the hub and asks the terminal for its text colour
@@ -212,8 +221,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		m.note = ""
 		switch {
+		case m.asking != nil:
+			return m.answerKey(msg)
 		case key.Matches(msg, keys.quit):
-			return m, tea.Quit
+			return m.quitKey()
 		case key.Matches(msg, keys.help):
 			m.help = !m.help
 		case !m.hasList():
@@ -235,6 +246,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.state = state(msg)
 		m.setList(nil)
 		return m, m.next
+	case answerMsg:
+		if msg.q == m.asking && msg.err == nil {
+			m.asking.answers[msg.socket] = msg.files
+		}
 	case errMsg:
 		m.err = msg.err
 		return m, tea.Quit

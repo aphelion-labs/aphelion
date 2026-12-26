@@ -33,3 +33,19 @@ function Aphelion.keys(keys)
     end,
   })
 end
+
+-- unsaved returns, as a JSON list, the name of each buffer with edits that
+-- :qa would refuse to throw away, relative to the working folder or the
+-- home folder where it is below them. The list asks it before quitting
+-- (requirement "Quitting asks and closes everything").
+function Aphelion.unsaved()
+  local names = {}
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    local kind = vim.bo[b].buftype
+    if vim.bo[b].modified and (kind == "" or kind == "acwrite") then
+      local name = vim.api.nvim_buf_get_name(b)
+      table.insert(names, name == "" and "[No Name]" or vim.fn.fnamemodify(name, ":~:."))
+    end
+  end
+  return vim.fn.json_encode(names)
+end

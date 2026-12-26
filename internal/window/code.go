@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -123,7 +122,7 @@ func (s Server) startEditor(id, name, cwd string) (string, error) {
 		return "", fmt.Errorf("start a window for the code of %s: %w", name, err)
 	}
 	pane := strings.TrimSpace(string(out))
-	sock := filepath.Join(filepath.Dir(s.Socket), "nvim-"+strings.TrimPrefix(pane, "%")+".sock")
+	sock := s.editorSocket(pane)
 	// Pane numbers start again with a new tmux server, so a socket of this
 	// name is one that a Neovim of an earlier server left behind; Neovim
 	// would refuse to start on it.

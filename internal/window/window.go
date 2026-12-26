@@ -5,6 +5,7 @@
 package window
 
 import (
+	"errors"
 	"fmt"
 	"image/color"
 	"os"
@@ -35,7 +36,11 @@ func New(dir string) Server { return Server{Socket: filepath.Join(dir, socketNam
 // first checks for tmux and Neovim and the private folder dir, then attaches
 // to the window when it already runs, and otherwise starts the server with
 // list, a program and its arguments, in the window's first pane
-// (requirement "The window runs on a tmux server of aphelion's own").
+// (requirement "The window runs on a tmux server of aphelion's own"). When
+// the terminal closes, this process ends with it and the window keeps
+// running (requirement "Closing the terminal closes nothing"); when the
+// window ends, it removes the sockets (requirement "Nothing of the window
+// runs after quitting").
 func Open(dir string, list []string) error {
 	s := New(dir)
 	if err := s.CheckPrograms(); err != nil {
@@ -44,10 +49,16 @@ func Open(dir string, list []string) error {
 	if err := PrepareDir(dir); err != nil {
 		return err
 	}
+	var err error
 	if s.Command("has-session", "-t", sessionName).Run() == nil {
-		return onTerminal(s.Command("attach-session", "-t", sessionName))
+		err = onTerminal(s.Command("attach-session", "-t", sessionName))
+	} else {
+		err = onTerminal(s.Command(startArgs(list)...))
 	}
-	return onTerminal(s.Command(startArgs(list)...))
+	if s.Command("has-session", "-t", sessionName).Run() == nil {
+		return err
+	}
+	return errors.Join(err, s.removeSockets())
 }
 
 // Command is tmux with args on this server: `-S` names its socket, and TMUX

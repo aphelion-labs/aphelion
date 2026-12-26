@@ -138,6 +138,9 @@ func (m Model) screen() string {
 		lines = m.helpLines()
 	case m.hasList():
 		lines = m.listLines()
+	case m.asking != nil: // no list, so the question takes the body's place
+		lines = m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
+		lines = append(lines, m.questionLines(m.width, m.height-len(lines))...)
 	default:
 		lines = m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
 		for _, l := range bodies[m.state] {
@@ -337,6 +340,9 @@ func (m Model) listRow(i, nameW int) string {
 func (m Model) details(w, room int) []string {
 	if room <= 0 {
 		return nil
+	}
+	if m.asking != nil { // so does the quit question
+		return m.questionLines(w, room)
 	}
 	if m.note != "" { // a note stands in place of the details
 		return wrap(m.note, w, "", "")

@@ -35,7 +35,7 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 | Program | Feature the window uses | First version | Source |
 |---|---|---|---|
 | tmux | `-S socket-path` and `-f file` (`-f /dev/null`); Neovim's Lua also runs `tmux -S` | 1.0 or earlier | `CHANGES` "FROM 0.8 TO 0.9" describes `-S` with `-L`; `-f` is not named there, and `tmux.c` at tag 1.0 takes both |
-| tmux | `new-session -d`, `attach-session`, `has-session`, `kill-server`, `set-option -g`, `remain-on-exit off` | 1.0 or earlier | `CHANGES` "FROM 0.8 TO 0.9", dated entries |
+| tmux | `new-session -d`, `attach-session`, `has-session`, `kill-session` (quitting ends the session, and the server with it), `set-option -g`, `remain-on-exit off` | 1.0 or earlier | `CHANGES` "FROM 0.8 TO 0.9", dated entries |
 | tmux | `new-session -x -y` (the size of a session started without a client) | 1.5 | `CHANGES` "FROM 1.4 TO 1.5" |
 | tmux | A program given as several arguments runs without a shell (`new-session`, `new-window`) | 2.0 | `CHANGES` "FROM 1.9a TO 2.0" ("understand multiple arguments"); that no shell runs then is from `man tmux` 3.6, "shell-command" |
 | tmux | `new-window -e` (a variable for the started program) | 3.0 | `CHANGES` "FROM 2.9 TO 3.0" |
@@ -68,7 +68,7 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 | tmux | A window is sized to the terminal used last (`window-size latest`, the default) | **3.1** | `CHANGES` "FROM 3.0a TO 3.1"; at tag 3.0 the default is `smallest` (`options-table.c`) |
 | Neovim | `--listen {addr}` | 0.3.0 or earlier | `runtime/doc/starting.txt` at tag v0.3.0; older versions not checked |
 | Neovim | `--cmd {command}` | 0.3.0 or earlier | `runtime/doc/starting.txt` at tag v0.3.0 (from Vim); older versions not checked |
-| Neovim | `--server {addr}` with `--remote-expr {expr}` (the quit question) | **0.7.0** | Release notes v0.7.0, "remote: add basic --remote support"; `runtime/doc/remote.txt` at tag v0.7.0 is the first to document `--server` |
+| Neovim | `--server {addr}` with `--remote-expr {expr}` (the quit question) and `--remote-send {keys}` (`:qa!` for a Neovim that did not answer) | **0.7.0** | Release notes v0.7.0, "remote: add basic --remote support"; `runtime/doc/remote.txt` at tag v0.7.0 is the first to document `--server`, and documents `--remote-send` |
 | Neovim | `:lua {chunk}` given with `--cmd`, the chunk one Lua string on one line run with Lua 5.1's `loadstring` | 0.3.0 or earlier | `runtime/doc/if_lua.txt` at tag v0.3.0 (`:lua`); `runtime/doc/lua.txt` at tag v0.7.0: "The Lua 5.1 language is builtin and always available"; `loadstring` is in Lua 5.1's basic functions; older versions not checked |
 | Neovim | `vim.keymap.set` with `desc` | **0.7.0** | Release notes v0.7.0, "lua: add vim.keymap"; `runtime/doc/api.txt` at tag v0.7.0 names "desc" among the options of a mapping |
 | Neovim | `vim.api.nvim_create_autocmd` (`VimEnter`, `once`) | **0.7.0** | Release notes v0.7.0, "api: add api and lua autocmds"; `runtime/doc/api.txt` at tag v0.7.0 documents `once` |
@@ -76,7 +76,8 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 | Neovim | `vim.api.nvim_list_bufs`, `vim.api.nvim_buf_get_name` | 0.3.0 or earlier | `runtime/doc/api.txt` at tag v0.3.0; older versions not checked |
 | Neovim | `vim.fn.winnr('h')` and `vim.fn.winnr('l')` (is there a split to the left or right) | 0.4.0 | `runtime/doc/eval.txt` documents `{N}h` and `{N}l` at tag v0.4.0 and not at v0.3.0 |
 | Neovim | `vim.fn.system` with a list (runs `tmux` without a shell) | 0.3.0 or earlier | `runtime/doc/eval.txt` at tag v0.3.0: `{cmd}` "is treated exactly as in jobstart()"; older versions not checked |
-| Neovim | `vim.fn.json_encode` and `luaeval()` (the answer about unsaved files) | 0.3.0 or earlier | `runtime/doc/eval.txt` at tag v0.3.0; older versions not checked |
+| Neovim | `vim.fn.json_encode` and `luaeval()` (the answer about unsaved files), `execute()` (`:qa!` for a Neovim that answered) | 0.3.0 or earlier | `runtime/doc/eval.txt` at tag v0.3.0; older versions not checked |
+| Neovim | `vim.fn.fnamemodify` with `:~` and `:.` (the names of unsaved files) | 0.3.0 or earlier | `runtime/doc/cmdline.txt` at tag v0.3.0, "filename-modifiers"; older versions not checked |
 
 Features the window does not use, because they would raise the oldest versions: in tmux, `new-session -e` (3.2, "FROM 3.1c TO 3.2"), `terminal-features` (3.2, same section) and `pane-border-format` set for one pane (3.3, "FROM 3.2a TO 3.3"); in Neovim, `vim.cmd.<command>` (0.8.0, release notes "lua: Allow vim.cmd to be indexed") and `vim.system` (0.10.0, `news-0.10.txt`).
 

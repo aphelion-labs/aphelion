@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"image/color"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/hub"
 	"github.com/aphelion-labs/aphelion/internal/session"
+	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
 // shownCode is one call of ShowCode.
@@ -31,6 +33,26 @@ type fakeWindow struct {
 	shown   []shownCode
 	focused int             // calls of FocusCode
 	colours [][]color.Color // grey and teal of each call of Colours
+	editors []window.Editor
+	// unsaved is each Neovim's answer by socket; one without an answer is
+	// held in a prompt and answers only when the question closes.
+	unsaved map[string][]string
+	closed  [][]window.Editor // the Neovims that answered and the others, of a call of Close
+}
+
+func (f *fakeWindow) Editors() ([]window.Editor, error) { return f.editors, nil }
+
+func (f *fakeWindow) Unsaved(ctx context.Context, sock string) ([]string, error) {
+	if files, ok := f.unsaved[sock]; ok {
+		return files, nil
+	}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func (f *fakeWindow) Close(answered, others []window.Editor) error {
+	f.closed = append(f.closed, answered, others)
+	return nil
 }
 
 func (f *fakeWindow) Layout() (int, bool, bool, error) { return f.width, f.code, f.zoomed, nil }

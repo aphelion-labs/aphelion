@@ -1,8 +1,10 @@
 package window
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -21,6 +23,17 @@ const (
 // next-3.7) or 0.11.6 in the first line of `nvim --version` (NVIM v0.11.6).
 var versionRE = regexp.MustCompile(`\d+(\.\d+)+`)
 
+// nvimClient is nvim with args until ctx ends, run by aphelion itself
+// rather than as the user's editor: its log goes to os.DevNull, because
+// Neovim otherwise creates its log file even for --version (requirement
+// "The TUI writes only its sockets"; `:help $NVIM_LOG_FILE` at Neovim
+// 0.7.0).
+func nvimClient(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "nvim", args...)
+	cmd.Env = append(os.Environ(), "NVIM_LOG_FILE="+os.DevNull)
+	return cmd
+}
+
 // CheckPrograms checks that tmux and nvim are on PATH and at least MinTmux
 // and MinNvim, before anything starts. The error names every program that
 // is missing or older, with the version it needs (requirement "The window
@@ -33,7 +46,7 @@ func (s Server) CheckPrograms() error {
 		cmd        *exec.Cmd
 	}{
 		{"tmux", MinTmux, s.Command("-V")},
-		{"Neovim (nvim)", MinNvim, exec.Command("nvim", "--version")},
+		{"Neovim (nvim)", MinNvim, nvimClient(context.Background(), "--version")},
 	} {
 		if why := tooOld(p.cmd, p.need); why != "" {
 			missing = append(missing, fmt.Sprintf("  %s %s or newer: %s", p.name, p.need, why))
