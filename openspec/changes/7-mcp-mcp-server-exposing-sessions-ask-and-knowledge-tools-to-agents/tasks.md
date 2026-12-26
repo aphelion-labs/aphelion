@@ -4,12 +4,12 @@ Acceptance criteria (AC) are numbered in the order issue #7 lists them: AC1 the 
 
 ## 1. Owner decisions
 
-- [x] 1.1 Record the owner's answers of 2026-12-26 to D1 to D4, D6, D7, the permissions (P) and the go-sdk version (D9) in the spec deltas, design.md and draft ADRs 0046 to 0049; verify that `openspec validate 7-mcp-mcp-server-exposing-sessions-ask-and-knowledge-tools-to-agents --strict` passes
-- [ ] 1.2 Record the owner's answers to D5 (text written by others) and D10 (an organisation that forbids `--mcp-config`) in the same places, and their word on the folder of a call (D6: the server's own, not the session's `cwd`), and change tasks 4.2, 5.6 and 6.1 where an answer differs from the recommendation; verify that no "Open decision" is left in the change folder and draft ADRs 0046 to 0049 before those tasks start
+- [x] 1.1 Record the owner's answers of 2026-12-26 to D1 to D7, the permissions (P) and the go-sdk version (D9) in the spec deltas, design.md and draft ADRs 0046 to 0049; verify that `openspec validate 7-mcp-mcp-server-exposing-sessions-ask-and-knowledge-tools-to-agents --strict` passes and that no decision is left open in them
 
-## 2. Hub (hub delta)
+## 2. Hub (hub and knowledge deltas)
 
 - [ ] 2.1 Let `GET /sessions` take an optional `folder` and answer only the sessions whose `cwd` is in that folder's project, with 400 for a folder that cannot be used and without a session whose own folder cannot be used; verify a test for each scenario of "Clients can fetch the sessions of one project", and that the existing tests of "Clients can fetch every session" pass unchanged
+- [ ] 2.2 Add `written_by` with `agent`, `session` and `at` to each result and each hidden node of a search, from the provenance that is stored already (D5), and to the examples of `docs/knowledge.md`; verify the three scenarios of "A search result says who wrote it"
 
 ## 3. Server and its errors (D1, D8, D9)
 
@@ -32,24 +32,24 @@ Acceptance criteria (AC) are numbered in the order issue #7 lists them: AC1 the 
 - [ ] 5.3 `write`, `link`, `tag`, `supersede` and `retract`, each sending the calling session's agent and session, `source` `agent` and the server's folder (AC7), `link` without the label `replaces`; verify "A write records the calling session" by getting the written note from the hub, "Replacing is said with one tool" and the scenario "Closing a note"
 - [ ] 5.4 The descriptions, the fields and the server's instructions, word for word as in D3 (AC2); verify "Each description stands alone", "The knowledge tools describe labels and tags" and "The server's instructions say when to search and when to write", including the 4,096-character tests
 - [ ] 5.5 The 10,000 bytes of D4, as a named constant that cites draft ADR 0048, with `cut`, `start` and a long text in parts through `body_start` (AC5); verify every scenario of "Answers stay within 10,000 bytes", "An answer that was cut says how to get the rest" and "A long text comes in parts", and a test that every golden answer, every answer of a search for 50 results in a project of 200 notes, and an answer with a title of 20,000 bytes is valid JSON within the limit
-- [ ] 5.6 Escape the characters that a reader cannot see, as D5 is decided; verify the three scenarios of "Text written by others cannot hide or leave its field"
+- [ ] 5.6 Write the characters that a reader cannot see as JSON escapes, and keep the origin of every note in an answer, also in a cut one (D5); verify the scenarios of "Text in an answer is tidy" and "An answer says who wrote each note"
 - [ ] 5.7 A schema test and a golden answer under `testdata/mcp/` for each of the nine tools (AC3); verify that the tests fail when a schema, a description or an answer changes and pass with `-update`
 
-## 6. How agents get the tools (D1, P, D10; draft ADR 0046)
+## 6. How agents get the tools (D1, P; draft ADR 0046; agents delta)
 
-- [ ] 6.1 In the Claude Code start command of #10, add `--mcp-config` with the server `aphelion`, and `permissions` with the four allowed and the five asking tools to the JSON of `--settings`; verify the scenarios of "Sessions that aphelion starts get the tools", "Reading runs without asking and writing asks the user" and "A rule that denies a tool wins". Whichever of #10 and this change merges second does it, and changes the words of #10 that allow nothing but the hooks: if #10 is merged first, with a `tui` delta here that modifies "The adapter says how its agent starts" and "The user's agent settings stay as they are", and with the constant's comment in `internal/adapter/claudecode/start.go`
-- [ ] 6.2 Write `docs/agent-tools.md`: what each tool does; the one line that registers the server for Claude Code and for opencode; the permission lines of P for both, which the user adds and aphelion never writes; that in an agent aphelion started, the writing tools ask even after "don't ask again"; that after `/cd` the tools stay with the first folder; what Claude Code says when an organisation forbids `--mcp-config` (D10); and what the errors mean. Point to it from `docs/knowledge.md`; update `docs/product/overview.md` and `README.md` for what works; verify the scenario "The documented lines", and that `aphelion mcp` runs as written against a hub in a temporary folder
+- [ ] 6.1 With #10 merged and this branch rebased onto it, compare the two requirements in the `agents` delta with the living spec and take over what changed there. Then let `StartCommand` in `internal/adapter/claudecode/start.go` also return `--mcp-config` with the server `aphelion`, and add `permissions` with the nine allowed tools to the JSON of `--settings`; correct the words that allow nothing but the hooks, in the comment of `program` there and under "Which agent" in `docs/tui.md`; verify the scenarios of the `agents` delta, "Sessions that aphelion starts get the tools", "The tools run without a question in sessions that aphelion starts" and "A rule that denies a tool wins"
+- [ ] 6.2 Write `docs/agent-tools.md`: what each tool does; the one line that registers the server for Claude Code and for opencode; the permission lines of P for Claude Code, which the user adds and aphelion never writes; that in agents aphelion starts the tools also write without a question, and that a `deny` or `ask` rule of the user's own wins; that notes are written by others and an order in one can be obeyed (D5); that after `/cd` the tools stay with the first folder; and what the errors mean. Point to it from `docs/knowledge.md`; update `docs/product/overview.md` and `README.md` for what works; verify the scenario "The documented lines", and that `aphelion mcp` runs as written against a hub in a temporary folder
 - [ ] 6.3 File the plugin with the companion skill in aphelion-skills as a later step (D1 option 2), with the note that its tools have longer names and need permission lines of their own; verify the issue there links to this change
 
 ## 7. Integration
 
 - [ ] 7.1 Build the binary in a test, start it with the go-sdk `CommandTransport`, list all nine tools and call each one against a hub in a temporary folder (AC9); verify the test passes under `go test -race ./...` and is reported in CI's coverage
-- [ ] 7.2 Run `make check`; verify it passes, including golangci-lint's `mnd` with every named constant citing a requirement, an ADR or an open decision
+- [ ] 7.2 Run `make check`; verify it passes, including golangci-lint's `mnd` with every named constant citing a requirement or an ADR
 
 ## Workflow follow-up
 
 - The owner checks with a real agent before the merge, in a throwaway folder:
-  - the reading tools run without a question and `write` asks, in `auto` and in `default`, and a `deny` rule of their own for `mcp__aphelion__search` removes the tool;
+  - all nine tools run without a question in an agent that aphelion started, and a `deny` rule of their own for `mcp__aphelion__write` stops that tool;
   - after `/clear`, a note carries the new session's id;
   - a `.mcp.json` in the folder that names another server `aphelion` does not replace aphelion's;
   - the agent searches and writes as D3 intends, and the size of the tools in `/context`.
