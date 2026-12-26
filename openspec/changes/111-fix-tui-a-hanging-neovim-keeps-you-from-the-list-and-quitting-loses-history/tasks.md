@@ -20,7 +20,7 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Run `make check` and `openspec validate 111-fix-tui-a-hanging-neovim-keeps-you-from-the-list-and-quitting-loses-history --strict`. Verify: both exit 0.
+- [x] 4.1 Run `make check` and `openspec validate 111-fix-tui-a-hanging-neovim-keeps-you-from-the-list-and-quitting-loses-history --strict`. Verify: both exit 0.
 
 ## Workflow follow-up
 
