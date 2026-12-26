@@ -127,13 +127,17 @@ Beside it, a plain table `words` holds every different word of a repository's no
 
 The write transaction fills the index and `words`, and so do `link` and `tag` when they add a name or a tag. PoC 03 used triggers, but SQL cannot build the hidden column.
 
+**Names of another repository's things.** A note can be about a thing of another repository of its project. Its name is in the note's hidden column, but its words go only into the `words` of the thing's own repository, so that they count exactly while both are in one project. `join` and `leave` index the notes again, in their own transaction, whose *about* links cross between the repository that moves and another one: the names come out of the index when it leaves and are back when it returns. Without this, a note was still found by the name of a thing that no answer showed any more, and the answer named words of it (review of #87, 2026-12-26). `internal/project` does not know the knowledge base, so the hub gives `join` and `leave` the function to call.
+
+**Any text.** A NUL ends an FTS5 expression, also inside quotes, so a phrase holds a space in its place; to the tokenizer both only separate words. On 2026-12-26 every control and format character, all punctuation and white space, a fifth of the marks and the noncharacters, 1,870 characters in all, were tried inside, before and after a word and alone, in every field and query: only NUL made a call fail.
+
 **How a query runs,** for each phrasing:
 
 1. Split at white space, trim punctuation, drop repeated words. Drop common words; for this comparison an ending with an apostrophe is cut off (`what's`, `doesn't`).
 2. For each word, take the first step that finds something in the project:
    - *whole*: the word as a quoted FTS5 phrase, or its camel-case parts as a phrase, or its pairs of characters as a phrase.
    - *beginning*: the words in `words` that begin with it. In a name of several parts only the last part may be unfinished (`clean_resp`).
-   - *slip*: the words in `words` that are one insertion, omission, substitution or swap of neighbours away (Damerau 1964).
+   - *slip*: the words in `words` that are one insertion, omission, substitution or swap of neighbours away (Damerau 1964), also between two forms of a word, see below.
    - *parts*: its parts take its place as words of the query, each looked up by the steps above.
    The words found by a looser step are looked up as whole words, so everything ends in one FTS5 query.
 3. All words joined with AND give the nodes that hold all of them, all words joined with OR the rest. Both are ordered by `bm25()` with the default weight of 1 for every column, then by id.
@@ -141,7 +145,21 @@ The write transaction fills the index and `words`, and so do `link` and `tag` wh
 
 **Several phrasings** are merged by a node's best place in any of the lists, then its next best, and so on. The usual formula (reciprocal rank fusion) needs a constant, k = 60, and did no better in the experiment.
 
-**Similar nodes on a write** use the query of the new node's title, body, tags and names, with any word counting, nodes with all its words first. Each word is looked up whole only, by the first step: the beginning, the slip and the parts are not used here. Those steps run for every word that no other node holds, so for a long note they read the words of the project again and again; a note of 1,000 words in a project of 104,000 different words took far too long to write (task 4.6, 2026-12-26). They also find wrong words, such as `events` for `even` and `post` for `host`, which make unrelated nodes look similar. A word of the new node that no other node holds therefore matches nothing. Similar names and similar tags still use every step: a name is short, and a typo in it is what they are for.
+**Similar nodes on a write** use the query of the new node's title, body, tags and names, with any word counting, nodes with all its words first. Each word is looked up whole only, by the first step: the beginning, the slip and the parts are not used here. Those steps run for every word that no other node holds, so for a long note they read the words of the project again and again; a note of 1,000 words in a project of 104,000 different words took far too long to write (task 4.6, 2026-12-26). They also find wrong words, such as `events` for `even` and `post` for `host`, which make unrelated nodes look similar. A word of the new node that no other node holds therefore matches nothing. Similar names and similar tags still use every step: a name is short, and a typo in it is what they are for. Of many new names or tags, only as many are looked for as the answer can list, the first ones (D11).
+
+**A slip in another form of a word.** A note says `sessions`, and `sesion` found nothing, although it finds `session`. So the forms of a word count too: a word of a note also without its plural, *-ing* or *-ed* ending, spelled as English does it (`queries` → `query`, `stopped` → `stop`, `migrated` → `migrate`), and the typed word without a plural *s*. A form is used only where the project does not hold the word itself, which finds its forms anyway, so that no answer that a slip gave before changes.
+
+Which endings may go was measured on 2026-12-26 with random slips in 1,500 words that have all three forms, and with words of the dictionary that have nothing to do with the 738 words of the experiment's notes:
+
+| | slips found between two forms | wrong word for an unrelated word of 5, 6, 7, 8 letters |
+|---|---|---|
+| words as they stand only | 26% | 14%, 5%, 2%, 1% |
+| the note's word without its ending | 47% | 16%, 6%, 2%, 1% |
+| and the typed word without a plural *s* (**chosen**) | 52% | 24%, 8%, 3%, 1% |
+| and the typed word without *-ing* and *-ed* too | 62% | 29%, 18%, 10%, 3% |
+| both words as SQLite's stemmer cuts them | 83% | 29%, 18%, 10%, 5% |
+
+A typed word that loses more is too short to tell what was meant: `greed` would find `are`, `boring` `bot`, and `soundness` `found`. The word typed most often, without an ending, now finds every form (99 to 100%). The stemmer finds the most, but it cuts far more than the three endings. The experiment gives the same results, in the same order and with the same words, before and after. A slip in a project of 104,000 different words takes 24 ms instead of 14, because longer words are read too.
 
 **One slip and short words.** The rule is derived, not chosen: in a word of two characters one slip is half of the word, so what is left does not say which word was meant. From three characters on, more of the word is right than wrong. As a check, unrelated dictionary words were compared with the 772 different words of the experiment's notes. Of those with two letters 96% were one slip away from some word, with three 78%, four 41%, five 16%, six 5%. So a slip on a word of three or four letters is often a different word, and that is why the answer always names it. Elasticsearch's default, `AUTO`, also allows no slip below three characters.
 
@@ -168,7 +186,7 @@ Supersede sets the old node's `valid_to` to the new node's `valid_from`, or to t
 
 ### D7. API
 
-JSON over the existing socket in the hub's style: plain HTTP, the standard library, no new listener (ADR 0017). Every call takes `folder`. Calls that store something also take `agent`, `session` and `source`. Requests have no size limit, because only the user's own account can connect. The hub answers names and text as they are stored; whoever prints them cleans them first, as the command and the TUI do (draft ADR 0029).
+JSON over the existing socket in the hub's style: plain HTTP, the standard library, no new listener (ADR 0017). Every call takes `folder`. Calls that store something also take `agent`, `session` and `source`. A request may have 10 MB, 10,485,760 bytes, the limit that the owner chose for hook bodies (issue #45, 2026-12-24): only the user's own account can connect, but an agent in a downloaded folder runs as that account too. The hub sets it for all its calls, also `/projects/`. The hub answers names and text as they are stored; whoever prints them cleans them first, as the command and the TUI do (draft ADR 0029).
 
 | Call | Takes | Answers |
 |---|---|---|
@@ -210,7 +228,7 @@ A search from `shop-web`, `GET /kb/search?q=sesion endpoint&q=login route`, wher
 
 `missing` refers to the phrasing in which the result has its best place. When there are more results, the answer also holds `next_start`.
 
-The statuses are 400 for invalid input, 404 for a node that does not exist or is in another project, 409 for a conflict with what is stored, and 503 when the database cannot be used, with the message of `internal/hubdb/off.go`. That message names every feature that needs the database, so it now starts with knowledge (one line, wrapped here):
+The statuses are 400 for invalid input, 404 for a node that does not exist or is in another project, 409 for a conflict with what is stored, 413 for a request over the limit, and 503 when the database cannot be used, with the message of `internal/hubdb/off.go`. That message names every feature that needs the database, so it now starts with knowledge (one line, wrapped here):
 
 ```
 KNOWLEDGE AND PROJECTS ARE OFF. The database /home/ana/.local/share/aphelion/hub.db was written
@@ -240,16 +258,16 @@ Agents in these folders now share their notes.
 | `words` | `repository_id`, `word` (primary key together) |
 | `nodes_fts` | FTS5 over `title`, `body`, `tags`, `hidden`, by the row of the node |
 
-`repository_id` refers to `repositories.id`; that table (`id`, `folder`, `project`, `name`) comes from the first migration and does not change. A node's repository is shown by the name it has now. Things are unique by repository, `is_file` and name. The one connection (#98, D1) keeps ids and things free of races. PoC 03's `edges.weight`, `vectors` and `keys_trgm` are not taken over: nothing here reads the first two, and names are matched by the search itself.
+`repository_id` refers to `repositories.id`; that table (`id`, `folder`, `project`, `name`) comes from the first migration and does not change. A node's repository is shown by the name it has now. Things are unique by repository, `is_file` and name. The one connection that writes (#98, D1; D11) keeps ids and things free of races. PoC 03's `edges.weight`, `vectors` and `keys_trgm` are not taken over: nothing here reads the first two, and names are matched by the search itself.
 
 ### D9. Package layout
 
 | Package | Change |
 |---|---|
-| `internal/hubdb` | the second migration, and the message of D7 |
-| `internal/project` | `Recognise` also returns the folder where its search stopped; the project and the row of a folder; branch and commit (D10) |
+| `internal/hubdb` | the second migration, the message of D7, and connections that only read (D11) |
+| `internal/project` | `Recognise` also returns the folder where its search stopped; the project and the row of a folder; branch and commit (D10); `join` and `leave` say which repository moved (D5) |
 | `internal/kb` | new: labels, names, tags, the operations, search, the `/kb/` handlers; imports no adapter (ADR 0013) |
-| `internal/hub` | mounts the new handlers beside `/sessions`, `/tickets` and `/projects/` |
+| `internal/hub` | mounts the new handlers beside `/sessions`, `/tickets` and `/projects/`, and limits the size of a request (D7) |
 | `cmd/aphelion` | the new line of `aphelion project join`; the daemon starts without `HOME` (D7) |
 
 ### D10. What a downloaded folder can reach (draft ADRs 0029 and 0034)
@@ -271,6 +289,30 @@ What this rests on, and what stays:
 - The limits that draft ADR 0029 accepts hold here too. A download without a `.git` of its own, inside a repository of the user, is a part of that repository, and whoever works in another repository by way of a link is in that one.
 - Once the user puts a downloaded repository into a project, its agents read and close notes there like any other. `leave` takes it out again; what it closed stays closed, on the record.
 - Ids are numbered over all projects, so a gap shows that others wrote something, and nothing about what.
+- The boundary protects against what a folder contains and against what an agent asks the hub. It cannot stop an agent that may run any command as the user: that agent could also read the database file, or run `aphelion project join` itself.
+
+### D11. No call holds up the others (draft ADR 0028)
+
+The first version did everything on the hub's one connection, and looked for similar names inside the transaction of a write: a full search for each new name, among words that grew with each of them. A write about 3,000 files took 14 s, and every other call waited for it, in every project (review of #87, 2026-12-26). An agent in a downloaded folder could have stopped the knowledge of all projects with one request.
+
+- **Reading has connections of its own** (`hubdb.DB.Read`). In WAL mode readers and the one writer do not wait for each other. They are opened with `mode=ro`, so that they cannot write, except for the temporary tables that fold words. Their number is not limited, which is the default of `database/sql`: a limit would be a new number, and would let slow reads hold up the others again.
+- **A write runs in three parts.** It finds its folder and its files on the disk. Then it finds the nodes it links to and what is similar, in a transaction that reads. Only then it stores, in the transaction of the writing connection, where the folder's project, the links and the things are looked up again, because they may have changed.
+- **Looking first** has three more advantages over looking afterwards: a write that is refused is refused without waiting, a failure while looking stores nothing, and a new note is never compared with itself, which alone took 17 s for 180 KB of Chinese text. The price is that two writes at the same moment do not name each other.
+- **The work grows in step with the size of a call.** Similar names and tags are looked for as often as the answer can list them, 5 times by default. Similar nodes are found with one query for each word, whose `bm25()` is added up, instead of one query that compares every note with every word. The words of all new things are folded in one go. A long list of `OR` is written in halves, because FTS5's parser copies the list for each one in a row. A file is recognised from the top of its path down. A large text is folded in a temporary table of its own, because the hash table of an FTS5 table never shrinks and is walked for each small text after it: one large name would have slowed down every later search on its connection.
+- **A caller that leaves** ends the context of its call, which SQLite checks every 1,000 steps and the loops over files at each file. The server notices that a client left only after it has read the whole body, so the calls read it to the end.
+
+Measured with a write about new files in a project of its own, while another project is searched and written to again and again (Ryzen 9 7900X, without the race detector):
+
+| Files | | Write alone | With the others | Longest search elsewhere | Longest write elsewhere |
+|---|---|---|---|---|---|
+| 1,000 | before | 2.2 s | 1.9 s | 1.9 s | 1.9 s |
+| | after | 0.11 s | 0.12 s | 2 ms | 0.08 s |
+| 3,000 | before | 14.2 s | 13.7 s | 13.7 s | 13.7 s |
+| | after | 0.32 s | 0.44 s | 2 ms | 0.23 s |
+| 10,000 | before | 142 s | 144 s | 144 s | 144 s |
+| | after | 1.0 s | 1.1 s | 2 ms | 0.72 s |
+
+Writes still wait for each other, and so do `join` and `leave`: about 0.07 ms for each file that a write names. The most names that a request of 10 MB can hold, 1,054,000 short ones, held up other writes for 67 s, and a search for 2 ms. If that is too long, a write would have to be split or a request limited to a number of names, which is a decision for the owner.
 
 ## Room for later tickets
 
@@ -290,6 +332,8 @@ The owner can overrule any of these.
 | Tags are stored in small letters with a hyphen for a space | `#Payments` and `#payments` would otherwise be two, and a shown tag ends at a space |
 | The hub fills in branch and commit itself | it already knows the folder; agents would type them wrong or leave them out |
 | It reads them and starts no git | see D10; the cost is that both stay empty with a separate git directory and with the `reftable` format |
+| A write looks for what is similar before it stores anything, and looks up only as many new names and tags as its answer can list | then it holds up no other call, and its work grows in step with its size; see D11 (review of #87, 2026-12-26) |
+| A slip counts between the forms of a word, and the typed word loses only a plural *s* | measured; see D5 (review of #87, 2026-12-26) |
 | Similar nodes on a write look each word up whole only; similar names and tags use every step | the looser steps made the write of a long note in a large project take far too long, and matched wrong words such as `events` for `even`; see D5 (task 4.6, 2026-12-26) |
 
 ## Designed away or postponed
@@ -310,7 +354,9 @@ The owner can overrule any of these.
 | Number | Source |
 |---|---|
 | 10 results, 5 similar nodes | owner, issue #3, 2026-12-25 |
-| no slip in a word of two characters, no looser step for one | derived in D5 |
+| no slip in a word of two characters, no looser step for one, and neither where an ending leaves as little | derived in D5 |
+| at most 10 MB, 10,485,760 bytes, for a request | owner, for hook bodies, issue #45, 2026-12-24 and 2026-12-25; taken over for the same reason |
+| 1,024 bytes, from which a text is folded in a temporary table of its own | the first size of the hash table of FTS5, `fts5_hash.c` (D11) |
 | 40 or 64 hexadecimal digits of a commit | git's object names, SHA-1 and SHA-256 (gitrepository-layout, `extensions.objectFormat`) |
 | at most 1 MiB of a file in a git directory | draft ADR 0029 |
 | pairs of characters | the smallest piece that still holds an order; the experiment used it |
@@ -322,6 +368,8 @@ The owner can overrule any of these.
 - [A folder is deleted and another repository is made in the same place] → with the row of the old one it takes over the notes, which then have to be retracted. `docs/projects.md` says to run `leave` before moving or deleting a repository.
 - [BM25 counts how rare a word is over all projects of the hub] → it changes only the order within a group, never what is found or returned from another project. An agent could tell from the order of its own notes that a word is common elsewhere, and nothing more.
 - [Finding a slip reads every word of the project] → a comparison of short strings, only for a word that is in no node; measured in task 4.1, no limit is planned.
+- [One word that repeats a part very often, such as `ab/ab/ab/…`, looked up in a note that repeats it as often, takes the square of its length inside a single step of SQLite, which does not end when the caller leaves: 60 KB take 2 to 4 s] → it holds up no other call (D11). A longest phrase would end it, but that is a new number, which the owner would have to choose.
+- [Two writes at the same moment do not name each other as similar] → they look before they store. Nothing is merged on the strength of that list, and the next write or search shows both.
 - [The index is larger than the notes] → text only; reported in task 3.2.
 - [English endings and common words help English only] → other languages work by whole words, beginnings, slips and parts; tried with French, German, Spanish, Russian, Hindi, Arabic, Korean, Thai, Chinese and Japanese.
 

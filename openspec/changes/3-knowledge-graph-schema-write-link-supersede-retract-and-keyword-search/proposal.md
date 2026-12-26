@@ -28,7 +28,7 @@ The owner decided all questions of the first version on 2026-12-25, and the last
 
 ### Modified Capabilities
 
-None. What the hub itself needs, the database and projects, is in #98.
+- `hub`: reading its database never waits for writing, and a request has a largest size. The rest of what the hub needs, the database and projects, is in #98.
 
 ## Impact
 
@@ -36,6 +36,6 @@ None. What the hub itself needs, the database and projects, is in #98.
 - Dependencies: none beyond those of #98. The index uses FTS5, which `modernc.org/sqlite` contains.
 - Programs: none. Branch and commit are read from the files of the repository, and no git is started.
 - Docs: a new `docs/knowledge.md` that explains labels and `#` tags with an example, and the API; `docs/daemon.md` and `docs/projects.md` for what the database holds and the message; `docs/product/overview.md` and `README.md` for what works.
-- Decision records: draft ADRs 0030 and 0034. Both amend ADR 0006.
+- Decision records: draft ADRs 0030 and 0034. Both amend ADR 0006. Draft ADR 0028 changes: reads have connections of their own.
 - Other tickets: #4 adds search by meaning on the user's own machine right after this. #7 adds the agent tools and limits the size of an answer.
 - Out of scope: search by meaning, walking along links, weights of links, GitHub import, hook delivery into sessions, the harness that compares ways to search, an `aphelion kb` command, sharing knowledge between machines (#55).

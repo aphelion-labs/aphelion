@@ -143,10 +143,9 @@ func TestStepsForEachWord(t *testing.T) {
 	})
 }
 
-// Requirement "Each word is looked up in steps", scenarios "Typo in the
-// singular of a plural", "Typo in a plural" and "Typo in another form": a
-// slip counts between the forms of a word. Which form was typed decides how
-// much it may lose, so that no other word is found.
+// Requirement "A slip counts between the forms of a word", every scenario.
+// The typed word loses less than the word of a note, so that no other word
+// is found.
 func TestSlipBetweenForms(t *testing.T) {
 	t.Parallel()
 	found := func(typed, title, as string) stepCase {

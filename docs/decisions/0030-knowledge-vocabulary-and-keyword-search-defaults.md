@@ -60,6 +60,7 @@ Labels 3, word search 4 and search by meaning 2 (owner, issue #3, 2026-12-25).
 
 - Each word is looked up as a whole word (without capital letters, accents and English endings), then as the beginning of a word, then one slip away, then by its parts. The first step that finds it counts, and the answer names every step but the first. Words in no note are named.
 - A slip is one letter too many, missing, wrong, or swapped with its neighbour. Digits are never changed. A word of two characters gets no slip, because one slip is half of it; a single character is looked up as it is.
+- A slip also counts between two forms of a word: a word of a note counts without its plural, *-ing* or *-ed* ending too, and the typed word without a plural *s*. So `sesion` finds `sessions`, and `sesions` finds `session`. The typed word loses no other ending, because the rest is too often another word: with *-ing* and *-ed* gone too, an unrelated word of six letters found a wrong one in 18% of cases instead of 8% (5% before; design.md of change 3, D5, 2026-12-26).
 - The parts of names, paths, and pairs of characters in scripts without spaces are kept in a hidden column of the index.
 - Notes with all the words come first. If there are none, the answer says that it holds only partial matches. Without an asked-for number it stops after the notes with all the words.
 - Several phrasings in one call are merged by the best place in any list. No constant is needed.
@@ -67,7 +68,7 @@ Labels 3, word search 4 and search by meaning 2 (owner, issue #3, 2026-12-25).
 - 65 common English words are left out of a query.
 - An empty or partial answer says what to try next, and what a filter left out.
 - 10 results and 5 similar notes unless the call asks for another number. The hub has no maximum; the size of an answer is limited by the agent's tool (#7).
-- The similar notes of a write share whole words with it: there each word is looked up whole only, without the beginning, the slip and the parts. Those steps run for every word that no other note holds, so the write of a note of 1,000 words in a project of 104,000 different words took far too long, and they matched wrong words, such as `events` for `even` and `post` for `host` (issue #3, task 4.6, 2026-12-26). Similar names and similar tags use every step.
+- The similar notes of a write share whole words with it: there each word is looked up whole only, without the beginning, the slip and the parts. Those steps run for every word that no other note holds, so the write of a note of 1,000 words in a project of 104,000 different words took far too long, and they matched wrong words, such as `events` for `even` and `post` for `host` (issue #3, task 4.6, 2026-12-26). Similar names and similar tags use every step, for as many new names and tags as the answer can list, the first ones: each look reads the words of the project, and one call can name thousands of files (review of #87, 2026-12-26).
 
 ### Search by meaning (built in #4)
 
@@ -87,7 +88,7 @@ Labels 3, word search 4 and search by meaning 2 (owner, issue #3, 2026-12-25).
 
 ### Confirmation
 
-- Tests cover a typo, a swap, a beginning, a partial file name, a part of an identifier, an accent, Japanese and Chinese, a number that is close to another, short words, several phrasings, and an empty and a partial answer.
+- Tests cover a typo, a swap, a typo in the plural, *-ing* and *-ed* form of a word and words that only look like such a form, a beginning, a partial file name, a part of an identifier, an accent, Japanese and Chinese, a number that is close to another, short words, several phrasings, and an empty and a partial answer.
 - A test runs the experiment's 43 questions and fails below its result, 38 with a right note among the first 3.
 - A test sends every FTS5 operator character and gets no error.
 - A test checks that labels are shown without `#` and tags with it, and that each tag names the agent that added it.

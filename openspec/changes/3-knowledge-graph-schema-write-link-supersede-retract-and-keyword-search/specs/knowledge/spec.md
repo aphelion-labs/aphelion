@@ -347,7 +347,7 @@ The hub SHALL store every name that is not a file path exactly as it was given. 
 
 ### Requirement: New things come with similar names
 
-For each thing that a call creates, the answer SHALL list existing things of the project whose names look alike, each with its repository: those that a search for the new name, or for the last part of a new file path, finds with all its words. It SHALL list at most as many as similar nodes (requirement "A write reports similar nodes and never merges"), and look for the names of at most as many new things, the first ones that the call names, so that a call about very many files does not take ever longer. Nothing SHALL be merged.
+For each thing that a call creates, the answer SHALL list existing things of the project whose names look alike, each with its repository: those that a search for the new name, or for the last part of a new file path, finds with all its words. It SHALL list at most as many as similar nodes (requirement "A write reports similar nodes and never merges"). Nothing SHALL be merged.
 
 #### Scenario: Short path for a known file
 
@@ -363,11 +363,6 @@ For each thing that a call creates, the answer SHALL list existing things of the
 
 - **WHEN** `shop-api` has the thing `JIRA-123` and an agent in `shop-web` writes a note about `JIRA-123`
 - **THEN** the write creates a thing for `shop-web` and lists the one of `shop-api` with its id
-
-#### Scenario: More new things than the answer lists
-
-- **WHEN** a write that asks for 2 similar nodes is about four new names, and only the third looks like a thing of the project
-- **THEN** all four things are created and the answer lists no similar name; with 3 similar nodes it lists that thing
 
 ### Requirement: Tags are free and record who added them
 
@@ -385,7 +380,7 @@ A write SHALL accept any number of tags, and `tag` SHALL add tags to a decision 
 
 ### Requirement: New tags come with similar tags
 
-When a call uses a tag that no other node of the project has, the answer SHALL list the tags of the project that look alike, each with the number of nodes that have it, the most used first (owner decision, issue #3, 2026-12-25). Tags look alike when they share a word apart from its ending, when one is the beginning of the other, or when they are one slip apart. It SHALL list at most as many as similar nodes, and look for at most as many new tags, the first ones. Nothing SHALL be merged.
+When a call uses a tag that no other node of the project has, the answer SHALL list the tags of the project that look alike, each with the number of nodes that have it, the most used first (owner decision, issue #3, 2026-12-25). Tags look alike when they share a word apart from its ending, when one is the beginning of the other, or when they are one slip apart. It SHALL list at most as many as similar nodes. Nothing SHALL be merged.
 
 #### Scenario: Similar tag in use
 
@@ -455,7 +450,7 @@ A write SHALL store its node, its tags, every thing it creates, every link, and 
 
 ### Requirement: A write reports similar nodes and never merges
 
-Every write SHALL answer with the active decisions and notes of the project that share words with the new one's title, body, tags and names, ranked like search results, each with the shared words and any links between the two. These are the ones that were stored when the write came; two writes at the same moment need not name each other. There SHALL be at most 5 unless the call asks for another number (owner decision, issue #3, 2026-12-25). A write SHALL never merge, change or delete another node because it is similar (ADR 0006).
+Every write SHALL answer with the active decisions and notes of the project that share words with the new one's title, body, tags and names, ranked like search results, each with the shared words and any links between the two. There SHALL be at most 5 unless the call asks for another number (owner decision, issue #3, 2026-12-25). A write SHALL never merge, change or delete another node because it is similar (ADR 0006).
 
 #### Scenario: Likely duplicate shown
 
@@ -477,6 +472,20 @@ Every write SHALL answer with the active decisions and notes of the project that
 
 - **WHEN** a write asks for 2 similar nodes and 4 nodes share words with it
 - **THEN** the answer lists the 2 best
+
+### Requirement: What is similar is looked for before anything is stored
+
+The similar nodes, names and tags in an answer SHALL be those that were stored when the call came; two calls at the same moment need not name each other. Of the new things and the new tags of a call, the hub SHALL look for as many of each as the answer can list, the first ones, so that a call about very many files does not take ever longer.
+
+#### Scenario: Two writes at the same moment
+
+- **WHEN** a write waits for another one that stores a note with the same words
+- **THEN** both are stored, and the waiting one need not list the other's note as similar
+
+#### Scenario: More new things than the answer lists
+
+- **WHEN** a write that asks for 2 similar nodes is about four new names, and only the third looks like a thing of the project
+- **THEN** all four things are created and the answer lists no similar name; with 3 similar nodes it lists that thing
 
 ### Requirement: Link adds a link between two nodes
 
@@ -618,8 +627,6 @@ Search SHALL look up each word of the query by itself and SHALL take the first s
 3. *slip*: a word one typing slip away, with one letter too many, missing, wrong, or swapped with its neighbour;
 4. *parts*: the parts of a name, each looked up as a word of its own.
 
-A *slip* SHALL also count between two forms of a word: a word of a node also counts without its English plural, *-ing* or *-ed* ending, and the word of the query without a plural *s*. The word of the query SHALL NOT lose another ending, because what is left is too often one slip away from a different word.
-
 #### Scenario: English ending
 
 - **WHEN** a note says "the lease expires after 30 minutes" and a client searches for `leases expired`
@@ -640,6 +647,20 @@ A *slip* SHALL also count between two forms of a word: a word of a node also cou
 - **WHEN** a note says "the upload needs a presigned link" and a client searches for `presinged`
 - **THEN** the note is a result found by a *slip*
 
+#### Scenario: Accent
+
+- **WHEN** one note says "café", another "cafe", and a client searches for `cafe` and then for `café`
+- **THEN** both searches return both notes, found *whole*
+
+#### Scenario: Exact word wins
+
+- **WHEN** one note holds `lease` and another `leave`, and a client searches for `lease`
+- **THEN** the note with `leave` is not a result
+
+### Requirement: A slip counts between the forms of a word
+
+A *slip* SHALL also count between two forms of a word: a word of a node also counts without its English plural, *-ing* or *-ed* ending, and the word of the query without a plural *s*. The word of the query SHALL NOT lose another ending, because what is left is too often one slip away from a different word.
+
 #### Scenario: Typo in the singular of a plural
 
 - **WHEN** a note says "sessions expire at night", no node holds `session`, and a client searches for `sesion`
@@ -659,16 +680,6 @@ A *slip* SHALL also count between two forms of a word: a word of a node also cou
 
 - **WHEN** a note holds the word `agree`, another `bot`, and a client searches for `greed` and for `boring`
 - **THEN** neither search has a result, and both words are listed with *none*
-
-#### Scenario: Accent
-
-- **WHEN** one note says "café", another "cafe", and a client searches for `cafe` and then for `café`
-- **THEN** both searches return both notes, found *whole*
-
-#### Scenario: Exact word wins
-
-- **WHEN** one note holds `lease` and another `leave`, and a client searches for `lease`
-- **THEN** the note with `leave` is not a result
 
 ### Requirement: The answer says how each word was found
 

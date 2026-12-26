@@ -4,6 +4,8 @@ The knowledge base is the shared memory of a [project](projects.md): decisions a
 
 Every repository of a project shares the project's knowledge, and nothing outside the project sees it. A repository, or a folder without git, that has joined no project is a project of its own, so the knowledge base works in any folder with nothing set up. It needs no language model, no download and no network.
 
+The boundary between projects protects against what a folder contains and against what an agent asks the hub. It cannot stop an agent that is allowed to run any command as you, because that agent could also read the database file or run `aphelion project join` itself.
+
 Agents reach it through the hub's calls ([The calls](#the-calls)). Agent tools that make these calls come later.
 
 ## Labels and tags
@@ -41,7 +43,7 @@ The labels of links:
 
 A label that is not on the list is refused with 400. A word of your own goes into the tags. A label joins the list only when aphelion learns to do something with it.
 
-**Tags** are free. They are stored in small letters, without a leading `#` and with a hyphen for a space, so `#Payments`, `payments` and `#payments` are one tag; every answer shows them with `#`. Each tag records who added it and when, so a tag that a second agent adds later carries that agent's name (`POST /kb/tag`). When a call uses a tag that no other node of the project has, the answer lists the project's tags that look alike, with how many nodes have each, so that the agent can use the existing one: `#payment` lists `#payments`.
+**Tags** are free. They are stored in small letters, without a leading `#` and with a hyphen for a space, so `#Payments`, `payments` and `#payments` are one tag; every answer shows them with `#`. Each tag records who added it and when, so a tag that a second agent adds later carries that agent's name (`POST /kb/tag`). When a call uses a tag that no other node of the project has, the answer lists the project's tags that look alike, with how many nodes have each, so that the agent can use the existing one: `#payment` lists `#payments`. Of many new tags, only the first 5 are looked for, or as many as the call asks for with `similar`.
 
 ## Files and other names
 
@@ -50,7 +52,7 @@ A write names what a node is about in two lists, so that the hub never has to gu
 - `files` are file paths. A relative path starts at the call's folder. A file in a repository of the project is named by its path in that repository, such as `src/payments/stripe.ts`, so the main folder, a subfolder and every worktree give one name, and two agents writing about one file meet on one thing. A file outside every repository of the project, such as `/etc/nginx/nginx.conf`, is named by its full path.
 - `about` holds any other names, such as `Stripe`, `JIRA-123`, `GET /users` or `Ana`. They are taken as they are.
 
-Each thing belongs to a repository: `issue 7` means something else in each repository. A name that two repositories use, such as `JIRA-123`, is therefore one thing in each; a write lists the other one among its similar names, and a search finds the notes of both. A name, path, tag or folder that is not valid UTF-8 or holds the character U+FFFD is refused with 400, because it could stand for another one.
+Each thing belongs to a repository: `issue 7` means something else in each repository. A name that two repositories use, such as `JIRA-123`, is therefore one thing in each; a write lists the other one among its similar names, and a search finds the notes of both. Of many new names, only the first 5 are looked for, or as many as the call asks for with `similar`. A name, path, tag or folder that is not valid UTF-8 or holds the character U+FFFD is refused with 400, because it could stand for another one.
 
 ## Nothing is deleted
 
@@ -71,7 +73,7 @@ A search takes one or more phrasings of a question, one `q` each, and finds the 
 2. Each word is looked up in steps, and the first step that finds it in a note of the project counts:
    - **whole**: the word itself, also with another English ending (`payment` finds `payments`), without accents, and in any case.
    - **beginning**: the words that begin with it, so `chec` finds `checkout`. In a name of several parts only the last part may be unfinished, as in `clean_resp`.
-   - **slip**: the words that are one typing slip away, a letter too many, too few, wrong or swapped with its neighbour, so `paymnts` finds `payments`.
+   - **slip**: the words that are one typing slip away, a letter too many, too few, wrong or swapped with its neighbour, so `paymnts` finds `payments`. A slip in one form of a word finds the others: `paymnt` finds `payments`, `deplyo` finds `deploying` and `deployed`, and `paymnts` finds `payment`. Only a plural `s` is taken off the typed word, because without `-ing` or `-ed` it would often be a slip away from a different word.
    - **parts**: a name that no note holds whole is split into its parts, such as `getUserById` into `get`, `User`, `By` and `Id`, and each part is looked up as a word of its own.
 3. Notes that hold all the words come first, then notes that hold some, each group in the order of SQLite's `bm25()`, which ranks rare words and short notes higher.
 
@@ -81,7 +83,7 @@ Every answer says how each word was found (`words`), and each result which words
 
 Without `count`, an answer holds up to 10 results, and stops after the notes that hold all the words if there are any; `next_start` and `next` say how many more there are and how to get them. With `count`, it holds that many, with no maximum.
 
-When an agent writes a node, the answer lists up to 5 active decisions and notes of the project that share words with it (`similar.nodes`), each with the words they share and the links between the two, so that the agent sees a likely duplicate. Here a word counts only whole: the looser steps would read every word of the project for each word of a long note, and would find wrong words, such as `events` for `even`. Nothing is ever merged.
+When an agent writes a node, the answer lists up to 5 active decisions and notes of the project that share words with it (`similar.nodes`), each with the words they share and the links between the two, so that the agent sees a likely duplicate. Here a word counts only whole: the looser steps would read every word of the project for each word of a long note, and would find wrong words, such as `events` for `even`. The list holds what was there when the write came, so two writes at the same moment do not name each other. Nothing is ever merged.
 
 ## The calls
 
@@ -100,7 +102,9 @@ The hub serves these calls on its socket, `$XDG_RUNTIME_DIR/aphelion/hub.sock` (
 
 Every call takes `folder`, the absolute path of the folder it is made for: it works inside that folder's project. The calls that store something also take `agent`, the agent's name, `session`, its session, and `source`, one of `agent`, `hook` and `import`; only `import` may leave out `session`. The `GET` calls take their parameters in the URL. Ids are a short prefix for the label and a number, such as `dec-1`, `note-4` and `thing-2`.
 
-The hub fills in the rest of the provenance itself: the machine, the repository, and the branch and commit of the folder's own git directory, which it reads without running git. Everything that a call stores carries them. The hub answers names and text as they are stored; a program that prints them should clean them of terminal control characters first.
+The hub fills in the rest of the provenance itself: the machine, the repository, and the branch and commit of the folder's own git directory, which it reads without running git. Everything that a call stores carries them. A title and a body may hold any character, such as the output of a program. The hub answers names and text as they are stored; a program that prints them should clean them of terminal control characters first.
+
+A request may have up to 10 MB (10,485,760 bytes). Reading never waits for writing: a search answers while a large write goes on, and finds what was written before the search began. Writes wait for each other. A call whose client closes the connection stops, and stores nothing unless it had stored everything already.
 
 The examples run one after the other, from two repositories that have joined the project `shop` ([projects.md](projects.md)): `shop-api` and `shop-web`. The first answer is shown in full. The others leave out `provenance` and the four times, which every node, link, tag and retraction carries.
 
@@ -395,6 +399,7 @@ A refused call stores nothing and answers `{"error": "..."}` with a status:
 | 400 | invalid input, such as a body that is not JSON, a missing title, folder, agent or session, a label that is not on the list, or a name that is not valid UTF-8 |
 | 404 | a node that does not exist, or is in another project |
 | 409 | a conflict with what is stored, such as a link that exists already or a node that is closed already |
+| 413 | a request of more than 10 MB |
 | 503 | the daemon cannot use its database; the error is its message ([daemon.md](daemon.md#the-database)), which says that knowledge is off and what to do, followed by `Nothing was read or saved. Tell your user.` |
 
 For example, 400:

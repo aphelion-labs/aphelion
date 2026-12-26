@@ -363,7 +363,7 @@ type ending struct {
 var pluralS = ending{end: "s"}
 
 // endings are those that a word of a note may lose (D5; draft ADR 0030;
-// requirement "Each word is looked up in steps").
+// requirement "A slip counts between the forms of a word").
 var endings = []ending{
 	pluralS,
 	{end: "ies", instead: "y"},

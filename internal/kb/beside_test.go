@@ -71,9 +71,10 @@ func TestReadingDuringAWrite(t *testing.T) {
 	}
 }
 
-// Requirement "Reading never waits for writing": what a write looks up for
-// its answer is done before it waits for its turn to store, so it names what
-// was there when it came and holds up no other write with it. The things and
+// Requirement "What is similar is looked for before anything is stored",
+// scenario "Two writes at the same moment": what a write looks up for its
+// answer is done before it waits for its turn to store, so it names what was
+// there when it came and holds up no other write with it. The things and
 // links it stores are right all the same.
 func TestLookupsBeforeTheTurnToWrite(t *testing.T) {
 	t.Parallel()
@@ -124,10 +125,10 @@ func TestLookupsBeforeTheTurnToWrite(t *testing.T) {
 	}
 }
 
-// Requirement "New things come with similar names", scenario "More new
-// things than the answer lists", and the same for tags: as many new names are
-// looked for as the answer can list, so the work does not grow with the
-// square of a call.
+// Requirement "What is similar is looked for before anything is stored",
+// scenario "More new things than the answer lists", and the same for tags: as
+// many new names are looked for as the answer can list, so the work does not
+// grow with the square of a call.
 func TestLooksForAsManyAsItLists(t *testing.T) {
 	t.Parallel()
 	for similar, want := range map[int]int{2: 0, 3: 1} {

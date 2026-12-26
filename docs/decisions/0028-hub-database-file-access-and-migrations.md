@@ -57,19 +57,21 @@ Location 1, access 1, migrations 1 and unusable database 2 (owner, issue #3, 202
 - Migrations are numbered SQL files embedded with `embed`. At open, each missing one is applied in order in its own transaction, and `user_version` is set to it.
 - The data in a file that cannot be used is never changed, and the file is never moved or deleted. The message says in plain words what is off, names the file and the reason, and says what to do. On a call it also says that nothing was read or saved and asks the agent to tell its user. What needs the database stays off until the daemon starts again: with #98 the project commands, with #3 also the knowledge base.
 - The daemon checks the file with `PRAGMA quick_check` when it opens it, and also turns off what needs it when SQLite reports damage later.
-- One connection serves every read and write, with foreign keys and the WAL journal on. Only the hub opens the file, so no other process holds a lock, and there is no busy timeout and no read pool size to choose. A pool can follow a measurement.
+- One connection does every write, with foreign keys and the WAL journal on, so that writes need no locks of their own. Calls that only read have connections of their own, which cannot write: in WAL mode readers and the one writer do not wait for each other, and a read sees everything that was written before it began. They are opened when a call needs one, so there is no pool size to choose. Only the hub opens the file, so no other process holds a lock, and there is no busy timeout to choose. (Changed on 2026-12-26. One connection served everything at first, until a measurement: a write about 3,000 files held up every other call for 14 s, #87.)
+- A write does nothing in its transaction but store what belongs together. Reading the disk and looking up what its answer needs come before it.
 - `modernc.org/sqlite` and the `modernc.org/libc` version it requires are updated together; `make check` fails when they differ.
 
 ### Consequences
 
 - Good, because there is nothing to configure, and nobody else on the machine can read the data.
 - Good, because a later feature adds its tables as the next migration, with no dependency.
-- Good, because one connection makes every write race-free without locks of its own.
+- Good, because one connection for writes makes them race-free without locks of their own, and no write holds up a read.
 - Good, because a broken file costs the user what is stored in it and not the list of sessions.
 - Bad, because the binary grows by about 6 MB (ADR 0018).
 - Bad, because somebody who runs the daemon in the background learns of a broken file only when a call needs the database.
 - Bad, because the check at the start reads the whole file.
-- Bad, because one connection serialises reads behind writes. At one machine's load this is not measurable yet.
+- Bad, because a write still waits for the write before it. The largest one that a request can hold, 10 MB of short names, takes about a minute (design.md of change 3, D11).
+- Bad, because the number of reads at the same time has no limit, and each takes memory for its connection.
 
 ### Confirmation
 
@@ -77,6 +79,7 @@ Location 1, access 1, migrations 1 and unusable database 2 (owner, issue #3, 202
 - Tests migrate from an empty database and from each earlier version, and leave the version unchanged after a failed migration.
 - Tests start the daemon with a damaged file, a text file and a newer database, and check the message, the answer 503, the sessions, and that the data in the file is unchanged.
 - A test checks that a daemon without `XDG_RUNTIME_DIR` creates no database.
+- Tests hold a write open and check that every read answers, that a read sees each write before it and none after, that the reading connections cannot write, and that closing and damage found by a read work.
 - `make check` compares the libc version with the one `modernc.org/sqlite` requires.
 
 ## Pros and cons of the options

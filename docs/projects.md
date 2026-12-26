@@ -101,7 +101,7 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/an
 {"project": "shop", "left": true, "repositories": [{"name": "shop-web", "folder": "/home/ana/code/shop-web"}]}
 ```
 
-An error changes nothing and answers `{"error": "..."}`: 400 for invalid input, such as a body that is not JSON, a folder that is not an absolute path or does not exist, a path or name that is not valid UTF-8 or holds the character U+FFFD, or a project that is not a name; 409 for a name that is taken, with the uses of `as`; and 503 while the daemon cannot use its database, with its message. For example, 400:
+An error changes nothing and answers `{"error": "..."}`: 400 for invalid input, such as a body that is not JSON, a folder that is not an absolute path or does not exist, a path or name that is not valid UTF-8 or holds the character U+FFFD, or a project that is not a name; 409 for a name that is taken, with the uses of `as`; 413 for a request of more than 10 MB; and 503 while the daemon cannot use its database, with its message. For example, 400:
 
 ```sh
 curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-api", "project": "../shop-web"}' http://hub/projects/join
