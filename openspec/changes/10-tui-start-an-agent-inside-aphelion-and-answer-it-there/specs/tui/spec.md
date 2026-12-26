@@ -428,7 +428,7 @@ After `y` on the quit question, every agent of the window SHALL be asked at once
 
 ### Requirement: Keys
 
-`j` and the down arrow SHALL select the next session, `k` and the up arrow the previous one, `enter` SHALL open the selected session's code, `ctrl-l` SHALL move to the code, `alt-s` SHALL show the list over the whole window and back, `?` SHALL show and hide the key help, and `q` and `ctrl+c` SHALL quit; the requirements below say how, and what `a`, `alt-g` and `alt-n` do. Owner decision, issue #9, 2026-12-25: the list answers to no other key; issue #79 adds `enter`, `ctrl-l` and `alt-s` (ADR 0022), issue #111 `alt-w`, and issue #10 `a`, `alt-g` and `alt-n`.
+`j` and the down arrow SHALL select the next session, `k` and the up arrow the previous one, `enter` SHALL open the selected session's code, `ctrl-l` SHALL move to the code, `alt-s` SHALL show the list full screen and back, `?` SHALL show and hide the key help, and `q` and `ctrl+c` SHALL quit; the requirements below say how. Owner decision, #9, 2026-12-25: the list answers to no other key; #79 adds `enter`, `ctrl-l` and `alt-s` (ADR 0022), #111 `alt-w`, and #10 `a`, `alt-g` and `alt-n`.
 
 #### Scenario: Other keys do nothing
 
