@@ -49,6 +49,10 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0048](0048-agent-tool-answers-have-a-measured-size-budget-and-keep-others-text-as-data.md) | Agent tool answers stay under a measured size budget, are cut whole and say so, and keep text written by others as data | proposed |
 | [0049](0049-agent-tools-know-their-session-from-the-agent-process-and-show-only-their-project.md) | Agent tools know their session, agent and folder from the agent's process, never from the model, and show only their project's sessions | proposed |
 | [0050](0050-quiet-text-is-a-grey-of-the-256-colour-palette.md) | Quiet text is a grey of the 256-colour palette, chosen by the terminal's background and sent as that palette colour | proposed |
+| [0051](0051-the-window-takes-its-colours-from-moonfly-and-github-light.md) | The window takes its colours from established schemes: Moonfly on dark terminals, GitHub Light on light ones (amends 0020 and 0050) | proposed |
+| [0052](0052-the-window-needs-a-nerd-font.md) | The window needs a Nerd Font, as it needs tmux and Neovim | proposed |
+| [0053](0053-the-windows-look-surfaces-icons-and-one-meaning-per-colour.md) | The window's look: a surface for each part, an icon beside each state, and one meaning for each colour (amends 0020 and 0024) | proposed |
+| [0054](0054-the-key-line-names-only-keys-that-do-something-there.md) | The key line keeps one short text for every width, tells keys from words, and names only keys that do something there (amends 0024 and 0037) | proposed |
 
 ## Process
 
