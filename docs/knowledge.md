@@ -65,7 +65,7 @@ Any agent may close a node, and the record says who did. Closing a node answers 
 
 Every node and link has two times: when it was true (`valid_from` and `valid_to`) and when the hub learned and unlearned it (`recorded_at` and `expired_at`). Times are UTC RFC 3339 to the second, and `""` is an open end. A write may set `valid_from`, for something that has been true for a while; the hub's clock sets the rest. A search shows what is valid now, or what was valid at a time you name, or everything.
 
-A replacement can also start later: a write may set `valid_from` in the future, for a rule that changes next month. When such a node replaces an old one, the old one becomes `superseded` at once, but its `valid_to` is the start of the new one, so it stays in force until then (draft ADR 0045). Nothing has to run on that day: each search reads the stored times when it runs. A node has one planned replacement at a time. If that replacement is retracted or replaced before it starts, the old node is `active` again, with an empty `valid_to` and `expired_at`; the `replaces` link and the retraction stay on the record. A node that is replaced before it starts never holds at all. So of two future decisions where the second replaces the first, the first never holds; to have both in turn, write the second once the first has started.
+A replacement can also start later: a write may set `valid_from` in the future, for a rule that changes next month. When such a node replaces an old one, the old one becomes `superseded` at once, but its `valid_to` is the start of the new one, so it stays in force until then (draft ADR 0045). Nothing has to run on that day: each search reads the stored times when it runs. A node has one planned replacement at a time. If that replacement is retracted before it starts, the old node is `active` again, with an empty `valid_to` and `expired_at`; the `replaces` link and the retraction stay on the record. A node that has not started cannot itself be replaced: to change a plan, retract the planned node, and then replace the old one by another. To have two future decisions in turn, write the second once the first has started. So of a decision and its replacements a search returns exactly one at every moment, unless somebody retracted the one that held.
 
 ## How a search finds words
 
@@ -96,7 +96,7 @@ The hub serves these calls on its socket, `$XDG_RUNTIME_DIR/aphelion/hub.sock` (
 | `POST /kb/write` | `label` (else `note`), `title`, `body`, `tags`, `files`, `about`, `links` (each `label`, else `related to`, and `to`, an id), `valid_from`, `similar` (how many similar nodes; else 5) | the node; its links, each with whether its thing is new; the nodes it closed; similar nodes, names and tags |
 | `POST /kb/link` | `from`, `label` (else `related to`), and one of `to` (an id), `file` and `name` (only for `about`) | the link; the node it closed, for `replaces`; similar names, for a new thing |
 | `POST /kb/tag` | `node`, `tags` | every tag of the node with who added it; similar tags, for new ones |
-| `POST /kb/supersede` | `old`, `new` | the closed node, the `replaces` link, the nodes that depend on it, and the nodes it reopened |
+| `POST /kb/supersede` | `old`, `new` | the closed node, the `replaces` link, and the nodes that depend on it |
 | `POST /kb/retract` | `node` | the closed node, the retraction, the nodes that depend on it, and the nodes it reopened |
 | `GET /kb/node` | one of `id`, `file` and `name` | the node with every field, who added each tag, how it was closed, and a replacement that has not started |
 | `GET /kb/neighbors` | as `/kb/node`, and `label` | every link at the node, each with the node at its other end |
@@ -385,9 +385,9 @@ When the new decision starts later, as Adyen would on 1 March if `dec-7` had `"v
 
   `dec-1 "Card payments go through Stripe Checkout" is replaced by dec-7 "Card payments go through Adyen" on 2027-03-01. Until then dec-1 holds, so do not build dec-7 early. If what you make is still used on or after 2027-03-01, make it right for dec-7 as well, and tell your user about the change.`
 
-  A title in it stands between quotes, with every quote, backslash, line break and invisible character written as an escape such as `\"` or `\n`, so a title cannot end the line. The time is the date alone when it is midnight UTC.
+  A title in it stands between quotes, with every quote, backslash, line break and character that a reader cannot see written as an escape such as `\"`, `\n` or `\u200b`, so a title can neither end the line nor hide text in it. Letters of any language and emoji stay as they are; a selector or joiner inside an emoji stands beside it as its escape, such as `\ufe0f`. The time is the date alone when it is midnight UTC.
 
-After the start, and for a replacement whose `valid_from` was already past, none of the three is there. While the old decision waits for its replacement it is `superseded`, so it cannot be superseded again: the 409 names the planned replacement and when it starts, and says to supersede or retract that one instead. A node that is not `active` cannot replace another one either.
+After the start, and for a replacement whose `valid_from` was already past, none of the three is there. While the old decision waits for its replacement it is `superseded`, so it can be neither superseded again nor retracted: the 409 names the planned replacement and when it starts, and says to retract that one first. The planned replacement cannot be superseded before it starts: the 409 says to retract it, which leaves the old decision in force, and then to replace the old decision. A node that is not `active` cannot replace another one either.
 
 ### Retract
 
@@ -409,7 +409,7 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/an
 }
 ```
 
-A node that is retracted or superseded before its `valid_from` never held, so each node it was to replace is `active` again, and the answer lists them under `reopened`. Closing a node after its start changes no other node: a wrong replacement is then fixed by a new decision.
+A node that is retracted before its `valid_from` never held, so each node it was to replace is `active` again, and the answer lists them under `reopened`. Retracting a node after its start changes no other node: a wrong replacement is then fixed by a new decision.
 
 ### Errors
 
@@ -419,7 +419,7 @@ A refused call stores nothing and answers `{"error": "..."}` with a status:
 |---|---|
 | 400 | invalid input, such as a body that is not JSON, a missing title, folder, agent or session, a label that is not on the list, or a name that is not valid UTF-8 |
 | 404 | a node that does not exist, or is in another project |
-| 409 | a conflict with what is stored, such as a link that exists already, a node that is closed already, a closed node as the replacement, or a second replacement while one has not started |
+| 409 | a conflict with what is stored, such as a link that exists already, a node that is closed already, a closed node as the replacement, a second replacement while one has not started, or the replacement of a node that has not started |
 | 413 | a request of more than 10 MB |
 | 503 | the daemon cannot use its database; the error is its message ([daemon.md](daemon.md#the-database)), which says that knowledge is off and what to do, followed by `Nothing was read or saved. Tell your user.` |
 

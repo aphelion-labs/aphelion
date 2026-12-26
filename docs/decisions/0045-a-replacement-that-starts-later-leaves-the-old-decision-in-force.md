@@ -35,9 +35,15 @@ How an agent learns of the coming change:
 4. Data on the result and one statement at the top of the answer, written by the hub from that data.
 5. Also a reminder while the agent edits a file that the decision is about.
 
+What happens when a planned decision B, which is to replace A, is itself to be replaced by C before it starts:
+
+1. The call is refused. The agent retracts B, which leaves A in force, and then replaces A by C.
+2. The call is accepted and A is in force again. When C is retracted later, B is a plan again and closes A again.
+3. The call is accepted and C takes over what B was to replace.
+
 ## Decision outcome
 
-What a search returns: 3. How an agent learns: 4 (owner, issue #106, 2026-12-26).
+What a search returns: 3. How an agent learns: 4 (owner, issue #106, 2026-12-26). When a plan is to be replaced: 1 (proposed on 2026-12-26 after the review of pull request #120).
 
 - Until the new decision starts, a search returns the old one, and from that moment the new one. This follows from the stored times at the moment of the search.
 - The coming change is data on the result: what replaces it (id, title, label, repository) and from when.
@@ -45,19 +51,26 @@ What a search returns: 3. How an agent learns: 4 (owner, issue #106, 2026-12-26)
 - No reminder while an agent edits. It is not built now.
 - Without a planned replacement an answer looks as it did before.
 
-How it is built is in the change folder of issue #106, design.md: a replacement that is retracted or replaced before its start leaves the old decision in force, a decision has at most one planned replacement at a time, and titles in the statement are quoted so that they cannot end it.
+- A decision that has not started cannot be replaced. The call is refused with 409, and the error says what to do: retract the plan, which leaves the old decision in force, and then replace that one. A decision has at most one planned replacement at a time, which is changed the same way.
+
+**Why a plan is retracted and not replaced.** The first version of pull request #120 accepted the call and put A in force again (option 2 without closing A again). Its review found that A and B could then both be in force with no call to tie them together again, and a generated test found that A and C both hold as soon as C starts. Closing A again when C is retracted repairs the first case and not the second, and makes one call change two other decisions, forwards and backwards along a chain. With option 1 such states cannot arise: a plan ends in two ways, it starts or it is retracted, and only a retract puts another decision in force again. An agent has to know one sentence, and the refusal tells it that sentence when it matters. The price is one more call for a change of plan; between the two calls the old decision is in force, as it was before them.
+
+How it is built is in the change folder of issue #106, design.md, D3 and D4 for this rule. Titles in the statement are quoted, with every character escaped that could end the statement or that a reader cannot see.
 
 ### Consequences
 
 - Good, because the answer is right at every moment without a job on the day of the change.
 - Good, because an agent that meets either decision learns what to build now and what to prepare for.
+- Good, because of a decision and its replacements exactly one is in force at every moment, unless somebody retracted the one that was, and what is announced happens unless somebody retracts the plan.
+- Bad, because a change of plan takes two calls.
 - Bad, because the old decision is `superseded` while it is still in force, so the calls that look only at `active` nodes (similar nodes, contradictions, retract, a second supersede) treat it as closed until the start.
 - Bad, because a title stays text that an agent wrote: quoted, it cannot end the statement, but it can still say anything inside its quotes.
 
 ### Confirmation
 
 - Tests with the hub's clock before, at and after the start show the old decision, then the new one, in the current view and as of a time.
-- Tests show the data and the statement in search results, hidden nodes and `get`, none after the start, none for a replacement that was retracted or replaced before its start, and a title with a quote and a line break escaped in the statement.
+- Tests show the data and the statement in search results, hidden nodes and `get`, none after the start, none for a replacement that was retracted before its start, and a title with a quote, a line break and invisible characters escaped in the statement.
+- A generated test runs random sequences of writes, supersedes, *replaces* links, retracts and passing days, and checks after every step that exactly one decision is in force, that what is announced is what happens, and that no call fails or leaves something that no call can change.
 
 ## Pros and cons of the options
 
@@ -82,6 +95,22 @@ How it is built is in the change folder of issue #106, design.md: a replacement 
 
 - Good, because it reaches the agent at the moment it builds.
 - Bad, because it needs hooks that read the edits, and the experiment did not test it.
+
+### A plan that is to be replaced: refused
+
+- Good, because the rule is one sentence and one condition in the code, and no state follows from it that has to be repaired.
+- Bad, because a change of plan takes two calls.
+
+### A plan that is to be replaced: the old decision in force again
+
+- Good, because one call changes the plan.
+- Bad, because nothing ties C to A: both are in force when C starts, unless the agent also replaces A by C.
+- Bad, because a retract of C has to bring back B and close A again, along chains of any length.
+
+### A plan that is to be replaced: C takes over
+
+- Good, because one call changes the plan and exactly one decision stays in force.
+- Bad, because the hub would store that C replaces A, which no agent said, with a provenance that it has to make up.
 
 ## More information
 
