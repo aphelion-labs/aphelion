@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -128,7 +129,8 @@ func join(ctx context.Context, db *sql.DB, folder, project, as string) (Joined, 
 // leave makes the repository of folder a project of its own again: the
 // project is named by its folder's full path and the repository by its
 // folder's name (requirements "A repository can leave its project" and "A
-// repository is a project of its own until it joins one").
+// repository is a project of its own until it joins one"). Others that
+// joined the project of that name keep each other's company (ADR 0029).
 func leave(ctx context.Context, db *sql.DB, folder string) (Left, error) {
 	r, err := repo(folder)
 	if err != nil {
@@ -142,21 +144,54 @@ func leave(ctx context.Context, db *sql.DB, folder string) (Left, error) {
 	defer func() { _ = tx.Rollback() }()
 	var project string
 	err = tx.QueryRowContext(ctx, "SELECT project FROM repositories WHERE folder = ?", r).Scan(&project)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && project == r) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return own, nil // a project of its own already; nothing to change
 	}
 	if err != nil {
 		return Left{}, err
 	}
+	stay, err := list(ctx, tx, project)
+	if err != nil {
+		return Left{}, err
+	}
+	stay = slices.DeleteFunc(stay, func(s Repository) bool { return s.Folder == r })
+	if project == r && len(stay) == 0 {
+		return own, nil // alone already; nothing to change
+	}
 	if _, err := tx.ExecContext(ctx, "UPDATE repositories SET project = ?, name = ? WHERE folder = ?",
 		own.Project, own.Repositories[0].Name, r); err != nil {
 		return Left{}, err
 	}
-	repos, err := list(ctx, tx, project)
-	if err != nil {
+	if err := vacate(ctx, tx, r); err != nil {
 		return Left{}, err
 	}
-	return Left{Project: project, Left: true, Repositories: repos}, tx.Commit()
+	if len(stay) > 0 { // vacate may have renamed their project
+		if err := tx.QueryRowContext(ctx, "SELECT project FROM repositories WHERE folder = ?", stay[0].Folder).Scan(&project); err != nil {
+			return Left{}, err
+		}
+	}
+	return Left{Project: project, Left: true, Repositories: stay}, tx.Commit()
+}
+
+// vacate leaves the project that is named by folder to the repository of
+// that folder. The others in it stay together, and their project takes the
+// folder of one of them as its name, which is vacated first. That ends,
+// because the repository that leaves has its own project already, so no
+// folder comes up twice.
+func vacate(ctx context.Context, tx *sql.Tx, folder string) error {
+	var next string
+	err := tx.QueryRowContext(ctx, "SELECT folder FROM repositories WHERE project = ? AND folder != ? ORDER BY folder", folder, folder).Scan(&next)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := vacate(ctx, tx, next); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE repositories SET project = ? WHERE project = ? AND folder != ?", next, folder, folder)
+	return err
 }
 
 // list returns the repositories of project sorted by name, then folder.

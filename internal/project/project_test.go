@@ -223,6 +223,82 @@ func TestLeave(t *testing.T) {
 	}
 }
 
+// After leave a repository is alone in its project, also when others joined
+// the project that is named by its folder. Those stay together, under the
+// folder of one of them (requirements "A repository can leave its project"
+// and "A repository is a project of its own until it joins one"; ADR 0029).
+func TestLeaveIsAlone(t *testing.T) {
+	// own makes each folder known to the hub as a project of its own.
+	own := func(t *testing.T, s shop, folders ...string) {
+		for _, f := range folders {
+			s.join(t, f, "shop", "")
+			s.leave(t, f)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, s shop, app string)
+		want  func(s shop, app string) (Left, []string)
+	}{
+		{
+			name: "others joined it",
+			setup: func(t *testing.T, s shop, app string) {
+				own(t, s, s.web)
+				s.join(t, s.api, s.web, "")
+				s.join(t, app, s.web, "")
+			},
+			want: func(s shop, app string) (Left, []string) {
+				return Left{Project: app, Left: true, Repositories: []Repository{{"app", app}, {"shop-api", s.api}}},
+					[]string{app + " " + app + " app", s.api + " " + app + " shop-api", s.web + " " + s.web + " shop-web"}
+			},
+		},
+		{
+			name: "others joined it before it moved to another project",
+			setup: func(t *testing.T, s shop, app string) {
+				own(t, s, s.web)
+				s.join(t, s.api, s.web, "")
+				s.join(t, s.web, "shop", "")
+				s.join(t, app, "shop", "")
+			},
+			want: func(s shop, app string) (Left, []string) {
+				return Left{Project: "shop", Left: true, Repositories: []Repository{{"app", app}}},
+					[]string{app + " shop app", s.api + " " + s.api + " shop-api", s.web + " " + s.web + " shop-web"}
+			},
+		},
+		{
+			// shop-web and app share the project named by shop-api's folder,
+			// and shop-api is in the one named by shop-web's.
+			name: "the projects are named by each other's folders",
+			setup: func(t *testing.T, s shop, app string) {
+				own(t, s, s.web, s.api)
+				s.join(t, app, s.api, "")
+				s.join(t, s.api, s.web, "")
+				s.join(t, s.web, app, "")
+			},
+			want: func(s shop, app string) (Left, []string) {
+				return Left{Project: app, Left: true, Repositories: []Repository{{"app", app}}},
+					[]string{app + " " + app + " app", s.api + " " + s.api + " shop-api", s.web + " " + s.web + " shop-web"}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newShop(t)
+			app := mkdir(t, filepath.Join(s.root, "app"))
+			tc.setup(t, s, app)
+			want, wantRows := tc.want(s, app)
+			if got := s.leave(t, s.web); !reflect.DeepEqual(got, want) {
+				t.Errorf("leave %+v, want %+v", got, want)
+			}
+			if got := rows(t, s.db); !reflect.DeepEqual(got, wantRows) {
+				t.Errorf("rows %q, want %q", got, wantRows)
+			}
+			if again := s.leave(t, s.web); again.Left || len(again.Repositories) != 1 {
+				t.Errorf("leave again %+v, want a project of its own", again)
+			}
+		})
+	}
+}
+
 // Invalid input is refused with 400.
 func TestInvalidInput(t *testing.T) {
 	s := newShop(t)
