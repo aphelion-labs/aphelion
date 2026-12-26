@@ -13,14 +13,14 @@ Acceptance criteria (AC) are numbered in the order issue #7 lists them: AC1 the 
 
 ## 3. Server and its errors (D1, D8, D9)
 
-- [ ] 3.1 Add go-sdk v1.9.1 and `aphelion mcp`, which serves the nine tools over stdio with the server name `aphelion` and finds the socket as `callHub` does; verify a test that lists the tools through in-memory transports ("aphelion serves the agent tools over stdio", scenario "Listing the tools")
-- [ ] 3.2 Answer every call from the hub anew and map an unreachable hub to the errors of D8 (AC6); verify tests with no socket, a stale socket and no `XDG_RUNTIME_DIR` for every tool, and the scenario "Daemon starts later"
-- [ ] 3.3 Pass on the hub's refusals; verify the three scenarios of "A tool passes on why the hub refused"
+- [x] 3.1 Add go-sdk v1.9.1 and `aphelion mcp`, which serves the nine tools over stdio with the server name `aphelion` and finds the socket as `callHub` does; verify a test that lists the tools through in-memory transports ("aphelion serves the agent tools over stdio", scenario "Listing the tools")
+- [x] 3.2 Answer every call from the hub anew and map an unreachable hub to the errors of D8 (AC6); verify tests with no socket, a stale socket and no `XDG_RUNTIME_DIR` for every tool, and the scenario "Daemon starts later"
+- [x] 3.3 Pass on the hub's refusals; verify the three scenarios of "A tool passes on why the hub refused"
 - [ ] 3.4 Keep `internal/mcp` free of adapter packages and of agent files (ADR 0013); verify an import-boundary test like the hub's and the scenarios of "The tools reach the hub only"
 
 ## 4. The calling session (D6, D7; draft ADR 0049)
 
-- [ ] 4.1 Give the adapter a way to match a calling process to a session, and for Claude Code use the parent's `pid` among the sessions of this machine that have not ended, then `CLAUDE_CODE_SESSION_ID`; verify tests for the three scenarios of "The calling session is found from the agent's process", with a fake hub list
+- [x] 4.1 Give the adapter a way to match a calling process to a session, and for Claude Code use the parent's `pid` among the sessions of this machine that have not ended, then `CLAUDE_CODE_SESSION_ID`; verify tests for the three scenarios of "The calling session is found from the agent's process", with a fake hub list
 - [ ] 4.2 Make every call for the folder that the server was started in, read once at its start; verify the scenarios of "Every call is made for the folder the server was started in", with a hub that lists the session with another `cwd`
 - [ ] 4.3 Without a session, answer reads and refuse writes without sending them to the hub; verify the two scenarios of "Without a known session writes are refused"
 - [ ] 4.4 Leave folder, session, agent and source out of every input schema and refuse unknown properties (AC1); verify a test in which an agent in a downloaded folder sends `folder` naming a repository of `shop`, and gets a file `../shop-api/src/main.ts`, and reads nothing of `shop` ("No tool takes a folder, a session or an agent")
