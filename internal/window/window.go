@@ -81,9 +81,9 @@ func Open(dir string, list []string) error {
 		if err := s.restoreList(list); err != nil {
 			return fmt.Errorf("start the list again: %w", err)
 		}
-		err = onTerminal(s.Command("attach-session", "-t", sessionName))
+		err = onTerminal(s.Command(append(rgbFlag(), "attach-session", "-t", sessionName)...))
 	default:
-		err = onTerminal(s.Command(startArgs(list)...))
+		err = onTerminal(s.Command(append(rgbFlag(), startArgs(list)...)...))
 	}
 	listErr := s.listError()
 	runs, runsErr := s.runs()
@@ -190,6 +190,8 @@ func settings() [][]string {
 		[]string{"set-option", "-g", "focus-events", "on"},
 		[]string{"set-option", "-s", "set-clipboard", "on"},
 		[]string{"set-hook", "-g", "pane-exited", "wait-for -S " + exitedChannel},
+		[]string{"set-hook", "-g", "client-attached", "wait-for -S " + clientsChannel},
+		[]string{"set-hook", "-g", "client-detached", "wait-for -S " + clientsChannel},
 		[]string{"set-option", "-g", "pane-border-format", cutList(titleFormat)},
 		[]string{"set-option", "-g", optKeysList, keyLine(func(k Key) string { return k.List })},
 		[]string{"set-option", "-g", optKeysCode, keyLine(func(k Key) string { return k.Code })},
@@ -217,6 +219,54 @@ const exitedChannel = "aphelion-pane-exited"
 // "Put away"). The error says that tmux no longer answers, as when the
 // window has ended.
 func (s Server) AwaitPaneExit() error { return s.run("wait-for", exitedChannel) }
+
+// clientsChannel is the tmux channel of wait-for that the hooks
+// client-attached and client-detached signal when a terminal has come to the
+// window or left it (draft ADR 0050).
+const clientsChannel = "aphelion-clients"
+
+// AwaitClients returns once a terminal has attached to the window or left
+// it, also one that did so before AwaitClients waits, because tmux keeps a
+// signal that no one waits for yet (cmd-wait-for.c). The error says that
+// tmux no longer answers, as when the window has ended.
+func (s Server) AwaitClients() error { return s.run("wait-for", clientsChannel) }
+
+// TrueColour says whether every terminal attached to the window shows 24-bit
+// colour, as tmux knows it of each client, the feature RGB in
+// client_termfeatures, and at least one is attached. The list draws one
+// picture for all of them, and tmux gives a client without RGB the colours
+// of its palette instead (requirement "Quiet text falls back to the normal
+// text colour"; draft ADR 0050). A terminal that left is no longer listed:
+// tmux removes it before the hook client-detached runs (server_client_lost
+// in tmux's server-client.c).
+func (s Server) TrueColour() (bool, error) {
+	out, err := s.Command("list-clients", "-t", sessionName, "-F", "#{client_termfeatures}").Output()
+	if err != nil {
+		return false, fmt.Errorf("ask tmux which terminals show the window: %w", err)
+	}
+	// One line of features, separated by commas, for each client; none at
+	// all gives one empty line, which has no RGB either.
+	for _, features := range strings.Split(strings.TrimSuffix(string(out), "\n"), "\n") {
+		if !slices.Contains(strings.Split(features, ","), "RGB") {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// rgbFlag tells tmux with the client flag -T that the terminal shows 24-bit
+// colour when it says so itself in COLORTERM, truecolor or 24bit in any
+// case, as tmux 3.6 does on its own (tty-term.c, "Check for COLORTERM";
+// tmux CHANGES, "FROM 3.5a TO 3.6"). tmux before 3.6 does not read
+// COLORTERM, and its terminfo entries of most terminals lack RGB, so without
+// the flag it would not know (draft ADR 0050).
+func rgbFlag() []string {
+	switch strings.ToLower(os.Getenv("COLORTERM")) {
+	case "truecolor", "24bit":
+		return []string{"-T", "RGB"}
+	}
+	return nil
+}
 
 // titleFormat is the line above a pane: the code's title, or the agent's,
 // which adds that it is the agent and, once it has ended, that too
