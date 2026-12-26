@@ -32,10 +32,10 @@ Tests use an `httptest` server as GitHub, a fake clock, and a fake credential an
 
 ## 5. Links (D4, draft ADR 0032)
 
-- [ ] 5.1 Add the branch rule (requirement "A branch names an issue by its leading number"); verify a table test with `12-show-blocked-reason`, `12`, `feat/12-blocked-reason`, `v2-cleanup`, `12abc`, `012-x` and a number too large for an integer
-- [ ] 5.2 Add the closing-keyword rule on the text-only form of the pull request (requirements "The text of a pull request names issues by closing keywords" and "Closing keywords count where GitHub counts them"); verify a table test with all nine keywords, upper case, a colon, several issues, `fixes octo-org/other#12`, `prefixes #11`, `fixes 12`, `Fixes #13, #14`, `fixes #12abc`, a pull request that targets another branch and one without text, and a test that the list is requested with `Accept: application/vnd.github.text+json`
-- [ ] 5.3 Link pull requests to the open issues of the same repository that their branch or text names; verify tests for each scenario of "Pull requests link the issues they name", including a number that is a closed issue and one that is a pull request
-- [ ] 5.4 Join sessions to pull requests by head branch in the same repository, and to issues by their branch or their pull requests (AC3); verify tests for each scenario of the two requirements "Sessions work …", with a fork's `main`, a deleted fork, two sessions on one issue, a session without a branch, and a branch without a number whose pull request says "fixes #12"
+- [x] 5.1 Add the branch rule (requirement "A branch names an issue by its leading number"); verify a table test with `12-show-blocked-reason`, `12`, `feat/12-blocked-reason`, `v2-cleanup`, `12abc`, `012-x` and a number too large for an integer
+- [x] 5.2 Add the closing-keyword rule on the text-only form of the pull request (requirements "The text of a pull request names issues by closing keywords" and "Closing keywords count where GitHub counts them"); verify a table test with all nine keywords, upper case, a colon, several issues, `fixes octo-org/other#12`, `prefixes #11`, `fixes 12`, `Fixes #13, #14`, `fixes #12abc`, a pull request that targets another branch and one without text, and a test that the list is requested with `Accept: application/vnd.github.text+json`
+- [x] 5.3 Link pull requests to the open issues of the same repository that their branch or text names; verify tests for each scenario of "Pull requests link the issues they name", including a number that is a closed issue and one that is a pull request
+- [x] 5.4 Join sessions to pull requests by head branch in the same repository, and to issues by their branch or their pull requests (AC3); verify tests for each scenario of the two requirements "Sessions work …", with a fork's `main`, a deleted fork, two sessions on one issue, a session without a branch, and a branch without a number whose pull request says "fixes #12"
 
 ## 6. Hub calls (D5)
 
