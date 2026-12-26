@@ -167,7 +167,8 @@ func TestRecognise(t *testing.T) {
 		{"worktree with relative links", relative, web},
 		{"worktree moved by hand", moved, moved}, // the repository lists the old place
 		{"in the git directory", filepath.Join(web, ".git", "hooks"), web},
-		{"in the entry of a worktree", filepath.Join(web, ".git", "worktrees", "relative"), web},
+		// The entry of a worktree looks like a git directory without objects.
+		{"in the entry of a worktree", filepath.Join(web, ".git", "worktrees", "relative"), filepath.Join(web, ".git", "worktrees", "relative")},
 		{"in the git directory of a submodule", filepath.Join(web, ".git", "modules", "lib", "hooks"), sub},
 		{"in a bare repository", filepath.Join(root, "bare.git", "hooks"), filepath.Join(root, "bare.git")},
 		{"separate git directory", sep, sep},
@@ -201,6 +202,38 @@ func TestRecogniseWithoutGit(t *testing.T) {
 	for _, folder := range []string{web, src, filepath.Join(root, "shop-web-fix")} {
 		if got := recognise(t, folder); got != web {
 			t.Errorf("Recognise(%s) = %s, want %s", folder, got, web)
+		}
+	}
+}
+
+// The folder in which the daemon was started does not decide, also when its
+// .git names the git directory that a call is about (ADR 0029).
+func TestRecogniseIgnoresWorkingDirectory(t *testing.T) {
+	hermetic(t)
+	root := realPath(t, t.TempDir())
+	user := mkdir(t, filepath.Join(root, "user")) // the folder that uses git
+	git := filepath.Join(root, "store.git")
+	gitIn(t, user, "init", "-q", "--separate-git-dir", git)
+	gitIn(t, user, "commit", "-q", "--allow-empty", "-m", "start")
+	gitIn(t, user, "worktree", "add", "-q", filepath.Join(root, "fix"))
+	for _, dir := range []string{root, user, git, filepath.Join(root, "fix")} {
+		t.Chdir(dir)
+		for folder, want := range map[string]string{
+			filepath.Join(root, "fix"): git, git: git, user: user, root: root,
+		} {
+			if got := recognise(t, folder); got != want {
+				t.Errorf("in %s: Recognise(%s) = %s, want %s", dir, folder, got, want)
+			}
+		}
+	}
+}
+
+// A path that is not absolute has no place, so none is made up from the
+// working directory.
+func TestResolveNeedsAnAbsolutePath(t *testing.T) {
+	for _, path := range []string{"", ".", ".."} {
+		if got := resolve(path); got != "" {
+			t.Errorf("resolve(%q) = %q, want none", path, got)
 		}
 	}
 }

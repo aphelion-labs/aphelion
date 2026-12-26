@@ -368,6 +368,11 @@ func TestDownloadStandsForItself(t *testing.T) {
 			mkdir(t, filepath.Join(x, "hooks"))
 			write(t, filepath.Join(x, "config"), "[core]\n\tbare = false\n\tworktree = "+w.api+"\n")
 		}},
+		{name: "bare repository with a commondir in place of objects and refs", from: "src", want: ".", fill: func(t *testing.T, x string, w world) {
+			mkdir(t, filepath.Join(x, "src"))
+			write(t, filepath.Join(x, "HEAD"), "ref: refs/heads/main\n")
+			write(t, filepath.Join(x, "commondir"), filepath.Join(w.api, ".git")+"\n")
+		}},
 		{name: ".git of another account", foreign: ".git", from: "src", fill: func(t *testing.T, x string, _ world) {
 			config(t, x, "")
 			mkdir(t, filepath.Join(x, "src"))

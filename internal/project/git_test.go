@@ -60,7 +60,7 @@ func firstGit(folder string) string {
 		return err == nil
 	}
 	for dir := folder; ; dir = filepath.Dir(dir) {
-		if has(dir, ".git") || (has(dir, "HEAD") && has(dir, "objects") && has(dir, "refs")) {
+		if has(dir, ".git") || (has(dir, "HEAD") && (has(dir, "commondir") || (has(dir, "objects") && has(dir, "refs")))) {
 			return dir
 		}
 		if dir == filepath.Dir(dir) {
@@ -187,6 +187,11 @@ func TestRecogniseAgainstGit(t *testing.T) {
 		conf("core.worktree of the repository around it", "[core]\n\tworktree = "+outer+"\n"),
 		conf("core.bare", "[core]\n\tbare = true\n"),
 		{name: "bare repository", fill: func(t *testing.T, x string) { mkdir(t, x); gitIn(t, x, "init", "-q", "--bare") }},
+		{name: "bare repository with a commondir", fill: func(t *testing.T, x string) {
+			mkdir(t, x)
+			write(t, filepath.Join(x, "HEAD"), "ref: refs/heads/main\n")
+			write(t, filepath.Join(x, "commondir"), filepath.Join(other, ".git")+"\n")
+		}},
 		{name: "bare repository with core.worktree", fill: func(t *testing.T, x string) {
 			mkdir(t, x)
 			gitIn(t, x, "init", "-q", "--bare")

@@ -136,14 +136,14 @@ func commonDir(g string) string {
 	return filepath.Dir(list)
 }
 
-// isGitDir reports whether dir holds what git requires of a git directory.
+// isGitDir reports whether dir holds what git requires of a git directory:
+// HEAD, and objects and refs or a file commondir that says where they are.
 func isGitDir(dir string) bool {
-	for _, name := range []string{"HEAD", "objects", "refs"} {
-		if _, err := os.Lstat(filepath.Join(dir, name)); err != nil {
-			return false
-		}
+	has := func(name string) bool {
+		_, err := os.Lstat(filepath.Join(dir, name))
+		return err == nil
 	}
-	return true
+	return has("HEAD") && (has("commondir") || (has("objects") && has("refs")))
 }
 
 // configured returns the folder that core.worktree names in the
@@ -198,8 +198,12 @@ func read(file string) string {
 }
 
 // resolve follows the symbolic links of path, so that folders compare by
-// their place. It returns "" when path does not exist.
+// their place. It returns "" when path does not exist, or is not absolute: the
+// folder in which the daemon was started decides nothing.
 func resolve(path string) string {
+	if !filepath.IsAbs(path) {
+		return ""
+	}
 	p, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return ""
