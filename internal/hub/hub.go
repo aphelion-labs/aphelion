@@ -2,8 +2,12 @@ package hub
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
@@ -32,6 +36,7 @@ type Hub struct {
 
 	mu      sync.Mutex
 	line    []byte        // the newest list as one JSON line; nil before the first Publish
+	evs     []feed.Event  // the newest list as events, for the sessions of one project
 	changed chan struct{} // closed, and replaced, by each Publish
 }
 
@@ -61,6 +66,7 @@ func (h *Hub) Publish(evs []feed.Event) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.line = line
+	h.evs = slices.Clone(evs)
 	h.tickets.SetSessions(ss)
 	close(h.changed)
 	h.changed = make(chan struct{})
@@ -161,7 +167,9 @@ func (h *Hub) watchTickets(w http.ResponseWriter, r *http.Request) {
 
 // fetch answers with the newest list. Before the first Publish it waits, so
 // an empty list always means that there are no sessions (requirement
-// "Clients can fetch every session").
+// "Clients can fetch every session"). With folder it answers only the
+// sessions of that folder's project (requirement "Clients can fetch the
+// sessions of one project"; design.md of change 7, D7).
 func (h *Hub) fetch(w http.ResponseWriter, r *http.Request) {
 	line, changed := h.current()
 	for line == nil {
@@ -170,8 +178,103 @@ func (h *Hub) fetch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if q := r.URL.Query(); q.Has("folder") {
+		var err error
+		if line, err = h.inProject(r.Context(), q.Get("folder")); err != nil {
+			refuse(w, err)
+			return
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(line)
+}
+
+// badFolder is a folder that a request names and that cannot be used.
+type badFolder struct{ msg string }
+
+func (e *badFolder) Error() string { return e.msg }
+
+// inProject returns, as one JSON line, the newest list with only the
+// sessions whose cwd is in the project of folder. A session whose cwd cannot
+// be used, for example because it was deleted, is in no project the hub
+// could tell and is left out.
+func (h *Hub) inProject(ctx context.Context, folder string) ([]byte, error) {
+	if folder == "" {
+		return nil, &badFolder{"folder is missing: give the absolute path of the folder the call is made for."}
+	}
+	want, _, err := project.Recognise(folder)
+	if err != nil {
+		return nil, &badFolder{fmt.Sprintf("folder cannot be used: %v.", err)}
+	}
+	h.mu.Lock()
+	evs := h.evs
+	h.mu.Unlock()
+	stands := make([]string, len(evs)) // what each cwd stands for; "" when it cannot be used
+	for i, ev := range evs {
+		stands[i], _, _ = project.Recognise(ev.CWD)
+	}
+	kept := []feed.Event{}
+	err = h.readTx(ctx, func(tx *sql.Tx) error {
+		name, _, err := project.Of(ctx, tx, want)
+		if err != nil {
+			return err
+		}
+		for i, ev := range evs {
+			if stands[i] == "" {
+				continue
+			}
+			p, _, err := project.Of(ctx, tx, stands[i])
+			if err != nil {
+				return err
+			}
+			if p == name {
+				kept = append(kept, ev)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	line, err := json.Marshal(List{Sessions: kept})
+	return append(line, '\n'), err
+}
+
+// readTx runs f in a transaction on a connection that only reads (hub
+// requirement "Reading never waits for writing").
+func (h *Hub) readTx(ctx context.Context, f func(*sql.Tx) error) error {
+	db, err := h.db.Read()
+	if err != nil {
+		return err
+	}
+	err = func() error {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+		return f(tx)
+	}()
+	return h.db.Check(err)
+}
+
+// refuse answers err as {"error": "..."}, as the knowledge calls do: 400 for
+// a folder that cannot be used, and 503 with the message of the off state
+// when the database cannot be used (requirement "A strong message says what
+// is off").
+func refuse(w http.ResponseWriter, err error) {
+	status, msg := http.StatusInternalServerError, err.Error()
+	var bad *badFolder
+	var off *hubdb.OffError
+	switch {
+	case errors.As(err, &bad):
+		status = http.StatusBadRequest
+	case errors.As(err, &off):
+		status, msg = http.StatusServiceUnavailable, off.Answer()
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
 
 // watch sends the newest list at once, or after the first Publish, and the

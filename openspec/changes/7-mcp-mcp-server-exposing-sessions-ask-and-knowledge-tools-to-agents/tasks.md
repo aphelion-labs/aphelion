@@ -8,7 +8,7 @@ Acceptance criteria (AC) are numbered in the order issue #7 lists them: AC1 the 
 
 ## 2. Hub (hub and knowledge deltas)
 
-- [ ] 2.1 Let `GET /sessions` take an optional `folder` and answer only the sessions whose `cwd` is in that folder's project, with 400 for a folder that cannot be used and without a session whose own folder cannot be used; verify a test for each scenario of "Clients can fetch the sessions of one project", and that the existing tests of "Clients can fetch every session" pass unchanged
+- [x] 2.1 Let `GET /sessions` take an optional `folder` and answer only the sessions whose `cwd` is in that folder's project, with 400 for a folder that cannot be used and without a session whose own folder cannot be used; verify a test for each scenario of "Clients can fetch the sessions of one project", and that the existing tests of "Clients can fetch every session" pass unchanged
 - [ ] 2.2 Add `written_by` with `agent`, `session` and `at` to each result and each hidden node of a search, from the provenance that is stored already (D5), and to the examples of `docs/knowledge.md`; verify the three scenarios of "A search result says who wrote it"
 
 ## 3. Server and its errors (D1, D8, D9)
