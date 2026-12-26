@@ -46,7 +46,7 @@ Tests use an `httptest` server as GitHub, a fake clock, and a fake credential an
 
 ## 7. Documentation and checks
 
-- [ ] 7.1 Describe the two calls, their fields, the problems and what they need (`git`, an `origin` on `github.com`, a `gh` login) in `docs/daemon.md`, add the values to its table "Fixed values", and update the status in `README.md`; say that aphelion never writes to GitHub and works without all of it; verify each command in the text by running it
+- [x] 7.1 Describe the two calls, their fields, the problems and what they need (`git`, an `origin` on `github.com`, a `gh` login) in `docs/daemon.md`, add the values to its table "Fixed values", and update the status in `README.md`; say that aphelion never writes to GitHub and works without all of it; verify each command in the text by running it
 - [ ] 7.2 Run `make check` and `go test -race ./...`; verify both pass and CI reports coverage
 
 ## Workflow follow-up
