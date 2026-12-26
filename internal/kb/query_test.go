@@ -141,6 +141,54 @@ func TestStepsForEachWord(t *testing.T) {
 	})
 }
 
+// Requirement "Each word is looked up in steps", scenarios "Typo in the
+// singular of a plural", "Typo in a plural" and "Typo in another form": a
+// slip counts between the forms of a word. Which form was typed decides how
+// much it may lose, so that no other word is found.
+func TestSlipBetweenForms(t *testing.T) {
+	found := func(typed, title, as string) stepCase {
+		return stepCase{
+			name: typed + " finds " + as, notes: titled(title), q: typed,
+			want: []string{title}, words: []string{typed + "=slip(" + as + ")"}, full: 1,
+		}
+	}
+	none := func(typed, title string) stepCase {
+		return stepCase{name: typed + " does not find " + title, notes: titled(title), q: typed, want: []string{}, words: []string{typed + "=none"}}
+	}
+	runSteps(t, []stepCase{
+		// The note's word without its plural ending.
+		found("sesion", "sessions expire at night", "sessions"),
+		found("databse", "two databases on one disk", "databases"),
+		found("qurey", "slow queries are logged", "queries"),
+		found("procss", "the processes share a socket", "processes"),
+		// The typed word without a plural s.
+		found("sesions", "the session expires at night", "session"),
+		found("invoces", "an invoice has a number", "invoice"),
+		// The note's word without -ing or -ed.
+		found("deplyo", "deploying takes an hour", "deploying"),
+		found("migrte", "migrating keeps the rows", "migrating"),
+		found("stpo", "stopping the daemon", "stopping"),
+		found("deplyo", "it is deployed at night", "deployed"),
+		found("migrte", "the rows are migrated", "migrated"),
+		found("stpo", "the daemon stopped", "stopped"),
+		found("retyr", "the call is retried", "retried"),
+		// Two words with a slip and the same ending, as before.
+		found("sesions", "sessions expire at night", "sessions"),
+		found("deplyoing", "deploying takes an hour", "deploying"),
+		// Words that only look like a form of another one.
+		none("greed", "agree"),
+		none("boring", "the bot"),
+		none("soundness", "found"),
+		none("glass", "glad"),
+		// What an ending leaves is a word of two characters.
+		none("ids", "ip"),
+		none("nda", "ads"),
+		// Digits are not touched in any form.
+		none("8081", "the 8080s"),
+		none("h265s", "h264"),
+	})
+}
+
 // Requirement "A looser step never changes a number", both scenarios.
 func TestNumbersAreNotChanged(t *testing.T) {
 	port := titled("the test server listens on port 8080")

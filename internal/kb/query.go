@@ -301,22 +301,34 @@ func endsInDigit(s string) bool {
 }
 
 // slips returns the words of the project that are one slip away from w
-// (D5).
+// (D5). A word of the project also counts without its plural, -ing or -ed
+// ending, and w without a plural s, so that a slip in one form of a word
+// finds the others. w loses no more than that: greed without -ed would be a
+// slip away from are, and boring without -ing from bot. A form is left out
+// where the project holds the word that is meant as it stands, because that
+// one, looked up whole, finds its forms too.
 func (f finder) slips(ctx context.Context, w string) ([]alt, error) {
 	n := utf8.RuneCountInString(w)
 	if n < minSlip {
 		return nil, nil
 	}
+	rw := []rune(w)
+	single, plural := pluralS.cut(w)
 	cands, err := column(ctx, f.tx, `SELECT DISTINCT word FROM words WHERE length(word) BETWEEN ? AND ?
 		AND repository_id IN (SELECT id FROM repositories WHERE project = ?) ORDER BY word`,
-		n-1, n+1, f.project)
+		n-1-len(pluralS.end), n+1+longestEnding, f.project)
 	if err != nil {
 		return nil, err
 	}
+	held := func(c string) bool {
+		_, ok := slices.BinarySearch(cands, c)
+		return ok
+	}
 	var alts []alt
-	rw := []rune(w)
 	for _, c := range cands {
-		if oneSlip(rw, []rune(c)) {
+		if oneSlip(rw, []rune(c)) ||
+			(plural && oneSlip([]rune(single), []rune(c)) && !held(c+pluralS.end)) ||
+			slices.ContainsFunc(withoutEnding(c), func(b string) bool { return oneSlip(rw, []rune(b)) && !held(b) }) {
 			a := alt{c, phrase(c)}
 			if f.checks() {
 				ok, err := f.exists(ctx, a.expr)
@@ -331,6 +343,61 @@ func (f finder) slips(ctx context.Context, w string) ([]alt, error) {
 		}
 	}
 	return alts, nil
+}
+
+// ending is a way in which English writes the plural, -ing or -ed form of a
+// word, and what the word has instead of it: queries is a form of query, and
+// migrated of migrate. In doubled ones the letter before may be a second one
+// that the word does not have, as in stopped.
+type ending struct {
+	end, instead string
+	doubled      bool
+}
+
+// pluralS is the one ending that a typed word may lose too.
+var pluralS = ending{end: "s"}
+
+// endings are those that a word of a note may lose (D5; draft ADR 0030;
+// requirement "Each word is looked up in steps").
+var endings = []ending{
+	pluralS, {end: "ies", instead: "y"},
+	{end: "ses", instead: "s"}, {end: "xes", instead: "x"}, {end: "zes", instead: "z"}, {end: "hes", instead: "h"},
+	{end: "ied", instead: "y"}, {end: "ed", instead: "e"}, {end: "ed", doubled: true},
+	{end: "ing", instead: "e"}, {end: "ing", doubled: true},
+}
+
+// longestEnding is how many characters longer than the word its longest form
+// in endings is: a doubled letter and -ing.
+const longestEnding = 1 + len("ing")
+
+// cut returns the word of which w is the form with e, if w ends like it and
+// at least minSlip characters are left. The s of glass is no ending.
+func (e ending) cut(w string) (string, bool) {
+	b, ok := strings.CutSuffix(w, e.end)
+	if !ok || (e == pluralS && strings.HasSuffix(b, e.end)) {
+		return "", false
+	}
+	b += e.instead
+	return b, utf8.RuneCountInString(b) >= minSlip
+}
+
+// withoutEnding returns every word of which w may be a plural, -ing or -ed
+// form.
+func withoutEnding(w string) []string {
+	var out []string
+	for _, e := range endings {
+		b, ok := e.cut(w)
+		if !ok {
+			continue
+		}
+		out = append(out, b)
+		last, size := utf8.DecodeLastRuneInString(b)
+		short := b[:len(b)-size]
+		if before, _ := utf8.DecodeLastRuneInString(short); e.doubled && before == last && utf8.RuneCountInString(short) >= minSlip {
+			out = append(out, short)
+		}
+	}
+	return out
 }
 
 // oneSlip reports whether b is one insertion, omission, substitution or swap
