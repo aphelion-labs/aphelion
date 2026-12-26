@@ -40,6 +40,7 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0034](0034-names-in-links-and-closing-notes.md) | Links carry their repository, file paths are tidied and other names kept, and any agent may close a note on the record (amends 0006) | proposed |
 | [0043](0043-one-keyboard-map-kept-by-a-test-and-shown-on-github-pages.md) | One keyboard map, kept in step with the keys by a test and shown on GitHub Pages | proposed |
 | [0044](0044-only-alt-keys-belong-to-aphelion-in-an-agent.md) | In an agent only alt keys belong to aphelion: `alt-w` goes to the list, `alt-g` switches between code and agent (amends 0022) | accepted |
+| [0045](0045-a-replacement-that-starts-later-leaves-the-old-decision-in-force.md) | A replacement that starts later leaves the old decision in force until then, and the answer says so at the top | proposed |
 
 ## Process
 
