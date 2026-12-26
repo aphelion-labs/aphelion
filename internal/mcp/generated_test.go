@@ -113,6 +113,12 @@ var shapes = []shape{
 	}},
 	{"every list long", ordinary(manyItems, fewItems), upTo(shortText)},
 	{"every text long", upTo(usualItems), ordinary(largeText, shortText)},
+	{"some texts long", upTo(usualItems), func(g *gen, path string) int {
+		if g.r.IntN(manyItems) == 0 {
+			return hugeText
+		}
+		return ordinary(g.r.IntN(fullText), shortText)(g, path)
+	}},
 	{"empty lists, long texts", ordinary(0, 1), ordinary(hugeText, shortText)},
 	{"everything long", func(*gen, string) int { return manyItems }, func(*gen, string) int { return largeText }},
 	// Every field of every type is there and too long, also who wrote
@@ -470,6 +476,9 @@ var madeCases = []madeCase{
 	{"retract", "/kb/retract", kb.Closed{}, map[string]any{"node": "note-1"}},
 }
 
+// Requirements "Answers stay within 10,000 bytes", scenario "Any answer",
+// and "An answer that was cut says how to get the rest", scenario "Following
+// every sentence".
 func TestGeneratedAnswers(t *testing.T) {
 	for _, c := range madeCases {
 		for _, s := range shapes {

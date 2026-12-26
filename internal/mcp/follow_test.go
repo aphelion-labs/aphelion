@@ -55,9 +55,13 @@ type follower struct {
 	least   int     // about the bytes of the answer with one item of each list
 	keepAll bool    // what must stay fits, so it has to be whole
 	cuts    []cutAt // in the order of the answer
-	some    string  // a list of which several items, but not all, are shown
+	some    string  // a list with items left that could go before a text is cut
 	short   string  // a text that was cut although it fits alone
 }
+
+// oneSentence is about how many bytes a sentence of cut takes at most, as
+// test data: to save fewer, nothing need be left out.
+const oneSentence = 200
 
 func (f *follower) errorf(format string, args ...any) {
 	f.t.Helper()
@@ -65,7 +69,7 @@ func (f *follower) errorf(format string, args ...any) {
 }
 
 // call calls tool with args and returns its answer, which must be valid JSON
-// of at most maxAnswer bytes and no error.
+// of at most 10,000 bytes and no error.
 func (f *follower) call(tool string, args map[string]any) *value {
 	f.t.Helper()
 	text, isErr := call(f.t, f.cs, tool, args)
@@ -73,8 +77,8 @@ func (f *follower) call(tool string, args map[string]any) *value {
 		f.errorf("%s %v: error %.200s", tool, args, text)
 		return nil
 	}
-	if len(text) > maxAnswer {
-		f.errorf("%s %v: %d bytes, more than %d", tool, args, len(text), maxAnswer)
+	if len(text) > 10_000 {
+		f.errorf("%s %v: %d bytes, more than 10,000", tool, args, len(text))
 	}
 	v, err := parse([]byte(text))
 	if err != nil || !json.Valid([]byte(text)) || !utf8.ValidString(text) {
@@ -98,7 +102,6 @@ func nodesIn(v *value, out map[string]bool) map[string]bool {
 // leastOf is about how many bytes v takes with one item of each list, each
 // text shown or cut in whatever is shorter, and all that must stay.
 func leastOf(v *value) int {
-	const sentence = 200 // bytes at most that cut takes for one list or text
 	held := map[string]bool{}
 	var size func(v *value, stay bool) int
 	size = func(v *value, stay bool) int {
@@ -115,9 +118,9 @@ func leastOf(v *value) int {
 		case v.kind == '"' && stay:
 			n += escapedLen(v.text)
 		case v.kind == '"':
-			n += min(escapedLen(v.text), sentence)
+			n += min(escapedLen(v.text), oneSentence)
 		case v.kind == '[' && !stay && len(v.items) > 1:
-			return n + sentence + size(v.items[0], stay)
+			return n + oneSentence + size(v.items[0], stay)
 		}
 		for _, e := range v.items {
 			n += size(e, stay)
@@ -190,9 +193,13 @@ func (f *follower) compare(got, want *value, at cutAt, stay bool) {
 			if stay && f.keepAll {
 				f.errorf("%s has %d items of %d, but has to stay whole", at.path, len(got.items), len(want.items))
 			}
-			if len(got.items) > 1 {
-				f.some = at.path
-			}
+		}
+		more := 0 // about what the items after the first take, each text at most a little
+		for i := 1; i < len(got.items); i++ {
+			more += min(len(got.items[i].encode()), entryText)
+		}
+		if !stay && more > oneSentence {
+			f.some = at.path
 		}
 		at.entry = true
 		for i, g := range got.items {
@@ -261,6 +268,15 @@ func (f *follower) checkCut(got *value, fits bool, follow func(i, n int) bool) {
 		}
 		if !strings.Contains(said[i], number) {
 			f.errorf("cut says %q about %s, want %q", said[i], c.path, number)
+		}
+		// The numbers in the sentence may be a few digits longer than when
+		// the tool decided.
+		saved := escapedLen(c.want.text[len(c.got.text):]) + shortText
+		for _, e := range c.want.items[len(c.got.items):] {
+			saved += len(e.encode()) + len(",")
+		}
+		if saved < len(said[i]) {
+			f.errorf("leaving out of %s saved %d bytes, fewer than saying %q", c.path, saved, said[i])
 		}
 		switch {
 		case !saysHow.MatchString(said[i]):
