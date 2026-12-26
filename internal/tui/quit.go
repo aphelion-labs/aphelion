@@ -130,14 +130,14 @@ func (m Model) answerKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 func (m Model) questionLines(w, room int) []string {
 	var open, unsaved, waiting []string
 	for _, e := range m.asking.editors {
-		name := clean(e.Name)
+		name := Clean(e.Name)
 		open = append(open, wrap(name, w, itemIndent, itemIndent)...)
 		files, ok := m.asking.answers[e.Socket]
 		if !ok {
 			waiting = append(waiting, wrap(name, w, itemIndent, itemIndent)...)
 		}
 		for _, f := range files {
-			unsaved = append(unsaved, wrap(clean(f)+" in "+name, w, itemIndent, itemIndent)...)
+			unsaved = append(unsaved, wrap(Clean(f)+" in "+name, w, itemIndent, itemIndent)...)
 		}
 	}
 	var lines []string

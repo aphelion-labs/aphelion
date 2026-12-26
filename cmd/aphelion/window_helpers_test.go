@@ -339,7 +339,7 @@ func serveHub(t *testing.T, e *windowEnv, evs ...feed.Event) *hub.Hub {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := hub.New(tickets.New(tickets.Options{}))
+	h := hub.New(tickets.New(tickets.Options{}), nil) // no database: the list makes no project call
 	publish(t, h, evs...)
 	srv := &http.Server{Handler: h.Handler()}
 	go func() { _ = srv.Serve(ln) }()

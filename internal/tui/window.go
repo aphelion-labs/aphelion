@@ -121,7 +121,7 @@ func (m Model) listWidth() int {
 func (m Model) open() Model {
 	r := m.rows[m.sel]
 	if r.machine != m.host {
-		m.note = fmt.Sprintf("%s runs on %s, so its code is not on this machine.", r.name, clean(r.machine))
+		m.note = fmt.Sprintf("%s runs on %s, so its code is not on this machine.", r.name, Clean(r.machine))
 		return m
 	}
 	if fi, err := os.Stat(r.cwd); err != nil || !fi.IsDir() {
