@@ -28,6 +28,11 @@ How the session is found:
 3. Arguments on the server's command line.
 4. MCP roots.
 
+Where the folder comes from:
+
+1. The folder in which the agent's program started the server.
+2. The `cwd` of the session found.
+
 Which sessions are shown:
 
 1. Every session of the hub.
@@ -35,31 +40,37 @@ Which sessions are shown:
 
 ## Decision outcome
 
-Recommended, for the owner to decide: each adapter says how its calls name their session; for Claude Code 1, then 2; for opencode, when its adapter exists, 2. Sessions 2.
+Chosen by the owner on issue #7, 2026-12-26, as recommended: each adapter says how its calls name their session; for Claude Code 1, then 2; for opencode, when its adapter exists, 2. Sessions 2. The folder is option 1: the owner approved a version that took option 2 when a session is found, and the review of the same day changed it, for the owner to confirm, because the model may be able to move that `cwd`.
 
-- The session found gives the folder (its `cwd` in the feed) and the agent; `source` is `agent`.
-- Without a session, a read uses the folder the server was started in, which the agent's program chooses and the model does not, and a write is refused: it would have no provenance.
+- For the `pid`, only a session of this machine that has not ended counts: after `/clear` the hub lists the old session as `exited` with the same `pid`.
+- The session found gives `agent` and `session`; `source` is `agent`.
+- Every call is made for the folder in which the agent's program started the server. It is set before the model says anything, and nothing the model does moves it.
+- Without a session, reading goes on and a write is refused: it would have no provenance.
 - No tool schema holds a folder, a session or an agent.
 - The hub answers `GET /sessions?folder=` with the sessions of that folder's project; without `folder` it answers as before. The tool leaves out `raw` (ADR 0009).
+
+Tried with Claude Code 2.1.358 (owner, issue #7, 2026-12-26): the server is a direct child of the `claude` process, its working folder is the session's folder, and `CLAUDE_CODE_SESSION_ID` is the id of the session. Not tried: `/clear`.
 
 ### Consequences
 
 - Good, because matching the process follows `/clear`, which changes the session id but not the process, as in #10's window.
-- Good, because an agent in a downloaded folder learns nothing of other projects through the tools.
-- Bad, because Claude Code does not document that a stdio server is its direct child; if it is started through a shell, the environment's id is used, which keeps the id of before `/clear`.
+- Good, because an agent in a downloaded folder learns nothing of other projects through the tools, also not after a `cd`.
+- Bad, because Claude Code does not document that a stdio server is its direct child; if a later version puts a process in between, the environment's id is used, which keeps the id of before `/clear`.
 - Bad, because a session that the daemon does not see yet cannot write.
+- Bad, because after the user moves a session with `/cd`, the tools stay with the folder where it started, and in a worktree entered later a note's provenance names the branch of the first folder.
 
 ### Confirmation
 
-- Tests with a fake session list cover the parent's `pid`, a changed id, the environment, and no session.
+- Tests with a fake session list cover the parent's `pid`, an ended session with the same `pid`, the environment, and no session.
+- A test lists the session with another `cwd` than the server's folder and checks that nothing outside the server's project is read or changed.
 - A test lets an agent in a downloaded folder send `folder` and a path into another project, and reads nothing of it.
-- The owner checks with a real agent that the parent process is Claude Code.
+- The owner tries `/clear` with a real agent before the merge of #7.
 
 ## Pros and cons of the options
 
 ### The parent process
 
-- Good, because it works for any agent whose feed has `pid`, and gives everything in one step.
+- Good, because it works for any agent whose feed has `pid`, and gives session and agent in one step.
 - Bad, because a wrapper or shell between agent and server hides it.
 
 ### What each agent documents
@@ -75,6 +86,11 @@ Recommended, for the owner to decide: each adapter says how its calls name their
 
 - Bad, because roots are deprecated in MCP 2026-07-28, and could not be read during a call in experiment 3 of 2026-12-26.
 
+### The `cwd` of the session found
+
+- Good, because it follows the user's `/cd`.
+- Bad, because Claude Code's working folder also follows a `cd` of the agent's, and the feed takes the transcript's folder when the registry has none. In a folder without git, a `cd` into a subfolder alone would change the project.
+
 ### Every session of the hub
 
 - Good, because one call shows everything on the machine.
@@ -82,6 +98,6 @@ Recommended, for the owner to decide: each adapter says how its calls name their
 
 ## More information
 
-- https://code.claude.com/docs/en/env-vars (`CLAUDE_CODE_SESSION_ID` in stdio MCP servers), https://opencode.ai/docs/mcp-servers/ (`_meta` session id, servers per folder), https://modelcontextprotocol.io/specification/2026-07-28 (roots deprecated), checked 2026-12-26.
-- #10, design D1 on its branch: the window's agent is the session with its pane's `pid`.
+- https://code.claude.com/docs/en/env-vars (`CLAUDE_CODE_SESSION_ID` in stdio MCP servers), https://code.claude.com/docs/en/hooks (`cwd` follows Claude), https://opencode.ai/docs/mcp-servers/ (`_meta` session id, servers per folder), https://modelcontextprotocol.io/specification/2026-07-28 (roots deprecated), checked 2026-12-26.
+- #10, design D1 on its branch: the window's agent is the session of this machine with its pane's `pid` that has not ended.
 - Change folder: `openspec/changes/7-mcp-mcp-server-exposing-sessions-ask-and-knowledge-tools-to-agents/design.md`, D6 and D7.
