@@ -48,7 +48,7 @@ While the hub's database cannot be used, knowledge SHALL be off, and the message
 
 ### Requirement: Every call works inside the project of its folder
 
-Every call SHALL name the folder it is made for, and the hub SHALL find the project and the repository from it (hub requirement "Every folder belongs to one project"). A call SHALL NOT return, link or change a node of another project. A search SHALL cover all repositories of the project unless the call names one. Every node in an answer SHALL name its repository.
+Every call SHALL name the folder it is made for, and the hub SHALL find the project and the repository from it (hub requirement "Every folder belongs to one project"). A call SHALL NOT return, link or change a node of another project, also when a link leads to it. A search SHALL cover all repositories of the project unless the call names one. Every node in an answer SHALL name its repository.
 
 #### Scenario: Two repositories of one project
 
@@ -67,12 +67,12 @@ Every call SHALL name the folder it is made for, and the hub SHALL find the proj
 
 #### Scenario: No usable folder
 
-- **WHEN** a call names no folder, a relative path or a folder that does not exist
+- **WHEN** a call names no folder, a relative path, a folder that does not exist or one whose path is not valid UTF-8
 - **THEN** the hub answers 400 with an `error` that says so
 
 #### Scenario: Subfolder and worktree
 
-- **WHEN** one agent writes a note in a repository's subfolder and another agent searches in a worktree of the same repository
+- **WHEN** one agent writes a note in a repository's subfolder and another agent searches in a worktree of the same repository, whose git directory is not kept elsewhere
 - **THEN** the search finds the note
 
 #### Scenario: Repositories in no project
@@ -90,15 +90,44 @@ Every call SHALL name the folder it is made for, and the hub SHALL find the proj
 - **WHEN** an agent works in a git repository that has no remote
 - **THEN** its notes are stored and found as in any other repository
 
+### Requirement: A downloaded folder reaches only its own notes
+
+Nothing that a folder holds or that a call from it names SHALL give the call anything of another project (hub requirement "A folder cannot claim to belong to another repository"; draft ADR 0029). For a node of another project the hub SHALL answer as for one that does not exist. In the scenarios, the downloaded folder is a project of its own and lies beside `shop-api`, which is in the project `shop`.
+
+#### Scenario: Id of another project
+
+- **WHEN** an agent in the downloaded folder gets `note-8` of `shop`, asks for its neighbors, links to or from it, tags it, supersedes it, supersedes a note of its own by it, retracts it, or writes a note with a link to it
+- **THEN** each call answers 404 with the words for an id that does not exist, and nothing is stored or changed
+
+#### Scenario: Writing about a file of another project
+
+- **WHEN** the agent writes a note about the file `../shop-api/src/main.ts`, about which `shop` has notes
+- **THEN** the note links to a thing of the downloaded folder that is named by the full path, and the answer lists no node, name or tag of `shop`
+
+#### Scenario: Asking for a file of another project
+
+- **WHEN** the agent gets the file `../shop-api/src/main.ts`, asks for its neighbors, or narrows a search to it, and has written nothing about it
+- **THEN** the first two answer 404, and the search has no results and names no thing
+
+#### Scenario: Symbolic link into another project
+
+- **WHEN** the downloaded folder holds a symbolic link `src` to the folder `src` of `shop-api`, and the agent writes a note about `src/main.ts` and searches for `main.ts`
+- **THEN** the note links to a thing of the downloaded folder, and the search finds only that note
+
 #### Scenario: Folder that points at another repository
 
-- **WHEN** a downloaded folder holds a file `.git` that points to the git directory of the repository `shop-api`, and an agent in that folder searches
-- **THEN** the answer holds nothing of `shop-api`
+- **WHEN** the downloaded folder holds a file `.git` that points to the git directory of `shop-api`, and the agent writes a note and searches
+- **THEN** the answers hold nothing of `shop-api`, and the note carries no branch and no commit of it
 
 #### Scenario: Configuration that names another folder
 
-- **WHEN** a downloaded git repository sets `core.worktree` to the folder of `shop-api`, and an agent in it searches
+- **WHEN** the downloaded folder is a git repository that sets `core.worktree` to the folder of `shop-api`, and the agent searches
 - **THEN** the answer holds nothing of `shop-api`
+
+#### Scenario: Repository of another project
+
+- **WHEN** the agent narrows a search to the repository `shop-api`
+- **THEN** the answer has no results and no error, and does not say that anything matches there
 
 ### Requirement: Notes come along when their repository joins or leaves a project
 
@@ -118,6 +147,20 @@ When a repository joins or leaves a project (hub requirements "One command puts 
 
 - **WHEN** the user runs `aphelion project leave` in `shop-api`
 - **THEN** a search in `shop-web` no longer finds the notes written in `shop-api`, and a search in `shop-api` still does
+
+### Requirement: A link that leads out of the project is not shown
+
+A link between nodes that are no longer in one project SHALL stay stored, and SHALL be left out of every answer until they are in one again. A node that was replaced over such a link SHALL stay superseded.
+
+#### Scenario: Replaced by a node that left
+
+- **WHEN** `dec-3` of `shop-web` was replaced by a decision of `shop-api`, and `shop-api` has left the project
+- **THEN** `dec-3` stays superseded, and every answer that shows it says that the node that replaced it is no longer in the project, without its id or title
+
+#### Scenario: Joining again
+
+- **WHEN** a note of `shop-web` is linked to a note of `shop-api`, and `shop-api` leaves the project and joins it again
+- **THEN** the neighbors of the note in `shop-web` hold the link again
 
 ### Requirement: A label comes from a fixed list and a tag with # was made up by an agent
 
@@ -215,7 +258,7 @@ The hub SHALL add the repository to every thing by itself, so that `main.go` or 
 
 ### Requirement: File paths are tidied
 
-The hub SHALL tidy the path of a file so that different ways to write it lead to one thing: a relative path starts at the folder of the call, `.`, `..` and doubled slashes are resolved, and a path inside a repository of the project becomes relative to the top of that repository, the same for all its worktrees. Any other path SHALL be kept as a full path. The file does not have to exist.
+The hub SHALL tidy the path of a file so that different ways to write it lead to one thing: a relative path starts at the folder of the call, `.`, `..` and doubled slashes are resolved, symbolic links of its folders are followed, and a path inside a repository of the project becomes relative to the top of that repository, the same for all its worktrees. Any other path SHALL be kept as a full path. The file does not have to exist.
 
 #### Scenario: Ways to write one file
 
@@ -232,9 +275,32 @@ The hub SHALL tidy the path of a file so that different ways to write it lead to
 - **WHEN** a write names an empty file path
 - **THEN** the hub answers 400 and stores nothing
 
+### Requirement: A file's repository is found like a folder's
+
+The hub SHALL find the repository of a file from the nearest folder of its path that exists, by the same rules as the repository of a call's folder (hub requirements "A repository is known by where it is" and "A folder cannot claim to belong to another repository").
+
+#### Scenario: Link into another repository of the project
+
+- **WHEN** `shop-web` and `shop-api` are in the project `shop`, `shop-web` holds a symbolic link `api` to the folder of `shop-api`, and an agent in `shop-web` writes a note about `api/src/main.ts`
+- **THEN** the note links to the thing `src/main.ts` of `shop-api`
+
+#### Scenario: Repository inside another one
+
+- **WHEN** `shop-web` holds the folder `vendor/lib`, which has a `.git` of its own and is in no project, and an agent in `shop-web` writes a note about `vendor/lib/main.ts`
+- **THEN** the note links to the thing `vendor/lib/main.ts` of `shop-web`
+
+### Requirement: A name that could stand for another one is refused
+
+The hub SHALL refuse a folder, file path, name, tag or repository that is not valid UTF-8 or holds U+FFFD, because JSON puts U+FFFD in place of each bad byte (draft ADR 0029).
+
+#### Scenario: Path that is not valid UTF-8
+
+- **WHEN** a write names a file path that holds U+FFFD, which JSON puts in place of a byte that is not valid UTF-8
+- **THEN** the hub answers 400 and stores nothing, because the path could stand for another file
+
 ### Requirement: Every other name is taken as it is
 
-The hub SHALL store every name that is not a file path exactly as it was given. aphelion assumes no ticket system and no form for an issue, a route or a person (owner decision, issue #3, 2026-12-25; ADR 0033). Only an empty name SHALL be refused.
+The hub SHALL store every name that is not a file path exactly as it was given. aphelion assumes no ticket system and no form for an issue, a route or a person (owner decision, issue #3, 2026-12-25; ADR 0033). Only an empty name SHALL be refused, and one that could stand for another (requirement "A name that could stand for another one is refused").
 
 #### Scenario: Any other name
 
@@ -304,7 +370,7 @@ Every node, link, tag and retraction SHALL carry `agent`, `session`, `machine`, 
 
 ### Requirement: The hub fills in what it knows itself
 
-The caller SHALL give `agent` and `source`, and `session` unless `source` is `import`; a call that stores something without them SHALL be refused. The hub SHALL fill in the machine name as in the feed, and the repository, branch and commit of the call's folder. Branch and commit SHALL be empty where there is none.
+The caller SHALL give `agent` and `source`, and `session` unless `source` is `import`; a call that stores something without them SHALL be refused. The hub SHALL fill in the machine name as in the feed, and the repository, branch and commit of the call's folder. Branch and commit SHALL be empty where there is none, and where the hub cannot read them from a git directory that is the folder's own (draft ADR 0034).
 
 #### Scenario: Folder without git
 
@@ -414,7 +480,7 @@ Every write SHALL answer with the active decisions and notes of the project that
 
 ### Requirement: Closing a node names what depended on it
 
-The answer to a supersede, to a retract and to a write that replaces a node SHALL list the active nodes with a *depends on* link to the closed node, so that the agent can check whether they still hold. The hub SHALL NOT change them.
+The answer to a supersede, to a retract and to a write that replaces a node SHALL list the active nodes of the project with a *depends on* link to the closed node, so that the agent can check whether they still hold. The hub SHALL NOT change them.
 
 #### Scenario: Decision that others rest on
 
@@ -706,7 +772,7 @@ A search answer SHALL suggest in plain words what to try next, for each of these
 
 ### Requirement: A result shows what contradicts it
 
-Every search result SHALL list the active nodes that are tied to it by a *contradicts* link in either direction, with id and title, so that a contradiction is seen without asking for it (ADR 0006).
+Every search result SHALL list the active nodes of the project that are tied to it by a *contradicts* link in either direction, with id and title, so that a contradiction is seen without asking for it (ADR 0006).
 
 #### Scenario: Contradicted note
 

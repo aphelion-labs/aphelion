@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for why. This is the second part of what was proposed for #3; the owner split it on 2026-12-25. The first part, #98, brings the hub's database and projects of several repositories. This change builds on it and starts when it is merged. "#98, D2" means section D2 of the design of #98, `openspec/changes/98-hub-a-database-and-projects/design.md`, or the archived folder of that name. The sections here keep the numbers they had in the first proposal, so they start at D3.
+See proposal.md for why. This is the second part of what was proposed for #3; the owner split it on 2026-12-25. The first part, #98, is merged (3d4795b, 2026-12-26): the hub has a database, and it knows which repositories form a project. This change was brought in line with what was built. "#98, D2" means section D2 of `openspec/changes/archive/2026-12-26-98-hub-a-database-and-projects/design.md`; the requirements are in the living `hub` spec. The sections here keep the numbers they had in the first proposal, so they start at D3.
 
 ADR 0006 fixes the shape: nodes and links in the hub's one SQLite database, written by agents, provenance on every row, two time axes with nothing deleted, and a duplicate report on write instead of a merge. PoC 03 (`~/DEV/aphelion-poc/03-knowledge-graph/`) built it as a command-line tool. This change ports its write path and its views. Labels and search are new.
 
@@ -48,17 +48,23 @@ Answered on 2026-12-25 (issue #3), number 12 on 2026-12-26. Numbers 1 to 3, 11 a
 
 A write takes `files` and `about` as two lists, so the hub never has to guess whether `GET /users` is a path. Both make *about* links to things.
 
-For a file, the hub joins a relative path to the call's folder, cleans it, and then takes the first that fits:
+For a file, the hub starts a relative path at the call's folder, with its links followed, and cleans it. It follows the links of the nearest folder of the path that exists, and takes the first that fits for the path it then has:
 
-1. The nearest folder of the path that exists is recognised as in #98, D2, and is in a repository of the project: the thing belongs to that repository, and its name is the path from the top. This covers worktrees and repositories inside others.
-2. The path lies below the folder of a repository of the project, the longest such folder first: the same. This covers the subfolders of a folder without git, and folders that are gone.
+1. That nearest folder is recognised, and is in a repository of the project: the thing belongs to that repository, and its name is the path from the folder where the search for the repository stopped. So the main folder and every worktree give one name. This also covers repositories inside others.
+2. The path lies below the folder where the call's own search stopped, or below the folder of a repository of the project, the longest such folder first: the same. This covers the subfolders of a folder without git, a repository inside the call's that is not in the project, and folders that are gone.
 3. Otherwise the name is the full path and the thing belongs to the call's repository, so that a note about `/etc/nginx/nginx.conf` works.
+
+**One function recognises both** the call's folder and the nearest folder of a file: `project.Recognise` (#98, D2; draft ADR 0029). It reads the folders and starts no git, follows links, and stops at the first `.git` of any kind. Today it returns only the main working folder; it then also returns the folder where its search stopped, and nothing else about it changes. A worktree of a repository with a separate git directory is the one exception there and so also here: it is a repository of its own, and meets the main folder's things only when the user joins both as copies with `--as`.
+
+A folder, file path, name, tag or repository that is not valid UTF-8 or holds U+FFFD is refused with 400, as `join` does: JSON puts U+FFFD in place of a bad byte, so it could stand for another one. A title or body is text and is stored as it arrives.
 
 Everything carries its repository, not only files: `issue 7` means something else in each repository. A name that is meant for the whole project, such as `JIRA-123`, therefore becomes one thing in each repository that uses it. The similar names in the answer show the other one, and a search finds the notes of both. The owner decided this on 2026-12-26 (decision 12).
 
 Several rows of `repositories` may be copies of one repository (#98, D2). When the hub looks for a thing it looks in all of them and takes the oldest, so nothing is merged when a copy joins.
 
-Every node carries the row it was written from. So when a repository joins or leaves a project no node changes, and the notes come along.
+**What happens on `join` and `leave`.** Every node carries the `id` of the row in `repositories` that it was written from. The first write from a repository without a row adds one, with the values that `leave` gives it: `project` is the folder's path and `name` the folder's name. Reading adds nothing. `join` and `leave` change only `project` and `name` of that row and keep its `id`, so no node changes and the notes come along.
+
+A link, or a mark such as "replaced by", can then lead to a node of another project. It stays stored and is left out of every answer; a superseded node stays superseded and says only that the node that replaced it is no longer in the project. When the repository joins again, everything is shown as before. A copy that leaves takes its own notes with it, but not the things that the other copy made first; the next note about that file makes a thing of its own.
 
 ### D4. Labels and tags (draft ADR 0030)
 
@@ -117,7 +123,7 @@ Result: the list stays as the owner gave it. A ticket that builds such a behavio
 - the parts of names in camel case (`getUserById` → `get User By Id`), from the title, body, tags and things;
 - for scripts without spaces, every pair of neighbouring characters and the last character of each run (`检索结果` → `检索 索结 结果 果`), so that one character is found as the beginning of a pair. The scripts are Han, Hiragana, Katakana, Thai, Lao, Khmer and Myanmar: those that UAX #29, section 4, and UAX #14, class SA, name as scripts without spaces and that Go's `unicode` package has as tables. A change between such a script and another one also separates words, so `API` is found in `APIの設計`.
 
-Beside it, a plain table `words` holds every different word of a repository's nodes, folded but with its ending. Nothing is ever deleted, so it only grows. The endings matter: the index holds `connect` for `connection`, and a slip or a beginning has to be compared with the word itself. Words are folded by SQLite's own tokenizer, by way of a temporary FTS5 table and `fts5vocab`, so that the query and the notes are always treated alike and no Unicode library is added. Checked in `modernc.org/sqlite` v1.60.1 on 2026-12-25.
+Beside it, a plain table `words` holds every different word of a repository's nodes, folded but with its ending. Nothing is ever deleted, so it only grows. The endings matter: the index holds `connect` for `connection`, and a slip or a beginning has to be compared with the word itself. Words are folded by SQLite's own tokenizer, by way of a temporary FTS5 table and `fts5vocab`, so that the query and the notes are always treated alike and no Unicode library is added. Checked in `modernc.org/sqlite` v1.60.1 on 2026-12-25, and in v1.64.0, which the hub now uses, on 2026-12-26.
 
 The write transaction fills the index and `words`, and so do `link` and `tag` when they add a name or a tag. PoC 03 used triggers, but SQL cannot build the hidden column.
 
@@ -162,7 +168,7 @@ Supersede sets the old node's `valid_to` to the new node's `valid_from`, or to t
 
 ### D7. API
 
-JSON over the existing socket in the hub's style: plain HTTP, the standard library, no new listener (ADR 0017). Every call takes `folder`. Calls that store something also take `agent`, `session` and `source`. Requests have no size limit, because only the user's own account can connect.
+JSON over the existing socket in the hub's style: plain HTTP, the standard library, no new listener (ADR 0017). Every call takes `folder`. Calls that store something also take `agent`, `session` and `source`. Requests have no size limit, because only the user's own account can connect. The hub answers names and text as they are stored; whoever prints them cleans them first, as the command and the TUI do (draft ADR 0029).
 
 | Call | Takes | Answers |
 |---|---|---|
@@ -204,14 +210,18 @@ A search from `shop-web`, `GET /kb/search?q=sesion endpoint&q=login route`, wher
 
 `missing` refers to the phrasing in which the result has its best place. When there are more results, the answer also holds `next_start`.
 
-When the database cannot be used, every call answers 503 as in #98, D1. The message then says first that knowledge is off:
+The statuses are 400 for invalid input, 404 for a node that does not exist or is in another project, 409 for a conflict with what is stored, and 503 when the database cannot be used, with the message of `internal/hubdb/off.go`. That message names every feature that needs the database, so it now starts with knowledge (one line, wrapped here):
 
 ```
-KNOWLEDGE IS OFF. The database /home/ana/.local/share/aphelion/hub.db was written by a newer
-aphelion (schema 3, this one knows up to 2). Notes can neither be saved nor searched, and
-repositories can neither join nor leave a project. Update aphelion, or move the file away to
-start with an empty one, then restart the daemon. The notes in the file were not changed.
+KNOWLEDGE AND PROJECTS ARE OFF. The database /home/ana/.local/share/aphelion/hub.db was written
+by a newer aphelion (schema 3, this one knows up to 2). Notes can neither be saved nor searched,
+and repositories can neither join nor leave a project. Update aphelion, or move the file away to
+start with an empty one, then restart the daemon. The data in the file was not changed.
 ```
+
+An answer to a call ends with `Nothing was read or saved. Tell your user.`, as today. A reason that SQLite reports during a call goes through `DB.Check`, as in the project calls.
+
+**Without `HOME`** the daemon does not start today, although only the place of the database may need it (last review of #99). It then starts, as the hub requirement "A database that cannot be used turns off only what needs it" says: with an absolute `XDG_DATA_HOME` everything works, and without one only what needs the database is off, and the message says to set `HOME` or `XDG_DATA_HOME`. Where the Claude Code directory needs `HOME` too, because `CLAUDE_CONFIG_DIR` is not set, the daemon still refuses to start.
 
 `aphelion project join` (#98, D2) now ends with one more line when the project holds several repositories:
 
@@ -219,7 +229,7 @@ start with an empty one, then restart the daemon. The notes in the file were not
 Agents in these folders now share their notes.
 ```
 
-### D8. Schema (second migration)
+### D8. Schema (second migration, `0002_knowledge.sql`)
 
 | Table | Holds |
 |---|---|
@@ -230,21 +240,42 @@ Agents in these folders now share their notes.
 | `words` | `repository_id`, `word` (primary key together) |
 | `nodes_fts` | FTS5 over `title`, `body`, `tags`, `hidden`, by the row of the node |
 
-`repository_id` is a row of the table `repositories`, which #98 creates with the first migration. Things are unique by repository, `is_file` and name. The one connection (#98, D1) keeps ids and things free of races. PoC 03's `edges.weight`, `vectors` and `keys_trgm` are not taken over: nothing here reads the first two, and names are matched by the search itself.
+`repository_id` refers to `repositories.id`; that table (`id`, `folder`, `project`, `name`) comes from the first migration and does not change. A node's repository is shown by the name it has now. Things are unique by repository, `is_file` and name. The one connection (#98, D1) keeps ids and things free of races. PoC 03's `edges.weight`, `vectors` and `keys_trgm` are not taken over: nothing here reads the first two, and names are matched by the search itself.
 
 ### D9. Package layout
 
 | Package | Change |
 |---|---|
-| `internal/hubdb` (#98) | the second migration, and the message of D7 |
+| `internal/hubdb` | the second migration, and the message of D7 |
+| `internal/project` | `Recognise` also returns the folder where its search stopped; the project and the row of a folder; branch and commit (D10) |
 | `internal/kb` | new: labels, names, tags, the operations, search, the `/kb/` handlers; imports no adapter (ADR 0013) |
-| `internal/hub` | mounts the new handlers beside `/sessions` and `/projects/` |
-| `cmd/aphelion` | the new line of `aphelion project join` |
+| `internal/hub` | mounts the new handlers beside `/sessions`, `/tickets` and `/projects/` |
+| `cmd/aphelion` | the new line of `aphelion project join`; the daemon starts without `HOME` (D7) |
+
+### D10. What a downloaded folder can reach (draft ADRs 0029 and 0034)
+
+The attacker is the one of #98: a downloaded folder. Its files, its `.git` and what an agent in it was told to do can all be made to reach the user's knowledge. It reaches one project, its own. `Recognise` lets it stand for nothing but itself, and nobody can join a project that is named by a folder. Every call finds its project first, and every statement that reads or changes a node asks for that project.
+
+| A call from it names | It gets |
+|---|---|
+| the id of a node of another project, to read, link, tag, supersede or retract it | 404, in the words for an id that does not exist |
+| a file of another project, by its path or through a symbolic link | when it writes, a thing of its own that is named by the full path; when it asks, 404 or no result |
+| a name, tag or repository of another project | nothing: similar names and tags, numbers and suggestions come from its own project |
+| with its `.git` or a setting, another repository | its own project, and no branch or commit of the other |
+
+**Branch and commit.** The hub reads them itself, with the file reader of `internal/project`, and starts no git. Git believes the folder here too: in a folder whose `.git` file names another repository, `git rev-parse` gives that repository's branch and commit (tried on 2026-12-26 with git 2.53). They are read only from a git directory that is the folder's own: the folder `.git` in it, a bare repository itself, or a git directory elsewhere that names the folder back, as those of a worktree and a submodule do. `HEAD` gives the branch. The commit is in `HEAD`, in the branch's file or in `packed-refs`; that file must lie in the repository's git directory after links are followed, and the value counts only if it is a full object name. Otherwise a download could have the hub store a line of any file of the user. What cannot be read this way stays empty: with a separate git directory, and with git's `reftable` format, whose `HEAD` holds only a placeholder.
+
+What this rests on, and what stays:
+
+- `folder` is what the caller says, and the hub cannot check it (ADR 0017). The agent tools (#7) therefore give the folder of the session and do not let the agent choose it.
+- The limits that draft ADR 0029 accepts hold here too. A download without a `.git` of its own, inside a repository of the user, is a part of that repository, and whoever works in another repository by way of a link is in that one.
+- Once the user puts a downloaded repository into a project, its agents read and close notes there like any other. `leave` takes it out again; what it closed stays closed, on the record.
+- Ids are numbered over all projects, so a gap shows that others wrote something, and nothing about what.
 
 ## Room for later tickets
 
 - **#4, search by meaning.** The merge takes any number of ordered lists, so a list by meaning is one more; vectors come with a migration of their own. Nothing else is prepared here. The owner's decision is recorded in draft ADR 0030, because ADR 0006 still names two outside services: a small model on the user's own machine, off until the user turns it on; an outside service only if the user chooses it.
-- **#7, agent tools.** The tool cuts an answer to the size its agent can take, using `count` and `start`. It must pass on `words`, `missing` and `next`.
+- **#7, agent tools.** The tool cuts an answer to the size its agent can take, using `count` and `start`. It must pass on `words`, `missing` and `next`. It gives the folder of the session itself and takes none from the agent (D10).
 
 ## Decided while working this out
 
@@ -258,6 +289,7 @@ The owner can overrule any of these.
 | Contradictions are shown in every result, and closing a node names what depended on it | a label must do something; without this, *contradicts* and *depends on* would not |
 | Tags are stored in small letters with a hyphen for a space | `#Payments` and `#payments` would otherwise be two, and a shown tag ends at a space |
 | The hub fills in branch and commit itself | it already knows the folder; agents would type them wrong or leave them out |
+| It reads them and starts no git | see D10; the cost is that both stay empty with a separate git directory and with the `reftable` format |
 
 ## Designed away or postponed
 
@@ -278,18 +310,20 @@ The owner can overrule any of these.
 |---|---|
 | 10 results, 5 similar nodes | owner, issue #3, 2026-12-25 |
 | no slip in a word of two characters, no looser step for one | derived in D5 |
+| 40 or 64 hexadecimal digits of a commit | git's object names, SHA-1 and SHA-256 (gitrepository-layout, `extensions.objectFormat`) |
+| at most 1 MiB of a file in a git directory | draft ADR 0029 |
 | pairs of characters | the smallest piece that still holds an order; the experiment used it |
 
 ## Risks / Trade-offs
 
 - [A slip or a beginning finds a wrong word, such as `lease` for `leave`] → it is used only when the word itself is in no node, and the answer names the word it used.
 - [An answer without a number leaves out a partial match that was the right one] → it says how many more there are and how to get them.
-- [A folder is deleted and another repository is made in the same place] → with the row of the old one (#98) it inherits the notes, which then have to be retracted.
-- [BM25 counts how rare a word is over all projects of the hub] → it changes only the order within a group, never what is found or returned from another project.
+- [A folder is deleted and another repository is made in the same place] → with the row of the old one it takes over the notes, which then have to be retracted. `docs/projects.md` says to run `leave` before moving or deleting a repository.
+- [BM25 counts how rare a word is over all projects of the hub] → it changes only the order within a group, never what is found or returned from another project. An agent could tell from the order of its own notes that a word is common elsewhere, and nothing more.
 - [Finding a slip reads every word of the project] → a comparison of short strings, only for a word that is in no node; measured in task 4.1, no limit is planned.
 - [The index is larger than the notes] → text only; reported in task 3.2.
 - [English endings and common words help English only] → other languages work by whole words, beginnings, slips and parts; tried with French, German, Spanish, Russian, Hindi, Arabic, Korean, Thai, Chinese and Japanese.
 
 ## Migration Plan
 
-New data only. The first start with this change applies migration 2 to the database of #98 and keeps its projects. A build with only #98 finds a newer file, leaves it alone and turns off what needs it (#98, D1).
+New data only. The first start with this change applies migration 2 to the database of #98 and keeps its projects. A build with only #98 finds a newer file, leaves it alone and turns the project commands off (#98, D1).
