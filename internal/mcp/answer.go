@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"unicode"
 	"unicode/utf16"
 )
 
@@ -184,11 +185,34 @@ func writeRune(b *bytes.Buffer, r rune) {
 		b.WriteString(`\r`)
 	case r == '\t':
 		b.WriteString(`\t`)
-	case r < ' ':
+	case r < ' ' || unseen(r):
 		writeEscape(b, r)
 	default:
 		b.WriteRune(r)
 	}
+}
+
+// unseen reports whether r is a character that a reader cannot see, which
+// an answer holds as its escape: what the hub's notice escapes, the
+// characters that strconv.IsPrint rejects and the rest of Unicode's
+// Default_Ignorable_Code_Point (kb's quoted; design.md, D5; requirement
+// "Text in an answer is tidy").
+func unseen(r rune) bool {
+	return !strconv.IsPrint(r) || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+}
+
+// tidyError is the error s with each character that a reader cannot see
+// written as its JSON escape, but line breaks, which an error may hold.
+func tidyError(s string) string {
+	var b bytes.Buffer
+	for _, r := range s {
+		if r != '\n' && unseen(r) {
+			writeEscape(&b, r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // escapedRuneLen is how many bytes writeRune writes for r.
