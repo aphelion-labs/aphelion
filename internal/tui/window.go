@@ -54,6 +54,9 @@ type Window interface {
 	// FitList sets the list's pane to listW columns, once no pane fills the
 	// window.
 	FitList(listW int) error
+	// AwaitPaneExit returns once a pane has gone because its program ended;
+	// the error says that the window no longer answers.
+	AwaitPaneExit() error
 	// HideTitle removes the line above the panes once no code is shown.
 	HideTitle() error
 	// FocusCode moves the focus to the code beside the list.

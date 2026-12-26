@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"image/color"
 	"path/filepath"
 	"slices"
@@ -117,6 +118,10 @@ func (f *fakeWindow) AssignAgent(a window.Agent, ses window.Session) error {
 	f.agents[i].Session = ses
 	return nil
 }
+
+// AwaitPaneExit says that the window no longer answers, so that a list with
+// the fake waits for nothing; the tests send paneExitMsg themselves.
+func (f *fakeWindow) AwaitPaneExit() error { return errors.New("no window") }
 
 func (f *fakeWindow) EvenAgent() error {
 	f.evened++

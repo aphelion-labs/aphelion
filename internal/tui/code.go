@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"slices"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
@@ -24,7 +23,7 @@ const (
 
 // matchCode brings the window's open code and agents in line with evs, the
 // hub's newest list, and returns the grey rows of those whose session evs
-// does not list, sorted by name. Code whose session is gone goes to the
+// does not list. Code whose session is gone goes to the
 // session that took over its process, and the selection goes with it; code
 // of a session with a new name or process learns it (requirements "Open code
 // keeps a row", "Open code follows its process to a new session" and "The
@@ -78,8 +77,6 @@ func (m *Model) matchCode(evs []feed.Event) []row {
 		}
 		eds[i].Session = ses
 	}
-	// By name, because the order of the panes changes with each enter.
-	slices.SortFunc(rows, func(a, b row) int { return cmp.Or(cmp.Compare(a.name, b.name), cmp.Compare(a.id, b.id)) })
 	return rows
 }
 

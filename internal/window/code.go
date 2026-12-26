@@ -137,16 +137,29 @@ const layoutHook = "window-layout-changed"
 // whole is a tmux format that is 1 while no pane fills the window.
 const whole = "#{?window_zoomed_flag,0,1}"
 
-// fit are the tmux commands of FitList: a hook that sets the width at the
-// first change of the layout that finds no pane in full screen and then
-// removes itself, and the same at once. The hook is one per window, so the
-// newest width wins.
-func fit(listW int) []string {
-	set := "set-hook -u -w -t " + shownWindow + " " + layoutHook + " ; resize-pane -t " + listPane + " -x " + strconv.Itoa(listW)
+// The places in layoutHook, a list in tmux, of the hooks of fit and of
+// EvenAgent, so that neither replaces the other.
+const (
+	fitHook  = layoutHook + "[0]"
+	evenHook = layoutHook + "[1]"
+)
+
+// onceWhole are the tmux commands that run cmd, a tmux command, once no pane
+// fills the window: a hook at the place hook that runs it at the first
+// change of the layout that finds no pane in full screen and then removes
+// itself, and the same at once. The hook is one per place, so the newest cmd
+// wins.
+func onceWhole(hook, cmd string) []string {
+	run := "set-hook -u -w -t " + shownWindow + " " + hook + " ; " + cmd
 	return []string{
-		"set-hook", "-w", "-t", shownWindow, layoutHook, "if-shell -F -t " + shownWindow + " '" + whole + "' '" + set + "'", ";",
-		"if-shell", "-F", "-t", shownWindow, whole, set,
+		"set-hook", "-w", "-t", shownWindow, hook, "if-shell -F -t " + shownWindow + " '" + whole + "' '" + run + "'", ";",
+		"if-shell", "-F", "-t", shownWindow, whole, run,
 	}
+}
+
+// fit are the tmux commands of FitList.
+func fit(listW int) []string {
+	return onceWhole(fitHook, "resize-pane -t "+listPane+" -x "+strconv.Itoa(listW))
 }
 
 // HideTitle removes the line above the panes, which ShowCode shows, once no
@@ -183,10 +196,16 @@ func (s Server) ShowCode(ses Session, listW int) error {
 		return err
 	}
 	start, err := s.editorStart(code, ses)
-	if err == nil && agent != "" {
-		// The agent's Neovim ended: the new one goes above the agent, in its
-		// place (requirement "Enter shows a session's agent with its code").
-		err = s.run("join-pane", "-d", "-v", "-b", "-s", code, "-t", agent)
+	if err == nil {
+		// The pane has its session before it gets its place, so that arrange
+		// and EvenAgent know it for the code.
+		place := belongs(code, ses)
+		if agent != "" {
+			// The agent's Neovim ended: the new one goes above the agent, in its
+			// place (requirement "Enter shows a session's agent with its code").
+			place = append(place, ";", "join-pane", "-d", "-v", "-b", "-s", code, "-t", agent)
+		}
+		err = s.run(place...)
 	}
 	if err == nil {
 		err = s.show(code, agent, code, listW, start)
@@ -204,7 +223,8 @@ func (s Server) ShowCode(ses Session, listW int) error {
 // and then runs the tmux commands start. The panes shown before go to the
 // window that code or agent leaves. Programs start last, in panes that have
 // their size: one whose terminal changes its size while it starts can miss
-// that, as Neovim 0.7.0 does.
+// that, as Neovim 0.7.0 does. A new pane has its session already (belongs,
+// agentOptions).
 func (s Server) show(code, agent, focus string, listW int, start []string) error {
 	ps, err := s.panes()
 	if err != nil {
@@ -340,11 +360,11 @@ func (s Server) editorStart(pane string, ses Session) ([]string, error) {
 	if err := os.Remove(sock); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	return append([]string{
+	return []string{
 		"set-option", "-s", optFolder, argument(ses.Folder), ";",
 		"respawn-pane", "-k", "-t", pane, "-c", "#{" + optFolder + "}",
-		"--", "nvim", "--listen", sock, "--cmd", s.editorCmd(pane), ";",
-	}, belongs(pane, ses)...), nil
+		"--", "nvim", "--listen", sock, "--cmd", s.editorCmd(pane),
+	}, nil
 }
 
 // editorCmd is the command line that Neovim runs with --cmd in pane:

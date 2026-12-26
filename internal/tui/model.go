@@ -225,7 +225,20 @@ func (m Model) finish() error {
 // Init starts following the hub and asks the terminal for its text colour
 // and its background (design D2 of change 84).
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.follow, m.next, tea.RequestForegroundColor, tea.RequestBackgroundColor)
+	return tea.Batch(m.follow, m.next, m.paneExit, tea.RequestForegroundColor, tea.RequestBackgroundColor)
+}
+
+// paneExitMsg says that a pane of the window has gone because its program
+// ended.
+type paneExitMsg struct{}
+
+// paneExit waits for the next paneExitMsg, until the window no longer
+// answers.
+func (m Model) paneExit() tea.Msg {
+	if m.win == nil || m.win.AwaitPaneExit() != nil {
+		return nil
+	}
+	return paneExitMsg{}
 }
 
 // next waits for what the hub's connection tells next.
@@ -298,6 +311,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setList(nil)
 		m.arrange()
 		return m, m.next
+	case paneExitMsg:
+		m.setList(m.evs)
+		m.arrange()
+		return m, m.paneExit
 	case answerMsg:
 		if msg.q == m.asking && msg.err == nil {
 			m.asking.answers[msg.socket] = msg.files
@@ -340,10 +357,7 @@ func (m *Model) move(d int) {
 }
 
 // setList replaces the rows with evs and the open code and agents whose
-// session evs does not list. The selection stays on its session; if that session left,
-// it moves to the row now at the same position, or to the last row
-// (requirement "The selection stays on its session"). Until the daemon has
-// answered, a row counts as selected only once a key moved to it.
+// session evs does not list.
 func (m *Model) setList(evs []feed.Event) {
 	m.evs = evs
 	gone := m.matchCode(evs)
@@ -351,10 +365,23 @@ func (m *Model) setList(evs []feed.Event) {
 	for _, ev := range evs {
 		rows = append(rows, m.newRow(ev))
 	}
-	rows = append(rows, gone...)
+	m.setRows(append(rows, gone...))
+}
+
+// setRows sorts rows and makes them the list's; the grey rows of open code
+// and agents, needCode, come last, by name, because the order of the panes
+// changes with each enter. The selection stays on its session; if that
+// session left, it moves to the row now at the same position, or to the last
+// row (requirement "The selection stays on its session"). Until the daemon
+// has answered, a row counts as selected only once a key moved to it.
+func (m *Model) setRows(rows []row) {
 	// Stable, so sessions that tie stay in the hub's session_id order.
 	slices.SortStableFunc(rows, func(a, b row) int {
-		return cmp.Or(cmp.Compare(a.need, b.need), a.started.Compare(b.started))
+		order := cmp.Or(cmp.Compare(a.need, b.need), a.started.Compare(b.started))
+		if order == 0 && a.need == needCode {
+			order = cmp.Or(cmp.Compare(a.name, b.name), cmp.Compare(a.id, b.id))
+		}
+		return order
 	})
 	m.rows = rows
 	i := slices.IndexFunc(rows, func(r row) bool { return r.id == m.selID })

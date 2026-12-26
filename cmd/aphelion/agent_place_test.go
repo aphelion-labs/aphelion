@@ -4,6 +4,7 @@ package main
 // servers of its own, with a real Neovim and a stand-in for the agent.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -33,15 +34,33 @@ func agentTitleLine(t *testing.T, user tmuxServer, title string) string {
 	return ""
 }
 
-// heightsAre waits until the code beside the list is code lines high and
-// the agent below it agent lines.
+// heights are the heights of the code beside the list and of the agent below
+// it.
+func heights(priv tmuxServer) string {
+	c, _ := priv.try("display-message", "-p", "-t", codePane, "#{pane_height}")
+	a, _ := priv.try("display-message", "-p", "-t", agentPane, "#{pane_height}")
+	return c + " " + a
+}
+
+// heightsAre fails t unless the code beside the list is code lines high and
+// the agent below it agent lines. It does not wait: the window gives the
+// panes their heights before it starts a program in them, so heights that
+// are wrong once the program runs are a fault, and nothing has to follow
+// that would put them right.
 func heightsAre(t *testing.T, priv tmuxServer, code, agent int) {
 	t.Helper()
-	want := strconv.Itoa(code) + " " + strconv.Itoa(agent)
+	if got, want := heights(priv), fmt.Sprint(code, " ", agent); got != want {
+		t.Errorf("code and agent are %s lines high, want %s", got, want)
+	}
+}
+
+// heightsBecome waits until they are so, after the terminal changed its size.
+func heightsBecome(t *testing.T, priv tmuxServer, code, agent int) {
+	t.Helper()
+	want := fmt.Sprint(code, " ", agent)
 	waitUntil(t, "code and agent "+want+" lines high", func() (bool, string) {
-		c, _ := priv.try("display-message", "-p", "-t", codePane, "#{pane_height}")
-		a, _ := priv.try("display-message", "-p", "-t", agentPane, "#{pane_height}")
-		return c+" "+a == want, c + " " + a
+		got := heights(priv)
+		return got == want, got
 	})
 }
 
@@ -181,4 +200,78 @@ func TestEnterAndQuitWithAgent(t *testing.T) {
 	if got := a.read(t, pid); got != nil {
 		t.Errorf("the agent read %q, want no key", got)
 	}
+}
+
+// The code and the agent share the height evenly after the terminal grew,
+// line by line, as when its corner is dragged: tmux gives each such line to
+// the code. They do so too when a pane filled the window meanwhile, which
+// the new size does not end, and in a new terminal of another size
+// (requirement "The agent stands below its code", scenarios "The terminal
+// changes its size" and "The terminal changes its size in full screen").
+func TestAgentHeightsFollowTerminal(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	a := withStandIn(t, e)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, listShown)
+	startAgentIn(t, a, user, priv, e.folder(t, "app"))
+	heightsAre(t, priv, codeLines, agentLines)
+
+	lines, err := strconv.Atoi(termHeight)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grow := func(by int) {
+		t.Helper()
+		for range by {
+			lines++
+			user.run("resize-window", "-t", "user", "-y", strconv.Itoa(lines))
+			want := strconv.Itoa(lines - 1) // above the key line
+			waitUntil(t, "a window of "+want+" lines", func() (bool, string) {
+				out := priv.format(listPane, "#{window_height}")
+				return out == want, out
+			})
+		}
+	}
+	grow(3) // to 39 lines: 36 without the key line and two title lines
+	heightsBecome(t, priv, 18, 18)
+
+	for _, c := range []struct {
+		pane        string
+		keys        []string // move the focus to pane, from the agent
+		code, agent int
+	}{
+		{"2", nil, 19, 20},
+		{"1", []string{"M-g"}, 21, 21},
+		{"0", []string{"M-w"}, 22, 23},
+	} {
+		if c.keys != nil {
+			typeKeys(user, c.keys...)
+		}
+		focusIs(t, priv, c.pane)
+		typeKeys(user, "M-s")
+		zoomedIs(t, priv, true)
+		grow(3)
+		// The list hands tmux the agent's height for when full screen ends;
+		// without this wait it could still hear of the size after that.
+		waitUntil(t, "tmux has the agent's height", func() (bool, string) {
+			out := priv.run("show-hooks", "-w", "-t", "aphelion:0")
+			return strings.Contains(out, "-y "+strconv.Itoa(c.agent)+"\""), out
+		})
+		zoomedIs(t, priv, true)
+		typeKeys(user, "M-s")
+		zoomedIs(t, priv, false)
+		heightsBecome(t, priv, c.code, c.agent)
+		typeKeys(user, "M-w")
+		focusIs(t, priv, "0")
+		typeKeys(user, "M-g")
+		focusIs(t, priv, "2")
+	}
+
+	user.run("kill-session", "-t", "user")
+	waitUntil(t, "the window has no client", func() (bool, string) {
+		out, err := priv.try("list-clients")
+		return err == nil && out == "", out
+	})
+	user.run("new-session", "-d", "-s", "user", "-x", termWidth, "-y", "30", "--", aphelionBinary(t), "tui")
+	heightsBecome(t, priv, 13, 14)
 }

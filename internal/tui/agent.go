@@ -35,11 +35,13 @@ const startAgentFailed = "Cannot start the agent in %s: %v"
 func (m Model) start(s startMsg) Model {
 	ses := window.Session{Name: Clean(filepath.Base(s.dir)), Folder: s.dir}
 	argv := append([]string{s.program}, m.agentArgs...)
+	a, again := m.endedAgent(s)
+	listW := m.widthWith(m.agentRow(ses, false), a.ID)
 	var err error
-	if a, ok := m.endedAgent(s); ok {
-		err = m.win.RestartAgent(a, ses, argv, m.listWidth())
+	if again {
+		err = m.win.RestartAgent(a, ses, argv, listW)
 	} else {
-		err = m.win.StartAgent(ses, argv, m.listWidth())
+		err = m.win.StartAgent(ses, argv, listW)
 	}
 	if err != nil {
 		m.note = fmt.Sprintf(startAgentFailed, m.shortFolder(s.dir), err)
@@ -48,6 +50,16 @@ func (m Model) start(s startMsg) Model {
 	m.code = true
 	m.setList(m.evs) // its row
 	return m
+}
+
+// widthWith is the list's width once it has the row added, in place of the
+// grey row of the session instead, when that has one: an agent and its
+// Neovim start in panes that have their size, so the width counts the
+// agent's row before the window has the agent (design.md of change 10, D2).
+func (m Model) widthWith(added row, instead string) int {
+	rows := slices.DeleteFunc(slices.Clone(m.rows), func(r row) bool { return r.need == needCode && r.id == instead })
+	m.setRows(append(rows, added))
+	return m.listWidth()
 }
 
 // endedAgent returns the ended agent of the session on which a was pressed

@@ -296,9 +296,46 @@ func TestEndedAgentStartedAgain(t *testing.T) {
 	}
 }
 
-// The pane of an ended agent goes once the Neovim above it has ended, and
-// its row with it; while that Neovim runs, it stays (requirement "An agent
-// that ended keeps its last screen", scenario "Put away"; task 5.3).
+// An agent, started or started again, starts beside a list as wide as the
+// list then is, with the agent's own row, also when that is the longest or
+// was: no width follows that would change the agent's size as it starts
+// (requirement "The agent stands below its code"; design.md of change 10,
+// D2).
+func TestAgentStartsBesideItsRow(t *testing.T) {
+	long, short := filepath.Join(t.TempDir(), "folder-with-a-name"), filepath.Join(t.TempDir(), "app")
+	for _, d := range []string{long, short} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(t.TempDir(), "l")
+	if err := os.Symlink(long, link); err != nil {
+		t.Fatal(err)
+	}
+	m, f := withAgent(t, short)
+	m = update(m, listMsg(hub.List{}))
+	before := m.listWidth()
+
+	m = startOn(t, m, "app", long)
+	if got, want := f.starts[1].listW, m.listWidth(); got != want || got <= before {
+		t.Errorf("the agent starts beside a list of %d columns, want %d, wider than %d", got, want, before)
+	}
+	f.agents[1].Dead = true
+	m = update(m, listMsg(hub.List{}))
+	wide := m.listWidth()
+	m = startOn(t, m, "folder-with-a-name", link)
+	if len(f.restarts) != 1 {
+		t.Fatalf("%d agents started again, want one", len(f.restarts))
+	}
+	if got, want := f.restarts[0].listW, m.listWidth(); got != want || got >= wide {
+		t.Errorf("the agent starts again beside a list of %d columns, want %d, narrower than %d", got, want, wide)
+	}
+}
+
+// The pane of an ended agent goes once the window says that the Neovim above
+// it has ended, and its row with it; while that Neovim runs, it stays
+// (requirement "An agent that ended keeps its last screen", scenario "Put
+// away"; task 5.3).
 func TestEndedAgentPutAway(t *testing.T) {
 	m, f := withAgent(t, "/src/app")
 	f.agents[0].Dead = true
@@ -308,7 +345,7 @@ func TestEndedAgentPutAway(t *testing.T) {
 	}
 	pane := f.agents[0].Pane
 	f.editors = nil
-	m = update(m, tea.WindowSizeMsg{Width: largeW, Height: largeH})
+	m = update(m, paneExitMsg{})
 	if !slices.Equal(f.putAway, []string{pane}) || rowsNamed(m, "app") != nil {
 		t.Errorf("once its Neovim ended, put away %v and rows %q, want %s and none", f.putAway, rowsNamed(m, "app"), pane)
 	}

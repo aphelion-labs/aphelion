@@ -116,7 +116,10 @@ func (s Server) StartAgent(ses Session, argv []string, listW int) error {
 	ses.ID = placeID(agent)
 	start, err := s.editorStart(code, ses)
 	if err == nil {
-		start = append(append(start, ";"), agentStart(agent, ses, argv)...)
+		err = s.run(append(append(belongs(code, ses), ";"), agentOptions(agent, ses)...)...)
+	}
+	if err == nil {
+		start = append(append(start, ";"), agentStart(agent, ses.Folder, argv)...)
 		err = s.show(code, agent, agent, listW, start)
 	}
 	if err != nil {
@@ -142,7 +145,7 @@ func (s Server) RestartAgent(a Agent, ses Session, argv []string, listW int) err
 		return err
 	}
 	ses.ID = placeID(a.Pane)
-	start := agentStart(a.Pane, ses, argv)
+	start := append(append(agentOptions(a.Pane, ses), ";"), agentStart(a.Pane, ses.Folder, argv)...)
 	code := ""
 	for _, e := range eds {
 		if e.ID == a.ID {
@@ -166,21 +169,20 @@ func (s Server) PutAway(a Agent) error {
 }
 
 // agentStart are the tmux commands that start argv in the agent's pane, in
-// the folder of ses, given through optFolder as Neovim's is and each argument
-// through argument, so that neither a shell nor tmux's formats read the
-// folder or an argument (requirement "Nothing from outside reaches the
+// folder, given through optFolder as Neovim's is and each argument through
+// argument, so that neither a shell nor tmux's formats read the folder or an
+// argument (requirement "Nothing from outside reaches the
 // agent's command line"). remain-on-exit keeps the pane when the agent ends;
 // tmux's own line about an ended pane would push the first line of its
 // screen out, so remain-on-exit-format is empty where tmux has it, from 3.3
 // on, and -q lets 3.2 ignore it (design.md of change 10, D5).
-func agentStart(pane string, ses Session, argv []string) []string {
+func agentStart(pane, folder string, argv []string) []string {
 	cmds := []string{
 		"set-option", "-p", "-t", pane, "remain-on-exit", "on", ";",
 		"set-option", "-q", "-p", "-t", pane, "remain-on-exit-format", "", ";",
+		"set-option", "-s", optFolder, argument(folder), ";",
+		"respawn-pane", "-k", "-t", pane, "-c", "#{" + optFolder + "}", "--",
 	}
-	cmds = append(append(cmds, agentOptions(pane, ses)...), ";",
-		"set-option", "-s", optFolder, argument(ses.Folder), ";",
-		"respawn-pane", "-k", "-t", pane, "-c", "#{"+optFolder+"}", "--")
 	for _, a := range argv {
 		cmds = append(cmds, argument(a))
 	}
@@ -229,39 +231,38 @@ func (s Server) Say(text string) error {
 // 2026-12-26, OD 7; draft ADR 0037).
 const halves = 2
 
-// heightFields are the fields of each line that EvenAgent reads.
-const heightFields = 3
+// titles are the title lines of the code and the agent, one above each,
+// which tmux draws within the window's height (requirement "The agent stands
+// below its code", scenario "120 by 36").
+const titles = 2
 
 // EvenAgent shares the height of the code and the agent beside the list
 // evenly, the agent taking the odd line, once no pane fills the window, as
-// fit waits for it, because resize-pane would end full screen (requirement
-// "The agent stands below its code"). With no agent below code there is
-// nothing to share.
+// FitList does (requirement "The agent stands below its code"). The height
+// comes from the window's, because a pane in full screen has all of it. With
+// no agent below code there is nothing to share.
 func (s Server) EvenAgent() error {
 	out, err := s.Command("list-panes", "-t", shownWindow,
-		"-F", "#{?"+optAgent+",agent,#{?"+optSession+",code,list}} #{pane_id} #{pane_height}").Output()
+		"-F", "#{window_height} #{?"+optAgent+",agent,#{?"+optSession+",code,list}} #{pane_id}").Output()
 	if err != nil {
-		return fmt.Errorf("ask tmux for the heights of the panes: %w", err)
+		return fmt.Errorf("ask tmux for the panes beside the list: %w", err)
 	}
-	var agent string
-	heights := map[string]int{}
+	var height, code, agent string
 	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
-		f := strings.Fields(line)
-		if len(f) != heightFields {
-			continue
-		}
-		heights[f[0]], _ = strconv.Atoi(f[2])
-		if f[0] == "agent" {
-			agent = f[1]
+		h, rest, _ := strings.Cut(line, " ")
+		switch kind, pane, _ := strings.Cut(rest, " "); kind {
+		case "code":
+			code = pane
+		case "agent":
+			height, agent = h, pane
 		}
 	}
-	code, ok := heights["code"]
-	if agent == "" || !ok {
+	if code == "" || agent == "" {
 		return nil
 	}
-	want := (code + heights["agent"] + 1) / halves
-	if want == heights["agent"] {
-		return nil
+	lines, err := strconv.Atoi(height)
+	if err != nil {
+		return fmt.Errorf("tmux reports the window's height as %q", height)
 	}
-	return s.run("if-shell", "-F", "-t", shownWindow, whole, "resize-pane -t "+agent+" -y "+strconv.Itoa(want))
+	return s.run(onceWhole(evenHook, "resize-pane -t "+agent+" -y "+strconv.Itoa((lines-titles+1)/halves))...)
 }

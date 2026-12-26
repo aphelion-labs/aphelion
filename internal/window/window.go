@@ -179,6 +179,7 @@ func settings() [][]string {
 		[]string{"set-option", "-s", "escape-time", escapeTime},
 		[]string{"set-option", "-g", "focus-events", "on"},
 		[]string{"set-option", "-s", "set-clipboard", "on"},
+		[]string{"set-hook", "-g", "pane-exited", "wait-for -S " + exitedChannel},
 		[]string{"set-option", "-g", "pane-border-format", cutList(titleFormat)},
 		[]string{"set-option", "-g", optKeysList, keyLine(func(k Key) string { return k.List })},
 		[]string{"set-option", "-g", optKeysCode, keyLine(func(k Key) string { return k.Code })},
@@ -192,6 +193,20 @@ func settings() [][]string {
 		[]string{"set-option", "-g", "pane-active-border-style", "default"},
 	)
 }
+
+// exitedChannel is the tmux channel of wait-for that the hook pane-exited
+// signals when the program of a pane has ended and its pane is gone.
+const exitedChannel = "aphelion-pane-exited"
+
+// AwaitPaneExit returns once a pane of the window has gone because its
+// program ended, such as a Neovim after :q, also one that went before
+// AwaitPaneExit waits, because tmux keeps a signal that no one waits for yet
+// (cmd-wait-for.c). Without it the list would hear of the end only when its
+// own pane changes its size with it, which it does not above an agent or out
+// of sight (requirement "An agent that ended keeps its last screen", scenario
+// "Put away"). The error says that tmux no longer answers, as when the
+// window has ended.
+func (s Server) AwaitPaneExit() error { return s.run("wait-for", exitedChannel) }
 
 // titleFormat is the line above a pane: the code's title, or the agent's,
 // which adds that it is the agent and, once it has ended, that too

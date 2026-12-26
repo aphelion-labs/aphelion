@@ -289,8 +289,12 @@ func TestEndedAgentStartedAgain(t *testing.T) {
 	agentTitleLine(t, user, agentTitle("review"))
 
 	byeNow(t, priv, pid)
-	if got := strings.TrimRight(priv.run("capture-pane", "-p", "-t", agentPane), "\n"); got != "bye" {
-		t.Errorf("the ended agent's pane shows %q, want only bye", got)
+	// tmux before 3.3 has no remain-on-exit-format, and its own line about the
+	// ended pane pushes the first line out (draft ADR 0025).
+	if _, err := priv.try("show-options", "-gw", "remain-on-exit-format"); err == nil {
+		if got := strings.TrimRight(priv.run("capture-pane", "-p", "-t", agentPane), "\n"); got != "bye" {
+			t.Errorf("the ended agent's pane shows %q, want only bye", got)
+		}
 	}
 	agentTitleLine(t, user, " review · agent ended ")
 	ses.Status = session.StatusExited
@@ -312,6 +316,17 @@ func TestEndedAgentStartedAgain(t *testing.T) {
 		t.Error("the Neovim above the new agent lost its unsaved edit")
 	}
 	agentTitleLine(t, user, agentTitle("app"))
+}
+
+// listDrawn waits until the list has drawn itself across its pane, so that
+// no new size that could wake it is on its way to it any more.
+func listDrawn(t *testing.T, priv tmuxServer) {
+	t.Helper()
+	w, err := strconv.Atoi(priv.format(listPane, "#{pane_width}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the list drawn across its pane", priv.shows(listPane, strings.Repeat("─", w)))
 }
 
 // With the agent of session app ended, a and another folder start a new
@@ -355,6 +370,7 @@ func TestEndedAgentElsewhereAndPutAway(t *testing.T) {
 		t.Errorf("the ended agent's pane shows\n%s\nwant bye", saw)
 	}
 	focusIs(t, priv, "1")
+	listDrawn(t, priv)
 	typeKeys(user, "-l", ":q")
 	typeKeys(user, "Enter")
 	waitUntil(t, "the ended agent's pane closes and the list takes the whole window", func() (bool, string) {
@@ -379,6 +395,7 @@ func TestEndedAgentElsewhereAndPutAway(t *testing.T) {
 		out := priv.format(place, "#{window_index}")
 		return out != "0", out
 	})
+	listDrawn(t, priv)
 	if out, err := nvimExpr(e, sock, "execute('qa!')"); err == nil {
 		t.Logf("third's Neovim answered %q as it quit", out)
 	}
