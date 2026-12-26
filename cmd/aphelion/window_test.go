@@ -53,10 +53,10 @@ func TestTUINeedsTmuxAndNeovim(t *testing.T) {
 		want       []string
 		notWant    string
 	}{
-		{"neither", "", "", []string{"tmux 3.2 or newer: not found on PATH", "Neovim (nvim) 0.7.0 or newer: not found on PATH"}, ""},
-		{"only nvim", "", "NVIM v0.11.6", []string{"tmux 3.2 or newer: not found on PATH"}, "Neovim"},
-		{"only tmux", "tmux 3.6", "", []string{"Neovim (nvim) 0.7.0 or newer: not found on PATH"}, "tmux 3.2"},
-		{"older tmux", "tmux 3.1c", "NVIM v0.11.6", []string{"tmux 3.2 or newer: found tmux 3.1c"}, "Neovim"},
+		{"neither", "", "", []string{"tmux 3.2a or newer: not found on PATH", "Neovim (nvim) 0.7.0 or newer: not found on PATH"}, ""},
+		{"only nvim", "", "NVIM v0.11.6", []string{"tmux 3.2a or newer: not found on PATH"}, "Neovim"},
+		{"only tmux", "tmux 3.6", "", []string{"Neovim (nvim) 0.7.0 or newer: not found on PATH"}, "tmux 3.2a"},
+		{"older tmux", "tmux 3.2", "NVIM v0.11.6", []string{"tmux 3.2a or newer: found tmux 3.2"}, "Neovim"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newWindowEnv(t)

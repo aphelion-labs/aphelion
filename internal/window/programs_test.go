@@ -23,7 +23,7 @@ func fakeProgram(t *testing.T, dir, name, out string) {
 // needs tmux and Neovim"; draft ADR 0025, Confirmation).
 func TestCheckPrograms(t *testing.T) {
 	const (
-		tmuxOK = "tmux 3.2"
+		tmuxOK = "tmux 3.2a"
 		nvimOK = "NVIM v0.7.0"
 	)
 	for _, c := range []struct {
@@ -33,13 +33,19 @@ func TestCheckPrograms(t *testing.T) {
 		notWant    []string
 	}{
 		{name: "both at the minimum", tmux: tmuxOK, nvim: nvimOK},
-		{name: "newer, with suffixes", tmux: "tmux 3.2a", nvim: "NVIM v0.11.6"},
+		{name: "newer by its letter", tmux: "tmux 3.2b", nvim: "NVIM v0.11.6"},
+		{name: "newer by its number, without a letter", tmux: "tmux 3.3", nvim: nvimOK},
+		{name: "newer by its number, with a letter", tmux: "tmux 3.3a", nvim: nvimOK},
+		{name: "Ubuntu 24.04's", tmux: "tmux 3.4", nvim: "NVIM v0.9.5"},
+		{name: "the newest", tmux: "tmux 3.6", nvim: "NVIM v0.11.6"},
 		{name: "a tmux built from git", tmux: "tmux next-3.7", nvim: nvimOK},
-		{name: "tmux just below", tmux: "tmux 3.1c", nvim: nvimOK, want: []string{"tmux 3.2 or newer: found tmux 3.1c"}, notWant: []string{"Neovim"}},
-		{name: "nvim just below", tmux: tmuxOK, nvim: "NVIM v0.6.1", want: []string{"Neovim (nvim) 0.7.0 or newer: found NVIM v0.6.1"}, notWant: []string{"tmux 3.2"}},
-		{name: "no tmux", nvim: nvimOK, want: []string{"tmux 3.2 or newer: not found on PATH"}, notWant: []string{"Neovim"}},
-		{name: "no nvim", tmux: tmuxOK, want: []string{"Neovim (nvim) 0.7.0 or newer: not found on PATH"}, notWant: []string{"tmux 3.2"}},
-		{name: "neither", want: []string{"tmux 3.2 or newer: not found", "Neovim (nvim) 0.7.0 or newer: not found"}},
+		{name: "tmux just below", tmux: "tmux 3.2", nvim: nvimOK, want: []string{"tmux 3.2a or newer: found tmux 3.2"}, notWant: []string{"Neovim"}},
+		{name: "a candidate of the one just below", tmux: "tmux 3.2-rc4", nvim: nvimOK, want: []string{"tmux 3.2a or newer: found tmux 3.2-rc4"}},
+		{name: "an older tmux with a later letter", tmux: "tmux 3.1c", nvim: nvimOK, want: []string{"tmux 3.2a or newer: found tmux 3.1c"}},
+		{name: "nvim just below", tmux: tmuxOK, nvim: "NVIM v0.6.1", want: []string{"Neovim (nvim) 0.7.0 or newer: found NVIM v0.6.1"}, notWant: []string{"tmux 3.2a"}},
+		{name: "no tmux", nvim: nvimOK, want: []string{"tmux 3.2a or newer: not found on PATH"}, notWant: []string{"Neovim"}},
+		{name: "no nvim", tmux: tmuxOK, want: []string{"Neovim (nvim) 0.7.0 or newer: not found on PATH"}, notWant: []string{"tmux 3.2a"}},
+		{name: "neither", want: []string{"tmux 3.2a or newer: not found", "Neovim (nvim) 0.7.0 or newer: not found"}},
 		{name: "no version", tmux: "tmux master", nvim: nvimOK, want: []string{`cannot tell its version from "tmux master"`}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -175,7 +175,7 @@ func (s Server) PutAway(a Agent) error {
 // agent's command line"). remain-on-exit keeps the pane when the agent ends;
 // tmux's own line about an ended pane would push the first line of its
 // screen out, so remain-on-exit-format is empty where tmux has it, from 3.3
-// on, and -q lets 3.2 ignore it (design.md of change 10, D5).
+// on, and -q lets 3.2a ignore it (design.md of change 10, D5).
 func agentStart(pane, folder string, argv []string) []string {
 	cmds := []string{
 		"set-option", "-p", "-t", pane, "remain-on-exit", "on", ";",
