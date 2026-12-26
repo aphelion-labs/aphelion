@@ -150,6 +150,32 @@ func TestProjectJoinAndLeave(t *testing.T) {
 	}
 }
 
+// A project is still there after the daemon stops and starts again
+// (scenario "Data survives a restart").
+func TestProjectSurvivesRestart(t *testing.T) {
+	code := t.TempDir()
+	web, api := filepath.Join(code, "shop-web"), filepath.Join(code, "shop-api")
+	for _, dir := range []string{web, api} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	log.SetOutput(&syncBuffer{})
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	runtimeDir, dataDir := t.TempDir(), t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
+	claudeDir, hookDir := copyRecorded(t)
+	_, done, _ := startHub(t, claudeDir, hookDir, runtimeDir, dataDir, recordedSessions)
+	projectOK(t, web, "join", "shop")
+	interrupt(t, done)
+	_, done, _ = startHub(t, claudeDir, hookDir, runtimeDir, dataDir, recordedSessions)
+	got := projectOK(t, api, "join", "shop")
+	interrupt(t, done)
+	if want := "Joined project shop. It now holds 2 repositories:\n"; !strings.HasPrefix(got, want) {
+		t.Errorf("join after a restart printed\n%s\nwant it to start with\n%s", got, want)
+	}
+}
+
 // Each refusal fails the command with the hub's error and changes nothing
 // (scenarios "Name already taken" and "Unknown folder").
 func TestProjectRefusals(t *testing.T) {
