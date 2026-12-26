@@ -24,6 +24,7 @@ var editorLua string
 const (
 	shownWindow = sessionName + ":0"
 	listPane    = shownWindow + ".0"
+	codePane    = shownWindow + ".1"
 )
 
 // Pane options of each Neovim's pane: the session it belongs to, written in
@@ -41,19 +42,22 @@ const (
 // to tmux").
 func literal(s string) string { return strings.ReplaceAll(s, "#", "##") }
 
-// Layout reports the width of the window and whether code is shown beside
-// the list.
-func (s Server) Layout() (width int, code bool, err error) {
-	out, err := s.Command("display-message", "-p", "-t", shownWindow, "#{window_width} #{window_panes}").Output()
+// Layout reports the width of the window, whether code is shown beside the
+// list, and whether one pane fills the window (requirement "alt-s is full
+// screen and back").
+func (s Server) Layout() (width int, code, zoomed bool, err error) {
+	out, err := s.Command("display-message", "-p", "-t", shownWindow,
+		"#{window_width} #{window_panes} #{window_zoomed_flag}").Output()
 	if err != nil {
-		return 0, false, fmt.Errorf("ask tmux for the window's size: %w", err)
+		return 0, false, false, fmt.Errorf("ask tmux for the window's size: %w", err)
 	}
-	w, panes, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	w, rest, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	panes, zoom, _ := strings.Cut(rest, " ")
 	width, err = strconv.Atoi(w)
 	if err != nil {
-		return 0, false, fmt.Errorf("tmux reports the window's width as %q", w)
+		return 0, false, false, fmt.Errorf("tmux reports the window's width as %q", w)
 	}
-	return width, panes != "1", nil
+	return width, panes != "1", zoom == "1", nil
 }
 
 // FitList sets the list's pane to listW columns; the code takes the rest
@@ -61,6 +65,12 @@ func (s Server) Layout() (width int, code bool, err error) {
 func (s Server) FitList(listW int) error {
 	return s.run("resize-pane", "-t", listPane, "-x", strconv.Itoa(listW))
 }
+
+// FocusCode moves the focus to the code beside the list (requirement
+// "ctrl-l moves from the list to the code"). tmux shows the whole window
+// again when one pane filled it (requirement "alt-s is full screen and
+// back").
+func (s Server) FocusCode() error { return s.run("select-pane", "-t", codePane) }
 
 // ShowCode shows the Neovim of session id beside the list, with the list's
 // pane listW columns wide, and moves the focus to it. When the session has
@@ -121,7 +131,7 @@ func (s Server) startEditor(id, name, cwd string) (string, error) {
 		return "", err
 	}
 	err = s.run("respawn-pane", "-k", "-t", pane, "-c", literal(cwd),
-		"--", "nvim", "--listen", sock, "--cmd", "lua "+editorLua, ";",
+		"--", "nvim", "--listen", sock, "--cmd", s.editorCmd(), ";",
 		"set-option", "-p", "-t", pane, optSession, hex.EncodeToString([]byte(id)), ";",
 		"set-option", "-p", "-t", pane, optTitle, literal(name))
 	if err != nil {
@@ -129,6 +139,53 @@ func (s Server) startEditor(id, name, cwd string) (string, error) {
 		return "", fmt.Errorf("start Neovim for %s: %w", name, err)
 	}
 	return pane, nil
+}
+
+// editorCmd is the command line that Neovim runs with --cmd: editorLua, and
+// a call that maps the keys of Keys that Neovim takes, whose tmux command
+// names this server with -S, so it reaches no other tmux server (design.md
+// D1 and D3). --cmd takes one command line, and Neovim 0.7's help of :lua
+// says nothing about line breaks in it, so the Lua goes in as one Lua string
+// on one line, which Lua 5.1's loadstring runs (draft ADR 0025).
+func (s Server) editorCmd() string {
+	var maps []string
+	for _, k := range Keys {
+		if k.Vim == "" {
+			continue
+		}
+		m := "{lhs=" + luaString(k.Vim) + ",split=" + luaString(k.Split) + ",desc=" + luaString(k.Code)
+		if k.Edge != nil {
+			var edge []string
+			for _, a := range append([]string{"tmux", "-S", s.Socket}, k.Edge...) {
+				edge = append(edge, luaString(a))
+			}
+			m += ",edge={" + strings.Join(edge, ",") + "}"
+		}
+		maps = append(maps, m+"}")
+	}
+	chunk := editorLua + "\nAphelion.keys({" + strings.Join(maps, ",") + "})\n"
+	return `lua assert(loadstring(` + luaString(chunk) + `, "=aphelion"))()`
+}
+
+// luaString is s as a Lua string literal of printable ASCII: every other
+// byte, the quote and the backslash are escaped, the others as \ddd, which
+// stands for the byte ddd (Lua 5.1 reference manual, 2.1).
+func luaString(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, c := range []byte(s) {
+		switch {
+		case c == '"' || c == '\\':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c < ' ' || c > '~':
+			fmt.Fprintf(&b, `\%03d`, c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 // run runs tmux with args on this server and returns what tmux says when it

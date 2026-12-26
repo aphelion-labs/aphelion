@@ -5,6 +5,8 @@
 package window
 
 import (
+	"fmt"
+	"image/color"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -66,20 +68,78 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // key and none of tmux's default keys, in any of its key tables, every key
 // reaches the program in the pane, and the user's own prefix reaches the
 // user's tmux when the window runs inside it (ADR 0022). `focus-events on`
-// lets Neovim notice files that change on disk. The line above each pane
-// shows the title of its pane option optTitle, which only the code has
-// (requirement "The code's title names its session").
+// lets Neovim notice files that change on disk, and `set-clipboard on`
+// passes a copy that a program makes with OSC 52 on to the terminal (owner
+// decision, issue #79, 2026-12-25, OD 5). tmux binds the keys of Keys that
+// it handles in every pane. The line above each pane shows the title of its
+// pane option optTitle, which only the code has (requirement "The code's
+// title names its session"), and the status line is the key line, with the
+// text of the kind of pane with the focus (requirement "The key line names
+// the keys of the pane with the focus"); both are cut with … where they do
+// not fit, as tmux cuts a list. Until the list sends its colours (Colours),
+// tmux draws them all without colour.
 func settings() [][]string {
-	return [][]string{
+	set := [][]string{
 		{"set-option", "-g", "prefix", "None"},
 		{"unbind-key", "-a", "-T", "prefix"},
 		{"unbind-key", "-a", "-T", "root"},
 		{"unbind-key", "-a", "-T", "copy-mode"},
 		{"unbind-key", "-a", "-T", "copy-mode-vi"},
-		{"set-option", "-g", "focus-events", "on"},
-		{"set-option", "-g", "pane-border-status", "top"},
-		{"set-option", "-g", "pane-border-format", "#{?" + optTitle + ", #{" + optTitle + "} ,}"},
 	}
+	for _, k := range Keys {
+		if k.Tmux != nil {
+			set = append(set, append([]string{"bind-key", "-n"}, k.Tmux...))
+		}
+	}
+	return append(set,
+		[]string{"set-option", "-g", "focus-events", "on"},
+		[]string{"set-option", "-s", "set-clipboard", "on"},
+		[]string{"set-option", "-g", "pane-border-status", "top"},
+		[]string{"set-option", "-g", "pane-border-format", cutList("#{?" + optSession + ", #{" + optTitle + "} ,}")},
+		[]string{"set-option", "-g", optKeysList, keyLine(func(k Key) string { return k.List })},
+		[]string{"set-option", "-g", optKeysCode, keyLine(func(k Key) string { return k.Code })},
+		[]string{
+			"set-option", "-g", "status-format[0]",
+			cutList(" #{?" + optSession + ",#{" + optKeysCode + "},#{" + optKeysList + "}}"),
+		},
+		[]string{"set-option", "-g", "status-style", "default"},
+		[]string{"set-option", "-g", "pane-border-style", "default"},
+		[]string{"set-option", "-g", "pane-active-border-style", "default"},
+	)
+}
+
+// Global options with the key line's text for each kind of pane.
+const (
+	optKeysList = "@aphelion_keys_list"
+	optKeysCode = "@aphelion_keys_code"
+)
+
+// cutList is the tmux format f drawn as a list, which tmux cuts at the right
+// edge and ends with the marker … where it does not fit (`man tmux`,
+// "STYLES", list=right-marker; requirement "One line shows aphelion's
+// keys").
+func cutList(f string) string {
+	return "#[align=left list=on]" + f + "#[list=right-marker]…#[nolist]"
+}
+
+// Colours draws the key line and the lines between the panes in grey and
+// the line of the pane with the focus in teal, the list's own colours;
+// nil draws without colour (requirement "The pane with the focus is
+// marked"; draft ADR 0024).
+func (s Server) Colours(grey, teal color.Color) error {
+	return s.run("set-option", "-g", "status-style", style(grey), ";",
+		"set-option", "-g", "pane-border-style", style(grey), ";",
+		"set-option", "-g", "pane-active-border-style", style(teal))
+}
+
+// style is tmux's style for text in colour c, or without colour when c is
+// nil.
+func style(c color.Color) string {
+	if c == nil {
+		return "default"
+	}
+	rgba := color.RGBAModel.Convert(c).(color.RGBA)
+	return fmt.Sprintf("fg=#%02x%02x%02x", rgba.R, rgba.G, rgba.B)
 }
 
 // startArgs starts the server without reading any configuration file

@@ -1,0 +1,74 @@
+package window
+
+import "strings"
+
+// Key is one key of the window. Keys is the one table of them: the list's
+// key handling and key help, tmux's bindings, Neovim's mappings and the key
+// line are all made from it (design.md of change 79, "What later tickets
+// need from this one"; #82 lets users change them later).
+type Key struct {
+	Names []string // as the help shows them; the key line shows the first
+	Tea   []string // Bubble Tea's names of the key, when the list handles it
+	Tmux  []string // tmux's name of the key and the command it runs in every pane
+	Vim   string   // Neovim's name of the key, when Neovim's normal mode maps it,
+	Split string   // to move to the split in this direction (:wincmd),
+	Edge  []string // and from the last split that way to run this tmux command
+	Help  string   // what it does, in the list's help; "" when the help does not name it
+	List  string   // what it does, in the key line with the focus in the list
+	Code  string   // what it does, in the key line with the focus in the code
+}
+
+// moveText is the key line's text of ctrl-h and ctrl-l in the code, which
+// Neovim maps in normal mode only (requirement "The key line names the keys
+// of the pane with the focus").
+const moveText = "move between splits and the list (normal mode)"
+
+// The keys of the window (requirements "Keys", "ctrl-l moves from the list
+// to the code", "ctrl-h and ctrl-l in Neovim go through its splits first"
+// and "alt-s is full screen and back"; ADR 0022).
+var (
+	KeyNext = Key{Names: []string{"j", "↓"}, Tea: []string{"j", "down"}, Help: "next session"}
+	KeyPrev = Key{Names: []string{"k", "↑"}, Tea: []string{"k", "up"}, Help: "previous session"}
+	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open the session's code", List: "open"}
+	KeyLeft = Key{
+		Names: []string{"ctrl-h"}, Vim: "<C-h>", Split: "h", Edge: []string{"select-pane", "-t", listPane}, Code: moveText,
+	}
+	KeyRight = Key{
+		Names: []string{"ctrl-l"}, Tea: []string{"ctrl+l"}, Vim: "<C-l>", Split: "l",
+		Help: "move to the code", List: "code", Code: moveText,
+	}
+	KeyFull = Key{
+		Names: []string{"alt-s"}, Tmux: []string{"M-s", "resize-pane", "-Z"},
+		Help: "show the pane with the focus over the whole window, and back", List: "full screen", Code: "full screen",
+	}
+	KeyHelp = Key{Names: []string{"?"}, Tea: []string{"?"}, Help: "show or hide this help", List: "keys"}
+	KeyQuit = Key{Names: []string{"q", "ctrl+c"}, Tea: []string{"q", "ctrl+c"}, Help: "quit", List: "quit"}
+)
+
+// Keys is every key of the window, in the order of the help and the key
+// line.
+var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyLeft, KeyRight, KeyFull, KeyHelp, KeyQuit}
+
+// keySep stands between the keys of the key line, as between the parts of
+// the list's header (drawings A and B of the change's design.md).
+const keySep = " · "
+
+// keyLine is the key line's text for one kind of pane: each key that text
+// gives a text, by its first name and with that text; keys next to each
+// other with the same text share it (drawings A and B).
+func keyLine(text func(Key) string) string {
+	var parts, names []string
+	for i, k := range Keys {
+		t := text(k)
+		if t == "" {
+			continue
+		}
+		names = append(names, k.Names[0])
+		if i+1 < len(Keys) && text(Keys[i+1]) == t {
+			continue
+		}
+		parts = append(parts, strings.Join(names, " ")+" "+t)
+		names = nil
+	}
+	return strings.Join(parts, keySep)
+}

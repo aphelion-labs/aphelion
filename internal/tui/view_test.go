@@ -302,7 +302,10 @@ func TestKeyHelp(t *testing.T) {
 		labels []string
 	}{
 		{"list", list, []string{"j  ↓", "k  ↑", "?", "q  ctrl+c"}},
-		{"in the window", inWindow(&fakeWindow{width: smallW}, smallW, smallH, drawn()...), []string{"j  ↓", "k  ↑", "enter", "?", "q  ctrl+c"}},
+		{
+			"in the window", inWindow(&fakeWindow{width: smallW, code: true}, smallW, smallH, drawn()...),
+			[]string{"j  ↓", "k  ↑", "enter", "ctrl-l", "alt-s", "?", "q  ctrl+c"},
+		},
 		{"no list", noList, []string{"?", "q  ctrl+c"}},
 	} {
 		got := helpLabels(press(c.m, "?"))
@@ -319,18 +322,29 @@ func TestKeyHelp(t *testing.T) {
 		if c.name != "no list" {
 			base = press(base, "j")
 		}
+		// tmux takes alt-s before the list (TestFullScreen of
+		// cmd/aphelion), and ctrl-l moves the focus out of the list.
 		for _, label := range got {
 			for _, name := range strings.Split(label, colGap) {
-				name = cmp.Or(map[string]string{"↓": "down", "↑": "up"}[name], name)
+				name = cmp.Or(map[string]string{"↓": "down", "↑": "up", "ctrl-l": "ctrl+l"}[name], name)
+				if name == "alt-s" {
+					continue
+				}
+				f, _ := base.win.(*fakeWindow)
+				focused := 0
+				if f != nil {
+					focused = f.focused
+				}
 				next, cmd := base.Update(keyPress(name))
 				quits := cmd != nil && reflect.DeepEqual(cmd(), tea.Quit())
-				if !quits && next.(Model).screen() == base.screen() {
+				moved := f != nil && f.focused > focused
+				if !quits && !moved && next.(Model).screen() == base.screen() {
 					t.Errorf("%s: key %q is in the help but does nothing", c.name, name)
 				}
 			}
 		}
 	}
-	for _, other := range []string{"g", "G", "/", "enter", "l", "h", " "} {
+	for _, other := range []string{"g", "G", "/", "enter", "l", "h", " ", "ctrl+l", "ctrl+h"} {
 		next, cmd := list.Update(keyPress(other))
 		if next.(Model).screen() != list.screen() || cmd != nil {
 			t.Errorf("key %q changed the screen or did something", other)

@@ -15,6 +15,7 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
+	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
 // state is what the screen knows about the hub.
@@ -64,16 +65,21 @@ func need(status string) int {
 }
 
 // keyMap holds every key the TUI answers to; the help is drawn from it.
-type keyMap struct{ next, prev, open, help, quit key.Binding }
+type keyMap struct{ next, prev, open, code, full, help, quit key.Binding }
 
 // keys are the keys of requirement "Keys", and no others (owner decision 8,
-// issue #9, 2026-12-25); enter only in the window (issue #79).
+// issue #9, 2026-12-25), from the window's table of keys; enter, ctrl-l and
+// alt-s only in the window (issue #79). tmux takes alt-s before the list
+// sees it, so its binding matches no key.
 var keys = keyMap{
-	next: key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("", "next session")),
-	prev: key.NewBinding(key.WithKeys("k", "up"), key.WithHelp("", "previous session")),
-	open: key.NewBinding(key.WithKeys("enter"), key.WithHelp("", "open the session's code")),
-	help: key.NewBinding(key.WithKeys("?"), key.WithHelp("", "show or hide this help")),
-	quit: key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("", "quit")),
+	next: binding(window.KeyNext), prev: binding(window.KeyPrev), open: binding(window.KeyOpen),
+	code: binding(window.KeyRight), full: binding(window.KeyFull),
+	help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
+}
+
+// binding is the list's binding of k, with its names in the help.
+func binding(k window.Key) key.Binding {
+	return key.NewBinding(key.WithKeys(k.Tea...), key.WithHelp(strings.Join(k.Names, colGap), k.Help))
 }
 
 // row is one session, with every string from the hub already cleaned.
@@ -195,11 +201,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.arrange()
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
+		m.paint()
 	case tea.ForegroundColorMsg:
 		m.text = msg.Color
+		m.paint()
 	case tea.BackgroundColorMsg:
 		m.light = !msg.IsDark()
 		m.background = msg.Color
+		m.paint()
 	case tea.KeyPressMsg:
 		m.note = ""
 		switch {
@@ -214,6 +223,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.move(-1)
 		case m.win != nil && key.Matches(msg, keys.open):
 			m = m.open()
+		case m.win != nil && key.Matches(msg, keys.code):
+			m.focusCode()
 		}
 	case listMsg:
 		m.state = listing
@@ -238,7 +249,7 @@ func (m Model) hasList() bool { return m.state == listing && len(m.rows) > 0 }
 // the help.
 func (m Model) active() []key.Binding {
 	if m.hasList() && m.win != nil {
-		return []key.Binding{keys.next, keys.prev, keys.open, keys.help, keys.quit}
+		return []key.Binding{keys.next, keys.prev, keys.open, keys.code, keys.full, keys.help, keys.quit}
 	}
 	if m.hasList() {
 		return []key.Binding{keys.next, keys.prev, keys.help, keys.quit}

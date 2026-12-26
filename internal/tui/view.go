@@ -120,9 +120,6 @@ var marks = [][2]string{
 	{markCustom + "word", "a status aphelion does not know, shown as the agent reported it"},
 }
 
-// arrows names the arrow keys in the help.
-var arrows = map[string]string{"down": "↓", "up": "↑"}
-
 // View draws the whole screen in the alternate screen.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.screen())
@@ -415,11 +412,7 @@ func (m Model) when(t time.Time) string {
 func (m Model) helpLines() []string {
 	var entries [][2]string
 	for _, b := range m.active() {
-		var names []string
-		for _, k := range b.Keys() {
-			names = append(names, cmp.Or(arrows[k], k))
-		}
-		entries = append(entries, [2]string{strings.Join(names, colGap), b.Help().Desc})
+		entries = append(entries, [2]string{b.Help().Key, b.Help().Desc})
 	}
 	labelW := 0
 	for _, e := range slices.Concat(entries, marks) {

@@ -1,0 +1,65 @@
+package window
+
+import (
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The key line names, for the list, enter, ctrl-l, alt-s, ? and q, and for
+// the code ctrl-h, ctrl-l and alt-s with normal mode, as the last lines of
+// drawings A and B (requirement "The key line names the keys of the pane
+// with the focus"; task 4.1).
+func TestKeyLine(t *testing.T) {
+	for _, c := range []struct {
+		text func(Key) string
+		want string
+	}{
+		{func(k Key) string { return k.List }, "enter open · ctrl-l code · alt-s full screen · ? keys · q quit"},
+		{func(k Key) string { return k.Code }, "ctrl-h ctrl-l move between splits and the list (normal mode) · alt-s full screen"},
+	} {
+		if got := keyLine(c.text); got != c.want {
+			t.Errorf("key line %q, want %q", got, c.want)
+		}
+	}
+}
+
+// tmux binds exactly the keys of the table that tmux handles, and Neovim's
+// mappings are those of the table's keys that Neovim takes (task 4.1).
+func TestKeysFromTable(t *testing.T) {
+	var binds [][]string
+	for _, c := range settings() {
+		if c[0] == "bind-key" {
+			binds = append(binds, c)
+		}
+	}
+	if want := [][]string{{"bind-key", "-n", "M-s", "resize-pane", "-Z"}}; !slices.EqualFunc(binds, want, slices.Equal) {
+		t.Errorf("tmux binds %q, want %q", binds, want)
+	}
+	cmd := New("/run/x").editorCmd()
+	for _, want := range []string{`lhs=\"<C-h>\",split=\"h\"`, `lhs=\"<C-l>\",split=\"l\"`, `\"-S\",\"/run/x/tmux.sock\",\"select-pane\"`} {
+		if !strings.Contains(cmd, want) {
+			t.Errorf("Neovim's command line lacks %s:\n%s", want, cmd)
+		}
+	}
+}
+
+// Neovim gets aphelion's Lua as one line of printable ASCII, and runs it:
+// Aphelion.keys exists after --cmd (task 4.2; draft ADR 0025, Neovim 0.7.0).
+func TestEditorCmdOneLine(t *testing.T) {
+	cmd := New("/run/\"x\\\n").editorCmd()
+	for _, c := range cmd {
+		if c < ' ' || c > '~' {
+			t.Fatalf("Neovim's command line holds %q", c)
+		}
+	}
+	if _, err := exec.LookPath("nvim"); err != nil {
+		t.Skipf("skipped: running the command line needs nvim on PATH (%v)", err)
+	}
+	out, err := exec.Command("nvim", "--headless", "--clean", "--cmd", cmd,
+		"-c", "lua io.stdout:write(type(Aphelion.keys))", "-c", "qa!").CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "function") {
+		t.Errorf("nvim with the command line: %v: %q", err, out)
+	}
+}

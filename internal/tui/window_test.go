@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,13 +24,26 @@ type shownCode struct {
 // fakeWindow stands for the window's tmux side: it reports a window width
 // wide with or without code, and records what the list asks of it.
 type fakeWindow struct {
-	width int
-	code  bool
-	fits  []int
-	shown []shownCode
+	width   int
+	code    bool
+	zoomed  bool
+	fits    []int
+	shown   []shownCode
+	focused int             // calls of FocusCode
+	colours [][]color.Color // grey and teal of each call of Colours
 }
 
-func (f *fakeWindow) Layout() (int, bool, error) { return f.width, f.code, nil }
+func (f *fakeWindow) Layout() (int, bool, bool, error) { return f.width, f.code, f.zoomed, nil }
+
+func (f *fakeWindow) FocusCode() error {
+	f.focused++
+	return nil
+}
+
+func (f *fakeWindow) Colours(grey, teal color.Color) error {
+	f.colours = append(f.colours, []color.Color{grey, teal})
+	return nil
+}
 
 func (f *fakeWindow) ShowCode(id, name, cwd string, listW int) error {
 	f.shown = append(f.shown, shownCode{id, name, cwd, listW})
@@ -213,5 +227,59 @@ func TestCannotOpen(t *testing.T) {
 				t.Error("the message stays after the next key")
 			}
 		})
+	}
+}
+
+// ctrl-l in the list moves the focus to the code when code is open and
+// does nothing otherwise; ctrl-h does nothing (requirement "ctrl-l moves
+// from the list to the code", scenarios "From the list to the code" and "No
+// code open"; task 4.2).
+func TestCtrlLMovesToCode(t *testing.T) {
+	for _, code := range []bool{false, true} {
+		f := &fakeWindow{width: largeW, code: code}
+		m := inWindow(f, largeW, largeH, drawn()...)
+		next := press(m, "ctrl+h", "ctrl+l")
+		if want := map[bool]int{false: 0, true: 1}[code]; f.focused != want {
+			t.Errorf("code open %v: FocusCode called %d times, want %d", code, f.focused, want)
+		}
+		if next.screen() != m.screen() {
+			t.Errorf("code open %v: ctrl-h or ctrl-l changed the list's screen", code)
+		}
+	}
+}
+
+// While one pane fills the window the list sets no width, which would show
+// the whole window again (requirement "alt-s is full screen and back"; task
+// 4.3).
+func TestNoFitWhileZoomed(t *testing.T) {
+	f := &fakeWindow{width: largeW, code: true, zoomed: true}
+	inWindow(f, largeW, largeH, drawn()...)
+	if f.fits != nil {
+		t.Errorf("the list set its width to %v while one pane fills the window", f.fits)
+	}
+}
+
+// The window gets the list's own grey and teal for its lines and key line,
+// and no colour with NO_COLOR (requirements "The pane with the focus is
+// marked" and "Colours follow the style guide", scenario "Teal marks the
+// focus"; task 4.4).
+func TestWindowColours(t *testing.T) {
+	for _, noColor := range []bool{false, true} {
+		f := &fakeWindow{width: largeW}
+		m := inWindow(f, largeW, largeH, drawn()...)
+		m.noColor = noColor
+		m = reported(m, latte)
+		var want []color.Color
+		if !noColor {
+			want = []color.Color{greyOf(latte.text, latte.background), tealLight}
+		} else {
+			want = []color.Color{nil, nil}
+		}
+		got := f.colours[len(f.colours)-1]
+		for i := range want {
+			if (got[i] == nil) != (want[i] == nil) || got[i] != nil && rgbaOf(got[i]) != rgbaOf(want[i]) {
+				t.Errorf("NO_COLOR %v: colour %d is %v, want %v", noColor, i, got[i], want[i])
+			}
+		}
 	}
 }

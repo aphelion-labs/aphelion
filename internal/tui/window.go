@@ -2,8 +2,10 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
 	"os"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -12,15 +14,21 @@ import (
 // the only program that arranges the window's panes, and it calls Window
 // from Update, one call after the other, so that two keys never race.
 type Window interface {
-	// Layout reports the width of the window and whether code is shown
-	// beside the list.
-	Layout() (width int, code bool, err error)
+	// Layout reports the width of the window, whether code is shown beside
+	// the list, and whether one pane fills the window (alt-s).
+	Layout() (width int, code, zoomed bool, err error)
 	// ShowCode shows the code of session id beside the list, starting its
 	// Neovim in the folder cwd with the title name when none runs, sets the
 	// list's pane to listW columns and moves the focus to the code.
 	ShowCode(id, name, cwd string, listW int) error
 	// FitList sets the list's pane to listW columns.
 	FitList(listW int) error
+	// FocusCode moves the focus to the code beside the list.
+	FocusCode() error
+	// Colours draws the key line and the lines between the panes in grey
+	// and the line of the pane with the focus in teal; nil draws without
+	// colour.
+	Colours(grey, teal color.Color) error
 }
 
 // thirds: beside code, the list's pane is at most a third of the window's
@@ -30,18 +38,20 @@ const thirds = 3
 // arrange asks the window for its width and whether code is open, and while
 // code is open sets the list's pane to listWidth. Update calls it on each
 // list from the hub and each new size, never on a timer (requirement "The
-// widths follow the list and the window").
+// widths follow the list and the window"). While one pane fills the window
+// it sets no width, which would show the whole window again (requirement
+// "alt-s is full screen and back").
 func (m *Model) arrange() {
 	if m.win == nil {
 		return
 	}
-	w, code, err := m.win.Layout()
+	w, code, zoomed, err := m.win.Layout()
 	if err != nil {
 		m.note = err.Error()
 		return
 	}
 	m.windowW, m.code = w, code
-	if !code || !m.hasList() {
+	if !code || zoomed || !m.hasList() {
 		return
 	}
 	if lw := m.listWidth(); lw != m.width {
@@ -49,6 +59,38 @@ func (m *Model) arrange() {
 			m.note = err.Error()
 		}
 	}
+}
+
+// focusCode moves the focus to the code, when code is open (requirement
+// "ctrl-l moves from the list to the code").
+func (m *Model) focusCode() {
+	if !m.code {
+		return
+	}
+	if err := m.win.FocusCode(); err != nil {
+		m.note = err.Error()
+	}
+}
+
+// paint gives the window the list's grey and teal, as the list now draws
+// them, for the key line and the lines between the panes (requirement "The
+// pane with the focus is marked"; draft ADR 0024).
+func (m *Model) paint() {
+	if m.win == nil {
+		return
+	}
+	if err := m.win.Colours(foreground(m.grey()), foreground(m.teal())); err != nil {
+		m.note = err.Error()
+	}
+}
+
+// foreground is the text colour of s, or nil when s has none.
+func foreground(s lipgloss.Style) color.Color {
+	c := s.GetForeground()
+	if _, none := c.(lipgloss.NoColor); none {
+		return nil
+	}
+	return c
 }
 
 // listWidth is the width of the list's pane beside code: the rows on screen,
