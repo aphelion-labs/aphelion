@@ -5,7 +5,7 @@ Acceptance criteria (AC) in the order issue #125 lists them: AC1 the drafts' sit
 ## 1. Before the build
 
 - [x] 1.1 Record the owner's answers to OD 1 to OD 8 in design.md, and change the delta specs and draft ADRs 0051, 0053 and 0054 where an answer differs from the recommendation; verify with `openspec validate 125-tui-a-colourful-look-that-separates-the-parts-of-the-window --strict` (AC5)
-- [ ] 1.2 Rebase on main after #124 and #121 and read their changes to `internal/tui` and `internal/window`; verify `make check` passes on the rebased branch before any change of this ticket
+- [x] 1.2 Rebase on main after #124 and #121 and read their changes to `internal/tui` and `internal/window`; verify `make check` passes on the rebased branch before any change of this ticket
 
 ## 2. The schemes as data (D 1)
 
