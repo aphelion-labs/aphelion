@@ -224,8 +224,8 @@ func TestWorkingKeysAreWrittenOnce(t *testing.T) {
 	if got := strings.Join(keymap.Check(byHand, window.Keys), "\n"); !strings.Contains(got, "say by hand that key alt-s works today; remove that row") {
 		t.Errorf("a row by hand for a key that works today passes:\n%s", got)
 	}
-	built := append(slices.Clone(window.Keys), window.Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start an agent"})
-	if got, want := strings.Join(keymap.Check(page, built), "\n"), `key a works today in "list" and the map's bindings still have it there as "decided"`; !strings.Contains(got, want) {
+	built := append(slices.Clone(window.Keys), window.Key{Names: []string{"/"}, Tea: []string{"/"}, Help: "search the list"})
+	if got, want := strings.Join(keymap.Check(page, built), "\n"), `key / works today in "list" and the map's bindings still have it there as "decided"`; !strings.Contains(got, want) {
 		t.Errorf("missing %q in:\n%s", want, got)
 	}
 }
