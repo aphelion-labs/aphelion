@@ -49,6 +49,10 @@ var (
 		Names: []string{"alt-w"}, Tmux: []string{"M-w", "select-pane", "-t", listPane},
 		Help: "move to the list from the code, whatever runs there", Code: "list",
 	}
+	KeySwitch = Key{
+		Names: []string{"alt-g"}, Tmux: []string{"M-g", "if-shell", "-F", bothShown, toCodeOrAgent, toLoneAgent},
+		Help: "switch between the code and the agent below it; from the list, go to the agent",
+	}
 	KeyFull = Key{
 		Names: []string{"alt-s"}, Tmux: []string{"M-s", "resize-pane", "-Z"},
 		Help: "show the pane with the focus over the whole window, and back", List: "full screen", Code: "full screen",
@@ -59,7 +63,29 @@ var (
 
 // Keys is every key of the window, in the order of the help and the key
 // line.
-var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyLeft, KeyRight, KeyList, KeyFull, KeyHelp, KeyQuit}
+var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyLeft, KeyRight, KeyList, KeySwitch, KeyFull, KeyHelp, KeyQuit}
+
+// alt-g is tmux's, before the pane in front, so it works in every mode of
+// Neovim and from a Neovim that does not answer, and no ctrl key moves to
+// the agent (owner decision, issue #10, 2026-12-26, OD 6; ADR 0044). With
+// both a session's code and its agent shown, the window beside the list
+// holds three panes: the list (pane 0), the code (1) and the agent below it
+// (2, arrange of code.go). alt-g there goes from the agent to the code and
+// from the code or the list to the agent. With two panes only the list
+// moves, and only to an agent that stands alone; from the code of a session
+// started elsewhere, or from an agent whose Neovim has ended, it does
+// nothing (requirement "alt-g switches between the code and the agent").
+// select-pane brings back the whole window when one pane filled it
+// (draft ADR 0025, "select-pane -t"). An agent's optAgent can begin with 0,
+// which if-shell -F takes for false by its first character
+// (cmd_if_shell_exec in tmux's cmd-if-shell.c), so a conditional turns it
+// into 1 or 0.
+const (
+	bothShown     = "#{==:#{window_panes},3}"
+	toCodeOrAgent = "if-shell -F '#{==:#{pane_index},2}' 'select-pane -t " + codePane + "' 'select-pane -t " + agentPane + "'"
+	toLoneAgent   = "if-shell -F '#{==:#{pane_index},0}' " +
+		`"if-shell -F -t ` + codePane + ` '#{?` + optAgent + `,1,0}' 'select-pane -t ` + codePane + `'"`
+)
 
 // keySep stands between the keys of the key line, as between the parts of
 // the list's header (drawings A and B of the change's design.md).

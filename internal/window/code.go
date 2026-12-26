@@ -25,6 +25,7 @@ const (
 	shownWindow = sessionName + ":0"
 	listPane    = shownWindow + ".0"
 	codePane    = shownWindow + ".1"
+	agentPane   = shownWindow + ".2" // below the code, when both are shown (arrange)
 )
 
 // Session is the session that the code in a Neovim belongs to.

@@ -428,6 +428,7 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   "ctrl-l": {"label": "to code", "why": "It does nothing when no code is open.", "src": ["keys", "spec"], "seen": "5ff19bf8"},
   "ctrl-l in Neovim": {"label": "right split", "does": "move to the split on the right; nothing in the rightmost split", "src": ["keys", "spec"], "seen": "5ff19bf8"},
   "alt-w": {"label": "to list", "why": "It also works from a Neovim that hangs. In the list it does nothing.", "src": ["keys", "spec", "i111"], "seen": "38251200"},
+  "alt-g": {"label": "code ⇄ agent", "why": "It also works from a Neovim that hangs. With no agent on screen, or no code above the agent, it does nothing.", "src": ["keys", "c10"], "seen": "c2b000ab"},
   "alt-s": {"label": "full screen", "src": ["keys", "spec"], "seen": "ad05df83"},
   "?": {"label": "key help", "src": ["keys", "tui"], "seen": "132b83fd"},
   "q": {"label": "quit", "why": "It asks first when code is open.", "src": ["keys", "tui"], "seen": "f0f62bf5"}
@@ -441,7 +442,7 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   {"by": "aphelion", "keys": ["enter"], "in": ["list"], "when": "while the folder question is shown", "does": "start the agent in that folder, below a new Neovim, and move the focus to the agent", "status": "today", "src": ["c10"]},
   {"by": "aphelion", "each": ["esc", "ctrl-c"], "in": ["list"], "when": "while the folder question is shown", "does": "close the question and start nothing", "status": "today", "src": ["c10"]},
   {"by": "aphelion", "keys": ["alt-n"], "in": ["list", "nvim-normal", "nvim-insert", "nvim-terminal", "agent"], "does": "go to the agent of the next session that waits for you; when none waits, say so", "label": "next waiting", "status": "decided", "src": ["adr22", "c10"]},
-  {"by": "aphelion", "keys": ["alt-g"], "in": ["list", "nvim-normal", "nvim-insert", "nvim-terminal", "agent"], "does": "switch between the code and the agent below it; from the list, go to the agent", "label": "code ⇄ agent", "status": "decided", "src": ["i10", "c10"]},
+  {"by": "aphelion", "keys": ["alt-g"], "in": ["agent"], "does": "switch between the code and the agent below it; from the list, go to the agent", "label": "code ⇄ agent", "status": "decided", "src": ["i10", "c10"]},
   {"by": "aphelion", "keys": ["alt-s"], "in": ["agent"], "does": "show the pane with the focus over the whole window, and back", "label": "full screen", "status": "decided", "src": ["c10"]},
   {"by": "aphelion", "keys": ["alt-x"], "in": ["nvim-normal", "nvim-insert", "nvim-terminal", "agent"], "does": "hide the pane with the focus, an editor or the agent; it keeps running", "label": "hide pane", "status": "decided", "src": ["adr22", "i81"]},
   {"by": "aphelion", "keys": ["alt-z"], "in": ["list", "nvim-normal", "nvim-insert", "nvim-terminal", "agent"], "does": "bring back what was hidden last", "why": "The sources do not say in which panes it works; it is shown for all.", "label": "bring back", "status": "decided", "src": ["adr22", "i81"]},
@@ -732,9 +733,9 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
 
 "noDefaultAbout": "Keys that aphelion takes from a program which has no default for them: program (by), key, the words no default, and a source. The test of issue 115 wants a row of the program or an entry here for every key aphelion takes from it.",
 "noDefault": [
-  {"by": "opencode", "each": ["ctrl-h", "ctrl-l", "alt-w", "alt-s"], "text": "no default", "src": ["oc"]},
-  {"by": "claude-code", "keys": ["alt-s"], "text": "no default", "src": ["cc"]},
-  {"by": "neovim", "each": ["alt-w", "alt-s"], "text": "no default", "src": ["nvi", "nvd"]},
+  {"by": "opencode", "each": ["ctrl-h", "ctrl-l", "alt-w", "alt-g", "alt-s"], "text": "no default", "src": ["oc"]},
+  {"by": "claude-code", "each": ["alt-g", "alt-s"], "text": "no default", "src": ["cc"]},
+  {"by": "neovim", "each": ["alt-w", "alt-g", "alt-s"], "text": "no default", "src": ["nvi", "nvd"]},
   {"by": "bash", "each": ["alt-w", "alt-s"], "text": "no default", "src": ["bash"]}
 ],
 
@@ -772,6 +773,7 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   {"key":"ctrl-l","each":["ctrl-l"],"in":["list"],"does":"move to the code","how":"the list reads ctrl+l"},
   {"key":"ctrl-l in Neovim","each":["ctrl-l"],"in":["nvim-normal"],"how":"Neovim <C-l>: wincmd l"},
   {"key":"alt-w","each":["alt-w"],"in":["list","nvim-normal","nvim-insert","nvim-terminal"],"does":"move to the list from the code, whatever runs there","how":"tmux M-w: select-pane -t aphelion:0.0"},
+  {"key":"alt-g","each":["alt-g"],"in":["list","nvim-normal","nvim-insert","nvim-terminal"],"does":"switch between the code and the agent below it; from the list, go to the agent","how":"tmux M-g: if-shell -F #{==:#{window_panes},3} if-shell -F '#{==:#{pane_index},2}' 'select-pane -t aphelion:0.1' 'select-pane -t aphelion:0.2' if-shell -F '#{==:#{pane_index},0}' \"if-shell -F -t aphelion:0.1 '#{?@aphelion_agent,1,0}' 'select-pane -t aphelion:0.1'\""},
   {"key":"alt-s","each":["alt-s"],"in":["list","nvim-normal","nvim-insert","nvim-terminal"],"does":"show the pane with the focus over the whole window, and back","how":"tmux M-s: resize-pane -Z"},
   {"key":"?","each":["?"],"in":["list"],"does":"show or hide this help","how":"the list reads ?"},
   {"key":"q","each":["q","ctrl-c"],"in":["list"],"does":"quit","how":"the list reads q, ctrl+c"}
@@ -1094,7 +1096,7 @@ function simPress(st) {
   if (key === 'alt-w') { if (sim.focus === 'list') return nothing('alt-w does nothing in the list'); go('list'); return ap('to the list'); }
   if (key === 'alt-g') {
     if (!agentOn()) return nothing('no agent is on screen, so alt-g does nothing');
-    const to = sim.focus === 'agent' ? 'code' : 'agent'; go(to); return ap(to === 'agent' ? 'to the agent' : 'to the code above the agent', 'decided');
+    const to = sim.focus === 'agent' ? 'code' : 'agent'; go(to); return ap(to === 'agent' ? 'to the agent' : 'to the code above the agent', 'today');
   }
   if (key === 'alt-n') {
     let i = -1;

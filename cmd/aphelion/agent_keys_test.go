@@ -1,0 +1,156 @@
+package main
+
+// Tests of the keys around an agent of the window (issue #10), each on tmux
+// servers of its own, with a real Neovim and a stand-in for the agent. Keys
+// are typed in the terminal that shows the window (#111).
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// userConfigCtrlJ maps ctrl-j in normal mode in the test's Neovim
+// configuration, as a user's own configuration may, and counts its presses
+// in g:user_cj.
+const userConfigCtrlJ = "vim.keymap.set('n', '<C-j>', function() vim.g.user_cj = (vim.g.user_cj or 0) + 1 end)\n"
+
+// codeSocket is the socket of the Neovim beside the list.
+func codeSocket(e *windowEnv, priv tmuxServer) string {
+	return filepath.Join(e.private(), "nvim-"+strings.TrimPrefix(priv.format(codePane, "#{pane_id}"), "%")+".sock")
+}
+
+// readIs waits until the stand-in of process pid has read the lines want.
+func readIs(t *testing.T, s fakeAgent, pid string, want ...string) {
+	t.Helper()
+	waitUntil(t, "the agent read "+strings.Join(want, ", "), func() (bool, string) {
+		got := s.read(t, pid)
+		return strings.Join(got, "\n") == strings.Join(want, "\n") && len(got) == len(want), strings.Join(got, "\n")
+	})
+}
+
+// alt-g goes from the code to the agent and back in Neovim's normal, insert,
+// visual and command-line mode, which Neovim keeps, and from the list to the
+// agent; the agent receives ctrl-h, ctrl-j, ctrl-k and ctrl-l and keeps the
+// focus, and the user's own ctrl-j runs in Neovim; with no code above the
+// agent alt-g does nothing and sends the agent no key, and from a Neovim in
+// a loop it goes to the agent (requirements "alt-g switches between the
+// code and the agent", scenarios "There and back", "From the list", "A
+// Neovim that hangs" and "No code", and "In an agent every other key is
+// the agent's"; task 4.3).
+func TestAltG(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	e.nvimInit = userConfigCtrlJ
+	a := withStandIn(t, e)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, listShown)
+	pid := startAgentIn(t, a, user, priv, e.folder(t, "app"))
+	sock := codeSocket(e, priv)
+	keysMapped(t, e, sock)
+
+	typeKeys(user, "M-g")
+	focusIs(t, priv, "1")
+	for _, m := range []struct{ keys, mode string }{{"", "n"}, {"i", "i"}, {"v", "v"}, {":", "c"}} {
+		if m.keys != "" {
+			typeKeys(user, m.keys)
+		}
+		exprIs(t, e, sock, "mode()", m.mode)
+		typeKeys(user, "M-g")
+		focusIs(t, priv, "2")
+		typeKeys(user, "M-g")
+		focusIs(t, priv, "1")
+		exprIs(t, e, sock, "mode()", m.mode)
+		typeKeys(user, "Escape")
+		exprIs(t, e, sock, "mode()", "n")
+	}
+	if got := mustExpr(t, e, sock, "getline(1)"); got != "" {
+		t.Errorf("alt-g reached Neovim, whose line reads %q", got)
+	}
+
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	typeKeys(user, "M-g")
+	focusIs(t, priv, "2")
+	if got := a.read(t, pid); got != nil {
+		t.Errorf("the agent read %q, want no key", got)
+	}
+
+	// ctrl-j ends the line that the stand-in reads, so it comes last.
+	typeKeys(user, "C-h", "C-k", "C-l", "C-j")
+	readIs(t, a, pid, "\b\v\f")
+	focusIs(t, priv, "2")
+
+	typeKeys(user, "M-g")
+	focusIs(t, priv, "1")
+	typeKeys(user, "C-j")
+	exprIs(t, e, sock, "get(g:, 'user_cj', 0)", "1")
+	focusIs(t, priv, "1")
+
+	typeKeys(user, "-l", ":q")
+	typeKeys(user, "Enter")
+	waitUntil(t, "the agent alone beside the list", func() (bool, string) {
+		out := priv.format(codePane, "#{window_panes} #{pane_pid}")
+		return out == "2 "+pid, out
+	})
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	typeKeys(user, "M-g")
+	focusIs(t, priv, "1")
+	// ctrl-j after alt-g shows what alt-g sent the agent: nothing.
+	typeKeys(user, "M-g", "C-j")
+	readIs(t, a, pid, "\b\v\f", "")
+	focusIs(t, priv, "1")
+
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	sock = codeAboveAgent(t, e, priv, func() { typeKeys(user, "Enter") })
+	keysMapped(t, e, sock)
+	looping := filepath.Join(e.base, "looping")
+	typeKeys(user, "-l", ":lua io.open('"+looping+"', 'w'):close() while true do end")
+	typeKeys(user, "Enter")
+	waitUntil(t, "Neovim runs its loop", func() (bool, string) {
+		_, err := os.Stat(looping)
+		return err == nil, ""
+	})
+	typeKeys(user, "M-g")
+	focusIs(t, priv, "2")
+	readIs(t, a, pid, "\b\v\f", "")
+}
+
+// codeAboveAgent runs enter, which starts a new Neovim above the agent beside
+// the list, waits until it answers, and returns its socket.
+func codeAboveAgent(t *testing.T, e *windowEnv, priv tmuxServer, enter func()) string {
+	t.Helper()
+	enter()
+	waitUntil(t, "new code above the agent", func() (bool, string) {
+		out := priv.format(codePane, "#{window_panes} #{?@aphelion_session,code,}")
+		return out == "3 code", out
+	})
+	sock := codeSocket(e, priv)
+	waitUntil(t, "Neovim answers on "+sock, func() (bool, string) {
+		out, err := nvimExpr(e, sock, "1")
+		return err == nil && out == "1", out
+	})
+	return sock
+}
+
+// With the code of a session started elsewhere beside the list, alt-g in
+// Neovim's insert mode does nothing: the focus stays in the code and Neovim
+// receives no key (requirement "alt-g switches between the code and the
+// agent", scenario "No agent"; task 4.3).
+func TestAltGNoAgent(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	withStandIn(t, e)
+	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+	sock := openCode(t, e, priv)
+	keysMapped(t, e, sock)
+	typeKeys(user, "i")
+	exprIs(t, e, sock, "mode()", "i")
+	typeKeys(user, "M-g", "x")
+	exprIs(t, e, sock, "getline(1)", "x")
+	exprIs(t, e, sock, "mode()", "i")
+	focusIs(t, priv, "1")
+}
