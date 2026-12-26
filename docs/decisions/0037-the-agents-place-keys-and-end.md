@@ -15,6 +15,7 @@ ADR 0022 puts the agent below its session's code, gives `alt-n` to go to the nex
 ## Decision drivers
 
 - ADR 0022: one agent pane below the code, keys always visible, as few keys claimed as possible.
+- aphelion takes no function away from the programs in the window (owner, issue #10, 2026-12-26).
 - No number that someone picks, also no time (ADR 0001).
 - aphelion makes up no status (ADR 0008) and types nothing into an agent (issue #10).
 - Nothing of the window runs after quitting (tui requirement "Nothing of the window runs after quitting").
@@ -23,7 +24,7 @@ ADR 0022 puts the agent below its session's code, gives `alt-n` to go to the nex
 
 Height (OD 7): evenly; 30 % for the agent, as the prototype; a fixed number of lines.
 
-`ctrl-j` and `ctrl-k` in the agent (OD 6): both move, as the prototype; only `ctrl-k` moves; no `ctrl` key moves, another key leaves the agent.
+The keys between the code and the agent (OD 6): `alt-g` switches between them; `alt-h/j/k/l` move everywhere; no new key, `alt-w` (#111) to the list and `ctrl-l` from there; `ctrl-j` and `ctrl-k` both move, as the prototype; only `ctrl-k` moves.
 
 Where a hidden agent waits: with its session's Neovim in one hidden tmux window; in a hidden window of its own.
 
@@ -31,34 +32,37 @@ An agent whose session the hub does not list: a row `agent open`; no row.
 
 An ended agent: its pane keeps its last screen; its pane closes.
 
-Ending agents on quit: by process id after `kill-session`'s hangup; by hangup alone.
+Ending agents on quit: ask each with SIGTERM, wait without a clock, and end by process id on a second `y`; by process id at once; by `kill-session`'s hangup alone.
 
 ## Decision outcome
 
-Proposed, each the recommendation of the design of change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`; OD 6 and OD 7 are open decisions until the owner answers on the pull request of #10.
+Chosen: the owner's answers of 2026-12-26 on issue #10 for the height and the keys (OD 7 and OD 6 of change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`). The owner turned down the first recommendation for the keys, that only `ctrl-k` moves, and then chose `alt-g`. The rest is proposed.
 
-- **Height.** The code and the agent share the height above the key line evenly, the agent taking the odd line (OD 7). At 80x24 each gets about eleven lines. `alt-s` gives either the whole window.
-- **Keys.** In Neovim's normal mode, `ctrl-j` moves down through splits and then to the agent, and `ctrl-k` up, added after the user's configuration as `ctrl-h` and `ctrl-l` are (draft ADR 0023). In the agent only `ctrl-k` moves, up to the code; `ctrl-j` stays Claude Code's new line and `ctrl-h` its backspace (OD 6). Claude Code loses only delete to the end of the line.
-- **`alt-n`.** A key of aphelion's tmux server, so it works in every pane and every Neovim mode. It takes the sessions whose status begins with `waiting`, in the list's order, after the shown or selected session, and wraps round. It shows the code and the agent and moves the focus to the agent; for a session started elsewhere it shows the code and says that the session is answered in its own terminal; with nobody waiting it says so. Messages stand in place of the key line until the next key (`display-message -d 0`), so no time is chosen.
+- **Height.** The code and the agent share the height above the key line evenly, the agent taking the odd line (OD 7). At 80x24 the code gets 10 lines and the agent 11 (tried on tmux 3.6). `alt-s` gives either the whole window.
+- **Keys (OD 6).** In an agent every key but aphelion's `alt` keys is the agent's. `alt-g` switches between the code and the agent, from either side and in every mode; from the list it goes to the agent. It is a key of aphelion's tmux server, so a hanging Neovim cannot hold it back. With no agent on screen, or no code above the agent, it does nothing. It has no default in Claude Code, opencode, Neovim and tmux (sources and dates in the change's design.md, OD 6); #112 reviews what all keys take away once most of the window is built. `ctrl-l` in the list goes to the code, and to the agent only when it stands there alone.
+- **What this changes in ADR 0022.** That record names `ctrl-h/j/k/l` between panes. `ctrl-h` and `ctrl-l` stay as #79 built them, in the list and in Neovim's normal mode. `ctrl-j` and `ctrl-k` are not used at all, and no `ctrl` key of aphelion's works in an agent.
+- **`alt-n`.** A key of aphelion's tmux server, so it works in every pane and every Neovim mode. It takes the sessions whose status begins with `waiting`, in the list's order, after the selected session, wraps round and selects the one it goes to, so a session whose code cannot be opened does not hold it up. It shows the code and the agent and moves the focus to the agent; for a session started elsewhere it shows the code and says that the session is answered in its own terminal; with nobody waiting it says so. Messages stand in place of the key line until the next key (`display-message -d 0`), so no time is chosen; a session's name reaches them through an option, because `display-message` expands its text.
 - **Hidden agents.** An agent waits in the hidden tmux window of its session's Neovim, below it, and the two move together, so code and agent always belong to one session. When the Neovim ends, the agent takes its place.
-- **Rows.** An agent of the window whose session the hub does not list, also without a daemon, keeps a grey row reading `agent open`, as open code reads `code open` (draft ADR 0024).
-- **Ended.** The pane keeps the agent's last screen (`remain-on-exit`) and its title says `ended`; the row says what the hub says. `a` starts a new agent there (draft ADR 0036).
-- **Quitting.** The question names each running agent with its session and status; `y` ends each by its process id after the Neovims and before `kill-session`. Tried on 2026-12-26: `kill-session` signals only a pane's first process, and a stand-in that handled SIGHUP kept running with its child. How it fits #105's change to quitting follows #105.
+- **Rows.** An agent of the window whose session the hub does not list, also without a daemon, keeps one grey row with its code, reading `agent open`, and `agent ended` after its process has ended, as open code reads `code open` (draft ADR 0024). The daemon drops an ended session after two minutes, so without that row nobody could reach an ended agent.
+- **Ended.** The pane keeps the agent's last screen (`remain-on-exit`) and its title says `ended`; the row says what the hub says. A new agent can take its place (draft ADR 0036), and ending the Neovim above it closes it. tmux's own line about a dead pane pushes the first line of the screen out, so it is turned off where tmux can (`remain-on-exit-format`, from 3.3).
+- **Quitting.** The question names each running agent with its session and status. After `y` the rule of draft ADR 0024 for Neovims holds for agents too: each is asked to end, the window closes once every one has, one that has not is named as not ended yet, and a second `y` ends it by its process id. No time limit decides. An agent is asked with SIGTERM, because aphelion types nothing into it. Tried on 2026-12-26: `kill-session` alone signals only a pane's first process, and a stand-in that handled SIGHUP kept running with its child.
 - **Closing the terminal.** Nothing to build: tried on 2026-12-26, a stand-in waiting on a question kept running when the tmux client got SIGHUP, when the terminal's pty closed and on `detach-client`, and a new `attach-session` showed the question and passed the answer.
 
 ### Consequences
 
-- Good, because the agent keeps its new line and backspace, and the user moves with the same keys as in Neovim.
+- Good, because the agent keeps every key it has by default, `alt-w` aside, which is #111's.
 - Good, because a waiting agent is one key away from anywhere, and a session started elsewhere says where to answer it.
 - Good, because an ended agent shows why it ended.
-- Bad, because `ctrl-k` no longer deletes to the end of the line in Claude Code inside the window.
+- Good, because an agent can write down its state before it ends.
+- Bad, because `alt-g` is one more key to learn, and a user's own mapping of it in Neovim or the agent does not work in the window.
+- Bad, because an agent that hangs costs a second `y`.
 - Bad, because half the height is little for code on a small terminal.
-- Bad, because a dead pane stays until the user starts a new agent or quits.
+- Bad, because an ended agent's pane stays until the user starts a new one there, ends the Neovim above it or quits.
 
 ### Confirmation
 
-- Tests of the tui requirements "The agent stands below its code", "The agent's title names its session", "Each started agent keeps running out of sight", "A started agent keeps a row", "alt-n goes to the next agent that waits", "alt-n on a session started elsewhere says where it is answered", "ctrl-j and ctrl-k move between the code and the agent", "An agent that ended keeps its last screen", "Closing the terminal closes nothing" and "Quitting asks and closes everything", with a stand-in for the agent.
-- `display-message -d` is checked against draft ADR 0025's table of the oldest tmux.
+- Tests of the tui requirements "The agent stands below its code", "The agent's title names its session", "Each started agent keeps running out of sight", "A started agent keeps a row", "alt-n goes to the next agent that waits", "alt-n on a session started elsewhere says where it is answered", "alt-g switches between the code and the agent", "In an agent every other key is the agent's", "An agent that ended keeps its last screen", "Closing the terminal closes nothing", "Quitting asks and closes everything" and "Quitting lets each agent end by itself", with a stand-in for the agent.
+- Each tmux feature that is new here gets a row in draft ADR 0025's table of the oldest tmux.
 
 ## Pros and cons of the options
 
@@ -75,20 +79,31 @@ Proposed, each the recommendation of the design of change `10-tui-start-an-agent
 
 - Bad, because it is a new number, wrong for every size but one.
 
-### Keys: both move
+### Keys: `alt-g` switches
+
+- Good, because one key works in both directions, in every mode and from a hanging Neovim.
+- Good, because no program in the window uses it by default.
+- Bad, because one more key is claimed and learned.
+
+### Keys: `alt-h/j/k/l` move everywhere
+
+- Good, because it is one way to move for the whole window.
+- Bad, because many people bind these in their own tmux, which takes them first when aphelion runs inside it, and Neovim's own help suggests them for its windows (`:help terminal-input`).
+- Bad, because it claims four keys.
+
+### Keys: no new key, through the list
+
+- Good, because nothing is claimed.
+- Bad, because it takes two presses, and `ctrl-l` would go to one pane or the other depending on where the user came from.
+
+### Keys: `ctrl-j` and `ctrl-k` both move
 
 - Good, because the keys are the same in every pane.
 - Bad, because Claude Code loses its new line and delete to the end of the line.
 
 ### Keys: only `ctrl-k` moves
 
-- Good, because nothing is below the agent, so `ctrl-j` costs nothing to leave.
-- Bad, because delete to the end of the line is lost.
-
-### Keys: another key leaves the agent
-
-- Good, because Claude Code loses nothing.
-- Bad, because one more key is claimed and learned.
+- Bad, because delete to the end of the line is lost, and taking one key of the pair and leaving the other is confusing. The owner turned it down for that (2026-12-26).
 
 ### Hidden agent: with its Neovim
 
@@ -115,9 +130,15 @@ Proposed, each the recommendation of the design of change `10-tui-start-an-agent
 
 - Bad, because what the agent said last is gone.
 
-### Quit: by process id
+### Quit: ask, then by process id on a second `y`
 
-- Good, because nothing is left running.
+- Good, because an agent can end in its own way, and nothing is left running.
+- Good, because it is the rule Neovim already has, with no time limit that somebody picked.
+
+### Quit: by process id at once
+
+- Good, because one `y` is always enough.
+- Bad, because an agent cannot end the commands it runs or call its last hooks.
 
 ### Quit: hangup alone
 
@@ -125,9 +146,10 @@ Proposed, each the recommendation of the design of change `10-tui-start-an-agent
 
 ## More information
 
-- Issue #10 and the owner's comment of 2026-12-26.
-- Change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`, design.md, D2 to D6, OD 6 and OD 7, and "What was tried and what was read" item 2.
+- Issue #10 and the owner's comments of 2026-12-26; issue #111 (`alt-w`).
+- Change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`, design.md, D2 to D6, OD 6 and OD 7, and "What was tried and what was read" items 2, 6, 7 and 8.
 - Claude Code keys: https://code.claude.com/docs/en/keybindings and https://code.claude.com/docs/en/interactive-mode (checked 2026-12-26).
 - Prototype: `~/DEV/aphelion-poc/07-one-window/README.md`, "Placeholder numbers".
-- `man tmux` (tmux 3.6): `remain-on-exit`, `display-message -d`.
-- ADR 0008, ADR 0022, draft ADRs 0023 to 0025, draft ADR 0036.
+- What Claude Code does on SIGTERM, documented for `claude -p`: https://code.claude.com/docs/en/headless, "Stop a run with SIGTERM" (checked 2026-12-26).
+- `man tmux` (tmux 3.6): `remain-on-exit`, `remain-on-exit-format`, `display-message -d`.
+- ADR 0008, ADR 0022 (changed in part by this record), draft ADRs 0023 to 0025, draft ADR 0036.

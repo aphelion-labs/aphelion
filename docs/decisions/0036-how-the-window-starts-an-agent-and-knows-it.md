@@ -10,7 +10,7 @@ consulted: Claude, propose run for issue #10, 2026-12-26
 
 ## Context and problem statement
 
-ADR 0022 makes starting an agent inside aphelion the normal way, and says aphelion can show and answer only the agents it started. Issue #10 builds it. It leaves open the key, the flags of the started `claude` and starting for a ticket, and asks that how an agent starts belongs to its adapter (ADR 0009, ADR 0013). The design found two more questions: where an agent starts when the list is empty, and how the window tells which listed session is the agent it started. Names and folders come from outside, and the command line of every process is readable by every account on the machine.
+ADR 0022 makes starting an agent inside aphelion the normal way, and says aphelion can show and answer only the agents it started. Issue #10 builds it. It leaves open the key, the flags of the started `claude` and starting for a ticket, and asks that how an agent starts belongs to its adapter (ADR 0009, ADR 0013). The design found two more questions: in which folder an agent starts, and how the window tells which listed session is the agent it started. Names and folders come from outside, and the command line of every process is readable by every account on the machine.
 
 ## Decision drivers
 
@@ -24,7 +24,7 @@ ADR 0022 makes starting an agent inside aphelion the normal way, and says apheli
 
 The key (OD 2): `a`; `n`; `o`; `C`.
 
-The folder with an empty list (OD 3): the folder where `aphelion tui` opened the window; ask each time; only for a selected session.
+The folder (OD 3): the selected session's at once, or the folder where `aphelion tui` opened the window with an empty list; ask each time, filled in with that folder; only for a selected session.
 
 Starting for a ticket (OD 4): a later ticket; the ticket's existing worktree only; create the worktree and branch.
 
@@ -36,28 +36,30 @@ Knowing the agent's session: its process id; a session id chosen with `--session
 
 ## Decision outcome
 
-Proposed, each the recommendation of the design of change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`; OD 2, 3, 4, 5 and 8 are open decisions until the owner answers on the pull request of #10.
+Chosen: the owner's answers of 2026-12-26 on issue #10 to OD 2, 3, 4, 5 and 8 of change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`. For the folder the owner chose to be asked each time, against the recommendation to start at once. The adapter, the process id and the text are this record's proposals.
 
-- **Key.** `a` in the list starts an agent (OD 2). It acts in the list only, so it takes nothing from Neovim or the agent; #82 makes it changeable.
-- **Folder.** The selected session's folder; with an empty list, the folder in which `aphelion tui` opened the window (OD 3). No git, branch or ticket is needed.
+- **Key.** `a` in the list asks for the folder, and `enter` starts the agent (OD 2, OD 3). It acts in the list only, so it takes nothing from Neovim or the agent; #82 makes it changeable.
+- **Folder.** The question is filled in with the selected session's folder; with no session selected, or for a session of another machine, with the folder in which `aphelion tui` opened the window (OD 3). The user can type any other. The line is a path and never a command: `~` stands for the home folder at the start, nothing else is expanded, and a path that starts with neither `/` nor `~/` is refused, because the list shows no current folder from which it could count. No completion and no history. Before anything starts, aphelion checks that the user can enter the folder, because tmux starts a program in the home folder when it cannot (tried on tmux 3.6, 2026-12-26). A paste starts nothing. No git, branch or ticket is needed.
 - **Tickets.** Starting for a ticket in its worktree is left to a later ticket (OD 4), after #60 puts tickets in the list. Creating branches in the user's repository under this project's naming would make this project's habits the product's (ADR 0033).
 - **Flags.** None but aphelion's hooks (OD 5, draft ADR 0035): `claude --settings <json>`, so the user's settings decide the permission mode and the rest.
-- **Again.** `a` on a session whose agent ended starts a new agent in the same folder and place (OD 8).
-- **Adapter.** `internal/session` gets an agent-neutral interface through which a source returns the program and arguments that start its agent in a folder; the Claude Code adapter implements it, and `cmd/aphelion` hands it to the window. The program is found on `PATH`; when it is missing, the list says so and starts nothing.
-- **Process id.** The window starts the agent with `respawn-pane`, as an argument list with no shell, so the pane's first process is the agent and tmux's `pane_pid` is its process id. The session of this machine with that `pid` is the agent's; on `/clear` the process stays, so the agent follows it. The feed does not change.
-- **Text.** The folder reaches tmux only through #79's pane option; no session text is on the agent's command line, since `/proc/<pid>/cmdline` is readable by every account. Claude Code runs a `command` hook through a shell, so the hook command is the absolute path of the aphelion binary in single quotes, each `'` written `'\''`, followed by aphelion's own words.
+- **Again.** A start on a session whose agent ended gives a new agent, in the ended one's place when the folder is kept (OD 8).
+- **Adapter.** `internal/session` gets an agent-neutral interface through which a source returns the program and arguments that start its agent in a folder; the Claude Code adapter implements it, and `cmd/aphelion` hands it to the window. The program is found on `PATH`; when it is missing, the question says so and starts nothing.
+- **Process id.** The window starts the agent with `respawn-pane`, as an argument list with no shell, so the pane's first process is the agent and tmux's `pane_pid` is its process id. While it runs, the session of this machine with that `pid` that has not ended is the agent's; on `/clear` the process stays, so the agent and its code follow it. The folder is not compared, because one typed through a symbolic link differs from the one the agent reports. The feed does not change.
+- **Text.** The folder, from the hub or typed, reaches tmux only through #79's option for it; no session text is on the agent's command line, since `/proc/<pid>/cmdline` is readable by every account. Claude Code runs a `command` hook through a shell, so the hook command is the absolute path of the aphelion binary in single quotes, each `'` written `'\''`, followed by aphelion's own words. The path is read once when the list starts, because Linux adds ` (deleted)` to it after an update.
 
 ### Consequences
 
-- Good, because a new user can `cd` into a folder, run `aphelion tui` and press `a`.
+- Good, because a new user can `cd` into a folder, run `aphelion tui` and press `a` and `enter`.
+- Good, because any folder works at any time, and the user sees where the agent will run before it does.
 - Good, because the adapter boundary of ADR 0013 holds, and opencode can add its own start.
 - Good, because the window knows its agents with the same rule it already uses for open code after `/clear` (draft ADR 0024).
-- Bad, because an agent for another folder needs a session in that folder, or a window opened there, until a way to choose a folder exists.
+- Bad, because each start takes a second key press, and the list gets a line of text to edit.
+- Bad, because a `claude` that is a script which starts the real one as a child has another process id, so its session looks like one started elsewhere.
 - Bad, because starting for a ticket waits for a later ticket.
 
 ### Confirmation
 
-- Tests of the tui requirements "One key starts an agent", "The adapter says how its agent starts", "A start that cannot happen says why", "aphelion starts no agent without a key press", "An agent is the session of its process" and "Nothing from outside reaches the agent's command line", with a stand-in for the agent.
+- Tests of the tui requirements "One key asks for a folder and starts an agent there", "The folder question is filled in", "The folder is edited in one line", "The list goes on behind the folder question", "Pasted text starts nothing", "The folder is taken as written", "The adapter says how its agent starts", "An ended agent is started again in its place", "aphelion starts no agent without a key press", "An agent is the session of its process" and "Nothing from outside reaches the agent's command line", with a stand-in for the agent.
 - The import test of ADR 0013 still passes.
 
 ## Pros and cons of the options
@@ -78,14 +80,15 @@ Proposed, each the recommendation of the design of change `10-tui-start-an-agent
 
 - Bad, because shift is one more key for the most common action.
 
-### Folder: where `aphelion tui` opened the window
+### Folder: at once, without asking
 
-- Good, because it needs no new screen.
-- Bad, because a window opened elsewhere and attached from here starts there.
+- Good, because it is one key press and needs no new screen.
+- Bad, because another folder needs a session in it or a window opened there.
 
 ### Folder: ask each time
 
 - Good, because any folder works at any time.
+- Good, because the user sees the folder before the agent starts.
 - Bad, because it needs a line editor in the list and a key press more.
 
 ### Folder: only for a selected session
@@ -139,7 +142,7 @@ Proposed, each the recommendation of the design of change `10-tui-start-an-agent
 
 ## More information
 
-- Issue #10 and the owner's comment of 2026-12-26.
-- Change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`, design.md, D1, D7, OD 2 to OD 5 and OD 8.
+- Issue #10 and the owner's comments of 2026-12-26.
+- Change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`, design.md, D1, D5, D7, D9, OD 2 to OD 5 and OD 8, and "What was tried and what was read" item 5.
 - Claude Code CLI reference, `--settings`, `--session-id`, `--permission-mode`: https://code.claude.com/docs/en/cli-reference (checked 2026-12-26).
 - ADR 0009, ADR 0013, ADR 0022, draft ADR 0023, draft ADR 0024, ADR 0033, draft ADR 0035.

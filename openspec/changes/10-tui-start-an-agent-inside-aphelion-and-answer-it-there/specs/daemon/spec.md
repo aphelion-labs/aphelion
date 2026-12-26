@@ -2,7 +2,12 @@
 
 ### Requirement: Hooks also arrive over a private socket
 
-While the hub is on, the daemon SHALL also receive hooks on a Unix socket at `$XDG_RUNTIME_DIR/aphelion/hooks.sock`, mode 0600, in the hub's folder of mode 0700. It SHALL serve `POST /hooks/<agent>` there with the same handler, limits and hook log as on its TCP address (draft ADR 0035; Open decision OD 1 of change 10, design.md: this text follows its recommendation).
+While the hub is on, the daemon SHALL also receive hooks on a Unix socket at `$XDG_RUNTIME_DIR/aphelion/hooks.sock`, mode 0600, in the hub's folder of mode 0700. It SHALL serve `POST /hooks/<agent>` there with the same handler, limits and hook log as on its TCP address (owner decision, issue #10, 2026-12-26, OD 1; draft ADR 0035). A socket file that a killed daemon left behind SHALL be replaced, as the hub's is.
+
+#### Scenario: Socket file left behind
+
+- **WHEN** a killed daemon left `hooks.sock` and a new daemon starts
+- **THEN** the new daemon records a hook sent to that socket
 
 #### Scenario: A hook over the socket
 
@@ -31,6 +36,20 @@ When `XDG_RUNTIME_DIR` is not set, the daemon SHALL open no hook socket, as it o
 
 - **WHEN** the daemon runs and a stand-in agent runs `aphelion hook claude-code` with a `PreToolUse` hook body for `AskUserQuestion` on standard input
 - **THEN** the session's hook log gains one record for that hook
+
+### Requirement: The hook command sends only into the user's own folder
+
+`aphelion hook` SHALL send a hook only when `$XDG_RUNTIME_DIR/aphelion/` is a real folder of the user it runs as, with no access for group or others, as the requirement "Hook log directory is private to the user" says of that folder. When it is not, or `XDG_RUNTIME_DIR` is not set, the command SHALL send nothing and SHALL try no other folder and no TCP address (draft ADR 0035).
+
+#### Scenario: No runtime folder in the agent's environment
+
+- **WHEN** `aphelion hook claude-code` gets a hook body and `XDG_RUNTIME_DIR` is not set, also while a daemon listens on `127.0.0.1:18787`
+- **THEN** nothing is recorded, no connection is opened, and the command writes nothing to standard output and exits with status 0
+
+#### Scenario: A folder open to others
+
+- **WHEN** `$XDG_RUNTIME_DIR/aphelion/` has mode 0777, a program listens on `hooks.sock` in it, and `aphelion hook claude-code` gets a hook body
+- **THEN** that program receives nothing
 
 ### Requirement: The hook command never decides
 
