@@ -184,6 +184,33 @@ func TestStartCommandNamesEveryTool(t *testing.T) {
 	}
 }
 
+// The permission lines that docs/agent-tools.md gives for Claude Code, the
+// one JSON block in it with permissions.allow, hold the same rules as the
+// start command, so the two cannot drift apart (mcp requirement "A rule that
+// denies a tool wins", scenario "The documented lines").
+func TestStartCommandDocumentedPermissions(t *testing.T) {
+	doc, err := os.ReadFile("../../../docs/agent-tools.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var documented []map[string][]string
+	for _, part := range strings.Split(string(doc), "\n```json\n")[1:] {
+		block, _, _ := strings.Cut(part, "\n```\n")
+		var s struct {
+			Permissions map[string][]string `json:"permissions"`
+		}
+		if err := json.Unmarshal([]byte(block), &s); err != nil {
+			t.Fatalf("a JSON block of docs/agent-tools.md: %v\n%s", err, block)
+		}
+		if s.Permissions["allow"] != nil {
+			documented = append(documented, s.Permissions)
+		}
+	}
+	if want := startPermissions(t); len(documented) != 1 || !reflect.DeepEqual(documented[0], want) {
+		t.Errorf("docs/agent-tools.md gives the permissions %q, want one block with the start command's %q", documented, want)
+	}
+}
+
 // The settings hold the seven hooks of docs/daemon.md, with the same
 // events and matchers, each one command hook that runs the quoted binary
 // with `hook claude-code` (tui requirement "The agents aphelion starts

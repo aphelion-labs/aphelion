@@ -6,7 +6,7 @@ Every repository of a project shares the project's knowledge, and nothing outsid
 
 The boundary between projects protects against what a folder contains and against what an agent asks the hub. It cannot stop an agent that is allowed to run any command as you, because that agent could also read the database file or run `aphelion project join` itself.
 
-Agents reach it through the hub's calls ([The calls](#the-calls)). Agent tools that make these calls come later.
+Agents reach it through the agent tools of `aphelion mcp`, which make the hub's calls ([The calls](#the-calls)) for the folder their session started in ([agent-tools.md](agent-tools.md)).
 
 ## Labels and tags
 
