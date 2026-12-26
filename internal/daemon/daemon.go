@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -45,10 +46,10 @@ type Config struct {
 	Rescan   time.Duration
 }
 
-// Run serves the hook listener and the hub, and writes the feed of every
-// source to c.Out until ctx is done; it then returns nil, even if a write to
-// c.Out is blocked. It fails at once if the hook address or the hub's socket
-// cannot be listened on, for example because another daemon holds the hook
+// Run serves the hook listener, the hub and the hook socket, and writes the
+// feed of every source to c.Out until ctx is done; it then returns nil, even
+// if a write to c.Out is blocked. It fails at once if the hook address or a
+// socket cannot be listened on, for example because another daemon holds the hook
 // address, and stops with an error if the feed cannot be written.
 func Run(ctx context.Context, c Config) error {
 	ln, err := net.Listen("tcp", c.HookAddr)
@@ -59,7 +60,7 @@ func Run(ctx context.Context, c Config) error {
 	// The hook address is taken first: only then is a socket file at the
 	// hub's path known to be left over (ADR 0017).
 	var hb *hub.Hub
-	var hubLn net.Listener
+	var hubLn, hookLn net.Listener
 	if c.HubSocket == "" {
 		c.Logf("hub is off: XDG_RUNTIME_DIR is not set")
 	} else {
@@ -68,6 +69,15 @@ func Run(ctx context.Context, c Config) error {
 			return fmt.Errorf("hub: %w", err)
 		}
 		c.Logf("hub on %s", c.HubSocket)
+		// Hooks also arrive beside the hub, while it is on (requirement "Hooks
+		// also arrive over a private socket", draft ADR 0035).
+		hookSock := filepath.Join(filepath.Dir(c.HubSocket), hookSocket)
+		if hookLn, err = listenHub(hookSock); err != nil {
+			_ = hubLn.Close()
+			_ = ln.Close()
+			return fmt.Errorf("hook socket: %w", err)
+		}
+		c.Logf("hook socket on %s", hookSock)
 		// The database is opened once the hub's socket is up. One that
 		// cannot be used turns off only what needs it, and says so
 		// (requirement "A database that cannot be used turns off only what
@@ -90,12 +100,13 @@ func Run(ctx context.Context, c Config) error {
 	defer cancel()
 	servers := []*http.Server{{Handler: hookMux(ln.Addr().String(), c.Sources)}}
 	if hb != nil {
-		servers = append(servers, &http.Server{Handler: hb.Handler()})
+		servers = append(servers, &http.Server{Handler: hb.Handler()}, &http.Server{Handler: hookRoutes(c.Sources)})
 	}
 	served := make(chan error, len(servers))
 	go serve(servers[0], ln, "hook listener", served, cancel)
 	if hb != nil {
 		go serve(servers[1], hubLn, "hub", served, cancel)
+		go serve(servers[2], hookLn, "hook socket", served, cancel)
 	}
 
 	differ := feed.Differ{Machine: c.Machine}
@@ -151,20 +162,29 @@ func serve(srv *http.Server, ln net.Listener, what string, served chan<- error, 
 	cancel()
 }
 
-// hookMux mounts the hook handler of each source that receives hooks at
-// POST /hooks/<agent> (ADR 0014). It refuses a request whose Host is not
-// exactly addr, the listener's own address, so that a web page whose name is
-// rebound to the loopback address cannot post hooks (requirement "Hooks are
-// accepted only at the receiver's own address", draft ADR 0027). The answer
-// is 421 Misdirected Request, the client error for a request this server is
-// not the one to answer (RFC 9110, section 15.5.20).
-func hookMux(addr string, sources []session.Source) http.Handler {
+// hookRoutes mounts the hook handler of each source that receives hooks at
+// POST /hooks/<agent> (ADR 0014). The hook socket serves it as it is: no web
+// page can reach a Unix socket, so it checks no Host (requirement "Hooks are
+// accepted only at the receiver's own address", draft ADR 0035).
+func hookRoutes(sources []session.Source) *http.ServeMux {
 	mux := http.NewServeMux()
 	for _, src := range sources {
 		if r, ok := src.(session.HookReceiver); ok {
 			mux.Handle(hookRoute+r.Agent(), r.HookHandler())
 		}
 	}
+	return mux
+}
+
+// hookMux is hookRoutes for the TCP listener. It refuses a request whose
+// Host is not exactly addr, the listener's own address, so that a web page
+// whose name is rebound to the loopback address cannot post hooks
+// (requirement "Hooks are accepted only at the receiver's own address",
+// draft ADR 0027). The answer is 421 Misdirected Request, the client error
+// for a request this server is not the one to answer (RFC 9110, section
+// 15.5.20).
+func hookMux(addr string, sources []session.Source) http.Handler {
+	mux := hookRoutes(sources)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != addr {
 			http.Error(w, "expected Host "+addr, http.StatusMisdirectedRequest)
