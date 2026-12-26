@@ -127,6 +127,26 @@ func TestWriteIsAllOrNothing(t *testing.T) {
 	}
 }
 
+// Requirement "A write is all or nothing", scenario "Link to the write's own
+// nodes": an id that a node of this write is about to get names no node yet,
+// whatever the label of the link.
+func TestWriteCannotLinkToWhatItCreates(t *testing.T) {
+	s := newShop(t, false)
+	s.note(t, s.web, "the only note so far")
+	before := s.dump(t)
+	for _, to := range []string{"note-2", "thing-3"} {
+		for _, label := range linkLabels {
+			_, err := s.kb.Write(context.Background(), WriteRequest{
+				Folder: s.web, Caller: claude, Title: "guesses an id", About: []string{"Stripe"}, Links: []LinkTo{{Label: label, To: to}},
+			})
+			refused(t, err, http.StatusNotFound, "there is no node "+to)
+		}
+	}
+	if after := s.dump(t); !reflect.DeepEqual(before, after) {
+		t.Errorf("a refused write changed the database:\n%v\n%v", before, after)
+	}
+}
+
 // Requirements "Everything stored carries provenance", scenario "Write
 // stamps everything it creates", and "The hub fills in what it knows
 // itself" (AC9).

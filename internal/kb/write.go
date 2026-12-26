@@ -28,6 +28,10 @@ func (k *KB) Write(ctx context.Context, req WriteRequest) (WriteResult, error) {
 		if err != nil {
 			return err
 		}
+		links, err := linkedNodes(ctx, tx, sc, in.links)
+		if err != nil {
+			return err
+		}
 		validFrom := in.validFrom
 		if validFrom == "" {
 			validFrom = st.at
@@ -45,7 +49,7 @@ func (k *KB) Write(ctx context.Context, req WriteRequest) (WriteResult, error) {
 		if err := w.about(ctx, req.Files, req.About); err != nil {
 			return err
 		}
-		if err := w.links(ctx, in.links); err != nil {
+		if err := w.links(ctx, links); err != nil {
 			return err
 		}
 		if err := reindex(ctx, tx, key); err != nil {
@@ -120,6 +124,27 @@ func checkWrite(req WriteRequest) (checkedWrite, error) {
 	return in, nil
 }
 
+// nodeLink is a link that a write asks for, to a node of the project.
+type nodeLink struct {
+	label string
+	dst   Node
+}
+
+// linkedNodes finds the nodes that links lead to. A write does so before it
+// stores anything, so that an id which a node of the same write is about to
+// get names no node (requirement "A write is all or nothing").
+func linkedNodes(ctx context.Context, tx *sql.Tx, sc scope, links []LinkTo) ([]nodeLink, error) {
+	var out []nodeLink
+	for _, l := range links {
+		dst, err := nodeByID(ctx, tx, sc, l.To)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, nodeLink{l.Label, dst})
+	}
+	return out, nil
+}
+
 // linkTo is a link of the node being written, to the row dst.
 type linkTo struct {
 	label string
@@ -170,16 +195,13 @@ func (w *writer) about(ctx context.Context, files, names []string) error {
 	return nil
 }
 
-// links adds the links to nodes by id. A replaces link closes the node it
-// leads to.
-func (w *writer) links(ctx context.Context, links []LinkTo) error {
+// links adds the links to nodes. A replaces link closes the node it leads
+// to.
+func (w *writer) links(ctx context.Context, links []nodeLink) error {
 	for _, l := range links {
-		dst, err := nodeByID(ctx, w.tx, w.sc, l.To)
-		if err != nil {
-			return err
-		}
-		if l.Label != Replaces {
-			if err := w.link(ctx, l.Label, dst.key); err != nil {
+		dst := l.dst
+		if l.label != Replaces {
+			if err := w.link(ctx, l.label, dst.key); err != nil {
 				return err
 			}
 			continue
