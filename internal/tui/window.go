@@ -26,6 +26,17 @@ type Window interface {
 	ShowCode(ses window.Session, listW int) error
 	// Assign gives the open Neovim e to the session ses.
 	Assign(e window.Editor, ses window.Session) error
+	// StartAgent starts argv, a program and its arguments, in the folder of
+	// ses, below a new Neovim there, shows both beside the list with its
+	// pane listW columns wide, and moves the focus to the agent.
+	StartAgent(ses window.Session, argv []string, listW int) error
+	// Agents lists the agents that the window started.
+	Agents() ([]window.Agent, error)
+	// AssignAgent gives the agent a to the session ses.
+	AssignAgent(a window.Agent, ses window.Session) error
+	// EvenAgent shares the height of the code and the agent beside the
+	// list evenly.
+	EvenAgent() error
 	// FitList sets the list's pane to listW columns, once no pane fills the
 	// window.
 	FitList(listW int) error

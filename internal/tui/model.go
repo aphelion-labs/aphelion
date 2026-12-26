@@ -158,9 +158,10 @@ type Model struct {
 	// (requirement "The folder question is filled in").
 	here string
 	// agent is the program of the agent that a, then enter, starts, looked
-	// up on PATH; its adapter names it (requirement "The adapter says how
-	// its agent starts").
-	agent string
+	// up on PATH, and agentArgs are its arguments; its adapter names both
+	// (requirement "The adapter says how its agent starts").
+	agent     string
+	agentArgs []string
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when
@@ -178,8 +179,10 @@ func New(ctx context.Context, sock, home string) Model {
 }
 
 // Run shows the list of the hub at sock on the terminal until the user
-// leaves. win is the window the list runs in.
-func Run(sock, home string, win Window) error {
+// leaves. win is the window the list runs in; agent says how the agents
+// that the list starts start, with aphelion, the path of the aphelion
+// binary, in their hooks (design.md of change 10, D1 and D7).
+func Run(sock, home string, win Window, agent session.Starter, aphelion string) error {
 	host, err := os.Hostname()
 	if err != nil {
 		return err
@@ -188,6 +191,7 @@ func Run(sock, home string, win Window) error {
 	defer cancel()
 	m := New(ctx, sock, home)
 	m.win, m.host = win, host
+	m.agent, m.agentArgs = agent.StartCommand(aphelion)
 	// The window's tmux server started the list in the folder in which
 	// aphelion tui ran; without it, the folder question is filled in empty.
 	m.here, _ = os.Getwd()
@@ -237,6 +241,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		m.setList(m.evs) // the size also changes when code opens or ends
 		m.arrange()
+		m.evenAgent()
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
 		m.paint()
@@ -274,6 +279,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.folder != nil {
 			m = m.paste(msg)
 		}
+	case startMsg:
+		m = m.start(msg)
 	case listMsg:
 		m.state = listing
 		m.setList(msg.Sessions)
@@ -321,8 +328,8 @@ func (m *Model) move(d int) {
 	m.selID = m.rows[m.sel].id
 }
 
-// setList replaces the rows with evs and the open code whose session evs
-// does not list. The selection stays on its session; if that session left,
+// setList replaces the rows with evs and the open code and agents whose
+// session evs does not list. The selection stays on its session; if that session left,
 // it moves to the row now at the same position, or to the last row
 // (requirement "The selection stays on its session"). Until the daemon has
 // answered, a row counts as selected only once a key moved to it.
@@ -333,9 +340,7 @@ func (m *Model) setList(evs []feed.Event) {
 	for _, ev := range evs {
 		rows = append(rows, m.newRow(ev))
 	}
-	for _, e := range gone {
-		rows = append(rows, m.codeRow(e))
-	}
+	rows = append(rows, gone...)
 	// Stable, so sessions that tie stay in the hub's session_id order.
 	slices.SortStableFunc(rows, func(a, b row) int {
 		return cmp.Or(cmp.Compare(a.need, b.need), a.started.Compare(b.started))

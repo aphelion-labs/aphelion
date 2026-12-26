@@ -22,13 +22,15 @@ const (
 	notAnswered    = "The daemon has not answered yet."
 )
 
-// matchCode brings the window's open code in line with evs, the hub's newest
-// list, and returns the code whose session evs does not list. Code whose
-// session is gone goes to the session that took over its process, and the
-// selection goes with it; code of a session with a new name or process
-// learns it (requirements "Open code keeps a row", "Open code follows its
-// process to a new session" and "The code's title names its session").
-func (m *Model) matchCode(evs []feed.Event) []window.Editor {
+// matchCode brings the window's open code and agents in line with evs, the
+// hub's newest list, and returns the grey rows of those whose session evs
+// does not list, sorted by name. Code whose session is gone goes to the
+// session that took over its process, and the selection goes with it; code
+// of a session with a new name or process learns it (requirements "Open code
+// keeps a row", "Open code follows its process to a new session" and "The
+// code's title names its session"). Code with an agent of the window
+// follows the agent (matchAgents).
+func (m *Model) matchCode(evs []feed.Event) []row {
 	if m.win == nil {
 		return nil
 	}
@@ -37,12 +39,15 @@ func (m *Model) matchCode(evs []feed.Event) []window.Editor {
 		m.note = err.Error()
 		return nil
 	}
+	withAgent, rows := m.matchAgents(evs, eds)
 	byID := make(map[string]feed.Event, len(evs))
 	for _, ev := range evs {
 		byID[ev.SessionID] = ev
 	}
-	var gone []window.Editor
 	for i, e := range eds {
+		if withAgent[e.ID] {
+			continue
+		}
 		ev, ok := byID[e.ID]
 		if !ok || ev.Status == session.StatusExited {
 			if next, found := m.successor(e, eds, evs); found {
@@ -53,7 +58,7 @@ func (m *Model) matchCode(evs []feed.Event) []window.Editor {
 			}
 		}
 		if !ok {
-			gone = append(gone, e)
+			rows = append(rows, m.codeRow(e))
 			continue
 		}
 		ses := window.Session{ID: ev.SessionID, Name: Clean(ev.Name), Folder: e.Folder, AgentPID: ev.PID}
@@ -74,8 +79,8 @@ func (m *Model) matchCode(evs []feed.Event) []window.Editor {
 		eds[i].Session = ses
 	}
 	// By name, because the order of the panes changes with each enter.
-	slices.SortFunc(gone, func(a, b window.Editor) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
-	return gone
+	slices.SortFunc(rows, func(a, b row) int { return cmp.Or(cmp.Compare(a.name, b.name), cmp.Compare(a.id, b.id)) })
+	return rows
 }
 
 // successor returns the listed session that the process of e's session now
@@ -122,8 +127,13 @@ func (m Model) whyUnlisted(w int) []string {
 	return append([]string{""}, wrap(why, w, "", "")...)
 }
 
-// isOpen says whether a Neovim holds the code of session id.
+// isOpen says whether a Neovim holds the code of session id, or an agent of
+// the window runs it.
 func (m Model) isOpen(id string) (bool, error) {
 	eds, err := m.win.Editors()
-	return slices.ContainsFunc(eds, func(e window.Editor) bool { return e.ID == id }), err
+	if err != nil || slices.ContainsFunc(eds, func(e window.Editor) bool { return e.ID == id }) {
+		return err == nil, err
+	}
+	agents, err := m.win.Agents()
+	return slices.ContainsFunc(agents, func(a window.Agent) bool { return a.ID == id }), err
 }

@@ -179,7 +179,7 @@ func settings() [][]string {
 		[]string{"set-option", "-s", "escape-time", escapeTime},
 		[]string{"set-option", "-g", "focus-events", "on"},
 		[]string{"set-option", "-s", "set-clipboard", "on"},
-		[]string{"set-option", "-g", "pane-border-format", cutList("#{?" + optSession + ", #{" + optTitle + "} ,}")},
+		[]string{"set-option", "-g", "pane-border-format", cutList(titleFormat)},
 		[]string{"set-option", "-g", optKeysList, keyLine(func(k Key) string { return k.List })},
 		[]string{"set-option", "-g", optKeysCode, keyLine(func(k Key) string { return k.Code })},
 		[]string{
@@ -191,6 +191,13 @@ func settings() [][]string {
 		[]string{"set-option", "-g", "pane-active-border-style", "default"},
 	)
 }
+
+// titleFormat is the line above a pane: the code's title, or the agent's,
+// which adds that it is the agent and, once it has ended, that too
+// (requirements "The code's title names its session" and "The agent's title
+// names its session"; design.md of change 10, "Rules the drawings follow").
+const titleFormat = "#{?" + optSession + ", #{" + optTitle + "} ," +
+	"#{?" + optAgent + ", #{" + optTitle + "} · #{?pane_dead,agent ended,agent} ,}}"
 
 // Global options with the key line's text for each kind of pane
 // (requirement "The key line names the keys of the pane with the focus";

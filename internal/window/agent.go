@@ -1,0 +1,191 @@
+package window
+
+import (
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// optAgent is the pane option that marks an agent's pane and holds its
+// session's id in hex. An agent's pane has no optSession, so Editors never
+// takes it for a Neovim; it shares optName, optCodeIn and optTitle with the
+// code's pane (design.md of change 10, D1).
+const optAgent = "@aphelion_agent"
+
+// Agent is one agent that the window started (design.md of change 10, D1;
+// draft ADR 0036). tmux's own pane_pid and pane_dead say which process it is
+// and whether it runs, so aphelion keeps no copy of them.
+type Agent struct {
+	Session        // its session, or the window's own for it until the hub lists one (placeID)
+	Pane    string // its pane's number in tmux
+	Pid     int    // its process, the pane's first (pane_pid)
+	Dead    bool   // its process has ended and the pane stays (pane_dead)
+}
+
+// agentFormat is what Agents reads of a pane, in agentFields fields.
+const (
+	agentFormat = "#{pane_id} #{pane_pid} #{pane_dead} #{" + optAgent + "} #{" + optName + "} #{" + optCodeIn + "}"
+	agentFields = 6
+)
+
+// placeID is the session id that the agent in pane has until the hub lists
+// its session; the code above it shares it, so that both move together. The
+// NUL byte keeps it apart from the ids of sessions.
+func placeID(pane string) string { return "\x00agent " + pane }
+
+// Agents lists the window's agents (requirements "An agent is the session of
+// its process" and "A started agent keeps a row").
+func (s Server) Agents() ([]Agent, error) {
+	out, err := s.Command("list-panes", "-s", "-t", sessionName, "-F", agentFormat).Output()
+	if err != nil {
+		return nil, fmt.Errorf("ask tmux for the panes: %w", err)
+	}
+	var agents []Agent
+	for line := range strings.SplitSeq(strings.TrimRight(string(out), "\n"), "\n") {
+		f := strings.Split(line, " ")
+		if len(f) != agentFields || f[3] == "" { // only an agent's pane has optAgent
+			continue
+		}
+		a := Agent{Pane: f[0], Dead: f[2] == "1"}
+		a.Pid, _ = strconv.Atoi(f[1])
+		for i, field := range []*string{&a.ID, &a.Name, &a.Folder} {
+			text, err := hex.DecodeString(f[3+i])
+			if err != nil {
+				return nil, fmt.Errorf("the session in pane %s: %w", a.Pane, err)
+			}
+			*field = string(text)
+		}
+		agents = append(agents, a)
+	}
+	return agents, nil
+}
+
+// agentOptions are the tmux commands that write ses into the options of the
+// agent's pane, its title among them (requirement "The agent's title names
+// its session").
+func agentOptions(pane string, ses Session) []string {
+	var cmds []string
+	for _, o := range [][]string{
+		{optAgent, inHex(ses.ID)},
+		{optName, inHex(ses.Name)},
+		{optCodeIn, inHex(ses.Folder)},
+		{optTitle, drawn(ses.Name)},
+	} {
+		if cmds != nil {
+			cmds = append(cmds, ";")
+		}
+		cmds = append(append(cmds, "set-option", "-p", "-t", pane), o...)
+	}
+	return cmds
+}
+
+// AssignAgent gives the agent a to the session ses, the one its process now
+// runs (requirement "An agent is the session of its process"). The code
+// above it is given with Assign.
+func (s Server) AssignAgent(a Agent, ses Session) error { return s.run(agentOptions(a.Pane, ses)...) }
+
+// minArgv: tmux runs a command of one word through a shell (spawn.c), and an
+// agent never starts through one (design.md of change 10, D7), so it needs a
+// program and at least one argument.
+const minArgv = 2
+
+// StartAgent starts argv, the agent's program and its arguments, in the
+// folder of ses, below a new Neovim in that folder, shows both beside the
+// list, with the list's pane listW columns wide, and moves the focus to the
+// agent (requirement "One key asks for a folder and starts an agent there";
+// design.md of change 10, D1, D2 and D7). Until the hub lists its session,
+// the two have the session id placeID and the name of ses. The agent's pane
+// stays when the agent ends, with its last screen (D5), so that pane_dead
+// says that it ended.
+func (s Server) StartAgent(ses Session, argv []string, listW int) error {
+	if len(argv) < minArgv {
+		return errors.New("an agent starts with a program and at least one argument, never through a shell")
+	}
+	code, err := s.newPane(ses.Name)
+	if err != nil {
+		return err
+	}
+	out, err := s.Command("split-window", "-d", "-v", "-t", code, "-P", "-F", "#{pane_id}", "--", "cat").Output()
+	if err != nil {
+		_ = s.run("kill-pane", "-t", code)
+		return fmt.Errorf("start a pane for the agent in %s: %w", ses.Name, err)
+	}
+	agent := strings.TrimSpace(string(out))
+	ses.ID = placeID(agent)
+	start, err := s.editorStart(code, ses)
+	if err == nil {
+		start = append(append(start, ";"), agentStart(agent, ses, argv)...)
+		err = s.show(code, agent, agent, listW, start)
+	}
+	if err != nil {
+		_ = s.run("kill-pane", "-t", code, ";", "kill-pane", "-t", agent)
+		return fmt.Errorf("start the agent in %s: %w", ses.Name, err)
+	}
+	return nil
+}
+
+// agentStart are the tmux commands that start argv in the agent's pane, in
+// the folder of ses, given through optFolder as Neovim's is and each argument
+// through argument, so that neither a shell nor tmux's formats read the
+// folder or an argument (requirement "Nothing from outside reaches the
+// agent's command line"). remain-on-exit keeps the pane when the agent ends;
+// tmux's own line about an ended pane would push the first line of its
+// screen out, so remain-on-exit-format is empty where tmux has it, from 3.3
+// on, and -q lets 3.2 ignore it (design.md of change 10, D5).
+func agentStart(pane string, ses Session, argv []string) []string {
+	cmds := []string{
+		"set-option", "-p", "-t", pane, "remain-on-exit", "on", ";",
+		"set-option", "-q", "-p", "-t", pane, "remain-on-exit-format", "", ";",
+	}
+	cmds = append(append(cmds, agentOptions(pane, ses)...), ";",
+		"set-option", "-s", optFolder, argument(ses.Folder), ";",
+		"respawn-pane", "-k", "-t", pane, "-c", "#{"+optFolder+"}", "--")
+	for _, a := range argv {
+		cmds = append(cmds, argument(a))
+	}
+	return cmds
+}
+
+// halves: the code and the agent share the height above the key line
+// evenly, the agent taking the odd line (owner decision, issue #10,
+// 2026-12-26, OD 7; draft ADR 0037).
+const halves = 2
+
+// heightFields are the fields of each line that EvenAgent reads.
+const heightFields = 3
+
+// EvenAgent shares the height of the code and the agent beside the list
+// evenly, the agent taking the odd line, once no pane fills the window, as
+// fit waits for it, because resize-pane would end full screen (requirement
+// "The agent stands below its code"). With no agent below code there is
+// nothing to share.
+func (s Server) EvenAgent() error {
+	out, err := s.Command("list-panes", "-t", shownWindow,
+		"-F", "#{?"+optAgent+",agent,#{?"+optSession+",code,list}} #{pane_id} #{pane_height}").Output()
+	if err != nil {
+		return fmt.Errorf("ask tmux for the heights of the panes: %w", err)
+	}
+	var agent string
+	heights := map[string]int{}
+	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
+		f := strings.Fields(line)
+		if len(f) != heightFields {
+			continue
+		}
+		heights[f[0]], _ = strconv.Atoi(f[2])
+		if f[0] == "agent" {
+			agent = f[1]
+		}
+	}
+	code, ok := heights["code"]
+	if agent == "" || !ok {
+		return nil
+	}
+	want := (code + heights["agent"] + 1) / halves
+	if want == heights["agent"] {
+		return nil
+	}
+	return s.run("if-shell", "-F", "-t", shownWindow, whole, "resize-pane -t "+agent+" -y "+strconv.Itoa(want))
+}

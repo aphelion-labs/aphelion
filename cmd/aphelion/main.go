@@ -154,7 +154,14 @@ func runTUI(args []string) error {
 	if *inWindow {
 		home, _ := os.UserHomeDir() // without one, folders are shown in full
 		w := window.New(filepath.Dir(sock))
-		return w.EndList(tui.Run(sock, home, w))
+		// Read once, when the list starts: after an update replaced the
+		// binary, Linux names it with " (deleted)" (design.md of change 10,
+		// D7).
+		self, err := os.Executable()
+		if err != nil {
+			return w.EndList(err)
+		}
+		return w.EndList(tui.Run(sock, home, w, claudecode.Starter{}, self))
 	}
 	// The window's sockets go in the hub's folder, so without it the window
 	// does not start (requirement "Without a daemon the screen says how to

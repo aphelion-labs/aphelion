@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -42,6 +43,43 @@ type fakeWindow struct {
 	killErr error           // what Kill returns
 	closed  int             // calls of Close
 	hidden  int             // calls of HideTitle
+	agents  []window.Agent
+	starts  []startCall // each call of StartAgent
+	evened  int         // calls of EvenAgent
+}
+
+// startCall is one call of StartAgent.
+type startCall struct {
+	window.Session
+	argv  []string
+	listW int
+}
+
+// fakeAgentPid is the process of the first agent that the fake window
+// starts; each next one has the next number.
+const fakeAgentPid = 4101
+
+func (f *fakeWindow) StartAgent(ses window.Session, argv []string, listW int) error {
+	f.starts = append(f.starts, startCall{ses, argv, listW})
+	pane := "%a" + strconv.Itoa(len(f.starts))
+	ses.ID = "\x00agent " + pane
+	f.agents = append(f.agents, window.Agent{Session: ses, Pane: pane, Pid: fakeAgentPid + len(f.starts) - 1})
+	f.editors = append(f.editors, window.Editor{Session: ses, Pane: "%c" + strconv.Itoa(len(f.starts))})
+	f.code = true
+	return nil
+}
+
+func (f *fakeWindow) Agents() ([]window.Agent, error) { return slices.Clone(f.agents), nil }
+
+func (f *fakeWindow) AssignAgent(a window.Agent, ses window.Session) error {
+	i := slices.IndexFunc(f.agents, func(o window.Agent) bool { return o.Pane == a.Pane })
+	f.agents[i].Session = ses
+	return nil
+}
+
+func (f *fakeWindow) EvenAgent() error {
+	f.evened++
+	return nil
 }
 
 // endCall is one call of End.
