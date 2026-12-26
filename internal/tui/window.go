@@ -31,8 +31,9 @@ type Window interface {
 	// pane listW columns wide, and moves the focus to the agent.
 	StartAgent(ses window.Session, argv []string, listW int) error
 	// RestartAgent starts argv in the pane of the ended agent a, below the
-	// same Neovim, in the folder of ses, shows both beside the list with its
-	// pane listW columns wide, and moves the focus to the agent.
+	// same Neovim, or a new one when that has ended, in the folder of ses,
+	// shows both beside the list with its pane listW columns wide, and moves
+	// the focus to the agent.
 	RestartAgent(a window.Agent, ses window.Session, argv []string, listW int) error
 	// PutAway closes the pane of the ended agent a.
 	PutAway(a window.Agent) error
@@ -57,6 +58,9 @@ type Window interface {
 	// AwaitPaneExit returns once a pane has gone because its program ended;
 	// the error says that the window no longer answers.
 	AwaitPaneExit() error
+	// AwaitAgent returns once the process of the agent a has ended, whose
+	// pane stays; the error says that the window no longer answers.
+	AwaitAgent(a window.Agent) error
 	// HideTitle removes the line above the panes once no code is shown.
 	HideTitle() error
 	// FocusCode moves the focus to the code beside the list.
@@ -163,28 +167,41 @@ func (m Model) listWidth() int {
 	return min(need, m.windowW/thirds)
 }
 
+// noCode is why no Neovim can start for the session of row r, or "": it runs
+// on another machine, or its folder is gone.
+func (m Model) noCode(r row) string {
+	if r.machine != m.host {
+		return fmt.Sprintf("%s runs on %s, so its code is not on this machine.", r.name, Clean(r.machine))
+	}
+	if fi, err := os.Stat(r.cwd); err != nil || !fi.IsDir() {
+		return fmt.Sprintf("The folder of %s is gone: %s", r.name, r.folder)
+	}
+	return ""
+}
+
 // open shows the selected session's code. Code that is open already is
 // shown whatever became of its session. Else a session of another machine,
 // or one whose folder is gone, gets a message in place of the details, and
 // nothing starts (requirement "A session that cannot be opened says why";
-// owner decision, issue #79, 2026-12-25, OD 4).
+// owner decision, issue #79, 2026-12-25, OD 4); an agent of the window that
+// belongs to the session is then shown alone (requirement "Enter shows a
+// session's agent with its code").
 func (m Model) open() Model {
 	r := m.rows[m.sel]
-	open, err := m.isOpen(r.id)
+	code, agent, err := m.has(r.id)
 	switch {
 	case err != nil:
 		m.note = err.Error()
 		return m
-	case open:
-	case r.need == needCode: // its Neovim has ended out of sight
+	case code:
+	case r.need == needCode && !agent: // its Neovim has ended out of sight
 		m.setList(m.evs)
 		return m
-	case r.machine != m.host:
-		m.note = fmt.Sprintf("%s runs on %s, so its code is not on this machine.", r.name, Clean(r.machine))
-		return m
 	default:
-		if fi, err := os.Stat(r.cwd); err != nil || !fi.IsDir() {
-			m.note = fmt.Sprintf("The folder of %s is gone: %s", r.name, r.folder)
+		if m.note = m.noCode(r); m.note != "" {
+			if agent {
+				return m.showAgent(r.id)
+			}
 			return m
 		}
 	}
@@ -194,5 +211,6 @@ func (m Model) open() Model {
 		return m
 	}
 	m.code = true
+	m.setList(m.evs) // an ended agent may have code above it again (matchAgents)
 	return m
 }

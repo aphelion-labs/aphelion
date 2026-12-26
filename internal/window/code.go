@@ -192,29 +192,40 @@ func (s Server) ShowCode(ses Session, listW int) error {
 	if code != "" {
 		return s.show(code, agent, code, listW, nil)
 	}
-	if code, err = s.newPane(ses.Name); err != nil {
+	code, start, err := s.newCode(ses, agent)
+	if err != nil {
 		return err
 	}
-	start, err := s.editorStart(code, ses)
-	if err == nil {
-		// The pane has its session before it gets its place, so that arrange
-		// and EvenAgent know it for the code.
-		place := belongs(code, ses)
-		if agent != "" {
-			// The agent's Neovim ended: the new one goes above the agent, in its
-			// place (requirement "Enter shows a session's agent with its code").
-			place = append(place, ";", "join-pane", "-d", "-v", "-b", "-s", code, "-t", agent)
-		}
-		err = s.run(place...)
-	}
-	if err == nil {
-		err = s.show(code, agent, code, listW, start)
-	}
-	if err != nil {
+	if err := s.show(code, agent, code, listW, start); err != nil {
 		_ = s.run("kill-pane", "-t", code)
 		return fmt.Errorf("start Neovim for %s: %w", ses.Name, err)
 	}
 	return nil
+}
+
+// newCode makes a pane for a new Neovim of ses, out of sight or, when agent
+// is not "", above that pane of the session's agent, whose Neovim has ended
+// (requirement "Enter shows a session's agent with its code"). It returns
+// the pane and the tmux commands that start the Neovim there. The pane has
+// its session before it gets its place, so that arrange and EvenAgent know
+// it for the code.
+func (s Server) newCode(ses Session, agent string) (code string, start []string, err error) {
+	if code, err = s.newPane(ses.Name); err != nil {
+		return "", nil, err
+	}
+	start, err = s.editorStart(code, ses)
+	if err == nil {
+		place := belongs(code, ses)
+		if agent != "" {
+			place = append(place, ";", "join-pane", "-d", "-v", "-b", "-s", code, "-t", agent)
+		}
+		err = s.run(place...)
+	}
+	if err != nil {
+		_ = s.run("kill-pane", "-t", code)
+		return "", nil, fmt.Errorf("make a place for the Neovim of %s: %w", ses.Name, err)
+	}
+	return code, start, nil
 }
 
 // show shows code and agent, the panes of one session, either of them ""

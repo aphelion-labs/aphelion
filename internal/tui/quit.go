@@ -157,6 +157,7 @@ func (m Model) end() (Model, tea.Cmd) {
 			return agentEndedMsg{q: q, pane: a.Pane}
 		})
 	}
+	cmds = append(cmds, m.quitWhenEnded()) // the agents that the question named have ended since
 	return m, tea.Batch(cmds...)
 }
 

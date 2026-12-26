@@ -131,13 +131,19 @@ func startAgentIn(t *testing.T, s fakeAgent, user, priv tmuxServer, folder strin
 	typeKeys(user, "M-w")
 	focusIs(t, priv, "0")
 	typeKeys(user, "a")
-	waitUntil(t, "the folder question", priv.shows(listPane, "Start an agent in"))
+	folderQuestion(t, priv)
 	if folder != "" {
 		typeKeys(user, "C-u")
 		typeKeys(user, "-l", folder)
 	}
 	typeKeys(user, "Enter")
 	return agentStarted(t, s, priv, before)
+}
+
+// folderQuestion waits until the list asks for a folder.
+func folderQuestion(t *testing.T, priv tmuxServer) {
+	t.Helper()
+	waitUntil(t, "the folder question", func() (bool, string) { return showsWrapped(priv, "Start an agent in") })
 }
 
 // agentStarted waits until the stand-in has started once more than before,

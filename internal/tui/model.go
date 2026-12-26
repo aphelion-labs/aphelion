@@ -102,9 +102,9 @@ type row struct {
 }
 
 // Model is the session list. Each list from the hub replaces the one before;
-// between lists it keeps only the selection and the connection state
-// (design D2). What it shows of open code whose session is not listed, the
-// window's Neovims hold (matchCode).
+// between lists it keeps only the selection, the connection state
+// (design D2) and what it waits for in the window. What it shows of open
+// code whose session is not listed, the window's Neovims hold (matchCode).
 type Model struct {
 	follow func() tea.Msg // follows the hub until the context ends
 	msgs   <-chan tea.Msg // what follow tells
@@ -166,6 +166,13 @@ type Model struct {
 	// (requirement "The adapter says how its agent starts").
 	agent     string
 	agentArgs []string
+	// awaited are the panes of the agents whose end the list waits for, and
+	// waits the waits that start once Update returns (awaitAgent).
+	awaited []string
+	waits   []tea.Cmd
+	// belowCode are the panes of the ended agents that had their session's
+	// Neovim above them when the list last looked (matchAgents).
+	belowCode []string
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when
@@ -254,6 +261,14 @@ func (m Model) next() tea.Msg {
 // what it reports about its colours. Nothing else redraws the screen; there
 // is no timer (owner decision 5, issue #9, 2026-12-25).
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.handle(msg)
+	cmds := append(slices.Clip(next.waits), cmd)
+	next.waits = nil
+	return next, tea.Batch(cmds...)
+}
+
+// handle is Update without the waits for the agents it found (awaitAgent).
+func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -315,6 +330,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setList(m.evs)
 		m.arrange()
 		return m, m.paneExit
+	case agentExitMsg:
+		m.agentExited(msg.pane)
 	case answerMsg:
 		if msg.q == m.asking && msg.err == nil {
 			m.asking.answers[msg.socket] = msg.files

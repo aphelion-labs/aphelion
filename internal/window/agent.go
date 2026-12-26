@@ -15,13 +15,13 @@ import (
 const optAgent = "@aphelion_agent"
 
 // Agent is one agent that the window started (design.md of change 10, D1;
-// draft ADR 0036). tmux's own pane_pid and pane_dead say which process it is
-// and whether it runs, so aphelion keeps no copy of them.
+// draft ADR 0036). tmux's own pane_pid says which process it is, so aphelion
+// keeps no copy of it.
 type Agent struct {
-	Session        // its session, or the window's own for it until the hub lists one (placeID)
+	Session        // its session, or the window's own for its pane while the hub lists none (InPane)
 	Pane    string // its pane's number in tmux
 	Pid     int    // its process, the pane's first (pane_pid)
-	Dead    bool   // its process has ended and the pane stays (pane_dead)
+	Dead    bool   // its process has ended and the pane stays
 }
 
 // agentFormat is what Agents reads of a pane, in agentFields fields.
@@ -30,13 +30,26 @@ const (
 	agentFields = 6
 )
 
-// placeID is the session id that the agent in pane has until the hub lists
-// its session; the code above it shares it, so that both move together. The
-// NUL byte keeps it apart from the ids of sessions.
-func placeID(pane string) string { return "\x00agent " + pane }
+// ownID starts the session ids of the window's own (InPane). The NUL byte
+// keeps them apart from the ids of sessions.
+const ownID = "\x00pane "
+
+// InPane is ses with the window's own session id for pane, which what runs
+// there has while the hub lists no session for it: an agent, and the code
+// above it, which shares the id so that both move together; or code whose
+// session an agent brought other code to.
+func (ses Session) InPane(pane string) Session {
+	ses.ID = ownID + pane
+	return ses
+}
+
+// OwnID says whether id is one of the window's own and no session's.
+func OwnID(id string) bool { return strings.HasPrefix(id, ownID) }
 
 // Agents lists the window's agents (requirements "An agent is the session of
-// its process" and "A started agent keeps a row").
+// its process" and "A started agent keeps a row"). An agent has ended when
+// its pane says so (pane_dead) or its process has: tmux up to 3.5a, built
+// with utempter, can miss that (draft ADR 0025).
 func (s Server) Agents() ([]Agent, error) {
 	out, err := s.Command("list-panes", "-s", "-t", sessionName, "-F", agentFormat).Output()
 	if err != nil {
@@ -48,8 +61,9 @@ func (s Server) Agents() ([]Agent, error) {
 		if len(f) != agentFields || f[3] == "" { // only an agent's pane has optAgent
 			continue
 		}
-		a := Agent{Pane: f[0], Dead: f[2] == "1"}
+		a := Agent{Pane: f[0]}
 		a.Pid, _ = strconv.Atoi(f[1])
+		a.Dead = f[2] == "1" || hasEnded(a.Pid)
 		for i, field := range []*string{&a.ID, &a.Name, &a.Folder} {
 			text, err := hex.DecodeString(f[3+i])
 			if err != nil {
@@ -96,9 +110,9 @@ const minArgv = 2
 // list, with the list's pane listW columns wide, and moves the focus to the
 // agent (requirement "One key asks for a folder and starts an agent there";
 // design.md of change 10, D1, D2 and D7). Until the hub lists its session,
-// the two have the session id placeID and the name of ses. The agent's pane
-// stays when the agent ends, with its last screen (D5), so that pane_dead
-// says that it ended.
+// the two have the window's own session id for the agent's pane (InPane) and
+// the name of ses. The agent's pane stays when the agent ends, with its last
+// screen (D5).
 func (s Server) StartAgent(ses Session, argv []string, listW int) error {
 	if len(argv) < minArgv {
 		return errors.New("an agent starts with a program and at least one argument, never through a shell")
@@ -113,7 +127,7 @@ func (s Server) StartAgent(ses Session, argv []string, listW int) error {
 		return fmt.Errorf("start a pane for the agent in %s: %w", ses.Name, err)
 	}
 	agent := strings.TrimSpace(string(out))
-	ses.ID = placeID(agent)
+	ses = ses.InPane(agent)
 	start, err := s.editorStart(code, ses)
 	if err == nil {
 		err = s.run(append(append(belongs(code, ses), ";"), agentOptions(agent, ses)...)...)
@@ -130,12 +144,13 @@ func (s Server) StartAgent(ses Session, argv []string, listW int) error {
 }
 
 // RestartAgent starts argv, as StartAgent does, in the pane of the ended
-// agent a, below the same Neovim, which keeps its buffers, in the folder
-// of ses, shows both beside the list, with the list's pane listW columns
-// wide, and moves the focus to the agent (requirement "An ended agent is
-// started again in its place"; design.md of change 10, D5 and OD 8). The
-// two then have the session id placeID and the name of ses, as after
-// StartAgent, until the hub lists the new agent's session.
+// agent a, below the same Neovim, which keeps its buffers, or below a new
+// one when that has ended, in the folder of ses, shows both beside the list,
+// with the list's pane listW columns wide, and moves the focus to the agent
+// (requirement "An ended agent is started again in its place"; design.md of
+// change 10, D5 and OD 8). The two then have the window's own session id for
+// the agent's pane and the name of ses, as after StartAgent, until the hub
+// lists the new agent's session.
 func (s Server) RestartAgent(a Agent, ses Session, argv []string, listW int) error {
 	if len(argv) < minArgv {
 		return errors.New("an agent starts with a program and at least one argument, never through a shell")
@@ -144,9 +159,9 @@ func (s Server) RestartAgent(a Agent, ses Session, argv []string, listW int) err
 	if err != nil {
 		return err
 	}
-	ses.ID = placeID(a.Pane)
+	ses = ses.InPane(a.Pane)
 	start := append(append(agentOptions(a.Pane, ses), ";"), agentStart(a.Pane, ses.Folder, argv)...)
-	code := ""
+	var code, newCode string
 	for _, e := range eds {
 		if e.ID == a.ID {
 			code = e.Pane
@@ -155,18 +170,26 @@ func (s Server) RestartAgent(a Agent, ses Session, argv []string, listW int) err
 			start = append(append(start, ";"), belongs(code, c)...)
 		}
 	}
+	if code == "" {
+		var startCode []string
+		if newCode, startCode, err = s.newCode(ses, a.Pane); err != nil {
+			return err
+		}
+		code, start = newCode, append(append(startCode, ";"), start...)
+	}
 	if err := s.show(code, a.Pane, a.Pane, listW, start); err != nil {
+		if newCode != "" {
+			_ = s.run("kill-pane", "-t", newCode)
+		}
 		return fmt.Errorf("start the agent in %s again: %w", ses.Name, err)
 	}
 	return nil
 }
 
-// PutAway closes the pane of the agent a, if its program has still ended,
-// once the Neovim above it has ended (requirement "An agent that ended
-// keeps its last screen", scenario "Put away").
-func (s Server) PutAway(a Agent) error {
-	return s.run("if-shell", "-F", "-t", a.Pane, "#{pane_dead}", "kill-pane -t "+a.Pane)
-}
+// PutAway closes the pane of the ended agent a once the Neovim above it has
+// ended too (requirement "An agent that ended keeps its last screen",
+// scenario "Put away").
+func (s Server) PutAway(a Agent) error { return s.run("kill-pane", "-t", a.Pane) }
 
 // agentStart are the tmux commands that start argv in the agent's pane, in
 // folder, given through optFolder as Neovim's is and each argument through

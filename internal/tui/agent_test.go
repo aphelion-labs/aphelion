@@ -79,6 +79,9 @@ func TestAgentIsSessionOfItsProcess(t *testing.T) {
 	if strings.Contains(plain(m), statusCode) {
 		t.Errorf("a row reads %s:\n%s", statusCode, plain(m))
 	}
+	if m := update(m, listMsg(hub.List{})); !strings.Contains(plain(m), noSession) {
+		t.Errorf("the details do not say that the daemon lists no session for a new agent:\n%s", plain(m))
+	}
 	place := f.agents[0].ID
 	m = update(m, listMsg(hub.List{Sessions: []feed.Event{agentOf("s-a", "review", fakeAgentPid, "/src/app")}}))
 	if got := rowsNamed(m, "review"); !slices.Equal(got, []string{"review working"}) || len(m.rows) != 1 {

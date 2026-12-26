@@ -143,39 +143,64 @@ func (s Server) Kill(e Editor) error {
 	return err
 }
 
-// diedChannel is the tmux channel of wait-for that the hook pane-died of the
-// agent's pane signals.
-func diedChannel(pane string) string { return "aphelion-died-" + strings.TrimPrefix(pane, "%") }
-
 // EndAgent asks the agent a to end with SIGTERM, because aphelion types
 // nothing into it, and returns only once its process has ended, by itself
 // or because KillAgent or Close killed it (requirement "Quitting lets each
-// agent end by itself"; design.md of change 10, D6). It waits on the process
-// itself (awaitEnd), so nothing polls and no clock decides that the agent
-// hangs. tmux is not asked, because up to 3.5a one built with utempter, as
-// Debian and Ubuntu build it, can miss that a program has ended and then
-// never runs its hook pane-died (draft ADR 0025).
-//
-// Where the system cannot wait on a process, EndAgent hears of the end from
-// that hook, which signals a channel of wait-for. The hook is set before
-// EndAgent looks whether the agent has ended, and tmux keeps a signal that no
-// one waits for yet (cmd-wait-for.c), so an end in between is not missed. It
-// then also returns when tmux no longer answers, as when Close has ended the
-// window.
+// agent end by itself"; design.md of change 10, D6). It waits as AwaitAgent
+// does, so nothing polls and no clock decides that the agent hangs. It also
+// returns when tmux no longer answers, as when Close has ended the window.
 func (s Server) EndAgent(a Agent) {
 	p, err := os.FindProcess(a.Pid) // before dead, so that it is the agent's process and none with its number later
 	if err != nil || s.dead(a.Pane) || p.Signal(syscall.SIGTERM) != nil || awaitEnd(p) {
 		return
 	}
-	ch := diedChannel(a.Pane)
-	if s.run("set-hook", "-p", "-t", a.Pane, "pane-died", "wait-for -S "+ch) != nil {
-		return
+	_ = s.awaitDied(a.Pane, quitWaits)
+}
+
+// AwaitAgent returns once the process of the agent a has ended, also when it
+// has already, so that the list hears of it with no daemon and no key press
+// (requirement "A started agent keeps a row"; design.md of change 10, D5).
+// It waits on the process itself (awaitEnd). tmux is not asked, because it
+// tells of a program's end in a pane that stays only with its hook
+// pane-died, and up to 3.5a one built with utempter, as Debian and Ubuntu
+// build it, can miss the end and then never runs that hook (draft ADR 0025).
+// Only where the system cannot wait on a process, the hook tells. The error
+// says that tmux no longer answers, as when the window has ended.
+func (s Server) AwaitAgent(a Agent) error {
+	p, err := os.FindProcess(a.Pid) // before dead, as in EndAgent
+	if err != nil {
+		return err
 	}
-	for !s.dead(a.Pane) {
-		if s.run("wait-for", ch) != nil {
-			return
+	if s.dead(a.Pane) || awaitEnd(p) {
+		return nil
+	}
+	return s.awaitDied(a.Pane, listWaits)
+}
+
+// The places in the hook pane-died of an agent's pane, a list in tmux, of
+// AwaitAgent and of EndAgent, which can wait at the same time: each has its
+// own channel, because the first to wait takes a signal that tmux kept.
+const (
+	listWaits = "0"
+	quitWaits = "1"
+)
+
+// awaitDied returns once the program of pane has ended, told by tmux's hook
+// pane-died, which signals a channel of wait-for. The hook is set at place
+// before awaitDied looks whether the program has ended, and tmux keeps a
+// signal that no one waits for yet (cmd-wait-for.c), so an end in between is
+// not missed. The error says that tmux no longer answers.
+func (s Server) awaitDied(pane, place string) error {
+	ch := "aphelion-died-" + strings.TrimPrefix(pane, "%") + "-" + place
+	if err := s.run("set-hook", "-p", "-t", pane, "pane-died["+place+"]", "wait-for -S "+ch); err != nil {
+		return err
+	}
+	for !s.dead(pane) {
+		if err := s.run("wait-for", ch); err != nil {
+			return err
 		}
 	}
+	return nil
 }
 
 // dead says whether the program of pane has ended, or tmux cannot tell,

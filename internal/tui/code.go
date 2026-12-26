@@ -18,6 +18,7 @@ const statusCode = "code open"
 // Without one, the text of the screen without a list says why (bodies).
 const (
 	noLongerListed = "The daemon no longer lists this session."
+	noSession      = "The daemon lists no session for this." // its id is the window's own (window.OwnID)
 	notAnswered    = "The daemon has not answered yet."
 )
 
@@ -33,12 +34,19 @@ func (m *Model) matchCode(evs []feed.Event) []row {
 	if m.win == nil {
 		return nil
 	}
+	// The agents first: code read after an agent had ended still ran then
+	// (matchAgents).
+	agents, err := m.win.Agents()
+	if err != nil {
+		m.note = err.Error()
+		return nil
+	}
 	eds, err := m.win.Editors()
 	if err != nil {
 		m.note = err.Error()
 		return nil
 	}
-	withAgent, rows := m.matchAgents(evs, eds)
+	withAgent, rows := m.matchAgents(evs, agents, eds)
 	byID := make(map[string]feed.Event, len(evs))
 	for _, ev := range evs {
 		byID[ev.SessionID] = ev
@@ -115,6 +123,9 @@ func (m Model) codeRow(e window.Editor) row {
 // cells wide, after an empty line, with which each of bodies starts.
 func (m Model) whyUnlisted(w int) []string {
 	why := noLongerListed
+	if window.OwnID(m.rows[m.sel].id) {
+		why = noSession
+	}
 	switch m.state {
 	case hubOff, noDaemon, stopped:
 		return m.body(w)
@@ -124,13 +135,13 @@ func (m Model) whyUnlisted(w int) []string {
 	return append([]string{""}, wrap(why, w, "", "")...)
 }
 
-// isOpen says whether a Neovim holds the code of session id, or an agent of
-// the window runs it.
-func (m Model) isOpen(id string) (bool, error) {
+// has says whether a Neovim of the window holds the code of session id, and
+// whether an agent of the window, running or ended, belongs to it.
+func (m Model) has(id string) (code, agent bool, err error) {
 	eds, err := m.win.Editors()
-	if err != nil || slices.ContainsFunc(eds, func(e window.Editor) bool { return e.ID == id }) {
-		return err == nil, err
+	if err != nil {
+		return false, false, err
 	}
 	agents, err := m.win.Agents()
-	return slices.ContainsFunc(agents, func(a window.Agent) bool { return a.ID == id }), err
+	return editorOf(eds, id) >= 0, hasAgent(agents, id), err
 }

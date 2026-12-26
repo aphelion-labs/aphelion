@@ -17,7 +17,7 @@ import (
 // and its pane stays.
 var (
 	hubDocsAgent = window.Agent{Session: window.Session{ID: "4d02", Name: "hub-docs"}, Pane: "%3", Pid: fakeAgentPid}
-	endedAgent   = window.Agent{Session: window.Session{ID: "\x00agent %4", Name: "gone"}, Pane: "%4", Pid: fakeAgentPid + 1, Dead: true}
+	endedAgent   = window.Agent{Session: window.Session{Name: "gone"}.InPane("%4"), Pane: "%4", Pid: fakeAgentPid + 1, Dead: true}
 )
 
 // askedWithAgent is the list in a window with A's code open and the agents

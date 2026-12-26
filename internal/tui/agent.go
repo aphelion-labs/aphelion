@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
 	"github.com/aphelion-labs/aphelion/internal/window"
@@ -103,12 +105,14 @@ const (
 // begins with waiting, in the list's order after the selected one, wrapping
 // round, closes the key help, as the keyboard map draws it, brings back the
 // whole window, and shows that session's agent with
-// its code and the focus on the agent, or, for a session without an agent
-// of the window, its code as enter would, and says that it is answered in
-// its own terminal. With no session waiting it says so and changes nothing
-// else (requirements "alt-n goes to the next agent that waits" and "alt-n on
-// a session started elsewhere says where it is answered"; design.md of
-// change 10, D4).
+// its code and the focus on the agent, or, for a session whose process is
+// no agent of the window, its code as enter would, and says that it is
+// answered in its own terminal, also when the window still has the ended
+// agent that ran the session before. With no session waiting it says so and
+// changes nothing else (requirements "alt-n goes to the next agent that
+// waits", "alt-n on a session started elsewhere says where it is answered"
+// and "A session that another process runs is not the agent's"; design.md
+// of change 10, D4 and D10).
 func (m Model) nextWaiting() Model {
 	n := len(m.rows)
 	for d := 1; d <= n; d++ {
@@ -127,22 +131,25 @@ func (m Model) nextWaiting() Model {
 			m.note = err.Error()
 			return m
 		}
-		for _, a := range agents {
-			if a.ID != r.id {
-				continue
-			}
-			if err := m.win.ShowAgent(r.id, m.listWidth()); err != nil {
-				m.note = err.Error()
-				return m
-			}
-			m.code = true
-			return m
+		if slices.ContainsFunc(agents, func(a window.Agent) bool { return a.ID == r.id && r.machine == m.host && r.pid == a.Pid }) {
+			return m.showAgent(r.id)
 		}
 		m = m.open()
 		m.say(fmt.Sprintf(answeredElsewhere, r.name))
 		return m
 	}
 	m.say(noneWaits)
+	return m
+}
+
+// showAgent shows the agent of the session id, below its code while its
+// Neovim runs, and moves the focus to the agent.
+func (m Model) showAgent(id string) Model {
+	if err := m.win.ShowAgent(id, m.listWidth()); err != nil {
+		m.note = err.Error()
+		return m
+	}
+	m.code = true
 	return m
 }
 
@@ -165,51 +172,146 @@ func (m *Model) evenAgent() {
 	}
 }
 
-// matchAgents brings the window's agents in line with evs, the hub's
-// newest list: while its process runs, an agent's session, and its code's,
-// is the session of this machine that has not ended and has its process;
-// the selection goes with it (requirement "An agent is the session of its
-// process"). It returns the ids of the sessions of the agents, whose code
-// follows the agent and not the rules for open code, and the rows of those
-// that evs does not list (requirement "A started agent keeps a row").
-func (m *Model) matchAgents(evs []feed.Event, eds []window.Editor) (map[string]bool, []row) {
-	agents, err := m.win.Agents()
-	if err != nil {
-		m.note = err.Error()
-		return nil, nil
+// agentExitMsg says that the process of the agent in pane has ended.
+type agentExitMsg struct{ pane string }
+
+// awaitAgent makes the list wait for the end of the running agent a, unless
+// it does so already, so that its row says at once that it ended, with no
+// daemon and no key press (requirement "A started agent keeps a row"). The
+// wait starts when Update returns.
+func (m *Model) awaitAgent(a window.Agent) {
+	if slices.Contains(m.awaited, a.Pane) {
+		return
 	}
-	listed := make(map[string]bool, len(evs))
+	m.awaited = append(slices.Clip(m.awaited), a.Pane)
+	win := m.win
+	m.waits = append(slices.Clip(m.waits), func() tea.Msg {
+		if win.AwaitAgent(a) != nil {
+			return nil
+		}
+		return agentExitMsg{a.Pane}
+	})
+}
+
+// agentExited notes that the process of the agent in pane has ended. A quit
+// question that is shown no longer names it, because it names the agents
+// that run (requirement "Quitting asks and closes everything").
+func (m *Model) agentExited(pane string) {
+	m.awaited = slices.DeleteFunc(slices.Clone(m.awaited), func(p string) bool { return p == pane })
+	if m.asking != nil && !m.closing {
+		m.asking.agents = slices.DeleteFunc(m.asking.agents, func(a window.Agent) bool { return a.Pane == pane })
+	}
+	m.setList(m.evs)
+	m.arrange()
+}
+
+// matchAgents brings agents, the window's agents, and the code above them in
+// eds in line with evs, the hub's newest list (sessionFor), and puts away
+// each ended agent whose Neovim has ended after it. It returns the ids of
+// the sessions of the agents, whose code follows the agent and not the rules
+// for open code, and the rows of those that evs does not list (requirement
+// "A started agent keeps a row").
+func (m *Model) matchAgents(evs []feed.Event, agents []window.Agent, eds []window.Editor) (map[string]bool, []row) {
+	listed := make(map[string]feed.Event, len(evs))
 	for _, ev := range evs {
-		listed[ev.SessionID] = true
+		listed[ev.SessionID] = ev
 	}
 	ids := make(map[string]bool, len(agents))
+	before := slices.Clone(eds) // whose code each was before any of it moves
+	was, selected := m.belowCode, m.selID
+	m.belowCode = nil
 	var rows []row
 	for _, a := range agents {
-		if a.Dead && !slices.ContainsFunc(eds, func(e window.Editor) bool { return e.ID == a.ID }) {
-			// The Neovim above the ended agent has ended: the agent's pane
-			// goes, and its row with it (requirement "An agent that ended
-			// keeps its last screen", scenario "Put away").
+		code := editorOf(before, a.ID)
+		switch {
+		case !a.Dead:
+			m.awaitAgent(a)
+		case code >= 0:
+			m.belowCode = append(m.belowCode, a.Pane)
+		case slices.Contains(was, a.Pane):
+			// The Neovim above the ended agent has ended after it: the agent's
+			// pane goes, and its row with it. Without that Neovim when the agent
+			// ended, or with any doubt, its last screen stays (requirement "An
+			// agent that ended keeps its last screen"; design.md of change 10,
+			// D10).
 			if err := m.win.PutAway(a); err != nil {
 				m.note = err.Error()
 			}
 			continue
 		}
-		ses := a.Session
-		if ev, ok := m.agentSession(a, evs); ok {
-			ses = window.Session{ID: ev.SessionID, Name: Clean(ev.Name), Folder: a.Folder}
-		}
+		ses := m.sessionFor(a, evs, agents, listed)
 		if ses != a.Session {
-			if err := m.assignAgent(a, ses, eds); err != nil {
+			err := m.win.AssignAgent(a, ses)
+			if err == nil && code >= 0 {
+				err = m.giveCode(&eds[code], ses)
+			}
+			if other := editorOf(before, ses.ID); err == nil && code >= 0 && other >= 0 && ses.ID != a.ID && !hasAgent(agents, ses.ID) {
+				// The session has code of its own, which then keeps a row of its
+				// own (requirement "The code of a session that an agent takes over
+				// keeps a row").
+				err = m.giveCode(&eds[other], before[other].InPane(before[other].Pane))
+			}
+			if err != nil {
 				m.note = err.Error()
 				ses = a.Session
 			}
+			if selected == a.ID && !window.OwnID(ses.ID) {
+				m.selID = ses.ID
+			}
 		}
 		ids[ses.ID] = true
-		if !listed[ses.ID] {
+		if _, ok := listed[ses.ID]; !ok {
 			rows = append(rows, m.agentRow(ses, a.Dead))
 		}
 	}
 	return ids, rows
+}
+
+// editorOf is the place in eds of the code of session id, or -1.
+func editorOf(eds []window.Editor, id string) int {
+	return slices.IndexFunc(eds, func(e window.Editor) bool { return e.ID == id })
+}
+
+// hasAgent says whether one of agents has the session id.
+func hasAgent(agents []window.Agent, id string) bool {
+	return slices.ContainsFunc(agents, func(a window.Agent) bool { return a.ID == id })
+}
+
+// giveCode gives the code e to the session ses. The code keeps its folder,
+// and no process, because it follows the agent above which it stands.
+func (m *Model) giveCode(e *window.Editor, ses window.Session) error {
+	ses.Folder, ses.AgentPID = e.Folder, 0
+	if err := m.win.Assign(*e, ses); err != nil {
+		return err
+	}
+	e.Session = ses
+	return nil
+}
+
+// sessionFor is the session that the agent a, and its code with it, has once
+// the hub sent evs, listed by session id: that of its process while it runs
+// (requirement "An agent is the session of its process"), and else the one
+// it had, with the name it has now. When another process runs that one, a
+// running agent has none that the hub lists, and an ended one only when that
+// process is another agent of the window, which then has the session
+// (requirement "A session that another process runs is not the agent's";
+// design.md of change 10, D10).
+func (m Model) sessionFor(a window.Agent, evs []feed.Event, agents []window.Agent, listed map[string]feed.Event) window.Session {
+	if ev, ok := m.agentSession(a, evs); ok {
+		return window.Session{ID: ev.SessionID, Name: Clean(ev.Name), Folder: a.Folder}
+	}
+	ev, ok := listed[a.ID]
+	if !ok || ev.Status == session.StatusExited {
+		return a.Session
+	}
+	runs := func(b window.Agent) bool { return ev.Machine == m.host && ev.PID == b.Pid && !b.Dead }
+	elsewhere := ev.Machine != m.host || ev.PID != 0 && ev.PID != a.Pid
+	if !a.Dead && elsewhere || a.Dead && slices.ContainsFunc(agents, runs) {
+		return a.InPane(a.Pane)
+	}
+	ses := a.Session
+	ses.Name = Clean(ev.Name)
+	return ses
 }
 
 // agentSession returns the session that the running agent a's process runs:
@@ -232,29 +334,6 @@ func (m Model) agentSession(a window.Agent, evs []feed.Event) (feed.Event, bool)
 		return feed.Event{}, false
 	}
 	return found[0], true
-}
-
-// assignAgent gives the agent a, and the code above it in eds, which shares
-// its session, to the session ses, and moves the selection with them.
-func (m *Model) assignAgent(a window.Agent, ses window.Session, eds []window.Editor) error {
-	if err := m.win.AssignAgent(a, ses); err != nil {
-		return err
-	}
-	for i, e := range eds {
-		if e.ID != a.ID {
-			continue
-		}
-		code := ses
-		code.Folder = e.Folder
-		if err := m.win.Assign(e, code); err != nil {
-			return err
-		}
-		eds[i].Session = code
-	}
-	if m.selID == a.ID {
-		m.selID = ses.ID
-	}
-	return nil
 }
 
 // agentRow is the row of an agent of the window whose session the hub does

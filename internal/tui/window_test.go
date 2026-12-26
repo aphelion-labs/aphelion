@@ -56,11 +56,44 @@ type fakeWindow struct {
 	// of PutAway.
 	restarts []startCall
 	putAway  []string
+	// front: what stands beside the list; nvims: how many Neovims ShowCode
+	// and RestartAgent started; exits: how many ends of a pane AwaitPaneExit
+	// has still to tell of.
+	front beside
+	nvims int
+	exits int
+}
+
+// beside is what stands beside the list: the panes of the code and of the
+// agent, "" for none, and which of the two has the focus.
+type beside struct{ code, agent, focus string }
+
+// show puts the panes of session id beside the list, with the focus in
+// focus.
+func (f *fakeWindow) show(id, focus string) {
+	f.front = beside{focus: focus}
+	for _, e := range f.editors {
+		if e.ID == id {
+			f.front.code = e.Pane
+		}
+	}
+	for _, a := range f.agents {
+		if a.ID == id {
+			f.front.agent = a.Pane
+		}
+	}
+	f.code = true
+}
+
+// newCode starts a Neovim for ses.
+func (f *fakeWindow) newCode(ses window.Session) {
+	f.nvims++
+	f.editors = append(f.editors, window.Editor{Session: ses, Pane: "%n" + strconv.Itoa(f.nvims)})
 }
 
 func (f *fakeWindow) ShowAgent(id string, _ int) error {
 	f.agentAt = append(f.agentAt, id)
-	f.code = true
+	f.show(id, "agent")
 	return nil
 }
 
@@ -89,25 +122,34 @@ const fakeAgentPid = 4101
 func (f *fakeWindow) StartAgent(ses window.Session, argv []string, listW int) error {
 	f.starts = append(f.starts, startCall{ses, argv, listW})
 	pane := "%a" + strconv.Itoa(len(f.starts))
-	ses.ID = "\x00agent " + pane
+	ses = ses.InPane(pane)
 	f.agents = append(f.agents, window.Agent{Session: ses, Pane: pane, Pid: fakeAgentPid + len(f.starts) - 1})
 	f.editors = append(f.editors, window.Editor{Session: ses, Pane: "%c" + strconv.Itoa(len(f.starts))})
-	f.code = true
+	f.show(ses.ID, "agent")
 	return nil
 }
 
 func (f *fakeWindow) RestartAgent(a window.Agent, ses window.Session, argv []string, listW int) error {
 	f.restarts = append(f.restarts, startCall{ses, argv, listW})
 	i := slices.IndexFunc(f.agents, func(o window.Agent) bool { return o.Pane == a.Pane })
-	ses.ID = "\x00agent " + a.Pane
+	ses = ses.InPane(a.Pane)
 	f.agents[i] = window.Agent{Session: ses, Pane: a.Pane, Pid: fakeAgentPid + len(f.starts) + len(f.restarts)}
-	f.code = true
+	if e := slices.IndexFunc(f.editors, func(e window.Editor) bool { return e.ID == a.ID }); e >= 0 {
+		f.editors[e].ID = ses.ID
+	} else {
+		f.newCode(ses)
+	}
+	f.show(ses.ID, "agent")
 	return nil
 }
 
 func (f *fakeWindow) PutAway(a window.Agent) error {
 	f.putAway = append(f.putAway, a.Pane)
 	f.agents = slices.DeleteFunc(f.agents, func(o window.Agent) bool { return o.Pane == a.Pane })
+	if f.front.agent == a.Pane {
+		f.front = beside{}
+		f.code = false
+	}
 	return nil
 }
 
@@ -119,9 +161,24 @@ func (f *fakeWindow) AssignAgent(a window.Agent, ses window.Session) error {
 	return nil
 }
 
-// AwaitPaneExit says that the window no longer answers, so that a list with
-// the fake waits for nothing; the tests send paneExitMsg themselves.
-func (f *fakeWindow) AwaitPaneExit() error { return errors.New("no window") }
+// AwaitPaneExit and AwaitAgent tell of an end that has come, and else say
+// that the window no longer answers, so that a list with the fake waits for
+// nothing; a test asks them again once something has ended, or sends the
+// messages itself.
+func (f *fakeWindow) AwaitPaneExit() error {
+	if f.exits == 0 {
+		return errors.New("no window")
+	}
+	f.exits--
+	return nil
+}
+
+func (f *fakeWindow) AwaitAgent(a window.Agent) error {
+	if slices.ContainsFunc(f.agents, func(o window.Agent) bool { return o.Pane == a.Pane && o.Dead }) {
+		return nil
+	}
+	return errors.New("no window")
+}
 
 func (f *fakeWindow) EvenAgent() error {
 	f.evened++
@@ -188,7 +245,10 @@ func (f *fakeWindow) Colours(grey, teal color.Color) error {
 
 func (f *fakeWindow) ShowCode(ses window.Session, listW int) error {
 	f.shown = append(f.shown, shownCode{ses, listW})
-	f.code = true
+	if !slices.ContainsFunc(f.editors, func(e window.Editor) bool { return e.ID == ses.ID }) {
+		f.newCode(ses)
+	}
+	f.show(ses.ID, "code")
 	return nil
 }
 
