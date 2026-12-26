@@ -60,7 +60,7 @@ func (s *server) query(n nodeIn) url.Values {
 // the same name for the server's folder.
 func (s *server) addReads(srv *sdk.Server) {
 	add(srv, &sdk.Tool{
-		Name: "search",
+		Name: "search", Annotations: readOnly,
 		Description: "Search the project's knowledge base: the decisions and notes that agents wrote down for each other. " +
 			"Use it before you decide something or change how something works, and when your user asks what was decided or why. " +
 			"Put the same question in two or three wordings into one call. " +
@@ -86,21 +86,21 @@ func (s *server) addReads(srv *sdk.Server) {
 		if in.Start > 0 {
 			q.Set("start", strconv.Itoa(in.Start))
 		}
-		return s.hub.get(ctx, "/kb/search", q)
+		return relay(s.hub.get(ctx, "/kb/search", q))
 	})
 
 	add(srv, &sdk.Tool{
-		Name: "get",
+		Name: "get", Annotations: readOnly,
 		Description: "Show one decision, note or thing of the project's knowledge base with all its details: its text, who wrote it and when, its tags, " +
 			"and whether it was replaced or retracted. Use it when you have an id such as dec-1, or the file or name of a thing, and search did not show enough, " +
 			"or to read on in a long text that was cut. A thing is a file or another name that notes are about. " +
 			"To find something by words, use search; to see what is linked to it, use neighbors.",
 	}, theKnowledge, nil, func(ctx context.Context, in nodeIn) ([]byte, error) {
-		return s.hub.get(ctx, "/kb/node", s.query(in))
+		return relay(s.hub.get(ctx, "/kb/node", s.query(in)))
 	})
 
 	add(srv, &sdk.Tool{
-		Name: "neighbors",
+		Name: "neighbors", Annotations: readOnly,
 		Description: "List what is linked to one decision, note or thing of the project's knowledge base: every link in both directions, " +
 			"with its label and with the title and status of what is at the other end. Use it before you replace or retract something, " +
 			"to see what depends on it, and with a file, to see every decision and note about that file. " +
@@ -111,6 +111,6 @@ func (s *server) addReads(srv *sdk.Server) {
 	}, func(ctx context.Context, in neighborsIn) ([]byte, error) {
 		q := s.query(in.nodeIn)
 		set(q, "label", in.Label)
-		return s.hub.get(ctx, "/kb/neighbors", q)
+		return relay(s.hub.get(ctx, "/kb/neighbors", q))
 	})
 }

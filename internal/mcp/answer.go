@@ -82,6 +82,18 @@ func parseValue(d *json.Decoder) (*value, error) {
 	}
 }
 
+// relay returns the hub's answer b, or its error, as a tool answers it.
+func relay(b []byte, err error) ([]byte, error) {
+	if err != nil {
+		return nil, err
+	}
+	v, err := parse(b)
+	if err != nil {
+		return nil, err
+	}
+	return v.encode(nil), nil
+}
+
 // get returns the field key of an object, or nil.
 func (v *value) get(key string) *value {
 	for i, k := range v.keys {
