@@ -432,12 +432,12 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   "alt-n": {"label": "next waiting", "why": "It goes through the sessions whose status begins with waiting, after the selected one, and selects the one it goes to. For a session started elsewhere it shows the code and says that the session is answered in its own terminal. Its words stand in place of the key line until the next key.", "src": ["keys", "c10"], "seen": "82e2294b"},
   "alt-s": {"label": "full screen", "src": ["keys", "spec"], "seen": "ad05df83"},
   "?": {"label": "key help", "src": ["keys", "tui"], "seen": "132b83fd"},
-  "q": {"label": "quit", "why": "It asks first when code is open.", "src": ["keys", "tui"], "seen": "f0f62bf5"}
+  "q": {"label": "quit", "why": "It asks first when code is open or an agent runs.", "src": ["keys", "tui"], "seen": "f0f62bf5"}
 },
 
 "bindings": [
-  {"by": "aphelion", "keys": ["y"], "in": ["list"], "when": "while the quit question is shown", "does": "quit: every Neovim ends and the window closes; any other key keeps everything", "status": "today", "src": ["tui", "spec"]},
-  {"by": "aphelion", "keys": ["y"], "in": ["list"], "when": "after that, while a Neovim has not ended", "does": "end the Neovim named in the last line now, by its process", "status": "today", "src": ["tui", "spec"]},
+  {"by": "aphelion", "keys": ["y"], "in": ["list"], "when": "while the quit question is shown", "does": "quit: every Neovim and every agent ends and the window closes; any other key keeps everything", "status": "today", "src": ["tui", "spec", "c10"]},
+  {"by": "aphelion", "keys": ["y"], "in": ["list"], "when": "after that, while a Neovim or an agent has not ended", "does": "end the Neovim named in the last line and every agent not ended yet now, by their processes", "status": "today", "src": ["tui", "spec", "c10"]},
 
   {"by": "aphelion", "keys": ["alt-w"], "in": ["agent"], "does": "go to the list", "why": "Decided by the owner on 26 Dec 2026. Claude Code uses alt-w to dismiss or restore the word ultracode in a prompt; the owner accepts that loss, because backspace right after the word dismisses it too.", "label": "to list", "status": "decided", "src": ["i111", "c10"]},
   {"by": "aphelion", "keys": ["enter"], "in": ["list"], "when": "while the folder question is shown", "does": "start the agent in that folder, below a new Neovim, and move the focus to the agent", "status": "today", "src": ["c10"]},

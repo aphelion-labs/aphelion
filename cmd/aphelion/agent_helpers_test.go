@@ -27,8 +27,10 @@ var programsLinked = []string{"tmux", "nvim", "sh", "env", "cat", "touch"}
 
 // fakeAgent is the stand-in for the agent of the tests: it records its
 // arguments, each ended by a NUL byte, and then its working folder, in
-// files named after its process id in its folder of records, prints a
-// question, and reads lines: it records each, runs the script of the
+// files named after its process id in its folder of records, runs the
+// script start.sh of that folder in its own shell when there is one, for
+// example to set a trap, prints a question, and reads lines: it records
+// each, runs the script of the
 // folder of records named like the line when there is one, as an agent runs
 // a hook, and ends on the line "end".
 type fakeAgent struct {
@@ -59,6 +61,7 @@ func withStandIn(t *testing.T, e *windowEnv) fakeAgent {
 	script := "#!/bin/sh\n" +
 		"printf '%s\\0' \"$@\" > " + rec + `.args"` + "\n" +
 		"pwd -P > " + rec + `.cwd"` + "\n" +
+		`if [ -f "` + s.records + `/start.sh" ]; then . "` + s.records + `/start.sh"; fi` + "\n" +
 		"echo 'Allow edit of main.go? [y/n]'\n" +
 		"while IFS= read -r line; do\n" +
 		"  printf '%s\\n' \"$line\" >> " + rec + `.read"` + "\n" +

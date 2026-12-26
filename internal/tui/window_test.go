@@ -40,15 +40,17 @@ type fakeWindow struct {
 	unsaved map[string][]string
 	ends    []endCall       // each call of End
 	kills   []window.Editor // each call of Kill
-	killErr error           // what Kill returns
-	closed  int             // calls of Close
-	hidden  int             // calls of HideTitle
-	agents  []window.Agent
-	starts  []startCall // each call of StartAgent
-	evened  int         // calls of EvenAgent
-	agentAt []string    // the session of each call of ShowAgent
-	wholes  int         // calls of Whole
-	said    []string    // each text of Say
+	killErr error           // what Kill and KillAgent return
+	// agentEnds and agentKills: each call of EndAgent and of KillAgent.
+	agentEnds, agentKills []window.Agent
+	closed                int // calls of Close
+	hidden                int // calls of HideTitle
+	agents                []window.Agent
+	starts                []startCall // each call of StartAgent
+	evened                int         // calls of EvenAgent
+	agentAt               []string    // the session of each call of ShowAgent
+	wholes                int         // calls of Whole
+	said                  []string    // each text of Say
 }
 
 func (f *fakeWindow) ShowAgent(id string, _ int) error {
@@ -133,6 +135,13 @@ func (f *fakeWindow) End(e window.Editor, waits bool) { f.ends = append(f.ends, 
 
 func (f *fakeWindow) Kill(e window.Editor) error {
 	f.kills = append(f.kills, e)
+	return f.killErr
+}
+
+func (f *fakeWindow) EndAgent(a window.Agent) { f.agentEnds = append(f.agentEnds, a) }
+
+func (f *fakeWindow) KillAgent(a window.Agent) error {
+	f.agentKills = append(f.agentKills, a)
 	return f.killErr
 }
 

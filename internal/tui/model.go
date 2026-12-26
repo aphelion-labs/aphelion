@@ -152,8 +152,10 @@ type Model struct {
 	note string
 	// asking is the quit question while it is shown, in place of the
 	// details; closing: the user answered it with y, and the window's
-	// Neovims are ending (requirements "Quitting asks and closes
-	// everything" and "Quitting lets each Neovim end by itself").
+	// Neovims and agents are ending, or the window closes as the list
+	// quits (requirements "Quitting asks and closes everything",
+	// "Quitting lets each Neovim end by itself" and "Quitting lets each
+	// agent end by itself").
 	asking  *question
 	closing bool
 	// folder is the folder question while it is shown, in place of the
@@ -209,9 +211,10 @@ func Run(sock, home string, win Window, agent session.Starter, aphelion string) 
 }
 
 // finish is what Run does once the list has quit: it ends the asks still
-// waiting and, after y, closes the window, which kills each Neovim not ended
-// yet (requirements "Quitting lets each Neovim end by itself" and "Nothing
-// of the window runs after quitting").
+// waiting and, after y or with the pane of an agent that has ended, closes
+// the window, which kills each Neovim and agent not ended yet (requirements
+// "Quitting lets each Neovim end by itself", "Quitting lets each agent end
+// by itself" and "Nothing of the window runs after quitting").
 func (m Model) finish() error {
 	if m.asking != nil {
 		m.asking.stop()
@@ -304,6 +307,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case endedMsg:
 		return m.ended(msg)
+	case agentEndedMsg:
+		return m.agentEnded(msg)
 	case errMsg:
 		m.err = msg.err
 		return m, tea.Quit

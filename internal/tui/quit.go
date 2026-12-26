@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -22,13 +23,26 @@ const (
 	questionSmall  = "Too small to ask before quitting. Make the window larger."
 )
 
-// The part of the list's pane while the Neovims end after y, and its last
-// line, which names the session of the Neovim being ended (requirements
-// "Quitting lets each Neovim end by itself" and "Neovims end one after
-// another"; draft ADR 0024).
+// The part of the quit question with the running agents, and each item:
+// the session's name and its status (requirement "Quitting asks and closes
+// everything"; design.md of change 10, D6).
 const (
-	labelNotEnded = "Not ended yet"
-	closingPrompt = "y ends %s now"
+	labelAgents = "Agents running"
+	agentItem   = "%s · %s"
+)
+
+// The part of the list's pane while the Neovims and agents end after y, an
+// agent's item there, and its last line, which names the session of the
+// Neovim being ended, and the agents, which y ends too (requirements
+// "Quitting lets each Neovim end by itself", "Neovims end one after another"
+// and "Quitting lets each agent end by itself"; draft ADR 0024; design.md
+// of change 10, D6).
+const (
+	labelNotEnded       = "Not ended yet"
+	agentNotEnded       = "%s · agent"
+	closingPrompt       = "y ends %s now"
+	closingPromptAgents = "y ends %s and every agent now"
+	closingAgentsOnly   = "y ends every agent now"
 )
 
 // yes is the key that answers the quit question with quitting (requirement
@@ -36,9 +50,9 @@ const (
 const yes = "y"
 
 // question is the quit question while it is shown: the window's Neovims,
-// asked all at once, and the answers that have come (requirements
-// "Quitting asks and closes everything" and "The quit question waits for no
-// clock").
+// asked all at once, the answers that have come, and the window's running
+// agents, which are asked nothing (requirements "Quitting asks and closes
+// everything" and "The quit question waits for no clock").
 type question struct {
 	editors []window.Editor
 	answers map[string][]string // by socket: the unsaved files of each Neovim that answered
@@ -47,6 +61,10 @@ type question struct {
 	cancel  context.CancelFunc
 	asks    sync.WaitGroup
 	left    []leaving // once y answered: the Neovims not ended yet, in the order they end, the one ending first
+	agents  []window.Agent
+	// agentsLeft: once y answered, the agents not ended yet, in the order
+	// of the question.
+	agentsLeft []window.Agent
 }
 
 // leaving is one Neovim not ended yet after y.
@@ -64,10 +82,10 @@ type answerMsg struct {
 }
 
 // ask asks each of eds, the window's Neovims, at once whether it holds
-// unsaved edits. Each answer comes as an answerMsg when it arrives, and no
-// clock limits the wait.
-func (m Model) ask(eds []window.Editor) (*question, tea.Cmd) {
-	q := &question{editors: eds, answers: map[string][]string{}, got: make(chan answerMsg, len(eds))}
+// unsaved edits, and names agents, the window's running agents. Each answer
+// comes as an answerMsg when it arrives, and no clock limits the wait.
+func (m Model) ask(eds []window.Editor, agents []window.Agent) (*question, tea.Cmd) {
+	q := &question{editors: eds, agents: agents, answers: map[string][]string{}, got: make(chan answerMsg, len(eds))}
 	q.ctx, q.cancel = context.WithCancel(context.Background())
 	cmds := make([]tea.Cmd, 0, len(eds))
 	for _, e := range eds {
@@ -109,8 +127,12 @@ type endedMsg struct {
 // write their ShaDa file at once: those that answered first, then each one
 // that has not answered, as one that may wait in a prompt, each in the
 // order of the question. A Neovim that hangs therefore holds up only others
-// that did not answer (requirements "Quitting lets each Neovim end by
-// itself" and "Neovims end one after another").
+// that did not answer. Every agent is asked to end at once, together with
+// the first Neovim, and waits for no Neovim, as no Neovim waits for an
+// agent, because agents do not write Neovim's ShaDa file (requirements
+// "Quitting lets each Neovim end by itself", "Neovims end one after
+// another" and "Quitting lets each agent end by itself"; design.md of
+// change 10, D6).
 func (m Model) end() (Model, tea.Cmd) {
 	q := m.asking
 	q.cancel()
@@ -124,7 +146,45 @@ func (m Model) end() (Model, tea.Cmd) {
 		}
 	}
 	q.left = append(q.left, waiting...)
-	return m, m.endFirst()
+	q.agentsLeft = slices.Clone(q.agents)
+	var cmds []tea.Cmd
+	if len(q.left) > 0 {
+		cmds = append(cmds, m.endFirst())
+	}
+	for _, a := range q.agents {
+		cmds = append(cmds, func() tea.Msg {
+			m.win.EndAgent(a)
+			return agentEndedMsg{q: q, pane: a.Pane}
+		})
+	}
+	return m, tea.Batch(cmds...)
+}
+
+// agentEndedMsg says that the end of the agent in pane, of question q, has
+// returned.
+type agentEndedMsg struct {
+	q    *question
+	pane string
+}
+
+// agentEnded notes that an agent has ended; once every Neovim and every
+// agent has, the list quits and Run closes the window.
+func (m Model) agentEnded(msg agentEndedMsg) (Model, tea.Cmd) {
+	q := msg.q
+	if q != m.asking {
+		return m, nil
+	}
+	q.agentsLeft = slices.DeleteFunc(q.agentsLeft, func(a window.Agent) bool { return a.Pane == msg.pane })
+	return m, m.quitWhenEnded()
+}
+
+// quitWhenEnded quits once every Neovim and every agent of the question has
+// ended.
+func (m Model) quitWhenEnded() tea.Cmd {
+	if len(m.asking.left) == 0 && len(m.asking.agentsLeft) == 0 {
+		return tea.Quit
+	}
+	return nil
 }
 
 // endFirst ends the first Neovim not ended yet; its end comes back as an
@@ -139,7 +199,8 @@ func (m Model) endFirst() tea.Cmd {
 }
 
 // ended notes that the Neovim being ended has ended, and ends the next; once
-// every one has, the list quits and Run closes the window.
+// every Neovim and every agent has, the list quits and Run closes the
+// window.
 func (m Model) ended(msg endedMsg) (Model, tea.Cmd) {
 	q := msg.q
 	if q != m.asking || len(q.left) == 0 || q.left[0].Socket != msg.socket {
@@ -147,44 +208,61 @@ func (m Model) ended(msg endedMsg) (Model, tea.Cmd) {
 	}
 	q.left = q.left[1:]
 	if len(q.left) == 0 {
-		return m, tea.Quit
+		return m, m.quitWhenEnded()
 	}
 	return m, m.endFirst()
 }
 
-// quitKey answers q or ctrl+c: with no Neovim in the window, or outside the
-// window, the list quits at once; otherwise it asks.
+// quitKey answers q or ctrl+c: with no Neovim and no agent running in the
+// window, or outside the window, the list quits at once; otherwise it asks.
+// The pane of an agent that has ended stays (D5 of change 10), so with one
+// the list quits closing the window, which ends it (Run).
 func (m Model) quitKey() (Model, tea.Cmd) {
 	if m.win == nil {
 		return m, tea.Quit
 	}
 	eds, err := m.win.Editors()
+	var agents []window.Agent
+	if err == nil {
+		agents, err = m.win.Agents()
+	}
 	if err != nil {
 		m.note = err.Error()
 		return m, nil
 	}
-	if len(eds) == 0 {
+	running := slices.DeleteFunc(slices.Clone(agents), func(a window.Agent) bool { return a.Dead })
+	if len(eds) == 0 && len(running) == 0 {
+		m.closing = len(agents) > 0
 		return m, tea.Quit
 	}
 	var cmd tea.Cmd
 	m.help = false
-	m.asking, cmd = m.ask(eds)
+	m.asking, cmd = m.ask(eds, running)
 	return m, cmd
 }
 
-// answerKey answers the shown question with key k: y ends each Neovim (end);
-// any other key closes the question and keeps everything, and so does y in a
-// pane too small to ask. ctrl-l then goes to the code, where the edits that
-// the question named can be saved. While the Neovims end, y kills only the
-// one being ended, whose end then returns, and the next ends by itself; any
+// answerKey answers the shown question with key k: y ends each Neovim and
+// each agent (end); any other key closes the question and keeps
+// everything, and so does y in a pane too small to ask. ctrl-l then goes to
+// the code, where the edits that the question named can be saved. While
+// the Neovims and agents end, y kills the Neovim being ended, whose end then
+// returns, and the next ends by itself, and every agent not ended yet; any
 // other key changes nothing, because their edits are being thrown away
-// already (requirements "Quitting lets each Neovim end by itself" and
-// "Neovims end one after another"). When the kill fails, the list quits and
-// then closes the window (Run), which kills those not ended yet.
+// already (requirements "Quitting lets each Neovim end by itself",
+// "Neovims end one after another" and "Quitting lets each agent end by
+// itself"). When a kill fails, the list quits and then closes the window
+// (Run), which kills those not ended yet.
 func (m Model) answerKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch _, asks := m.paneQuestion(); {
-	case m.closing && k.String() == yes && len(m.asking.left) > 0:
-		if err := m.win.Kill(m.asking.left[0].Editor); err != nil {
+	case m.closing && k.String() == yes:
+		var errs []error
+		if len(m.asking.left) > 0 {
+			errs = append(errs, m.win.Kill(m.asking.left[0].Editor))
+		}
+		for _, a := range m.asking.agentsLeft {
+			errs = append(errs, m.win.KillAgent(a))
+		}
+		if errors.Join(errs...) != nil {
 			return m, tea.Quit
 		}
 		return m, nil
@@ -211,19 +289,28 @@ type part struct {
 // questionParts are the parts of the quit question, w cells wide, those that
 // list nothing left out: first what y throws away, each unsaved file with
 // its session, then each Neovim that has not answered and so may hold more,
-// then the sessions whose code is open. While the Neovims end after y, the
-// one part is the sessions whose Neovim has not ended yet, in the order they
-// end, the one being ended first.
+// then each running agent with its session and status, then the sessions
+// whose code is open (design.md of change 10, D6). While the Neovims and
+// agents end after y, the one part is the sessions whose Neovim has not
+// ended yet, in the order they end, the one being ended first, and then
+// the sessions whose agent has not.
 func (m Model) questionParts(w int) []part {
 	if m.closing {
 		left := part{label: labelNotEnded}
 		for _, e := range m.asking.left {
 			left.items = append(left.items, wrap(Clean(e.Name), w, itemIndent, itemIndent))
 		}
+		for _, a := range m.asking.agentsLeft {
+			left.items = append(left.items, wrap(fmt.Sprintf(agentNotEnded, Clean(a.Name)), w, itemIndent, itemIndent))
+		}
 		if len(left.items) == 0 {
 			return nil
 		}
 		return []part{left}
+	}
+	agents := part{label: labelAgents}
+	for _, a := range m.asking.agents {
+		agents.items = append(agents.items, wrap(fmt.Sprintf(agentItem, Clean(a.Name), m.statusOf(a.ID)), w, itemIndent, itemIndent))
 	}
 	unsaved, waiting, open := part{label: labelUnsaved}, part{label: labelNoAnswer}, part{label: labelOpen}
 	for _, e := range m.asking.editors {
@@ -238,7 +325,17 @@ func (m Model) questionParts(w int) []part {
 			unsaved.items = append(unsaved.items, wrap(Clean(f)+" in "+name, w, itemIndent, itemIndent))
 		}
 	}
-	return slices.DeleteFunc([]part{unsaved, waiting, open}, func(p part) bool { return len(p.items) == 0 })
+	return slices.DeleteFunc([]part{unsaved, waiting, agents, open}, func(p part) bool { return len(p.items) == 0 })
+}
+
+// statusOf is the status that the row of session id shows, or, without a
+// row, what the row of an agent of the window shows while its process runs
+// (requirement "A started agent keeps a row").
+func (m Model) statusOf(id string) string {
+	if i := slices.IndexFunc(m.rows, func(r row) bool { return r.id == id }); i >= 0 {
+		return m.rows[i].status
+	}
+	return statusAgentOpen
 }
 
 // labelled is text, the first line of a part, in the grey of the labels.
@@ -286,17 +383,23 @@ func (m Model) wholeQuestion(w int) []string {
 }
 
 // prompt is the question's last line, and what a pane too small for the
-// question shows instead: while the Neovims end, y works in any pane, and
-// the line names the session of the Neovim that y ends.
+// question shows instead: while the Neovims and agents end, y works in any
+// pane, and the line names the session of the Neovim that y ends, and the
+// agents, which y ends too.
 func (m Model) prompt() (last, small string) {
+	q := m.asking
+	now := ""
 	switch {
-	case m.closing && len(m.asking.left) == 0: // every one has ended, and the list quits
-		return "", ""
-	case m.closing:
-		now := fmt.Sprintf(closingPrompt, Clean(m.asking.left[0].Name))
-		return now, now
-	}
-	return questionPrompt, questionSmall
+	case !m.closing:
+		return questionPrompt, questionSmall
+	case len(q.left) > 0 && len(q.agentsLeft) > 0:
+		now = fmt.Sprintf(closingPromptAgents, Clean(q.left[0].Name))
+	case len(q.left) > 0:
+		now = fmt.Sprintf(closingPrompt, Clean(q.left[0].Name))
+	case len(q.agentsLeft) > 0:
+		now = closingAgentsOnly
+	} // else every one has ended, and the list quits
+	return now, now
 }
 
 // paneQuestion is the quit question over the list's whole pane, and whether

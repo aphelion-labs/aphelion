@@ -67,8 +67,13 @@ type Window interface {
 	End(e window.Editor, waits bool)
 	// Kill ends the Neovim e by its process.
 	Kill(e window.Editor) error
-	// Close kills each Neovim still there and then ends the window, with
-	// the list in it.
+	// EndAgent asks the agent a to end with SIGTERM, and returns once its
+	// process has ended, by itself or because KillAgent or Close killed it.
+	EndAgent(a window.Agent)
+	// KillAgent ends the agent a by its process.
+	KillAgent(a window.Agent) error
+	// Close kills each Neovim and each agent still there and then ends the
+	// window, with the list in it.
 	Close() error
 }
 
