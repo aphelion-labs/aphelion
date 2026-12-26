@@ -2,9 +2,11 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"image/color"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -39,9 +41,148 @@ type fakeWindow struct {
 	unsaved map[string][]string
 	ends    []endCall       // each call of End
 	kills   []window.Editor // each call of Kill
-	killErr error           // what Kill returns
+	killErr error           // what Kill and KillAgent return
 	closed  int             // calls of Close
 	hidden  int             // calls of HideTitle
+	agents  []window.Agent
+	starts  []startCall // each call of StartAgent
+	evened  int         // calls of EvenAgent
+	agentAt []string    // the session of each call of ShowAgent
+	wholes  int         // calls of Whole
+	said    []string    // each text of Say
+	// agentEnds and agentKills: each call of EndAgent and of KillAgent.
+	agentEnds, agentKills []window.Agent
+	// restarts: each call of RestartAgent; putAway: the pane of each call
+	// of PutAway.
+	restarts []startCall
+	putAway  []string
+	// front: what stands beside the list; nvims: how many Neovims ShowCode
+	// and RestartAgent started; exits: how many ends of a pane AwaitPaneExit
+	// has still to tell of.
+	front beside
+	nvims int
+	exits int
+}
+
+// beside is what stands beside the list: the panes of the code and of the
+// agent, "" for none, and which of the two has the focus.
+type beside struct{ code, agent, focus string }
+
+// show puts the panes of session id beside the list, with the focus in
+// focus.
+func (f *fakeWindow) show(id, focus string) {
+	f.front = beside{focus: focus}
+	for _, e := range f.editors {
+		if e.ID == id {
+			f.front.code = e.Pane
+		}
+	}
+	for _, a := range f.agents {
+		if a.ID == id {
+			f.front.agent = a.Pane
+		}
+	}
+	f.code = true
+}
+
+// newCode starts a Neovim for ses.
+func (f *fakeWindow) newCode(ses window.Session) {
+	f.nvims++
+	f.editors = append(f.editors, window.Editor{Session: ses, Pane: "%n" + strconv.Itoa(f.nvims)})
+}
+
+func (f *fakeWindow) ShowAgent(id string, _ int) error {
+	f.agentAt = append(f.agentAt, id)
+	f.show(id, "agent")
+	return nil
+}
+
+func (f *fakeWindow) Whole() error {
+	f.wholes++
+	f.zoomed = false
+	return nil
+}
+
+func (f *fakeWindow) Say(text string) error {
+	f.said = append(f.said, text)
+	return nil
+}
+
+// startCall is one call of StartAgent.
+type startCall struct {
+	window.Session
+	argv  []string
+	listW int
+}
+
+// fakeAgentPid is the process of the first agent that the fake window
+// starts; each next one has the next number.
+const fakeAgentPid = 4101
+
+func (f *fakeWindow) StartAgent(ses window.Session, argv []string, listW int) error {
+	f.starts = append(f.starts, startCall{ses, argv, listW})
+	pane := "%a" + strconv.Itoa(len(f.starts))
+	ses = ses.InPane(pane)
+	f.agents = append(f.agents, window.Agent{Session: ses, Pane: pane, Pid: fakeAgentPid + len(f.starts) - 1})
+	f.editors = append(f.editors, window.Editor{Session: ses, Pane: "%c" + strconv.Itoa(len(f.starts))})
+	f.show(ses.ID, "agent")
+	return nil
+}
+
+func (f *fakeWindow) RestartAgent(a window.Agent, ses window.Session, argv []string, listW int) error {
+	f.restarts = append(f.restarts, startCall{ses, argv, listW})
+	i := slices.IndexFunc(f.agents, func(o window.Agent) bool { return o.Pane == a.Pane })
+	ses = ses.InPane(a.Pane)
+	f.agents[i] = window.Agent{Session: ses, Pane: a.Pane, Pid: fakeAgentPid + len(f.starts) + len(f.restarts)}
+	if e := slices.IndexFunc(f.editors, func(e window.Editor) bool { return e.ID == a.ID }); e >= 0 {
+		f.editors[e].ID = ses.ID
+	} else {
+		f.newCode(ses)
+	}
+	f.show(ses.ID, "agent")
+	return nil
+}
+
+func (f *fakeWindow) PutAway(a window.Agent) error {
+	f.putAway = append(f.putAway, a.Pane)
+	f.agents = slices.DeleteFunc(f.agents, func(o window.Agent) bool { return o.Pane == a.Pane })
+	if f.front.agent == a.Pane {
+		f.front = beside{}
+		f.code = false
+	}
+	return nil
+}
+
+func (f *fakeWindow) Agents() ([]window.Agent, error) { return slices.Clone(f.agents), nil }
+
+func (f *fakeWindow) AssignAgent(a window.Agent, ses window.Session) error {
+	i := slices.IndexFunc(f.agents, func(o window.Agent) bool { return o.Pane == a.Pane })
+	f.agents[i].Session = ses
+	return nil
+}
+
+// AwaitPaneExit and AwaitAgent tell of an end that has come, and else say
+// that the window no longer answers, so that a list with the fake waits for
+// nothing; a test asks them again once something has ended, or sends the
+// messages itself.
+func (f *fakeWindow) AwaitPaneExit() error {
+	if f.exits == 0 {
+		return errors.New("no window")
+	}
+	f.exits--
+	return nil
+}
+
+func (f *fakeWindow) AwaitAgent(a window.Agent) error {
+	if slices.ContainsFunc(f.agents, func(o window.Agent) bool { return o.Pane == a.Pane && o.Dead }) {
+		return nil
+	}
+	return errors.New("no window")
+}
+
+func (f *fakeWindow) EvenAgent() error {
+	f.evened++
+	return nil
 }
 
 // endCall is one call of End.
@@ -78,6 +219,13 @@ func (f *fakeWindow) Kill(e window.Editor) error {
 	return f.killErr
 }
 
+func (f *fakeWindow) EndAgent(a window.Agent) { f.agentEnds = append(f.agentEnds, a) }
+
+func (f *fakeWindow) KillAgent(a window.Agent) error {
+	f.agentKills = append(f.agentKills, a)
+	return f.killErr
+}
+
 func (f *fakeWindow) Close() error {
 	f.closed++
 	return nil
@@ -97,7 +245,10 @@ func (f *fakeWindow) Colours(grey, teal color.Color) error {
 
 func (f *fakeWindow) ShowCode(ses window.Session, listW int) error {
 	f.shown = append(f.shown, shownCode{ses, listW})
-	f.code = true
+	if !slices.ContainsFunc(f.editors, func(e window.Editor) bool { return e.ID == ses.ID }) {
+		f.newCode(ses)
+	}
+	f.show(ses.ID, "code")
 	return nil
 }
 

@@ -95,7 +95,7 @@ func TestEveryFieldOfAKeyReachesThePage(t *testing.T) {
 		},
 		{ // where it works: from the list to every pane that is built
 			"Tmux", "?", func(k *window.Key) { k.Tmux = []string{"?", "kill-pane"} },
-			`"key":"?","each":["?"],"in":["list","nvim-normal","nvim-insert","nvim-terminal"]`, `key ? changed in`,
+			`"key":"?","each":["?"],"in":["list","nvim-normal","nvim-insert","nvim-terminal","agent"]`, `key ? changed in`,
 		},
 		{
 			"Vim", "ctrl-h", func(k *window.Key) { k.Vim = "<C-b>" },
@@ -115,11 +115,15 @@ func TestEveryFieldOfAKeyReachesThePage(t *testing.T) {
 		},
 		{
 			"List", "alt-s", func(k *window.Key) { k.List = "zoom" },
-			`ctrl-l code · alt-s zoom · ? keys`, `key alt-s changed in`,
+			`alt: g agent n next s zoom"`, `key alt-s changed in`,
 		},
 		{
 			"Code", "alt-w", func(k *window.Key) { k.Code = "home" },
-			`(normal mode) · alt-w home · alt-s`, `key alt-w changed in`,
+			`(normal mode) · alt: w home g agent`, `key alt-w changed in`,
+		},
+		{
+			"Agent", "alt-g", func(k *window.Key) { k.Agent = "swap" },
+			`"agent":"alt: w list g swap n next`, `key alt-g changed in`,
 		},
 	}
 	known := map[string]bool{}
@@ -150,7 +154,7 @@ func TestAddedAndRemovedKey(t *testing.T) {
 		Names: []string{"ctrl-alt-q"}, Tmux: []string{"M-C-q", "kill-pane"}, Help: "close $1", Code: "close",
 	})
 	drawn, left := syncedCheck(t, added)
-	for _, want := range []string{`"key":"ctrl-alt-q"`, `"does":"close $1"`, `alt-s full screen · ctrl-alt-q close`} {
+	for _, want := range []string{`"key":"ctrl-alt-q"`, `"does":"close $1"`, `(normal mode) · ctrl-alt-q close · alt: w list`} {
 		if !strings.Contains(drawn, want) {
 			t.Errorf("the page does not show %q:\n%s", want, drawn)
 		}
@@ -224,8 +228,8 @@ func TestWorkingKeysAreWrittenOnce(t *testing.T) {
 	if got := strings.Join(keymap.Check(byHand, window.Keys), "\n"); !strings.Contains(got, "say by hand that key alt-s works today; remove that row") {
 		t.Errorf("a row by hand for a key that works today passes:\n%s", got)
 	}
-	built := append(slices.Clone(window.Keys), window.Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start an agent"})
-	if got, want := strings.Join(keymap.Check(page, built), "\n"), `key a works today in "list" and the map's bindings still have it there as "decided"`; !strings.Contains(got, want) {
+	built := append(slices.Clone(window.Keys), window.Key{Names: []string{"/"}, Tea: []string{"/"}, Help: "search the list"})
+	if got, want := strings.Join(keymap.Check(page, built), "\n"), `key / works today in "list" and the map's bindings still have it there as "decided"`; !strings.Contains(got, want) {
 		t.Errorf("missing %q in:\n%s", want, got)
 	}
 }

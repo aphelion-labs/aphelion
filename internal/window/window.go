@@ -33,6 +33,14 @@ const sessionName = "aphelion"
 // connection the two bytes of alt-s can arrive apart.
 const escapeTime = "10"
 
+// assumePasteTime switches tmux's guess off that keys which follow each other
+// within so many milliseconds, 1 by default, are pasted: it hands those to
+// the pane without looking at its own keys, and so loses an alt-w that
+// arrives together with the text typed before it, as over a slow connection
+// (`man tmux`, assume-paste-time; requirement "alt-w goes to the list from
+// anywhere"; draft ADR 0025).
+const assumePasteTime = "0"
+
 // Server is aphelion's own tmux server, reached only through Socket.
 type Server struct {
 	Socket string // the path of the server's socket
@@ -114,9 +122,10 @@ func (s Server) surrounds(outer string) bool {
 }
 
 // noWindow are tmux's words for a window that does not run: without its
-// session, its server or its socket, or with a server that is ending
-// (cmd-find.c and client.c of tmux).
-var noWindow = []string{"can't find session", "no server running", "No such file or directory", "server exited"}
+// session, without any session, as for the moment between the window's end
+// and the server's, without its server or its socket, or with a server that
+// is ending (cmd-find.c and client.c of tmux).
+var noWindow = []string{"can't find session", "no current target", "no server running", "No such file or directory", "server exited"}
 
 // runs says whether the window runs, as tmux answers. The error says that
 // tmux could not tell: it did not start, or the server runs but does not
@@ -177,14 +186,17 @@ func settings() [][]string {
 	}
 	return append(set,
 		[]string{"set-option", "-s", "escape-time", escapeTime},
+		[]string{"set-option", "-g", "assume-paste-time", assumePasteTime},
 		[]string{"set-option", "-g", "focus-events", "on"},
 		[]string{"set-option", "-s", "set-clipboard", "on"},
-		[]string{"set-option", "-g", "pane-border-format", cutList("#{?" + optSession + ", #{" + optTitle + "} ,}")},
+		[]string{"set-hook", "-g", "pane-exited", "wait-for -S " + exitedChannel},
+		[]string{"set-option", "-g", "pane-border-format", cutList(titleFormat)},
 		[]string{"set-option", "-g", optKeysList, keyLine(func(k Key) string { return k.List })},
 		[]string{"set-option", "-g", optKeysCode, keyLine(func(k Key) string { return k.Code })},
+		[]string{"set-option", "-g", optKeysAgent, keyLine(func(k Key) string { return k.Agent })},
 		[]string{
 			"set-option", "-g", "status-format[0]",
-			cutList(" #{?" + optSession + ",#{" + optKeysCode + "},#{" + optKeysList + "}}"),
+			cutList(" #{?" + optAgent + ",#{" + optKeysAgent + "},#{?" + optSession + ",#{" + optKeysCode + "},#{" + optKeysList + "}}}"),
 		},
 		[]string{"set-option", "-g", "status-style", "default"},
 		[]string{"set-option", "-g", "pane-border-style", "default"},
@@ -192,12 +204,34 @@ func settings() [][]string {
 	)
 }
 
+// exitedChannel is the tmux channel of wait-for that the hook pane-exited
+// signals when the program of a pane has ended and its pane is gone.
+const exitedChannel = "aphelion-pane-exited"
+
+// AwaitPaneExit returns once a pane of the window has gone because its
+// program ended, such as a Neovim after :q, also one that went before
+// AwaitPaneExit waits, because tmux keeps a signal that no one waits for yet
+// (cmd-wait-for.c). Without it the list would hear of the end only when its
+// own pane changes its size with it, which it does not above an agent or out
+// of sight (requirement "An agent that ended keeps its last screen", scenario
+// "Put away"). The error says that tmux no longer answers, as when the
+// window has ended.
+func (s Server) AwaitPaneExit() error { return s.run("wait-for", exitedChannel) }
+
+// titleFormat is the line above a pane: the code's title, or the agent's,
+// which adds that it is the agent and, once it has ended, that too
+// (requirements "The code's title names its session" and "The agent's title
+// names its session"; design.md of change 10, "Rules the drawings follow").
+const titleFormat = "#{?" + optSession + ", #{" + optTitle + "} ," +
+	"#{?" + optAgent + ", #{" + optTitle + "} · #{?pane_dead,agent ended,agent} ,}}"
+
 // Global options with the key line's text for each kind of pane
 // (requirement "The key line names the keys of the pane with the focus";
 // draft ADR 0024).
 const (
-	optKeysList = "@aphelion_keys_list"
-	optKeysCode = "@aphelion_keys_code"
+	optKeysList  = "@aphelion_keys_list"
+	optKeysCode  = "@aphelion_keys_code"
+	optKeysAgent = "@aphelion_keys_agent"
 )
 
 // cutList is the tmux format f drawn as a list, which tmux cuts at the right

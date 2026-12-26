@@ -9,18 +9,18 @@ import (
 	"unicode/utf8"
 )
 
-// The key line names, for the list, enter, ctrl-l, alt-s, ? and q, and for
-// the code ctrl-h, ctrl-l and alt-s with normal mode, as the last lines of
-// drawings A and B, and alt-w in the code only (requirement "The key line
-// names the keys of the pane with the focus"; task 4.1 of change 79, task
-// 1.2 of change 111).
+// The key line names every key of the pane with the focus, the alt keys
+// together at the end, in the owner's words of issue #10 (requirement "The
+// key line names the keys of the pane with the focus"; task 4.1 of change
+// 79, task 1.2 of change 111, task 4.5 of change 10).
 func TestKeyLine(t *testing.T) {
 	for _, c := range []struct {
 		text func(Key) string
 		want string
 	}{
-		{func(k Key) string { return k.List }, "enter open · ctrl-l code · alt-s full screen · ? keys · q quit"},
-		{func(k Key) string { return k.Code }, "ctrl-h ctrl-l splits and list (normal mode) · alt-w list · alt-s full screen"},
+		{func(k Key) string { return k.List }, "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
+		{func(k Key) string { return k.Code }, "ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"},
+		{func(k Key) string { return k.Agent }, "alt: w list g code n next s full"},
 	} {
 		if got := keyLine(c.text); got != c.want {
 			t.Errorf("key line %q, want %q", got, c.want)
@@ -35,9 +35,10 @@ func TestKeyLine(t *testing.T) {
 }
 
 // tmux binds exactly the keys of the table that tmux handles, alt-w to the
-// list's pane and alt-s to full screen, and Neovim's mappings are those of
-// the table's keys that Neovim takes (task 4.1 of change 79, task 1.1 of
-// change 111).
+// list's pane, alt-g between the code and the agent, alt-n to the list
+// and alt-s to full screen, and Neovim's mappings are those of the table's
+// keys that Neovim takes (task 4.1 of change 79, task 1.1 of change 111,
+// tasks 4.3 and 4.4 of change 10).
 func TestKeysFromTable(t *testing.T) {
 	var binds [][]string
 	for _, c := range settings() {
@@ -47,6 +48,12 @@ func TestKeysFromTable(t *testing.T) {
 	}
 	if want := [][]string{
 		{"bind-key", "-n", "M-w", "select-pane", "-t", "aphelion:0.0"},
+		{
+			"bind-key", "-n", "M-g", "if-shell", "-F", "#{==:#{window_panes},3}",
+			"if-shell -F '#{==:#{pane_index},2}' 'select-pane -t aphelion:0.1' 'select-pane -t aphelion:0.2'",
+			`if-shell -F '#{==:#{pane_index},0}' "if-shell -F -t aphelion:0.1 '#{?@aphelion_agent,1,0}' 'select-pane -t aphelion:0.1'"`,
+		},
+		{"bind-key", "-n", "M-n", "send-keys", "-t", "aphelion:0.0", "M-n"},
 		{"bind-key", "-n", "M-s", "resize-pane", "-Z"},
 	}; !slices.EqualFunc(binds, want, slices.Equal) {
 		t.Errorf("tmux binds %q, want %q", binds, want)

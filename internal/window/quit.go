@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // Editor is one Neovim of the window.
@@ -142,16 +143,100 @@ func (s Server) Kill(e Editor) error {
 	return err
 }
 
+// EndAgent asks the agent a to end with SIGTERM, because aphelion types
+// nothing into it, and returns only once its process has ended, by itself
+// or because KillAgent or Close killed it (requirement "Quitting lets each
+// agent end by itself"; design.md of change 10, D6). It waits as AwaitAgent
+// does, so nothing polls and no clock decides that the agent hangs. It also
+// returns when tmux no longer answers, as when Close has ended the window.
+func (s Server) EndAgent(a Agent) {
+	p, err := os.FindProcess(a.Pid) // before dead, so that it is the agent's process and none with its number later
+	if err != nil || s.dead(a.Pane) || p.Signal(syscall.SIGTERM) != nil || awaitEnd(p) {
+		return
+	}
+	_ = s.awaitDied(a.Pane, quitWaits)
+}
+
+// AwaitAgent returns once the process of the agent a has ended, also when it
+// has already, so that the list hears of it with no daemon and no key press
+// (requirement "A started agent keeps a row"; design.md of change 10, D5).
+// It waits on the process itself (awaitEnd). tmux is not asked, because it
+// tells of a program's end in a pane that stays only with its hook
+// pane-died, and up to 3.5a one built with utempter, as Debian and Ubuntu
+// build it, can miss the end and then never runs that hook (draft ADR 0025).
+// Only where the system cannot wait on a process, the hook tells. The error
+// says that tmux no longer answers, as when the window has ended.
+func (s Server) AwaitAgent(a Agent) error {
+	p, err := os.FindProcess(a.Pid) // before dead, as in EndAgent
+	if err != nil {
+		return err
+	}
+	if s.dead(a.Pane) || awaitEnd(p) {
+		return nil
+	}
+	return s.awaitDied(a.Pane, listWaits)
+}
+
+// The places in the hook pane-died of an agent's pane, a list in tmux, of
+// AwaitAgent and of EndAgent, which can wait at the same time: each has its
+// own channel, because the first to wait takes a signal that tmux kept.
+const (
+	listWaits = "0"
+	quitWaits = "1"
+)
+
+// awaitDied returns once the program of pane has ended, told by tmux's hook
+// pane-died, which signals a channel of wait-for. The hook is set at place
+// before awaitDied looks whether the program has ended, and tmux keeps a
+// signal that no one waits for yet (cmd-wait-for.c), so an end in between is
+// not missed. The error says that tmux no longer answers.
+func (s Server) awaitDied(pane, place string) error {
+	ch := "aphelion-died-" + strings.TrimPrefix(pane, "%") + "-" + place
+	if err := s.run("set-hook", "-p", "-t", pane, "pane-died["+place+"]", "wait-for -S "+ch); err != nil {
+		return err
+	}
+	for !s.dead(pane) {
+		if err := s.run("wait-for", ch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dead says whether the program of pane has ended, or tmux cannot tell,
+// because the pane or the window is gone.
+func (s Server) dead(pane string) bool {
+	out, err := s.Command("display-message", "-p", "-t", pane, "#{pane_dead}").Output()
+	return err != nil || strings.TrimSpace(string(out)) != "0"
+}
+
+// KillAgent ends the agent a by its process, the pane's first; its EndAgent
+// then returns (requirement "Quitting lets each agent end by itself"). A
+// process that has ended already is no error.
+func (s Server) KillAgent(a Agent) error {
+	p, err := os.FindProcess(a.Pid)
+	if err == nil {
+		err = p.Kill()
+	}
+	if errors.Is(err, os.ErrProcessDone) {
+		return nil
+	}
+	return err
+}
+
 // Close ends what is left of the window: it kills each Neovim whose pane is
 // still there, such as one that End could not end, by the process id it
-// recorded (Aphelion.record of editor.lua), and then ends the window's tmux
-// session, so that the server, which then has none, ends too (requirement
-// "Nothing of the window runs after quitting"). Ending the session alone is
-// not enough, because from Neovim 0.10 on, the process with the buffers,
-// which the TUI in the pane starts, can outlive its pane: told by its TUI to
-// end, it may wait for a key that no one can send any more. The list runs
-// in the session, so Close returns only when it fails, and kills before it
-// ends the session.
+// recorded (Aphelion.record of editor.lua), and each agent that still runs,
+// by its process, and then ends the window's tmux session, so that the
+// server, which then has none, ends too (requirement "Nothing of the window
+// runs after quitting"). Ending the session alone is not enough, because
+// from Neovim 0.10 on, the process with the buffers, which the TUI in the
+// pane starts, can outlive its pane: told by its TUI to end, it may wait for
+// a key that no one can send any more; and tmux signals only a pane's first
+// process, with SIGHUP, which an agent may ignore (design.md of change 10,
+// "What was tried and what was read", item 2). The list runs in the
+// session, so Close returns only when it fails, and kills before it ends
+// the session.
 func (s Server) Close() error {
 	left, _ := s.Editors() // read now, so no id is of a Neovim that ended long ago
 	for _, e := range left {
@@ -160,6 +245,12 @@ func (s Server) Close() error {
 		}
 		if p, err := os.FindProcess(e.Pid); err == nil {
 			_ = p.Kill()
+		}
+	}
+	agents, _ := s.Agents()
+	for _, a := range agents {
+		if !a.Dead {
+			_ = s.KillAgent(a)
 		}
 	}
 	return s.run("kill-session", "-t", sessionName)

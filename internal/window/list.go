@@ -54,7 +54,7 @@ func (s Server) listError() error {
 // terminal closes nothing").
 func (s Server) restoreList(list []string) error {
 	out, err := s.Command("list-panes", "-s", "-t", sessionName,
-		"-F", "#{window_index}.#{pane_index} #{"+optSession+"}").Output()
+		"-F", "#{window_index}.#{pane_index} #{"+optSession+"}#{"+optAgent+"}").Output()
 	if err != nil {
 		return fmt.Errorf("ask tmux for the panes: %w", err)
 	}

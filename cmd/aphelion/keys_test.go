@@ -21,11 +21,12 @@ import (
 // userPane is the pane of the user's tmux that shows the window.
 const userPane = "user:0.0"
 
-// The key line's texts of the drawings A and B of the change's design.md,
-// with alt-w in the code (change 111).
+// The key line's texts with the focus in the list, the code and an agent, in
+// the owner's words of issue #10 (change 10, task 4.5).
 const (
-	listKeys = "enter open · ctrl-l code · alt-s full screen · ? keys · q quit"
-	codeKeys = "ctrl-h ctrl-l splits and list (normal mode) · alt-w list · alt-s full screen"
+	listKeys  = "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"
+	codeKeys  = "ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"
+	agentKeys = "alt: w list g code n next s full"
 )
 
 // userConfigCtrlH maps ctrl-h in normal and insert mode in the test's
@@ -200,6 +201,24 @@ func TestFullScreen(t *testing.T) {
 	zoomedIs(t, priv, false)
 }
 
+// alt-w right after typed text, all of it arriving at once as over a slow
+// connection, goes to the list, and the text to Neovim (requirement "alt-w
+// goes to the list from anywhere"): tmux would take keys less than a
+// millisecond apart for pasted and pass alt-w on (assumePasteTime).
+func TestAltKeyTogetherWithText(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+	sock := openCode(t, e, priv)
+	keysMapped(t, e, sock)
+	typeKeys(user, "i")
+	exprIs(t, e, sock, "mode()", "i")
+	typeKeys(user, "a", "b", "M-w")
+	focusIs(t, priv, "0")
+	exprIs(t, e, sock, "getline(1)", "ab")
+}
+
 // betweenKeys is the time between two keys of a fast typist: 120 words a
 // minute, at five keys a word, are ten keys a second.
 const betweenKeys = time.Second / 10
@@ -240,9 +259,9 @@ func TestEscapeThenS(t *testing.T) {
 // screen, and is cut with … on a narrow window; the line of the pane with
 // the focus is teal (requirements "One line shows aphelion's keys",
 // scenario "In full screen", "The key line names the keys of the pane with
-// the focus", scenarios "Focus in the list" and "Focus in the code", and
-// "Colours follow the style guide", scenario "Teal marks the focus"; task
-// 4.4).
+// the focus", scenarios "Focus in the list", "Focus in the code" and "80
+// columns", and "Colours follow the style guide", scenario "Teal marks the
+// focus"; task 4.4 of change 79, task 4.5 of change 10).
 func TestKeyLine(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -256,6 +275,16 @@ func TestKeyLine(t *testing.T) {
 	zoomedIs(t, priv, true)
 	keyLineIs(t, user, codeKeys)
 	typeKeys(user, "C-h")
+	keyLineIs(t, user, listKeys)
+
+	// At the smallest width of requirement "On a narrow terminal the details
+	// go below the list" both long lines are whole (scenario "80 columns").
+	const smallest = 80
+	user.run("resize-window", "-t", "user", "-x", strconv.Itoa(smallest))
+	keyLineIs(t, user, listKeys)
+	typeKeys(user, "C-l")
+	keyLineIs(t, user, codeKeys)
+	typeKeys(user, "M-w")
 	keyLineIs(t, user, listKeys)
 
 	// The list's teal: for a dark or for a light background.

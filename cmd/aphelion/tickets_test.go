@@ -162,7 +162,7 @@ func fetchTickets(t *testing.T, sock string) tickets.Answer {
 
 // startLog is a line the daemon logs at start; nothing else is logged in
 // these tests.
-var startLog = regexp.MustCompile(`^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d (hook listener on|hub on) \S+$`)
+var startLog = regexp.MustCompile(`^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d (hook listener on|hub on|hook socket on) \S+$`)
 
 // captureLog sends the standard logger to a buffer until the test ends.
 func captureLog(t *testing.T) *syncBuffer {
@@ -264,6 +264,7 @@ func TestDaemonServesTickets(t *testing.T) {
 	interrupt(t, done)
 	wantRunning := maps.Clone(runtimeBefore)
 	wantRunning[filepath.Join("aphelion", "hub.sock")] = "socket"
+	wantRunning[filepath.Join("aphelion", "hooks.sock")] = "socket"
 	if !reflect.DeepEqual(running, wantRunning) {
 		t.Errorf("files under XDG_RUNTIME_DIR while running:\n%v\nwant\n%v", running, wantRunning)
 	}

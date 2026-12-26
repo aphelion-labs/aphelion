@@ -9,6 +9,8 @@ import (
 	"os"
 	"strconv"
 	"time"
+
+	"github.com/aphelion-labs/aphelion/internal/session"
 )
 
 // hookBody is the part of a Claude Code http hook body that is kept. Every
@@ -21,12 +23,9 @@ type hookBody struct {
 	NotificationType string `json:"notification_type"`
 }
 
-// maxHookBody is the largest hook body the receiver reads, 10 MB read as
-// 10,485,760 bytes. Owner decisions on issue #45: 10 MB, about 20 times the
-// largest tool result in 208 local transcripts, to protect the daemon's
-// memory (2026-12-24), meaning 10 << 20 bytes (OD 3 (b), 2026-12-25);
-// requirement "Hook bodies are limited in size".
-const maxHookBody = 10 << 20
+// maxHookBody is the largest hook body the receiver reads (requirement "Hook
+// bodies are limited in size").
+const maxHookBody = session.MaxHookBody
 
 // hookHandler receives Claude Code http hooks and appends one record per hook
 // to the session's hook log in hooks (ADR 0014). The daemon mounts it at

@@ -11,9 +11,13 @@ import (
 // The hub's socket is <runtime dir>/aphelion/hub.sock (owner decision, issue
 // #2, 2026-12-24; requirement "Only the user's own account can reach the
 // hub").
+// The hook socket is hooks.sock beside it (owner decision, issue #10,
+// 2026-12-26, OD 1; requirement "Hooks also arrive over a private socket",
+// draft ADR 0035).
 const (
-	hubDir    = "aphelion"
-	hubSocket = "hub.sock"
+	hubDir     = "aphelion"
+	hubSocket  = "hub.sock"
+	hookSocket = "hooks.sock"
 )
 
 // Modes of the hub's socket and its directory, so that the kernel refuses
@@ -31,6 +35,16 @@ func HubSocket(runtimeDir string) string {
 		return ""
 	}
 	return filepath.Join(runtimeDir, hubDir, hubSocket)
+}
+
+// HookSocket returns the path of the hook socket under runtimeDir, the value
+// of XDG_RUNTIME_DIR, or "" when it is not set: then there is no hook socket
+// (requirement "Without XDG_RUNTIME_DIR there is no hook socket").
+func HookSocket(runtimeDir string) string {
+	if runtimeDir == "" {
+		return ""
+	}
+	return filepath.Join(runtimeDir, hubDir, hookSocket)
 }
 
 // listenHub listens on the Unix socket at path, with mode 0600 in a

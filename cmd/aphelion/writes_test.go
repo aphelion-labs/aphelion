@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,6 +81,81 @@ func TestTUIWritesOnlyItsSockets(t *testing.T) {
 			t.Errorf("%s holds %q, want %q", name, got, want)
 		}
 	}
+}
+
+// neovimOwn says whether rel, a path below the folder of variable name,
+// is one that Neovim writes itself: its own folder below the XDG folders
+// for state, data and cache, and its temporary folder below TMPDIR,
+// nvim.<user> (`:help xdg`, `:help tempfile`).
+func neovimOwn(name, rel string) bool {
+	first, _, _ := strings.Cut(rel, string(filepath.Separator))
+	switch name {
+	case "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME":
+		return first == "nvim"
+	case "TMPDIR":
+		return strings.HasPrefix(first, "nvim.")
+	}
+	return false
+}
+
+// The list starts a stand-in agent that writes nothing in the window's
+// folder, below a Neovim there, with HOME, the XDG folders, TMPDIR and the
+// working folder each an empty folder; those then hold nothing new but the
+// hub's socket, the window's sockets, the folder that holds them, and what
+// Neovim writes itself; after q and y the window's sockets are gone too
+// (requirement "The TUI writes only its sockets", scenario "Starting an
+// agent writes nothing of aphelion's"; task 5.4 of change 10).
+func TestStartingAgentWritesNothing(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	withStandIn(t, e)
+	e.write(t, filepath.Join("path", "claude"), "#!/bin/sh\necho 'stand-in ready'\nwhile IFS= read -r line; do :; done\n", 0o700)
+	dirs := map[string]string{"HOME": e.home, "XDG_RUNTIME_DIR": e.runtime, "working folder": e.folder(t, "cwd")}
+	var env []string
+	for _, v := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR"} {
+		dirs[v] = e.folder(t, v)
+		env = append(env, v+"="+dirs[v])
+	}
+	serveHub(t, e)
+	user := newServer(t, e, tmux, filepath.Join(e.base, "user.sock"))
+	priv := e.privateServer(t, tmux)
+	user.run(append([]string{
+		"new-session", "-d", "-s", "user", "-x", termWidth, "-y", termHeight, "-c", dirs["working folder"],
+		"--",
+	}, tuiInShell(t, env)...)...)
+	keepDeadPanes(user)
+	waitUntil(t, "the list shows no session", priv.shows(listPane, "0 sessions"))
+	typeKeys(user, "a")
+	waitUntil(t, "the folder question", priv.shows(listPane, "Start an agent in"))
+	typeKeys(user, "Enter")
+	waitUntil(t, "the stand-in runs below the code", priv.shows(agentPane, "stand-in ready"))
+	focusIs(t, priv, "2")
+	// Asked through tmux: a Neovim client of the test's own, with the
+	// test's environment, would write its log below HOME.
+	if got := priv.format(codePane, "#{pane_current_command} #{pane_current_path}"); got != "nvim "+dirs["working folder"] {
+		t.Errorf("above the agent runs %q, want Neovim in the working folder", got)
+	}
+
+	ours := map[string]bool{"aphelion": true, filepath.Join("aphelion", "hub.sock"): true}
+	written := func(window bool) {
+		t.Helper()
+		for name, dir := range dirs {
+			for _, rel := range filesIn(t, dir) {
+				socket := window && name == "XDG_RUNTIME_DIR" && socketRE.MatchString(filepath.Base(rel)) && filepath.Dir(rel) == "aphelion"
+				if allowed := socket || name == "XDG_RUNTIME_DIR" && ours[rel] || neovimOwn(name, rel); !allowed {
+					t.Errorf("%s holds %s", name, rel)
+				}
+			}
+		}
+	}
+	written(true)
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	typeKeys(user, "q")
+	waitUntil(t, "the quit question", priv.shows(listPane, askedYes))
+	typeKeys(user, "y")
+	tuiExits(t, user)
+	written(false)
 }
 
 // fileState is what a configuration file must keep: its content and its

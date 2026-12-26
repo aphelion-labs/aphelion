@@ -66,16 +66,19 @@ func need(status string) int {
 }
 
 // keyMap holds every key the TUI answers to; the help is drawn from it.
-type keyMap struct{ next, prev, open, code, list, full, help, quit key.Binding }
+type keyMap struct{ next, prev, open, agent, code, list, swap, waiting, full, help, quit key.Binding }
 
 // keys are the keys of requirement "Keys", and no others (owner decision 8,
 // issue #9, 2026-12-25), from the window's table of keys; enter, ctrl-l and
-// alt-s only in the window (issue #79), and alt-w (issue #111). tmux takes
-// alt-w and alt-s before the list sees them, so their bindings match no key.
+// alt-s only in the window (issue #79), alt-w (issue #111), and a, alt-g and
+// alt-n in the window (issue #10). tmux takes alt-w, alt-g and alt-s before
+// the list sees them, so their bindings match no key; alt-n it hands to the
+// list from every pane (design.md of change 10, D4).
 var keys = keyMap{
 	next: binding(window.KeyNext), prev: binding(window.KeyPrev), open: binding(window.KeyOpen),
-	code: binding(window.KeyRight), list: binding(window.KeyList), full: binding(window.KeyFull),
-	help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
+	agent: binding(window.KeyAgent), code: binding(window.KeyRight), list: binding(window.KeyList),
+	swap: binding(window.KeySwitch), waiting: binding(window.KeyWaiting),
+	full: binding(window.KeyFull), help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
 }
 
 // binding is the list's binding of k, with its names in the help.
@@ -99,9 +102,9 @@ type row struct {
 }
 
 // Model is the session list. Each list from the hub replaces the one before;
-// between lists it keeps only the selection and the connection state
-// (design D2). What it shows of open code whose session is not listed, the
-// window's Neovims hold (matchCode).
+// between lists it keeps only the selection, the connection state
+// (design D2) and what it waits for in the window. What it shows of open
+// code whose session is not listed, the window's Neovims hold (matchCode).
 type Model struct {
 	follow func() tea.Msg // follows the hub until the context ends
 	msgs   <-chan tea.Msg // what follow tells
@@ -146,10 +149,30 @@ type Model struct {
 	note string
 	// asking is the quit question while it is shown, in place of the
 	// details; closing: the user answered it with y, and the window's
-	// Neovims are ending (requirements "Quitting asks and closes
-	// everything" and "Quitting lets each Neovim end by itself").
+	// Neovims and agents are ending, or the window closes as the list
+	// quits (requirements "Quitting asks and closes everything",
+	// "Quitting lets each Neovim end by itself" and "Quitting lets each
+	// agent end by itself").
 	asking  *question
 	closing bool
+	// folder is the folder question while it is shown, in place of the
+	// details (requirement "The folder is edited in one line").
+	folder *folderAsk
+	// here is the folder in which aphelion tui opened the window, or ""
+	// (requirement "The folder question is filled in").
+	here string
+	// agent is the program of the agent that a, then enter, starts, looked
+	// up on PATH, and agentArgs are its arguments; its adapter names both
+	// (requirement "The adapter says how its agent starts").
+	agent     string
+	agentArgs []string
+	// awaited are the panes of the agents whose end the list waits for, and
+	// waits the waits that start once Update returns (awaitAgent).
+	awaited []string
+	waits   []tea.Cmd
+	// belowCode are the panes of the ended agents that had their session's
+	// Neovim above them when the list last looked (matchAgents).
+	belowCode []string
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when
@@ -167,8 +190,10 @@ func New(ctx context.Context, sock, home string) Model {
 }
 
 // Run shows the list of the hub at sock on the terminal until the user
-// leaves. win is the window the list runs in.
-func Run(sock, home string, win Window) error {
+// leaves. win is the window the list runs in; agent says how the agents
+// that the list starts start, with aphelion, the path of the aphelion
+// binary, in their hooks (design.md of change 10, D1 and D7).
+func Run(sock, home string, win Window, agent session.Starter, aphelion string) error {
 	host, err := os.Hostname()
 	if err != nil {
 		return err
@@ -177,6 +202,10 @@ func Run(sock, home string, win Window) error {
 	defer cancel()
 	m := New(ctx, sock, home)
 	m.win, m.host = win, host
+	m.agent, m.agentArgs = agent.StartCommand(aphelion)
+	// The window's tmux server started the list in the folder in which
+	// aphelion tui ran; without it, the folder question is filled in empty.
+	m.here, _ = os.Getwd()
 	final, err := tea.NewProgram(m).Run()
 	if err != nil {
 		return err
@@ -186,9 +215,10 @@ func Run(sock, home string, win Window) error {
 }
 
 // finish is what Run does once the list has quit: it ends the asks still
-// waiting and, after y, closes the window, which kills each Neovim not ended
-// yet (requirements "Quitting lets each Neovim end by itself" and "Nothing
-// of the window runs after quitting").
+// waiting and, after y or with the pane of an agent that has ended, closes
+// the window, which kills each Neovim and agent not ended yet (requirements
+// "Quitting lets each Neovim end by itself", "Quitting lets each agent end
+// by itself" and "Nothing of the window runs after quitting").
 func (m Model) finish() error {
 	if m.asking != nil {
 		m.asking.stop()
@@ -202,7 +232,20 @@ func (m Model) finish() error {
 // Init starts following the hub and asks the terminal for its text colour
 // and its background (design D2 of change 84).
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.follow, m.next, tea.RequestForegroundColor, tea.RequestBackgroundColor)
+	return tea.Batch(m.follow, m.next, m.paneExit, tea.RequestForegroundColor, tea.RequestBackgroundColor)
+}
+
+// paneExitMsg says that a pane of the window has gone because its program
+// ended.
+type paneExitMsg struct{}
+
+// paneExit waits for the next paneExitMsg, until the window no longer
+// answers.
+func (m Model) paneExit() tea.Msg {
+	if m.win == nil || m.win.AwaitPaneExit() != nil {
+		return nil
+	}
+	return paneExitMsg{}
 }
 
 // next waits for what the hub's connection tells next.
@@ -218,11 +261,20 @@ func (m Model) next() tea.Msg {
 // what it reports about its colours. Nothing else redraws the screen; there
 // is no timer (owner decision 5, issue #9, 2026-12-25).
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.handle(msg)
+	cmds := append(slices.Clip(next.waits), cmd)
+	next.waits = nil
+	return next, tea.Batch(cmds...)
+}
+
+// handle is Update without the waits for the agents it found (awaitAgent).
+func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.setList(m.evs) // the size also changes when code opens or ends
 		m.arrange()
+		m.evenAgent()
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
 		m.paint()
@@ -238,12 +290,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case m.asking != nil:
 			return m.answerKey(msg)
+		case m.win != nil && key.Matches(msg, keys.waiting): // the folder question waits
+			m = m.nextWaiting()
+		case m.folder != nil:
+			return m.folderKey(msg)
 		case key.Matches(msg, keys.quit):
 			return m.quitKey()
 		case key.Matches(msg, keys.help):
 			m.help = !m.help
 		case m.win != nil && key.Matches(msg, keys.code): // also without a list
 			m.focusCode()
+		case m.win != nil && key.Matches(msg, keys.agent): // also without a list
+			m = m.askFolder()
 		case !m.hasList():
 		case key.Matches(msg, keys.next):
 			m.move(1)
@@ -252,6 +310,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case m.win != nil && key.Matches(msg, keys.open):
 			m = m.open()
 		}
+	case tea.PasteMsg:
+		if m.folder != nil {
+			m = m.paste(msg)
+		}
+	case startMsg:
+		m = m.start(msg)
 	case listMsg:
 		m.state = listing
 		m.setList(msg.Sessions)
@@ -262,12 +326,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setList(nil)
 		m.arrange()
 		return m, m.next
+	case paneExitMsg:
+		m.setList(m.evs)
+		m.arrange()
+		return m, m.paneExit
+	case agentExitMsg:
+		m.agentExited(msg.pane)
 	case answerMsg:
 		if msg.q == m.asking && msg.err == nil {
 			m.asking.answers[msg.socket] = msg.files
 		}
 	case endedMsg:
 		return m.ended(msg)
+	case agentEndedMsg:
+		return m.agentEnded(msg)
 	case errMsg:
 		m.err = msg.err
 		return m, tea.Quit
@@ -282,10 +354,15 @@ func (m Model) hasList() bool { return len(m.rows) > 0 }
 // the help.
 func (m Model) active() []key.Binding {
 	if m.hasList() && m.win != nil {
-		return []key.Binding{keys.next, keys.prev, keys.open, keys.code, keys.list, keys.full, keys.help, keys.quit}
+		return []key.Binding{
+			keys.next, keys.prev, keys.open, keys.agent, keys.code, keys.list, keys.swap, keys.waiting, keys.full, keys.help, keys.quit,
+		}
 	}
 	if m.hasList() {
 		return []key.Binding{keys.next, keys.prev, keys.help, keys.quit}
+	}
+	if m.win != nil { // alt-n says that nobody waits
+		return []key.Binding{keys.agent, keys.waiting, keys.help, keys.quit}
 	}
 	return []key.Binding{keys.help, keys.quit}
 }
@@ -296,11 +373,8 @@ func (m *Model) move(d int) {
 	m.selID = m.rows[m.sel].id
 }
 
-// setList replaces the rows with evs and the open code whose session evs
-// does not list. The selection stays on its session; if that session left,
-// it moves to the row now at the same position, or to the last row
-// (requirement "The selection stays on its session"). Until the daemon has
-// answered, a row counts as selected only once a key moved to it.
+// setList replaces the rows with evs and the open code and agents whose
+// session evs does not list.
 func (m *Model) setList(evs []feed.Event) {
 	m.evs = evs
 	gone := m.matchCode(evs)
@@ -308,12 +382,23 @@ func (m *Model) setList(evs []feed.Event) {
 	for _, ev := range evs {
 		rows = append(rows, m.newRow(ev))
 	}
-	for _, e := range gone {
-		rows = append(rows, m.codeRow(e))
-	}
+	m.setRows(append(rows, gone...))
+}
+
+// setRows sorts rows and makes them the list's; the grey rows of open code
+// and agents, needCode, come last, by name, because the order of the panes
+// changes with each enter. The selection stays on its session; if that
+// session left, it moves to the row now at the same position, or to the last
+// row (requirement "The selection stays on its session"). Until the daemon
+// has answered, a row counts as selected only once a key moved to it.
+func (m *Model) setRows(rows []row) {
 	// Stable, so sessions that tie stay in the hub's session_id order.
 	slices.SortStableFunc(rows, func(a, b row) int {
-		return cmp.Or(cmp.Compare(a.need, b.need), a.started.Compare(b.started))
+		order := cmp.Or(cmp.Compare(a.need, b.need), a.started.Compare(b.started))
+		if order == 0 && a.need == needCode {
+			order = cmp.Or(cmp.Compare(a.name, b.name), cmp.Compare(a.id, b.id))
+		}
+		return order
 	})
 	m.rows = rows
 	i := slices.IndexFunc(rows, func(r row) bool { return r.id == m.selID })

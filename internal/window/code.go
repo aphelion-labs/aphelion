@@ -1,6 +1,7 @@
 package window
 
 import (
+	"cmp"
 	_ "embed" // editorLua
 	"encoding/hex"
 	"errors"
@@ -24,6 +25,7 @@ const (
 	shownWindow = sessionName + ":0"
 	listPane    = shownWindow + ".0"
 	codePane    = shownWindow + ".1"
+	agentPane   = shownWindow + ".2" // below the code, when both are shown (arrange)
 )
 
 // Session is the session that the code in a Neovim belongs to.
@@ -132,17 +134,32 @@ func (s Server) FitList(listW int) error { return s.run(fit(listW)...) }
 // other changes of the window's layout.
 const layoutHook = "window-layout-changed"
 
-// fit are the tmux commands of FitList: a hook that sets the width at the
-// first change of the layout that finds no pane in full screen and then
-// removes itself, and the same at once. The hook is one per window, so the
-// newest width wins.
-func fit(listW int) []string {
-	const whole = "#{?window_zoomed_flag,0,1}"
-	set := "set-hook -u -w -t " + shownWindow + " " + layoutHook + " ; resize-pane -t " + listPane + " -x " + strconv.Itoa(listW)
+// whole is a tmux format that is 1 while no pane fills the window.
+const whole = "#{?window_zoomed_flag,0,1}"
+
+// The places in layoutHook, a list in tmux, of the hooks of fit and of
+// EvenAgent, so that neither replaces the other.
+const (
+	fitHook  = layoutHook + "[0]"
+	evenHook = layoutHook + "[1]"
+)
+
+// onceWhole are the tmux commands that run cmd, a tmux command, once no pane
+// fills the window: a hook at the place hook that runs it at the first
+// change of the layout that finds no pane in full screen and then removes
+// itself, and the same at once. The hook is one per place, so the newest cmd
+// wins.
+func onceWhole(hook, cmd string) []string {
+	run := "set-hook -u -w -t " + shownWindow + " " + hook + " ; " + cmd
 	return []string{
-		"set-hook", "-w", "-t", shownWindow, layoutHook, "if-shell -F -t " + shownWindow + " '" + whole + "' '" + set + "'", ";",
-		"if-shell", "-F", "-t", shownWindow, whole, set,
+		"set-hook", "-w", "-t", shownWindow, hook, "if-shell -F -t " + shownWindow + " '" + whole + "' '" + run + "'", ";",
+		"if-shell", "-F", "-t", shownWindow, whole, run,
 	}
+}
+
+// fit are the tmux commands of FitList.
+func fit(listW int) []string {
+	return onceWhole(fitHook, "resize-pane -t "+listPane+" -x "+strconv.Itoa(listW))
 }
 
 // HideTitle removes the line above the panes, which ShowCode shows, once no
@@ -158,80 +175,207 @@ func (s Server) HideTitle() error {
 // back").
 func (s Server) FocusCode() error { return s.run("select-pane", "-t", codePane) }
 
-// ShowCode shows the Neovim of ses beside the list, with the list's pane
-// listW columns wide, and moves the focus to it. When the session has no
-// Neovim yet, it starts one in the session's folder, with its name as the
-// title. The Neovim shown before goes to a window of its own and keeps
-// running (requirements "Enter opens the session's code in its own Neovim"
-// and "Each opened session keeps its Neovim").
+// ShowCode shows the Neovim of ses beside the list, with the agent that the
+// window started for it below it, with the list's pane listW columns wide,
+// and moves the focus to the code. When the session has no Neovim, it
+// starts one in the session's folder, with its name as the title, above its
+// agent when it has one. The Neovim and agent shown before go to a window of
+// their own and keep running (requirements "Enter opens the session's code
+// in its own Neovim", "Each opened session keeps its Neovim" and "Enter
+// shows a session's agent with its code").
 func (s Server) ShowCode(ses Session, listW int) error {
-	out, err := s.Command("list-panes", "-s", "-t", sessionName,
-		"-F", "#{window_index}.#{pane_index} #{pane_id} #{"+optSession+"}").Output()
+	ps, err := s.panes()
 	if err != nil {
-		return fmt.Errorf("ask tmux for the panes: %w", err)
+		return err
 	}
-	var pane, shown string // the session's Neovim, and the code beside the list
-	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
-		f := strings.Fields(line)
-		if f[0] != "0.0" && strings.HasPrefix(f[0], "0.") {
-			shown = f[1]
-		}
-		if len(f) == 3 && f[2] == inHex(ses.ID) {
-			pane = f[1]
-		}
+	code, agent := ps.of(ses.ID)
+	if code != "" {
+		return s.show(code, agent, code, listW, nil)
 	}
-	var start []string
-	if pane == "" {
-		if pane, start, err = s.newEditor(ses); err != nil {
-			return err
-		}
+	code, start, err := s.newCode(ses, agent)
+	if err != nil {
+		return err
 	}
-	cmds := []string{"set-option", "-w", "-t", shownWindow, "pane-border-status", "top", ";"}
-	switch shown {
-	case pane:
-	case "":
-		cmds = append(cmds, "join-pane", "-d", "-h", "-s", pane, "-t", listPane, ";")
-	default:
-		cmds = append(cmds, "swap-pane", "-d", "-s", pane, "-t", shown, ";")
-	}
-	cmds = append(append(cmds, "select-pane", "-t", pane, ";"), fit(listW)...)
-	if start == nil {
-		return s.run(cmds...)
-	}
-	// Neovim starts last, in a pane that has its size: one whose terminal
-	// changes its size while it starts can miss that, as 0.7.0 does.
-	if err := s.run(append(append(cmds, ";"), start...)...); err != nil {
-		_ = s.run("kill-pane", "-t", pane)
+	if err := s.show(code, agent, code, listW, start); err != nil {
+		_ = s.run("kill-pane", "-t", code)
 		return fmt.Errorf("start Neovim for %s: %w", ses.Name, err)
 	}
 	return nil
 }
 
-// newEditor makes a pane for the Neovim of ses, in a window of its own, out
-// of sight, and returns it with the tmux commands that start Neovim in it.
-// Neovim's socket is named after the pane's number, which tmux chooses, so
-// that no socket name comes from a session (requirement "Socket names never
-// come from sessions"). The pane starts with cat, which waits without
-// reading or writing a file, because the number is known only once the pane
-// exists; Neovim then replaces it.
-func (s Server) newEditor(ses Session) (pane string, start []string, err error) {
+// newCode makes a pane for a new Neovim of ses, out of sight or, when agent
+// is not "", above that pane of the session's agent, whose Neovim has ended
+// (requirement "Enter shows a session's agent with its code"). It returns
+// the pane and the tmux commands that start the Neovim there. The pane has
+// its session before it gets its place, so that arrange and EvenAgent know
+// it for the code.
+func (s Server) newCode(ses Session, agent string) (code string, start []string, err error) {
+	if code, err = s.newPane(ses.Name); err != nil {
+		return "", nil, err
+	}
+	start, err = s.editorStart(code, ses)
+	if err == nil {
+		place := belongs(code, ses)
+		if agent != "" {
+			place = append(place, ";", "join-pane", "-d", "-v", "-b", "-s", code, "-t", agent)
+		}
+		err = s.run(place...)
+	}
+	if err != nil {
+		_ = s.run("kill-pane", "-t", code)
+		return "", nil, fmt.Errorf("make a place for the Neovim of %s: %w", ses.Name, err)
+	}
+	return code, start, nil
+}
+
+// show shows code and agent, the panes of one session, either of them ""
+// when the session has none, beside the list, with the list's pane listW
+// columns wide, moves the focus to focus, shares the height between them
+// and then runs the tmux commands start. The panes shown before go to the
+// window that code or agent leaves. Programs start last, in panes that have
+// their size: one whose terminal changes its size while it starts can miss
+// that, as Neovim 0.7.0 does. A new pane has its session already (belongs,
+// agentOptions).
+func (s Server) show(code, agent, focus string, listW int, start []string) error {
+	ps, err := s.panes()
+	if err != nil {
+		return err
+	}
+	cmds := []string{"set-option", "-w", "-t", shownWindow, "pane-border-status", "top", ";"}
+	cmds = append(cmds, ps.arrange(code, agent)...)
+	cmds = append(append(cmds, "select-pane", "-t", focus, ";"), fit(listW)...)
+	if err := s.run(cmds...); err != nil {
+		return err
+	}
+	if err := s.EvenAgent(); err != nil {
+		return err
+	}
+	if start == nil {
+		return nil
+	}
+	return s.run(start...)
+}
+
+// pane is one pane of the window's session, as panes reads it.
+type pane struct {
+	id          string
+	shown       bool   // in the window with the list, beside it
+	code, agent string // the hex session id of a Neovim's pane (optSession) or of an agent's (optAgent)
+}
+
+// panes are the panes of the window's session.
+type panes []pane
+
+// paneFields are the fields of each line that panes reads.
+const paneFields = 4
+
+// panes lists the panes of the window's session, without the list's.
+func (s Server) panes() (panes, error) {
+	out, err := s.Command("list-panes", "-s", "-t", sessionName,
+		"-F", "#{window_index}.#{pane_index} #{pane_id} #{"+optSession+"} #{"+optAgent+"}").Output()
+	if err != nil {
+		return nil, fmt.Errorf("ask tmux for the panes: %w", err)
+	}
+	var ps panes
+	for line := range strings.SplitSeq(strings.TrimRight(string(out), "\n"), "\n") {
+		f := strings.Split(line, " ")
+		if len(f) != paneFields || f[0] == firstPane && f[2] == "" && f[3] == "" {
+			continue
+		}
+		ps = append(ps, pane{id: f[1], shown: strings.HasPrefix(f[0], "0."), code: f[2], agent: f[3]})
+	}
+	return ps, nil
+}
+
+// of returns the panes of the Neovim and of the agent of session id, each ""
+// when it has none.
+func (ps panes) of(id string) (code, agent string) {
+	for _, p := range ps {
+		switch inHex(id) {
+		case p.code:
+			code = p.id
+		case p.agent:
+			agent = p.id
+		}
+	}
+	return code, agent
+}
+
+// arrange are the tmux commands that bring code and agent, the panes of one
+// session, beside the list, the agent below the code, and the panes shown
+// before into the window that they leave, in the same order (design.md of
+// change 10, D2). The first pane of each pair, the code or else the agent,
+// takes the place of the other's first pane; the second pane goes below
+// the first one, or each takes the other's place when both have one.
+func (ps panes) arrange(code, agent string) []string {
+	var shownCode, shownAgent string
+	for _, p := range ps {
+		switch {
+		case !p.shown:
+		case p.code != "":
+			shownCode = p.id
+		case p.agent != "":
+			shownAgent = p.id
+		}
+	}
+	first, shownFirst := cmp.Or(code, agent), cmp.Or(shownCode, shownAgent)
+	var second, shownSecond string
+	if code != "" {
+		second = agent
+	}
+	if shownCode != "" {
+		shownSecond = shownAgent
+	}
+	var cmds []string
+	switch shownFirst {
+	case first:
+		return nil
+	case "":
+		cmds = append(cmds, "join-pane", "-d", "-h", "-s", first, "-t", listPane, ";")
+	default:
+		cmds = append(cmds, "swap-pane", "-d", "-s", first, "-t", shownFirst, ";")
+	}
+	switch {
+	case second != "" && shownSecond != "":
+		cmds = append(cmds, "swap-pane", "-d", "-s", second, "-t", shownSecond, ";")
+	case second != "":
+		cmds = append(cmds, "join-pane", "-d", "-v", "-s", second, "-t", first, ";")
+	case shownSecond != "":
+		cmds = append(cmds, "join-pane", "-d", "-v", "-s", shownSecond, "-t", shownFirst, ";")
+	}
+	return cmds
+}
+
+// newPane makes a pane in a window of its own, out of sight, for the program
+// of the session name. The pane starts with cat, which waits without
+// reading or writing a file, because a Neovim's socket is named after its
+// pane's number, which is known only once the pane exists; the program
+// then replaces cat.
+func (s Server) newPane(name string) (string, error) {
 	out, err := s.Command("new-window", "-d", "-P", "-F", "#{pane_id}", "--", "cat").Output()
 	if err != nil {
-		return "", nil, fmt.Errorf("start a window for the code of %s: %w", ses.Name, err)
+		return "", fmt.Errorf("start a window for the code of %s: %w", name, err)
 	}
-	pane = strings.TrimSpace(string(out))
+	return strings.TrimSpace(string(out)), nil
+}
+
+// editorStart returns the tmux commands that start the Neovim of ses in
+// pane. Neovim's socket is named after the pane's number, which tmux
+// chooses, so that no socket name comes from a session (requirement "Socket
+// names never come from sessions").
+func (s Server) editorStart(pane string, ses Session) ([]string, error) {
 	sock := s.editorSocket(pane)
 	// Pane numbers start again with a new tmux server, so a socket of this
 	// name is one that a Neovim of an earlier server left behind; Neovim
 	// would refuse to start on it.
 	if err := os.Remove(sock); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", nil, errors.Join(err, s.run("kill-pane", "-t", pane))
+		return nil, err
 	}
-	return pane, append([]string{
+	return []string{
 		"set-option", "-s", optFolder, argument(ses.Folder), ";",
 		"respawn-pane", "-k", "-t", pane, "-c", "#{" + optFolder + "}",
-		"--", "nvim", "--listen", sock, "--cmd", s.editorCmd(pane), ";",
-	}, belongs(pane, ses)...), nil
+		"--", "nvim", "--listen", sock, "--cmd", s.editorCmd(pane),
+	}, nil
 }
 
 // editorCmd is the command line that Neovim runs with --cmd in pane:

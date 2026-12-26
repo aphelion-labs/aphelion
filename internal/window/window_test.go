@@ -21,6 +21,7 @@ func TestSocketsStayUnlessWindowGone(t *testing.T) {
 		{"server gone", "no server running on /run/tmux.sock", false},
 		{"socket gone", "error connecting to /run/tmux.sock (No such file or directory)", false},
 		{"session gone", "can't find session: aphelion", false},
+		{"last session gone, server not yet", "no current target", false},
 		{"server ends", "server exited unexpectedly", false},
 		{"tmux upgraded", "protocol version mismatch (client 9, server 8)", true},
 		{"no access", "error connecting to /run/tmux.sock (Permission denied)", true},

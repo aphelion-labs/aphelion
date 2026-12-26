@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"slices"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
@@ -19,17 +18,27 @@ const statusCode = "code open"
 // Without one, the text of the screen without a list says why (bodies).
 const (
 	noLongerListed = "The daemon no longer lists this session."
+	noSession      = "The daemon lists no session for this." // its id is the window's own (window.OwnID)
 	notAnswered    = "The daemon has not answered yet."
 )
 
-// matchCode brings the window's open code in line with evs, the hub's newest
-// list, and returns the code whose session evs does not list. Code whose
-// session is gone goes to the session that took over its process, and the
-// selection goes with it; code of a session with a new name or process
-// learns it (requirements "Open code keeps a row", "Open code follows its
-// process to a new session" and "The code's title names its session").
-func (m *Model) matchCode(evs []feed.Event) []window.Editor {
+// matchCode brings the window's open code and agents in line with evs, the
+// hub's newest list, and returns the grey rows of those whose session evs
+// does not list. Code whose session is gone goes to the
+// session that took over its process, and the selection goes with it; code
+// of a session with a new name or process learns it (requirements "Open code
+// keeps a row", "Open code follows its process to a new session" and "The
+// code's title names its session"). Code with an agent of the window
+// follows the agent (matchAgents).
+func (m *Model) matchCode(evs []feed.Event) []row {
 	if m.win == nil {
+		return nil
+	}
+	// The agents first: code read after an agent had ended still ran then
+	// (matchAgents).
+	agents, err := m.win.Agents()
+	if err != nil {
+		m.note = err.Error()
 		return nil
 	}
 	eds, err := m.win.Editors()
@@ -37,12 +46,15 @@ func (m *Model) matchCode(evs []feed.Event) []window.Editor {
 		m.note = err.Error()
 		return nil
 	}
+	withAgent, rows := m.matchAgents(evs, agents, eds)
 	byID := make(map[string]feed.Event, len(evs))
 	for _, ev := range evs {
 		byID[ev.SessionID] = ev
 	}
-	var gone []window.Editor
 	for i, e := range eds {
+		if withAgent[e.ID] {
+			continue
+		}
 		ev, ok := byID[e.ID]
 		if !ok || ev.Status == session.StatusExited {
 			if next, found := m.successor(e, eds, evs); found {
@@ -53,7 +65,7 @@ func (m *Model) matchCode(evs []feed.Event) []window.Editor {
 			}
 		}
 		if !ok {
-			gone = append(gone, e)
+			rows = append(rows, m.codeRow(e))
 			continue
 		}
 		ses := window.Session{ID: ev.SessionID, Name: Clean(ev.Name), Folder: e.Folder, AgentPID: ev.PID}
@@ -73,9 +85,7 @@ func (m *Model) matchCode(evs []feed.Event) []window.Editor {
 		}
 		eds[i].Session = ses
 	}
-	// By name, because the order of the panes changes with each enter.
-	slices.SortFunc(gone, func(a, b window.Editor) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
-	return gone
+	return rows
 }
 
 // successor returns the listed session that the process of e's session now
@@ -113,6 +123,9 @@ func (m Model) codeRow(e window.Editor) row {
 // cells wide, after an empty line, with which each of bodies starts.
 func (m Model) whyUnlisted(w int) []string {
 	why := noLongerListed
+	if window.OwnID(m.rows[m.sel].id) {
+		why = noSession
+	}
 	switch m.state {
 	case hubOff, noDaemon, stopped:
 		return m.body(w)
@@ -122,8 +135,13 @@ func (m Model) whyUnlisted(w int) []string {
 	return append([]string{""}, wrap(why, w, "", "")...)
 }
 
-// isOpen says whether a Neovim holds the code of session id.
-func (m Model) isOpen(id string) (bool, error) {
+// has says whether a Neovim of the window holds the code of session id, and
+// whether an agent of the window, running or ended, belongs to it.
+func (m Model) has(id string) (code, agent bool, err error) {
 	eds, err := m.win.Editors()
-	return slices.ContainsFunc(eds, func(e window.Editor) bool { return e.ID == id }), err
+	if err != nil {
+		return false, false, err
+	}
+	agents, err := m.win.Agents()
+	return editorOf(eds, id) >= 0, hasAgent(agents, id), err
 }

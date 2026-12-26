@@ -4,6 +4,7 @@
 //	aphelion daemon      write this machine's session feed to stdout
 //	aphelion tui         show the live list of this machine's sessions
 //	aphelion project     put this repository into a project or take it out
+//	aphelion hook <agent>  send one agent hook from stdin to the daemon
 package main
 
 import (
@@ -45,6 +46,7 @@ commands:
   daemon    write this machine's session feed to stdout as NDJSON until interrupted
   tui       show the live list of this machine's sessions until you press q
   project   put this repository into a project, or take it out again
+  hook      send one agent hook from stdin to the daemon (agents run it)
 `
 
 func main() {
@@ -78,6 +80,9 @@ func run(args []string, stdout io.Writer) error {
 		return runTUI(rest)
 	case "project":
 		return runProject(rest, stdout)
+	case "hook":
+		runHook(rest, os.Stdin)
+		return nil
 	default:
 		top.Usage()
 		return fmt.Errorf("unknown command %q", cmd)
@@ -149,7 +154,14 @@ func runTUI(args []string) error {
 	if *inWindow {
 		home, _ := os.UserHomeDir() // without one, folders are shown in full
 		w := window.New(filepath.Dir(sock))
-		return w.EndList(tui.Run(sock, home, w))
+		// Read once, when the list starts: after an update replaced the
+		// binary, Linux names it with " (deleted)" (design.md of change 10,
+		// D7).
+		self, err := os.Executable()
+		if err != nil {
+			return w.EndList(err)
+		}
+		return w.EndList(tui.Run(sock, home, w, claudecode.Starter{}, self))
 	}
 	// The window's sockets go in the hub's folder, so without it the window
 	// does not start (requirement "Without a daemon the screen says how to
@@ -162,6 +174,17 @@ func runTUI(args []string) error {
 		return err
 	}
 	return window.Open(filepath.Dir(sock), []string{self, "tui", "-" + inWindowFlag})
+}
+
+// runHook forwards one hook of the agent named in args from stdin to the
+// daemon's hook socket. Whatever happens, it writes nothing and the command
+// exits 0, so that the agent never reads a decision from it (requirements
+// "The hook command forwards each hook" and "The hook command never decides",
+// ADR 0014, draft ADR 0035).
+func runHook(args []string, stdin io.Reader) {
+	if len(args) == 1 {
+		_ = daemon.SendHook(os.Getenv("XDG_RUNTIME_DIR"), args[0], stdin)
+	}
 }
 
 // runDaemon writes the session feed to stdout until SIGINT or SIGTERM

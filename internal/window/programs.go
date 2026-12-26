@@ -15,13 +15,14 @@ import (
 // that introduced a feature the window uses (draft ADR 0025, its table).
 // docs/tui.md quotes them.
 const (
-	MinTmux = "3.2"   // draws ## as one #; a window has a layout hook of its own
+	MinTmux = "3.2a"  // draws ## as one #; a window has a layout hook of its own; 3.2 draws the list wrongly
 	MinNvim = "0.7.0" // vim.keymap.set, Lua autocommands, --server with --remote-expr
 )
 
-// versionRE finds a version such as 3.2 in `tmux -V` (tmux 3.2a, tmux
-// next-3.7) or 0.11.6 in the first line of `nvim --version` (NVIM v0.11.6).
-var versionRE = regexp.MustCompile(`\d+(\.\d+)+`)
+// versionRE finds a version such as 3.2a in `tmux -V` (tmux 3.2a, tmux
+// next-3.7) or 0.11.6 in the first line of `nvim --version` (NVIM v0.11.6):
+// its numbers and, as tmux names a release of fixes, one letter.
+var versionRE = regexp.MustCompile(`(\d+(?:\.\d+)+)([a-z]?)`)
 
 // nvimClient is nvim with args until ctx ends, run by aphelion itself
 // rather than as the user's editor: its log goes to os.DevNull, because
@@ -80,16 +81,19 @@ func tooOld(cmd *exec.Cmd, need string) string {
 	return ""
 }
 
-// atLeast says whether the dotted version found is need or newer. A part
-// that one of them lacks counts as 0, so 3.2 is 3.2.0.
+// atLeast says whether the version found is need or newer, both as versionRE
+// finds them. A number that one of them lacks counts as 0, so 3.2 is 3.2.0;
+// with the same numbers the letter decides, and none comes before a, so 3.2
+// is older than 3.2a.
 func atLeast(found, need string) bool {
-	f, n := strings.Split(found, "."), strings.Split(need, ".")
+	fv, nv := versionRE.FindStringSubmatch(found), versionRE.FindStringSubmatch(need)
+	f, n := strings.Split(fv[1], "."), strings.Split(nv[1], ".")
 	for i := range max(len(f), len(n)) {
 		if a, b := part(f, i), part(n, i); a != b {
 			return a > b
 		}
 	}
-	return true
+	return fv[2] >= nv[2]
 }
 
 // part is the i-th number of a split version, or 0 when it has none.

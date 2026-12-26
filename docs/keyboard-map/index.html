@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>aphelion keyboard map</title>
 <meta name="robots" content="noindex">
-<meta name="claude:search" content="An interactive keyboard map for aphelion, a keyboard-driven terminal program. Press or tap keys on a drawn ANSI keyboard to see what each key and combination does in each pane, what other programs do with the same key, and which combinations are still free. A small drawn window reacts to the keys as a simulation. Also called a keybinding cheat sheet or shortcut map.">
 <style>
 :root{
   /* layout: the keyboard and the window it drives sit side by side; what one combination does, aphelion's own keys, the free keys and the sources follow in one column */
@@ -265,7 +264,7 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
       <button type="button" class="btn" id="go-normal" data-go="code" data-mode="normal">code · normal</button>
       <button type="button" class="btn" id="go-insert" data-go="code" data-mode="insert">code · insert</button>
       <button type="button" class="btn" id="go-terminal" data-go="code" data-mode="terminal">code · shell in Neovim</button>
-      <button type="button" class="btn" id="go-agent" data-go="agent">agent · not built yet</button>
+      <button type="button" class="btn" id="go-agent" data-go="agent">agent</button>
     </div>
     <ol class="log" id="log" aria-live="polite" aria-label="What the last keys did"></ol>
     <div class="seg">
@@ -345,7 +344,7 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   A stroke is [ctrl-][alt-][shift-]key. key is a name (enter, esc, tab, space, backspace, up, down, left, right, f1 to f12)
   or the character as typed: "G" and "?" imply shift on this layout. "*" stands for any key.
   contexts[]  the places the focus can be. receiver gets every key aphelion does not take. rule.mods: aphelion may only take keys with one of these.
-              status: only while the place is not built; `make keymap` then leaves it out of the keys that work today. line: its key line as planned.
+              status: only while the place is not built; `make keymap` then leaves it out of the keys that work today.
   layouts{}   rows of [id, width in key units, character, character with shift].
   notes[]     a sentence shown under the keyboard while these modifiers are held (and, with "in", in that context).
 -->
@@ -368,8 +367,7 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   {"id": "nvim-normal", "name": "Neovim, normal mode", "pane": "code", "receiver": "neovim"},
   {"id": "nvim-insert", "name": "Neovim, insert mode", "pane": "code", "receiver": "neovim"},
   {"id": "nvim-terminal", "name": "a shell in Neovim's terminal", "pane": "code", "receiver": "shell"},
-  {"id": "agent", "name": "an agent", "pane": "agent", "receiver": "agent", "status": "decided",
-   "line": "alt-g code · alt-n next waiting · alt-s full screen · alt-w list",
+  {"id": "agent", "name": "an agent", "pane": "agent", "receiver": "agent",
    "rule": {"mods": ["alt"], "text": "by the owner's rule, every key but aphelion's alt keys is the agent's", "src": ["i10", "c10"]}}
 ],
 
@@ -423,26 +421,24 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   "j": {"label": "next", "src": ["keys", "tui"], "seen": "000ceb01"},
   "k": {"label": "previous", "src": ["keys", "tui"], "seen": "54ac6f5e"},
   "enter": {"label": "open code", "why": "It opens in your own Neovim, and the focus moves there.", "src": ["keys", "spec"], "seen": "3ba7f07c"},
+  "a": {"label": "new agent", "why": "It asks for the folder first, filled in with the selected session's folder; enter starts the agent there.", "src": ["keys", "c10"], "seen": "2ead95e8"},
   "ctrl-h in Neovim": {"label": "left, list", "does": "move to the split on the left; from the leftmost split, to the list", "src": ["keys", "spec"], "seen": "980d7c2a"},
   "ctrl-l": {"label": "to code", "why": "It does nothing when no code is open.", "src": ["keys", "spec"], "seen": "5ff19bf8"},
   "ctrl-l in Neovim": {"label": "right split", "does": "move to the split on the right; nothing in the rightmost split", "src": ["keys", "spec"], "seen": "5ff19bf8"},
-  "alt-w": {"label": "to list", "why": "It also works from a Neovim that hangs. In the list it does nothing.", "src": ["keys", "spec", "i111"], "seen": "38251200"},
-  "alt-s": {"label": "full screen", "src": ["keys", "spec"], "seen": "ad05df83"},
+  "alt-w": {"label": "to list", "why": "It also works from a Neovim that hangs. In the list it does nothing. In an agent it takes Claude Code's alt-w, which dismisses or restores the word ultracode in a prompt; the owner accepts that loss (26 Dec 2026), because backspace right after the word dismisses it too.", "src": ["keys", "spec", "i111", "c10"], "seen": "703248b3"},
+  "alt-g": {"label": "code ⇄ agent", "why": "It also works from a Neovim that hangs. With no agent on screen, or no code above the agent, it does nothing.", "src": ["keys", "c10"], "seen": "0023fbb6"},
+  "alt-n": {"label": "next waiting", "why": "It goes through the sessions whose status begins with waiting, after the selected one, and selects the one it goes to. For a session started elsewhere it shows the code and says that the session is answered in its own terminal. Its words stand in place of the key line until the next key.", "src": ["keys", "c10"], "seen": "d55c7038"},
+  "alt-s": {"label": "full screen", "src": ["keys", "spec"], "seen": "dbee6498"},
   "?": {"label": "key help", "src": ["keys", "tui"], "seen": "132b83fd"},
-  "q": {"label": "quit", "why": "It asks first when code is open.", "src": ["keys", "tui"], "seen": "f0f62bf5"}
+  "q": {"label": "quit", "why": "It asks first when code is open or an agent runs.", "src": ["keys", "tui"], "seen": "f0f62bf5"}
 },
 
 "bindings": [
-  {"by": "aphelion", "keys": ["y"], "in": ["list"], "when": "while the quit question is shown", "does": "quit: every Neovim ends and the window closes; any other key keeps everything", "status": "today", "src": ["tui", "spec"]},
-  {"by": "aphelion", "keys": ["y"], "in": ["list"], "when": "after that, while a Neovim has not ended", "does": "end the Neovim named in the last line now, by its process", "status": "today", "src": ["tui", "spec"]},
+  {"by": "aphelion", "keys": ["y"], "in": ["list"], "when": "while the quit question is shown", "does": "quit: every Neovim and every agent ends and the window closes; any other key keeps everything", "status": "today", "src": ["tui", "spec", "c10"]},
+  {"by": "aphelion", "keys": ["y"], "in": ["list"], "when": "after that, while a Neovim or an agent has not ended", "does": "end the Neovim named in the last line and every agent not ended yet now, by their processes", "status": "today", "src": ["tui", "spec", "c10"]},
 
-  {"by": "aphelion", "keys": ["alt-w"], "in": ["agent"], "does": "go to the list", "why": "Decided by the owner on 26 Dec 2026. Claude Code uses alt-w to dismiss or restore the word ultracode in a prompt; the owner accepts that loss, because backspace right after the word dismisses it too.", "label": "to list", "status": "decided", "src": ["i111", "c10"]},
-  {"by": "aphelion", "keys": ["a"], "in": ["list"], "does": "ask for the folder of a new agent, filled in with the selected session's folder", "label": "new agent", "status": "decided", "src": ["i10", "c10"]},
-  {"by": "aphelion", "keys": ["enter"], "in": ["list"], "when": "while the folder question is shown", "does": "start the agent in that folder, below a new Neovim, and move the focus to the agent", "status": "decided", "src": ["c10"]},
-  {"by": "aphelion", "each": ["esc", "ctrl-c"], "in": ["list"], "when": "while the folder question is shown", "does": "close the question and start nothing", "status": "decided", "src": ["c10"]},
-  {"by": "aphelion", "keys": ["alt-n"], "in": ["list", "nvim-normal", "nvim-insert", "nvim-terminal", "agent"], "does": "go to the agent of the next session that waits for you; when none waits, say so", "label": "next waiting", "status": "decided", "src": ["adr22", "c10"]},
-  {"by": "aphelion", "keys": ["alt-g"], "in": ["list", "nvim-normal", "nvim-insert", "nvim-terminal", "agent"], "does": "switch between the code and the agent below it; from the list, go to the agent", "label": "code ⇄ agent", "status": "decided", "src": ["i10", "c10"]},
-  {"by": "aphelion", "keys": ["alt-s"], "in": ["agent"], "does": "show the pane with the focus over the whole window, and back", "label": "full screen", "status": "decided", "src": ["c10"]},
+  {"by": "aphelion", "keys": ["enter"], "in": ["list"], "when": "while the folder question is shown", "does": "start the agent in that folder, below a new Neovim, and move the focus to the agent; when the agent of the session that a was pressed on has ended and the folder is its folder, start the new agent in its place, below the same Neovim", "status": "today", "src": ["c10"]},
+  {"by": "aphelion", "each": ["esc", "ctrl-c"], "in": ["list"], "when": "while the folder question is shown", "does": "close the question and start nothing", "status": "today", "src": ["c10"]},
   {"by": "aphelion", "keys": ["alt-x"], "in": ["nvim-normal", "nvim-insert", "nvim-terminal", "agent"], "does": "hide the pane with the focus, an editor or the agent; it keeps running", "label": "hide pane", "status": "decided", "src": ["adr22", "i81"]},
   {"by": "aphelion", "keys": ["alt-z"], "in": ["list", "nvim-normal", "nvim-insert", "nvim-terminal", "agent"], "does": "bring back what was hidden last", "why": "The sources do not say in which panes it works; it is shown for all.", "label": "bring back", "status": "decided", "src": ["adr22", "i81"]},
   {"by": "aphelion", "keys": ["ctrl-v"], "in": ["list"], "does": "open the session beside the current one", "label": "open beside", "status": "decided", "src": ["adr22", "i81"]},
@@ -732,9 +728,9 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
 
 "noDefaultAbout": "Keys that aphelion takes from a program which has no default for them: program (by), key, the words no default, and a source. The test of issue 115 wants a row of the program or an entry here for every key aphelion takes from it.",
 "noDefault": [
-  {"by": "opencode", "each": ["ctrl-h", "ctrl-l", "alt-w", "alt-s"], "text": "no default", "src": ["oc"]},
-  {"by": "claude-code", "keys": ["alt-s"], "text": "no default", "src": ["cc"]},
-  {"by": "neovim", "each": ["alt-w", "alt-s"], "text": "no default", "src": ["nvi", "nvd"]},
+  {"by": "opencode", "each": ["ctrl-h", "ctrl-l", "alt-w", "alt-g", "alt-n", "alt-s"], "text": "no default", "src": ["oc"]},
+  {"by": "claude-code", "each": ["alt-g", "alt-n", "alt-s"], "text": "no default", "src": ["cc"]},
+  {"by": "neovim", "each": ["alt-w", "alt-g", "alt-n", "alt-s"], "text": "no default", "src": ["nvi", "nvd"]},
   {"by": "bash", "each": ["alt-w", "alt-s"], "text": "no default", "src": ["bash"]}
 ],
 
@@ -757,7 +753,7 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   "Keys that are not on this drawing: home, end, delete, page up and page down.",
   "Which combinations a browser keeps from this page.",
   "Keyboard layouts other than US ANSI.",
-  "The agent's pane follows the design of issue 10, which is not built. What the drawn window does there comes from that text and was not tried."
+  "The agent's pane with a real Claude Code or opencode: the window's tests use a stand-in for the agent, and the agent's screen in the drawn window is only an example."
 ]
 }
 </script>
@@ -767,15 +763,18 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   {"key":"j","each":["j","down"],"in":["list"],"does":"next session","how":"the list reads j, down"},
   {"key":"k","each":["k","up"],"in":["list"],"does":"previous session","how":"the list reads k, up"},
   {"key":"enter","each":["enter"],"in":["list"],"does":"open the session's code","how":"the list reads enter"},
+  {"key":"a","each":["a"],"in":["list"],"does":"start an agent in a folder","how":"the list reads a"},
   {"key":"ctrl-h in Neovim","each":["ctrl-h"],"in":["nvim-normal"],"how":"Neovim <C-h>: wincmd h; from the last split, tmux: select-pane -t aphelion:0.0"},
   {"key":"ctrl-l","each":["ctrl-l"],"in":["list"],"does":"move to the code","how":"the list reads ctrl+l"},
   {"key":"ctrl-l in Neovim","each":["ctrl-l"],"in":["nvim-normal"],"how":"Neovim <C-l>: wincmd l"},
-  {"key":"alt-w","each":["alt-w"],"in":["list","nvim-normal","nvim-insert","nvim-terminal"],"does":"move to the list from the code, whatever runs there","how":"tmux M-w: select-pane -t aphelion:0.0"},
-  {"key":"alt-s","each":["alt-s"],"in":["list","nvim-normal","nvim-insert","nvim-terminal"],"does":"show the pane with the focus over the whole window, and back","how":"tmux M-s: resize-pane -Z"},
+  {"key":"alt-w","each":["alt-w"],"in":["list","nvim-normal","nvim-insert","nvim-terminal","agent"],"does":"move to the list from the code or an agent, whatever runs there","how":"tmux M-w: select-pane -t aphelion:0.0"},
+  {"key":"alt-g","each":["alt-g"],"in":["list","nvim-normal","nvim-insert","nvim-terminal","agent"],"does":"switch between code and agent; from the list, go to the agent","how":"tmux M-g: if-shell -F #{==:#{window_panes},3} if-shell -F '#{==:#{pane_index},2}' 'select-pane -t aphelion:0.1' 'select-pane -t aphelion:0.2' if-shell -F '#{==:#{pane_index},0}' \"if-shell -F -t aphelion:0.1 '#{?@aphelion_agent,1,0}' 'select-pane -t aphelion:0.1'\""},
+  {"key":"alt-n","each":["alt-n"],"in":["list","nvim-normal","nvim-insert","nvim-terminal","agent"],"does":"go to the agent of the next session that waits; if none, say so","how":"the list reads alt+n; tmux M-n: send-keys -t aphelion:0.0 M-n"},
+  {"key":"alt-s","each":["alt-s"],"in":["list","nvim-normal","nvim-insert","nvim-terminal","agent"],"does":"show the pane with the focus over the whole window, and back","how":"tmux M-s: resize-pane -Z"},
   {"key":"?","each":["?"],"in":["list"],"does":"show or hide this help","how":"the list reads ?"},
   {"key":"q","each":["q","ctrl-c"],"in":["list"],"does":"quit","how":"the list reads q, ctrl+c"}
 ],
-"lines": {"code":"ctrl-h ctrl-l splits and list (normal mode) · alt-w list · alt-s full screen","list":"enter open · ctrl-l code · alt-s full screen · ? keys · q quit"}}
+"lines": {"agent":"alt: w list g code n next s full","code":"ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full","list":"enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"}}
 </script>
 
 <script>
@@ -1076,7 +1075,7 @@ const SESS = [
   {name: 'Nightly dependency audit', st: 'idle 60s+', quiet: true},
   {name: 'old-port-test', st: 'exited', quiet: true}];
 const CODE = ['package hub', '', 'import (', '    "context"', '    "net/http"', ')', '', '// Serve answers the hub\'s clients.', 'func Serve(ctx context.Context) error {', '    srv := &http.Server{Handler: mux()}', '    return srv.ListenAndServe()', '}'];
-const LINE = {...WINDOW.lines, agent: CTX.get('agent').line};   // the agent's is planned, not the program's
+const LINE = WINDOW.lines;
 const esc = s => s.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
 const agentOn = () => sim.shown >= 0 && sim.own.includes(sim.shown);
 const go = pane => { sim.focus = pane; sim.full = false; };
@@ -1093,16 +1092,16 @@ function simPress(st) {
   if (key === 'alt-w') { if (sim.focus === 'list') return nothing('alt-w does nothing in the list'); go('list'); return ap('to the list'); }
   if (key === 'alt-g') {
     if (!agentOn()) return nothing('no agent is on screen, so alt-g does nothing');
-    const to = sim.focus === 'agent' ? 'code' : 'agent'; go(to); return ap(to === 'agent' ? 'to the agent' : 'to the code above the agent', 'decided');
+    const to = sim.focus === 'agent' ? 'code' : 'agent'; go(to); return ap(to === 'agent' ? 'to the agent' : 'to the code above the agent', 'today');
   }
   if (key === 'alt-n') {
     let i = -1;
     for (let d = 1; d <= SESS.length && i < 0; d++) { const j = (sim.sel + d) % SESS.length; if (SESS[j].wait) i = j; }
-    if (i < 0) { sim.msg = 'No session waits.'; return ap('says that no session waits', 'decided'); }
+    if (i < 0) { sim.msg = 'No session waits.'; return ap('says that no session waits', 'today'); }
     sim.sel = sim.shown = i; sim.help = false;
-    if (sim.own.includes(i)) { go('agent'); return ap('to the agent of ' + SESS[i].name + ', which waits', 'decided'); }
+    if (sim.own.includes(i)) { go('agent'); return ap('to the agent of ' + SESS[i].name + ', which waits', 'today'); }
     go('code'); sim.mode = 'normal'; sim.msg = SESS[i].name + ' is answered in its own terminal.';
-    return ap('shows the code of ' + SESS[i].name + ', which was started elsewhere, and says where it is answered', 'decided');
+    return ap('shows the code of ' + SESS[i].name + ', which was started elsewhere, and says where it is answered', 'today');
   }
   if (sim.focus === 'code') {
     if (key === 'ctrl-h in Neovim') { go('list'); return ap('from the leftmost split to the list'); }
@@ -1118,9 +1117,9 @@ function simPress(st) {
     if (id !== 'ctrl+l') return ap('the quit question closes and everything is kept', 'today');
   }
   if (sim.ask === 'folder') {
-    if (id === 'enter') { sim.ask = null; sim.shown = sim.sel; if (!sim.own.includes(sim.sel)) sim.own.push(sim.sel); go('agent'); return ap('an agent starts in that folder, below a new Neovim', 'decided'); }
-    if (id === 'esc' || id === 'ctrl+c') { sim.ask = null; return ap('the folder question closes and nothing starts', 'decided'); }
-    if (id !== 'ctrl+l' && !st.mods.includes('ctrl') && !st.mods.includes('alt')) return ap('typed into the folder line, which this drawing does not edit', 'decided');
+    if (id === 'enter') { sim.ask = null; sim.shown = sim.sel; if (!sim.own.includes(sim.sel)) sim.own.push(sim.sel); go('agent'); return ap('an agent starts in that folder, below a new Neovim', 'today'); }
+    if (id === 'esc' || id === 'ctrl+c') { sim.ask = null; return ap('the folder question closes and nothing starts', 'today'); }
+    if (id !== 'ctrl+l' && !st.mods.includes('ctrl') && !st.mods.includes('alt')) return ap('typed into the folder line, which this drawing does not edit', 'today');
   }
   if (sim.help && !['?', 'q', 'ctrl-l'].includes(key)) return nothing('while the help is shown only ?, q, ctrl-c, ctrl-l and alt-s do something');
   switch (key) {
@@ -1130,7 +1129,7 @@ function simPress(st) {
     case 'ctrl-l': if (sim.shown < 0) return nothing('no code is open, so ctrl-l does nothing'); go('code'); return ap('to the code');
     case '?': sim.help = !sim.help; return ap(sim.help ? 'the key help is shown' : 'the key help is hidden');
     case 'q': if (sim.shown < 0) { sim.quit = true; return ap('no code is open, so the window closes at once'); } sim.ask = 'quit'; return ap('asks first, because code is open');
-    case 'a': sim.ask = 'folder'; return ap('asks for the folder of a new agent', 'decided');
+    case 'a': sim.ask = 'folder'; return ap('asks for the folder of a new agent', 'today');
   }
   return other();
 }
@@ -1159,7 +1158,7 @@ function renderWin() {
   $('#p-code').innerHTML = `<span class="ptitle">${mark('code')}${esc(sess.name)}</span>` + (s.mode === 'terminal'
     ? '<span class="ag">$ ▏</span><span class="mode">-- TERMINAL --</span>'
     : '<span class="code">' + CODE.slice(0, s.full || !agentOn() ? 12 : 6).map((l, i) => `<span><i>${i + 1}</i>${esc(l)}</span>`).join('') + '</span>' + (s.mode === 'insert' ? '<span class="mode">-- INSERT --</span>' : ''));
-  $('#p-agent').innerHTML = `<span class="ptitle">${mark('agent')}${esc(sess.name)} · agent<em>not built</em></span><span class="ag">Keep the 10 MB limit for hook bodies?\n\n❯ 1. Yes\n  2. No, lower it\n  3. Type something</span>`;
+  $('#p-agent').innerHTML = `<span class="ptitle">${mark('agent')}${esc(sess.name)} · agent</span><span class="ag">Keep the 10 MB limit for hook bodies?\n\n❯ 1. Yes\n  2. No, lower it\n  3. Type something</span>`;
   const kl = $('#keyline'), unbuilt = CTX.get(ctxId()).status; kl.textContent = s.quit ? '' : s.msg || LINE[s.focus]; kl.className = 'keyline' + (s.msg ? ' msg' : '');
   if (unbuilt && !s.quit && !s.msg) kl.prepend(chip(unbuilt), ' ');
   $('#log').replaceChildren(...log.slice(0, 4).map(e => h('li', null, h('span', {class: 'kbd', text: e.key}), ' ', h('strong', {text: e.who}), ': ' + e.text + ' ', e.status && e.status !== 'today' ? chip(e.status) : null)));
@@ -1253,22 +1252,10 @@ $('#tour-play').addEventListener('click', () => {
 });
 if (calm) $('#tour-play').hidden = true;   // no automatic playing; the keys are stepped through by hand
 
-/* start; a new version of the page keeps where you were */
-function start(saved) {
-  simReset();
-  try {
-    if (saved && saved.sim) Object.assign(sim, saved.sim);
-    if (saved && saved.view) view = saved.view;
-    (saved && saved.latched || []).forEach(m => latched.add(m));
-    (saved && saved.excluded || []).forEach(p => { excluded.add(p); const c = document.getElementById('inc-' + p); if (c) c.checked = false; });
-    if (saved && saved.selected) selected = mk(saved.selected.mods, saved.selected.key);
-  } catch (err) { simReset(); }
-  render();
-}
+/* start */
 renderStatic();
-const hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(() => ({sim: {...sim}, view, latched: [...latched], excluded: [...excluded], selected}));
-if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+simReset();
+render();
 })();
 </script>
 </body>

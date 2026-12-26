@@ -450,10 +450,12 @@ func codeAfter(t *testing.T, e *windowEnv, priv tmuxServer, enter func()) string
 	return sock
 }
 
-// nvimExpr evaluates the Vim expression expr in the Neovim on sock.
+// nvimExpr evaluates the Vim expression expr in the Neovim on sock. The nvim
+// that asks logs nowhere: where it cannot make its log folder, it leaves a
+// file .nvimlog in the folder of the test (`:help $NVIM_LOG_FILE`).
 func nvimExpr(e *windowEnv, sock, expr string) (string, error) {
 	cmd := exec.Command("nvim", "--server", sock, "--remote-expr", expr)
-	cmd.Env = e.environ()
+	cmd.Env = append(e.environ(), "NVIM_LOG_FILE="+os.DevNull)
 	out, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }
