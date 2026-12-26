@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
+	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
 
 // List is the answer to GET /sessions and each line of GET /sessions/watch:
@@ -22,17 +23,20 @@ type List struct {
 // the ones in between (requirement "A slow client gets the newest list",
 // ADR 0017). Create it with New; it is safe for concurrent use.
 type Hub struct {
+	tickets *tickets.Service
+
 	mu      sync.Mutex
 	line    []byte        // the newest list as one JSON line; nil before the first Publish
 	changed chan struct{} // closed, and replaced, by each Publish
 }
 
-// New returns a hub that has no list yet; requests wait for the first
-// Publish.
-func New() *Hub { return &Hub{changed: make(chan struct{})} }
+// New returns a hub that has no list yet and serves the tickets of tk;
+// requests wait for the first Publish.
+func New(tk *tickets.Service) *Hub { return &Hub{tickets: tk, changed: make(chan struct{})} }
 
-// Publish replaces the list with evs and wakes every waiting request. It
-// never waits for a client.
+// Publish replaces the list with evs, passes it on to the tickets and wakes
+// every waiting request. It never waits for a client, and sends nothing to
+// GitHub by itself.
 func (h *Hub) Publish(evs []feed.Event) error {
 	if evs == nil {
 		evs = []feed.Event{} // an empty list, not null
@@ -42,9 +46,14 @@ func (h *Hub) Publish(evs []feed.Event) error {
 		return err
 	}
 	line = append(line, '\n')
+	ss := make([]tickets.Session, 0, len(evs))
+	for _, ev := range evs {
+		ss = append(ss, tickets.Session{SessionID: ev.SessionID, Agent: ev.Agent, Machine: ev.Machine, CWD: ev.CWD, Branch: ev.Branch})
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.line = line
+	h.tickets.SetSessions(ss)
 	close(h.changed)
 	h.changed = make(chan struct{})
 	return nil
@@ -70,13 +79,62 @@ func (h *Hub) next(ctx context.Context, changed <-chan struct{}) (line []byte, n
 	}
 }
 
-// Handler serves GET /sessions and GET /sessions/watch. It does not know
-// what it listens on.
+// Handler serves GET /sessions, GET /sessions/watch, GET /tickets and GET
+// /tickets/watch. It does not know what it listens on.
 func (h *Hub) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /sessions", h.fetch)
 	mux.HandleFunc("GET /sessions/watch", h.watch)
+	mux.HandleFunc("GET /tickets", h.fetchTickets)
+	mux.HandleFunc("GET /tickets/watch", h.watchTickets)
 	return mux
+}
+
+// ticketLine is a tickets answer as one JSON line.
+func ticketLine(a tickets.Answer) ([]byte, error) {
+	line, err := json.Marshal(a)
+	return append(line, '\n'), err
+}
+
+// fetchTickets answers once the check that the request starts or joins has
+// ended, or at once when there is nothing to check (requirement "Clients can
+// fetch the tickets"). It ends without an answer when the client leaves.
+func (h *Hub) fetchTickets(w http.ResponseWriter, r *http.Request) {
+	a, err := h.tickets.Fetch(r.Context())
+	if err != nil {
+		return
+	}
+	line, err := ticketLine(a)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(line)
+}
+
+// watchTickets sends the tickets as a fetch would, and the whole answer again
+// after every change, one per line (requirement "Clients can follow the
+// tickets"). While a write to a slow client is blocked, newer answers replace
+// each other in the tickets service; the next write sends the newest.
+func (h *Hub) watchTickets(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	rc := http.NewResponseController(w)
+	if err := rc.Flush(); err != nil {
+		return
+	}
+	for a := range h.tickets.Follow(r.Context()) {
+		line, err := ticketLine(a)
+		if err != nil {
+			return
+		}
+		if _, err := w.Write(line); err != nil {
+			return
+		}
+		if err := rc.Flush(); err != nil {
+			return
+		}
+	}
 }
 
 // fetch answers with the newest list. Before the first Publish it waits, so

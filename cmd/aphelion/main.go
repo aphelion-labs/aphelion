@@ -21,6 +21,7 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/adapter/claudecode"
 	"github.com/aphelion-labs/aphelion/internal/daemon"
 	"github.com/aphelion-labs/aphelion/internal/session"
+	"github.com/aphelion-labs/aphelion/internal/tickets"
 	"github.com/aphelion-labs/aphelion/internal/tui"
 )
 
@@ -83,7 +84,8 @@ type daemonEnv struct {
 	machine   string
 	now       func() time.Time
 	hookAddr  string
-	hubSocket string // "" turns the hub off
+	hubSocket string          // "" turns the hub off
+	tickets   tickets.Options // zero means GitHub, gh's token, git and the system clock
 	coalesce  time.Duration
 	rescan    time.Duration
 }
@@ -147,7 +149,7 @@ func runDaemon(ctx context.Context, args []string, stdout io.Writer, env daemonE
 	src := claudecode.NewSource(os.DirFS(env.claudeDir), env.claudeDir, env.proc, env.hookDir)
 	return daemon.Run(ctx, daemon.Config{
 		Sources: []session.Source{src}, Out: stdout, Machine: env.machine, Now: env.now,
-		Logf: log.Printf, HookAddr: env.hookAddr, HubSocket: env.hubSocket,
+		Logf: log.Printf, HookAddr: env.hookAddr, HubSocket: env.hubSocket, Tickets: env.tickets,
 		Coalesce: env.coalesce, Rescan: env.rescan,
 	})
 }

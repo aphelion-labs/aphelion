@@ -74,7 +74,7 @@ The daemon also serves the current state of its sessions to other programs on th
 
 Without `XDG_RUNTIME_DIR`, for example under `cron`, the hub is off: the daemon logs `hub is off: XDG_RUNTIME_DIR is not set`, opens no socket anywhere else and writes the feed to stdout as usual. A systemd login sets the variable.
 
-The hub speaks plain HTTP and has two calls:
+The hub speaks plain HTTP. It has two calls for sessions, and two for [tickets](#tickets):
 
 - `GET /sessions` answers with `{"sessions": [...]}`: every session the daemon lists now, each as the last feed event written for it, unchanged. An empty list means there are no sessions; a request made before the daemon's first snapshot waits for it.
 - `GET /sessions/watch` stays open and sends the same object at once and again after every change, one per line. A client that reads slowly gets the newest list next and skips the ones in between.
@@ -92,9 +92,84 @@ The daemon updates the hub before it writes to stdout, but if nothing reads stdo
 ./bin/aphelion daemon >/dev/null &
 ```
 
+### Tickets
+
+For sessions in a repository on GitHub, the hub also serves that repository's open issues and pull requests, the check runs of each pull request, and which session works each one (draft ADR 0031, draft ADR 0032). aphelion never writes to GitHub: its GitHub client refuses every request that is not a `GET` before anything is sent. What it reads stays in memory; nothing is written to disk, so after a restart the first check reads everything again.
+
+The hub asks GitHub only while a client asks:
+
+- `GET /tickets` checks with GitHub, then answers. Clients that ask during a check share it.
+- `GET /tickets/watch` stays open. It checks at once and sends the answer, then checks again 60 seconds after each check has ended, for as long as at least one client follows. It sends the whole answer again after every change, a new `checked_at` included. When a session starts, leaves or changes branch it sends the new answer, if it changed, without asking GitHub, unless the session is in a repository the answer does not hold yet; then it checks at once. A client that reads slowly gets the newest answer next.
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" http://hub/tickets
+curl -N --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" http://hub/tickets/watch
+```
+
+When no client asks for tickets, the daemon looks for no repository and no credential, sends nothing to GitHub and logs nothing about it.
+
+Tickets need three things. Without any one of them there are no tickets, no error, and everything else works as before:
+
+- `git` on the path. For each session folder the hub runs `git -C <folder> remote get-url origin`, which only reads the configuration.
+- An `origin` on `github.com`. A folder without git, without `origin`, or with an `origin` on another host has no tickets and reports no problem. Two clones of one repository count once.
+- A `gh` login: the token `gh` uses for `github.com`, from `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth login`. It is looked up at every check, so signing in works without a restart, and it is sent to no host but `github.com` and its subdomains.
+
+The answer is one JSON object. Times are UTC RFC 3339, lists are never `null`, `repos` is sorted by `repo` and `tickets` by `repo` and `number`:
+
+```json
+{
+  "repos": [
+    {"repo": "github.com/octo-org/octo-repo", "checked_at": "2026-12-25T20:00:00Z", "problem": null}
+  ],
+  "tickets": [
+    {"repo": "github.com/octo-org/octo-repo", "kind": "issue", "number": 12, "title": "Login times out",
+     "state": "open", "labels": ["bug"], "url": "https://github.com/octo-org/octo-repo/issues/12",
+     "updated_at": "2026-12-25T18:00:00Z", "sessions": []},
+    {"repo": "github.com/octo-org/octo-repo", "kind": "pull", "number": 19, "title": "Raise the login timeout",
+     "state": "open", "labels": [], "url": "https://github.com/octo-org/octo-repo/pull/19",
+     "updated_at": "2026-12-25T19:00:00Z", "draft": false, "head_branch": "login-timeout", "issues": [12],
+     "check_runs": [{"name": "build", "status": "completed", "conclusion": "failure"}],
+     "sessions": [{"session_id": "…", "agent": "claude-code", "machine": "…", "cwd": "…", "branch": "login-timeout"}]}
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `repos` | each GitHub repository the sessions run in |
+| `repo` | the repository with its host, such as `github.com/octo-org/octo-repo` |
+| `checked_at` | when the repository's last complete check began; `null` before the first |
+| `problem` | `null`, or why the last check failed or could not run: `reason`, `text`, and `retry_at` (a time for `rate_limited`, else `null`) |
+| `tickets` | every open issue and pull request of those repositories; closed ones are left out |
+| `kind` | `issue` or `pull` |
+| `number`, `title`, `state`, `labels`, `url`, `updated_at` | as GitHub reports them |
+| `draft`, `head_branch` | pull requests only |
+| `issues` | pull requests only: the numbers of the open issues it links |
+| `check_runs` | pull requests only: the check runs of its head commit, each with `name`, `status` and `conclusion` (`null` while it runs), none treated differently |
+| `sessions` | the sessions that work it, each with `session_id`, `agent`, `machine`, `cwd` and `branch` as `/sessions` serves them |
+
+A session works a pull request when it is in the pull request's repository on its head branch, whatever the branch is called; a fork's branch of the same name does not count. A pull request links an issue when its head branch starts with the issue's number followed by `-` or nothing, as in `12-show-blocked-reason`, the name GitHub gives a branch it creates from an issue, or when its text names the issue with one of GitHub's closing keywords, such as `fixes #12`, and it targets the default branch. Only an open issue of the same repository is linked. A session works an issue when its branch names the issue that way or when it works a pull request that links it. No other part of a branch name, and no folder name, counts.
+
+When a check fails, the answer still comes at once, with the entries and `checked_at` of the last complete check and a `problem` on each repository concerned:
+
+| `reason` | When | What the hub does |
+|---|---|---|
+| `unreachable` | GitHub gave no answer, or began none within 10 seconds | ends the check; every repository not yet read gets the problem |
+| `rate_limited` | GitHub refused for a rate limit | sends nothing to GitHub until `retry_at` and answers at once meanwhile; a follower's check runs at `retry_at` |
+| `error` | GitHub answered with another status, named in `text`, such as `GitHub answered 404 Not Found` | goes on with the next repository |
+| `no_credential` | `gh` has no token for `github.com` | sends nothing |
+
+For example, without a `gh` login:
+
+```json
+{"repos":[{"repo":"github.com/octo-org/octo-repo","checked_at":null,"problem":{"reason":"no_credential","text":"gh has no token for github.com","retry_at":null}}],"tickets":[]}
+```
+
+A check is never retried; the next fetch, or a follower's next check, is the retry. For each repository it reads, one request at a time and every page, `GET /repos/{owner}/{repo}/issues?state=open&per_page=100`, `GET /repos/{owner}/{repo}/pulls?state=open&per_page=100` and, for each open pull request, `GET /repos/{owner}/{repo}/commits/{head_sha}/check-runs?per_page=100`. A repeated request sends the ETag of GitHub's last answer to it, so a page that has not changed costs a `304`, which GitHub does not count against its rate limit.
+
 ## Fixed values
 
-These are the owner's answers to the open decisions of issues #1 and #2; the daemon has no flags to change them.
+These are the owner's answers to the open decisions of issues #1, #2 and #8, and GitHub's own limits; the daemon has no flags to change them.
 
 | Value | Setting |
 |---|---|
@@ -108,3 +183,8 @@ These are the owner's answers to the open decisions of issues #1 and #2; the dae
 | Last-message excerpt, ticket number | not in the feed |
 | `agent_needs_input` Notification | changes no status; its time is kept under `raw` |
 | Liveness | Linux only |
+| Tickets | open issues and pull requests of the sessions' `origin` repositories, read with `gh`'s token while a client asks, kept in memory only (issue #8) |
+| Time between two checks while a client follows | 60 s after the last check ended (issue #8) |
+| Request without the beginning of an answer | unreachable after 10 s, after which GitHub itself ends a request |
+| Pause after a rate limit whose answer names no time | 1 min, the least GitHub allows |
+| Entries per page | 100, GitHub's maximum |
