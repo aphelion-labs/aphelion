@@ -363,7 +363,7 @@ When the next waiting session has no agent of the window, `alt-n` SHALL show its
 
 ### Requirement: In an agent every other key is the agent's
 
-With the focus in an agent, every key SHALL go to the agent except aphelion's `alt` keys: `alt-g`, `alt-n`, `alt-s` and the key of issue #111. In Neovim and in an agent aphelion SHALL NOT take `ctrl-j` or `ctrl-k` (owner decision, issue #10, 2026-12-26, OD 6; draft ADR 0037, which changes these two keys of ADR 0022).
+With the focus in an agent, every key SHALL go to the agent except aphelion's `alt` keys: `alt-g`, `alt-n`, `alt-s` and `alt-w`. In Neovim and in an agent aphelion SHALL NOT take `ctrl-j` or `ctrl-k` (owner decision, issue #10, 2026-12-26, OD 6; ADR 0044, which changes these two keys of ADR 0022).
 
 #### Scenario: The ctrl keys
 
@@ -405,7 +405,7 @@ When the agent of the session on which the user pressed `a` has ended and the us
 
 ### Requirement: Quitting lets each agent end by itself
 
-After `y` on the quit question, each agent of the window SHALL be asked to end with the signal SIGTERM, and nothing SHALL be typed into it (ADR 0022). While an agent has not ended, the list SHALL name its session as not ended yet, with those of the requirement "Quitting lets each Neovim end by itself", and with no fixed wait (ADR 0001). A second `y` SHALL then end it by its process and close the window, and any other key SHALL change nothing.
+After `y` on the quit question, every agent of the window SHALL be asked at once to end with the signal SIGTERM, together with the first Neovim and without waiting for the others; nothing SHALL be typed into it (ADR 0022). While an agent has not ended, the list SHALL name its session as not ended yet, with the Neovims not ended yet, and with no fixed wait (ADR 0001). `y` SHALL then end by its process each agent not ended yet, and any other key SHALL change nothing.
 
 #### Scenario: An agent that ends
 
@@ -418,11 +418,17 @@ After `y` on the quit question, each agent of the window SHALL be asked to end w
 - **THEN** the list names A as not ended yet and the window stays
 - **AND** when the user presses `y` again, that agent's process no longer runs and the window is closed
 
+#### Scenario: An agent and a hanging Neovim
+
+- **WHEN** session A's Neovim runs a loop that reads no key, session B's stand-in agent ignores SIGTERM and SIGHUP, and the user presses `q` and then `y`
+- **THEN** B's agent got SIGTERM while A's Neovim was being ended, and the list names A and B as not ended yet
+- **AND** when the user presses `y` again, neither process runs and the window is closed
+
 ## MODIFIED Requirements
 
 ### Requirement: Keys
 
-`j` and the down arrow SHALL select the next session, `k` and the up arrow the previous one, `enter` SHALL open the selected session's code, `ctrl-l` SHALL move to the code, `alt-s` SHALL show the list over the whole window and back, `?` SHALL show and hide the key help, and `q` and `ctrl+c` SHALL quit; the requirements below say how, and what `a`, `alt-g` and `alt-n` do. Owner decision, issue #9, 2026-12-25: the list answers to no other key; issues #79 and #10 add theirs (ADR 0022).
+`j` and the down arrow SHALL select the next session, `k` and the up arrow the previous one, `enter` SHALL open the selected session's code, `ctrl-l` SHALL move to the code, `alt-s` SHALL show the list over the whole window and back, `?` SHALL show and hide the key help, and `q` and `ctrl+c` SHALL quit; the requirements below say how, and what `a`, `alt-g` and `alt-n` do. Owner decision, issue #9, 2026-12-25: the list answers to no other key; issue #79 adds `enter`, `ctrl-l` and `alt-s` (ADR 0022), issue #111 `alt-w`, and issue #10 `a`, `alt-g` and `alt-n`.
 
 #### Scenario: Other keys do nothing
 
@@ -441,12 +447,12 @@ After `y` on the quit question, each agent of the window SHALL be asked to end w
 
 ### Requirement: The key help lists every active key
 
-The key help SHALL list every key the TUI answers to on the screen it was opened from, each with what it does, and no key it does not answer to.
+The key help SHALL list every key the TUI answers to on the screen it was opened from, each with what it does, and no key it does not answer to. In the window it SHALL also list `alt-w`, which does nothing in the list but moves to it from the code and from an agent.
 
 #### Scenario: Help is complete
 
-- **WHEN** the user presses `?` on the session list
-- **THEN** the help lists `j`, `k`, the arrows, `enter`, `a`, `ctrl-l`, `alt-g`, `alt-n`, `alt-s`, `?`, `q`, `ctrl+c` and the key of issue #111, and no other key
+- **WHEN** the user presses `?` on the session list in the window
+- **THEN** the help lists `j`, `k`, the arrows, `enter`, `a`, `ctrl-l`, `alt-w`, `alt-g`, `alt-n`, `alt-s`, `?`, `q` and `ctrl+c`, and no other key
 
 #### Scenario: Help with an empty list
 
@@ -546,22 +552,22 @@ In the list, `ctrl-l` SHALL move the focus to the code when code is beside the l
 
 ### Requirement: The key line names the keys of the pane with the focus
 
-With the focus in the list, the key line SHALL name `enter`, `a`, `ctrl-l`, `alt-g`, `alt-n`, `alt-s`, `?` and `q`. With the focus in the code, it SHALL name `ctrl-h`, `ctrl-l`, `alt-g`, `alt-n` and `alt-s`, and say that `ctrl-h` and `ctrl-l` work in normal mode. With the focus in an agent, it SHALL name `alt-g`, `alt-n`, `alt-s` and the key of issue #111.
+With the focus in the list, the key line SHALL name `enter`, `a`, `ctrl-l`, `alt-g`, `alt-n`, `alt-s`, `?` and `q`. With the focus in the code, it SHALL name `ctrl-h`, `ctrl-l`, `alt-w`, `alt-g`, `alt-n` and `alt-s`, and say that `ctrl-h` and `ctrl-l` work in normal mode. With the focus in an agent, it SHALL name `alt-w`, `alt-g`, `alt-n` and `alt-s`.
 
 #### Scenario: Focus in the list
 
 - **WHEN** the list has the focus
-- **THEN** the last line of the window names `enter`, `a`, `ctrl-l`, `alt-g`, `alt-n`, `alt-s`, `?` and `q`
+- **THEN** the last line of the window names `enter`, `a`, `ctrl-l`, `alt-g`, `alt-n`, `alt-s`, `?` and `q`, and not `alt-w`
 
 #### Scenario: Focus in the code
 
 - **WHEN** the code has the focus
-- **THEN** the last line names `ctrl-h`, `ctrl-l`, `alt-g`, `alt-n` and `alt-s`, says normal mode, and does not name `enter`
+- **THEN** the last line names `ctrl-h`, `ctrl-l`, `alt-w`, `alt-g`, `alt-n` and `alt-s`, says normal mode, and does not name `enter`
 
 #### Scenario: Focus in an agent
 
 - **WHEN** an agent has the focus
-- **THEN** the last line names `alt-g`, `alt-n`, `alt-s` and the key of issue #111, and names no `ctrl` key and no `enter`
+- **THEN** the last line names `alt-w`, `alt-g`, `alt-n` and `alt-s`, and names no `ctrl` key and no `enter`
 
 ### Requirement: Closing the terminal closes nothing
 
@@ -603,7 +609,7 @@ When the terminal that shows the window closes, the window's tmux server, its Ne
 
 ### Requirement: Quitting lets each Neovim end by itself
 
-After `y` on the quit question, each Neovim of the window SHALL be told to end, also one that did not answer the question, and the window SHALL close once every Neovim and every agent has ended, with no fixed wait (ADR 0001, draft ADR 0024). While a Neovim has not ended, the list SHALL name its session as not ended yet; `y` SHALL then end each such Neovim by its process and close the window, and any other key SHALL change nothing.
+After `y` on the quit question, each Neovim of the window SHALL be told to end, also one that did not answer the question, and the window SHALL close once every Neovim and every agent has ended, with no fixed wait (ADR 0001, draft ADR 0024). While a Neovim has not ended, the list SHALL name its session as not ended yet; `y` SHALL then end by its process only the Neovim being ended at that moment, and any other key SHALL change nothing.
 
 #### Scenario: A Neovim in a prompt ends by itself
 
@@ -615,6 +621,12 @@ After `y` on the quit question, each Neovim of the window SHALL be told to end, 
 - **WHEN** session A's Neovim runs a loop that reads no key, and the user presses `q` and then `y`
 - **THEN** the list names A as not ended yet and the window stays
 - **AND** when the user presses `y` again, no process of the window runs and none of its sockets is left
+
+#### Scenario: A Neovim that refuses to quit
+
+- **WHEN** session A's Neovim refuses `:qa!`, for example because an autocommand stops it, and the user presses `q` and then `y`
+- **THEN** the list names A as not ended yet and the window stays
+- **AND** when the user presses `y` again, A's Neovim ends and the window closes
 
 ### Requirement: An editor the user ends leaves its place
 
