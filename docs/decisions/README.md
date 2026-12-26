@@ -33,9 +33,11 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0027](0027-hook-listener-checks-the-host-header.md) | The hook listener accepts only requests addressed to its own loopback address | proposed |
 | [0028](0028-hub-database-file-access-and-migrations.md) | The hub's database: one private SQLite file, changed by numbered migrations; one that cannot be used turns off only what needs it | proposed |
 | [0029](0029-projects-of-one-or-more-repositories.md) | Knowledge belongs to a project of one or more repositories, grouped by one command and known only to the hub (amends 0006) | proposed |
+| [0030](0030-knowledge-vocabulary-and-keyword-search-defaults.md) | Knowledge base: a short fixed list of labels beside free #tags, and a word search in steps; search by meaning runs on the user's machine (amends 0006) | proposed |
 | [0031](0031-hub-asks-github-only-while-a-client-looks.md) | The hub asks GitHub only while a client looks, with a client that can only read | proposed |
 | [0032](0032-link-sessions-to-pull-requests-by-head-branch-and-to-issues-by-number-or-keyword.md) | Sessions are linked to pull requests by head branch, and to issues by the branch's number or GitHub's closing keywords | proposed |
 | [0033](0033-aphelion-is-general-purpose.md) | aphelion is general purpose; how this project is built is not part of the product (amends 0005, 0007, 0015 and 0022) | accepted |
+| [0034](0034-names-in-links-and-closing-notes.md) | Links carry their repository, file paths are tidied and other names kept, and any agent may close a note on the record (amends 0006) | proposed |
 
 ## Process
 

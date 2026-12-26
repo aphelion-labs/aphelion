@@ -48,6 +48,7 @@ Chosen option: 1, because typed notes with typed links already are a property gr
 - Open decision: the 03 PoC retrieval constants: RRF k=60 (the literature's zero-label default), a candidate pool of max(3k, 30) per list, BM25 column weights 3, 1 and 0.5, the per-edge-type hop weights, the default hop count, and five similar notes returned on write.
 - Open decision: KB scope (per repo, per project or org-wide), and who may supersede or retract another agent's decision.
 - Amended by draft ADR 0029 (2026-12-25): knowledge belongs to a project of one or more repositories.
+- Amended by draft ADRs 0030 (2026-12-25) and 0034 (2026-12-26): links carry their repository, any agent may close a note on the record, there is no ticket field, a short fixed list of labels replaces the kinds and edge types above, words are searched in steps, and search by meaning runs on the user's own machine, with an outside service only if the user chooses it.
 - Future ticket: an interactive knowledge-graph view in the TUI behind a keybinding, rendered with braille characters. The owner's note, verbatim: "See `/home/arnav/TEMP/fdg-render-test`". That path was not present on megatron on 2026-10-17. File it as a GitHub issue once the repository exists.
 
 ### Consequences

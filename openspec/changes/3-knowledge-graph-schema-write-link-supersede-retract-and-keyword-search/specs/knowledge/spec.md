@@ -13,9 +13,14 @@ The hub SHALL serve the knowledge base on its Unix socket (ADR 0017) as JSON ove
 - **WHEN** a client on the hub's socket writes a note and then gets it by its id
 - **THEN** both calls succeed and the node returned holds the title, body and tags written
 
+#### Scenario: Notes survive a restart
+
+- **WHEN** a client writes a note, and the daemon stops and starts again
+- **THEN** a client can get the same note from the hub
+
 ### Requirement: A refused call stores nothing and says why
 
-A refused call SHALL store nothing and SHALL answer with a JSON object holding `error`: with status 400 for invalid input, 404 for an unknown node, 409 for a conflict with what is stored, and 503 when knowledge is off (hub requirement "A strong message says that knowledge is off").
+A refused call SHALL store nothing and SHALL answer with a JSON object holding `error`: with status 400 for invalid input, 404 for an unknown node, 409 for a conflict with what is stored, and 503 when knowledge is off (requirement "Knowledge is off while the database cannot be used").
 
 #### Scenario: Invalid input
 
@@ -26,6 +31,20 @@ A refused call SHALL store nothing and SHALL answer with a JSON object holding `
 
 - **WHEN** a client gets an id that does not exist
 - **THEN** the hub answers 404
+
+### Requirement: Knowledge is off while the database cannot be used
+
+While the hub's database cannot be used, knowledge SHALL be off, and the messages of the hub requirement "A strong message says what is off" SHALL say in plain words that it is (owner decision, issue #3, 2026-12-25).
+
+#### Scenario: Message at the start
+
+- **WHEN** the daemon starts on a damaged database
+- **THEN** standard error says that knowledge is off, and names the file and the damage
+
+#### Scenario: Message on a call
+
+- **WHEN** an agent searches and then writes while the database is one that a newer aphelion wrote
+- **THEN** both calls answer 503 with an `error` that says that knowledge is off, names the file, says to update aphelion or to move the file away, says that nothing was read or saved, and asks to tell the user
 
 ### Requirement: Every call works inside the project of its folder
 
@@ -50,6 +69,55 @@ Every call SHALL name the folder it is made for, and the hub SHALL find the proj
 
 - **WHEN** a call names no folder, a relative path or a folder that does not exist
 - **THEN** the hub answers 400 with an `error` that says so
+
+#### Scenario: Subfolder and worktree
+
+- **WHEN** one agent writes a note in a repository's subfolder and another agent searches in a worktree of the same repository
+- **THEN** the search finds the note
+
+#### Scenario: Repositories in no project
+
+- **WHEN** agents write notes in two repositories that nobody has put into a project
+- **THEN** a search in one does not find the note of the other
+
+#### Scenario: Below a folder without git
+
+- **WHEN** an agent has written a note in the home folder, which has no git, and another agent searches in a folder below it
+- **THEN** the answer does not hold the note
+
+#### Scenario: Repository without a remote
+
+- **WHEN** an agent works in a git repository that has no remote
+- **THEN** its notes are stored and found as in any other repository
+
+#### Scenario: Folder that points at another repository
+
+- **WHEN** a downloaded folder holds a file `.git` that points to the git directory of the repository `shop-api`, and an agent in that folder searches
+- **THEN** the answer holds nothing of `shop-api`
+
+#### Scenario: Configuration that names another folder
+
+- **WHEN** a downloaded git repository sets `core.worktree` to the folder of `shop-api`, and an agent in it searches
+- **THEN** the answer holds nothing of `shop-api`
+
+### Requirement: Notes come along when their repository joins or leaves a project
+
+When a repository joins or leaves a project (hub requirements "One command puts a repository into a project" and "A repository can leave its project"), the notes written in it SHALL come along (owner decision, issue #3, 2026-12-25). Neither SHALL change the text, labels, tags, links or history of a note. Links written in copies of one repository (hub requirement "A repository's name is unique in its project") SHALL lead to the same things.
+
+#### Scenario: Note written before joining
+
+- **WHEN** an agent writes a note in `shop-api`, and the user then runs `aphelion project join shop` in `shop-web` and in `shop-api`
+- **THEN** an agent in `shop-web` finds the note, with its text, label, tags, links and history unchanged
+
+#### Scenario: Moved folder
+
+- **WHEN** the repository `shop-api` was moved to another folder and the user runs `aphelion project join shop --as shop-api` there
+- **THEN** agents in the new folder find the notes written in the old one, and a new note about `src/main.go` links to the thing that the old notes link to
+
+#### Scenario: Leaving
+
+- **WHEN** the user runs `aphelion project leave` in `shop-api`
+- **THEN** a search in `shop-web` no longer finds the notes written in `shop-api`, and a search in `shop-api` still does
 
 ### Requirement: A label comes from a fixed list and a tag with # was made up by an agent
 
