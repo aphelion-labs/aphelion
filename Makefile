@@ -18,7 +18,7 @@ GOLANGCI_LINT = $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 # OpenSpec sends telemetry by default; OPENSPEC_TELEMETRY=0 turns it off (ADR 0004).
 OPENSPEC = OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@$(OPENSPEC_VERSION)
 
-.PHONY: all build test test-scripts lint fmt fmt-check vet check-file-length check-specs validate-specs check clean
+.PHONY: all build test test-scripts lint fmt fmt-check vet check-file-length check-sqlite-libc check-specs validate-specs check clean
 
 all: build
 
@@ -54,6 +54,10 @@ vet:
 check-file-length:
 	scripts/check-file-length.sh
 
+# modernc.org/sqlite needs the exact modernc.org/libc it requires (draft ADR 0028).
+check-sqlite-libc:
+	scripts/check-sqlite-libc.sh
+
 # Living specs change only together with an archived change (ADR 0004).
 # Needs origin/main; skipped outside a clone that has it.
 check-specs:
@@ -67,7 +71,7 @@ validate-specs:
 	$(OPENSPEC) validate --all --strict --no-interactive
 
 # Everything CI runs. Run it before pushing.
-check: fmt-check vet lint test test-scripts check-file-length check-specs validate-specs
+check: fmt-check vet lint test test-scripts check-file-length check-sqlite-libc check-specs validate-specs
 
 clean:
 	rm -rf bin coverage.out
