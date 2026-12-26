@@ -8,10 +8,12 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -195,6 +197,42 @@ func TestFullScreen(t *testing.T) {
 	typeKeys(user, "C-h")
 	focusIs(t, priv, "0")
 	zoomedIs(t, priv, false)
+}
+
+// betweenKeys is the time between two keys of a fast typist: 120 words a
+// minute, at five keys a word, are ten keys a second.
+const betweenKeys = time.Second / 10
+
+// Esc and then s, typed fast in insert mode, are two keys: Neovim leaves
+// insert mode and s replaces a character, and the window does not go to
+// full screen, which alt-s still does (requirement "alt-s is full screen and
+// back"; draft ADR 0023, "Server").
+func TestEscapeThenS(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	// The terminal tells its colours when asked, as a user's does: until it
+	// has, tmux 3.6 waits longer after Esc (tty_keys_next in tty-keys.c).
+	e.write(t, filepath.Join("home", ".tmux.conf"), "set-option -g window-style fg=#ffffff,bg=#000000\n", 0o600)
+	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+	sock := openCode(t, e, priv)
+	keysMapped(t, e, sock)
+	typeKeys(user, "i", "ab")
+	exprIs(t, e, sock, "getline(1)", "ab")
+	typeKeys(user, "Escape")
+	time.Sleep(betweenKeys)
+	typeKeys(user, "s")
+	typeKeys(user, "X")
+	waitUntil(t, "Neovim takes the X typed last", func() (bool, string) {
+		out, err := nvimExpr(e, sock, "getline(1)")
+		return err == nil && strings.Contains(out, "X"), out
+	})
+	if got := mustExpr(t, e, sock, "getline(1)"); got != "aX" {
+		t.Errorf("after ab, Esc, s and X the line is %q, want aX", got)
+	}
+	zoomedIs(t, priv, false)
+	typeKeys(user, "M-s")
+	zoomedIs(t, priv, true)
 }
 
 // The key line names the keys of the pane with the focus, also in full

@@ -59,6 +59,7 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 | tmux | `display-message -p` with `#{window_width}` and `#{window_panes}` (the list's width, and whether code is shown) | 1.7 | `-p`: `CHANGES` "FROM 1.1 TO 1.2"; `format.c` has `window_panes` at tag 1.7 and not at tag 1.6 |
 | tmux | `list-panes -s -F` (every pane of aphelion's session, also in the hidden windows) | 1.7 | `CHANGES` "FROM 1.6 TO 1.7"; `cmd-list-panes.c` takes `-s` and `-F` at tag 1.7 |
 | tmux | `set-clipboard on`: passes a program's OSC 52 copy on to the terminal | 2.6 | `CHANGES` "FROM 2.5 TO 2.6", which makes `on` one of three states: send copies out and accept them from programs inside |
+| tmux | `escape-time` (Esc in Neovim without a delay, and never taken for alt) | 1.2 | `CHANGES` "FROM 1.1 TO 1.2" |
 | tmux | `focus-events on` | 1.9 | `CHANGES` "FROM 1.7 TO 1.8" adds focus notifications without naming the option; `options-table.c` has `focus-events` at tag 1.9 and not at 1.8 |
 | tmux | `##` drawn as one `#` in the text of an option that a format shows (a session's name in the code's title) | **3.2** | `CHANGES` "FROM 3.1c TO 3.2" ("Make replacement of ##s consistent when drawing formats, whether followed by [ or not"); `format-draw.c` reads only `#[` at tag 3.1c, and a run of `#` at tag 3.2; tmux 3.1c draws `##(x)` where 3.2a draws `#(x)` (tried 2026-12-26) |
 | tmux | A window is sized to the terminal used last (`window-size latest`, the default) | 3.1 | `CHANGES` "FROM 3.0a TO 3.1"; at tag 3.0 the default is `smallest` (`options-table.c`) |

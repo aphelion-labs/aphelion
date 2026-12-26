@@ -23,6 +23,13 @@ const socketName = "tmux.sock"
 // nothing").
 const sessionName = "aphelion"
 
+// escapeTime is how long the server waits after Esc for the rest of a key
+// such as alt-s, in milliseconds: tmux's own default from 3.5 on; before, it
+// is 500, in which Esc and a fast s are taken for alt-s (tmux CHANGES, "FROM
+// 3.4 TO 3.5"; draft ADR 0023, "Server"). It is not 0, because over a slow
+// connection the two bytes of alt-s can arrive apart.
+const escapeTime = "10"
+
 // Server is aphelion's own tmux server, reached only through Socket.
 type Server struct {
 	Socket string // the path of the server's socket
@@ -78,7 +85,8 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // starts, so that no settings file is written (design.md D1). With no prefix
 // key and none of tmux's default keys, in any of its key tables, every key
 // reaches the program in the pane, and the user's own prefix reaches the
-// user's tmux when the window runs inside it (ADR 0022). `focus-events on`
+// user's tmux when the window runs inside it (ADR 0022). With escapeTime,
+// Esc reaches Neovim at once and is no alt. `focus-events on`
 // lets Neovim notice files that change on disk, and `set-clipboard on`
 // passes a copy that a program makes with OSC 52 on to the terminal (owner
 // decision, issue #79, 2026-12-25, OD 5). tmux binds the keys of Keys that
@@ -103,6 +111,7 @@ func settings() [][]string {
 		}
 	}
 	return append(set,
+		[]string{"set-option", "-s", "escape-time", escapeTime},
 		[]string{"set-option", "-g", "focus-events", "on"},
 		[]string{"set-option", "-s", "set-clipboard", "on"},
 		[]string{"set-option", "-g", "pane-border-status", "top"},
