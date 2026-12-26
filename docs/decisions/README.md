@@ -45,6 +45,10 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0044](0044-only-alt-keys-belong-to-aphelion-in-an-agent.md) | In an agent only alt keys belong to aphelion: `alt-w` goes to the list, `alt-g` switches between code and agent (amends 0022) | accepted |
 | [0045](0045-a-replacement-that-starts-later-leaves-the-old-decision-in-force.md) | A replacement that starts later leaves the old decision in force until then, and the answer says so at the top | proposed |
 | [0050](0050-quiet-text-is-a-grey-of-the-256-colour-palette.md) | Quiet text is a grey of the 256-colour palette, chosen by the terminal's background and sent as that palette colour | proposed |
+| [0051](0051-the-window-takes-its-colours-from-moonfly-and-github-light.md) | The window takes its colours from established schemes: Moonfly on dark terminals, GitHub Light on light ones (amends 0020 and 0050) | proposed |
+| [0052](0052-the-window-needs-a-nerd-font.md) | The window needs a Nerd Font, as it needs tmux and Neovim | proposed |
+| [0053](0053-the-windows-look-surfaces-icons-and-one-meaning-per-colour.md) | The window's look: a surface for each part, an icon beside each state, and one meaning for each colour (amends 0020 and 0024) | proposed |
+| [0054](0054-the-key-line-names-only-keys-that-do-something-there.md) | The key line keeps one short text for every width, tells keys from words, and names only keys that do something there (amends 0024 and 0037) | proposed |
 
 ## Process
 
