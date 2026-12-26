@@ -276,7 +276,7 @@ What `alt-g` does in the other cases, so that it never needs a message:
 
 aphelion's own tmux server has none of tmux's defaults; the last row is about the user's own tmux around it. A mapping that users made themselves for one of the two keys, in Neovim or in an agent, does not work in the window until #82 lets them move aphelion's.
 
-ADR 0022, which is accepted, names `ctrl-h/j/k/l` between panes. It is not edited. Draft ADR 0037 changes that part: `ctrl-h` and `ctrl-l` stay as #79 built them, in the list and in Neovim's normal mode, and `ctrl-j` and `ctrl-k` are not used.
+ADR 0044, which the owner accepted on 2026-12-26 and which amends ADR 0022, decides the keys that move: `alt-w` to the list, `alt-g` between the code and the agent, and no `ctrl-j` or `ctrl-k`. `ctrl-h` and `ctrl-l` stay as #79 built them, in the list and in Neovim's normal mode.
 
 ### OD 7. How the code and the agent share the height
 
@@ -308,7 +308,7 @@ ADR 0022, which is accepted, names `ctrl-h/j/k/l` between panes. It is not edite
 - [The folder goes away between the check and the start] → tmux then starts the agent in the home folder (item 5 above). The moment is short, it needs the user's own folder to vanish in it, and Neovim has the same gap since #79. The agent's own screen shows its folder.
 - [A terminal that does not mark pasted text] → a pasted line break arrives as `enter`, as in every program in that terminal, and can start one agent in the folder on the line.
 - [The key line names `q` and `?` while letters are typed into the folder question] → as during the quit question; the question's last line names its own keys.
-- [`alt-w` of #111 is a default key of Claude Code: it dismisses or restores the `ultracode` keyword in the prompt (code.claude.com/docs/en/keybindings, `chat:workflowKeywordToggle`, read 2026-12-26). ADR 0022 lists it as "not used" for that reason] → inside the window Claude Code does not get it, which goes against the rule of OD 6. #112 lets a change take a key that an agent uses only when the owner agrees. It is #111's to settle; the pull request of this change points the owner to it.
+- [`alt-w` of #111 is a default key of Claude Code: it dismisses or restores the `ultracode` keyword in the prompt (code.claude.com/docs/en/keybindings, `chat:workflowKeywordToggle`, read 2026-12-26). The owner knows and accepts that (ADR 0044)] → inside the window Claude Code does not get it; Backspace right after the word dismisses it too.
 - [`alt-g` in Neovim: Esc and a fast `g` could be taken for `alt-g`] → as with `alt-s`; tmux waits only 10 ms for the rest of a key (draft ADR 0023, "Server").
 - [A small terminal leaves little room for code and agent] → OD 7, and `alt-s`.
 
