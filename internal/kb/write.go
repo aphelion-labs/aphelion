@@ -3,7 +3,6 @@ package kb
 import (
 	"context"
 	"database/sql"
-	"slices"
 	"strings"
 )
 
@@ -12,23 +11,47 @@ import (
 // transaction: if any part fails, nothing is stored (requirements "A write
 // is all or nothing" and "Notes about the same thing meet"). A replaces link
 // closes the node it leads to, as Supersede does. Nothing else is changed,
-// merged or deleted (ADR 0006).
+// merged or deleted (ADR 0006). What is similar is looked up before the
+// transaction, among what was there when the call came.
 func (k *KB) Write(ctx context.Context, req WriteRequest) (WriteResult, error) {
 	in, err := checkWrite(req)
 	if err != nil {
 		return WriteResult{}, err
 	}
+	p, err := placeOf(req.Folder)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	files, err := p.locate(ctx, req.Files)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	var alike Similar
+	err = k.readTx(ctx, func(tx *sql.Tx) error {
+		sc, err := p.scope(ctx, tx)
+		if err != nil {
+			return err
+		}
+		want := similarTo{text: []string{req.Title, req.Body}, tags: in.tags, count: in.similar}
+		if want.links, err = linkedNodes(ctx, tx, sc, in.links); err != nil {
+			return err
+		}
+		if want.things, err = refsOf(ctx, tx, sc, files, req.About); err != nil {
+			return err
+		}
+		alike, err = similar(ctx, tx, sc, want)
+		return err
+	})
+	if err != nil {
+		return WriteResult{}, err
+	}
 	var res WriteResult
-	err = k.inTx(ctx, func(tx *sql.Tx) error {
-		sc, err := scopeOf(ctx, tx, req.Folder)
-		if err != nil {
-			return err
-		}
-		st, err := k.stamp(ctx, tx, &sc, req.Caller)
-		if err != nil {
-			return err
-		}
+	err = k.store(ctx, p, req.Caller, func(tx *sql.Tx, sc scope, st stamp) error {
 		links, err := linkedNodes(ctx, tx, sc, in.links)
+		if err != nil {
+			return err
+		}
+		refs, err := refsOf(ctx, tx, sc, files, req.About)
 		if err != nil {
 			return err
 		}
@@ -46,7 +69,7 @@ func (k *KB) Write(ctx context.Context, req WriteRequest) (WriteResult, error) {
 			}
 		}
 		w := writer{tx: tx, sc: sc, st: st, src: key, done: map[linkTo]bool{}}
-		if err := w.about(ctx, req.Files, req.About); err != nil {
+		if err := w.about(ctx, refs); err != nil {
 			return err
 		}
 		if err := w.links(ctx, links); err != nil {
@@ -55,12 +78,10 @@ func (k *KB) Write(ctx context.Context, req WriteRequest) (WriteResult, error) {
 		if err := reindex(ctx, tx, key); err != nil {
 			return err
 		}
-		if res, err = w.result(ctx); err != nil {
-			return err
-		}
-		res.Similar, err = similar(ctx, tx, sc, similarTo{node: key, things: w.created, tagged: key, tags: in.tags, count: in.similar})
+		res, err = w.result(ctx)
 		return err
 	})
+	res.Similar = alike
 	return res, err
 }
 
@@ -159,35 +180,18 @@ type writer struct {
 	src     int64
 	done    map[linkTo]bool // the links made, so that one named twice is made once
 	order   []linkTo
-	created []int64 // the things this write created
-	closed  []int64 // the nodes its replaces links closed
+	created map[int64]bool // the things this write created
+	closed  []int64        // the nodes its replaces links closed
 }
 
-// about adds an about link to the thing of each file and each name.
-func (w *writer) about(ctx context.Context, files, names []string) error {
-	var refs []thingRef
-	for _, f := range files {
-		ref, err := fileRef(ctx, w.tx, w.sc, f)
-		if err != nil {
-			return err
-		}
-		refs = append(refs, ref)
+// about adds an about link to each thing.
+func (w *writer) about(ctx context.Context, refs []thingRef) error {
+	keys, created, err := thingsOf(ctx, w.tx, w.st, refs)
+	if err != nil {
+		return err
 	}
-	for _, n := range names {
-		ref, err := nameRef(w.sc, n)
-		if err != nil {
-			return err
-		}
-		refs = append(refs, ref)
-	}
-	for _, ref := range refs {
-		key, created, err := thing(ctx, w.tx, w.st, ref)
-		if err != nil {
-			return err
-		}
-		if created {
-			w.created = append(w.created, key)
-		}
+	w.created = created
+	for _, key := range keys {
 		if err := w.link(ctx, About, key); err != nil {
 			return err
 		}
@@ -238,24 +242,27 @@ func (w *writer) link(ctx context.Context, label string, dst int64) error {
 	return nil
 }
 
-// result is the answer to the write, read back from what it stored.
+// result is the answer to the write. The nodes at the other ends of its links
+// are read in one go; the links carry the time and the stamp of the call, as
+// the node does.
 func (w *writer) result(ctx context.Context) (WriteResult, error) {
 	n, _, err := nodeIn(ctx, w.tx, w.sc, w.src)
 	if err != nil {
 		return WriteResult{}, err
 	}
+	keys := make([]int64, len(w.order))
+	for i, l := range w.order {
+		keys[i] = l.dst
+	}
+	others, err := summaries(ctx, w.tx, keys)
+	if err != nil {
+		return WriteResult{}, err
+	}
 	res := WriteResult{Node: n, Links: []Edge{}, Closed: []Closed{}}
 	for _, l := range w.order {
-		other, _, err := nodeIn(ctx, w.tx, w.sc, l.dst)
-		if err != nil {
-			return WriteResult{}, err
-		}
-		e, err := edge(ctx, w.tx, &n, l.label, &other)
-		if err != nil {
-			return WriteResult{}, err
-		}
-		e.Created = slices.Contains(w.created, l.dst)
-		res.Links = append(res.Links, e)
+		other := others[l.dst]
+		link := Link{From: n.ID, Label: l.label, To: other.ID, ValidFrom: w.st.at, RecordedAt: w.st.at, Provenance: n.Provenance}
+		res.Links = append(res.Links, Edge{Link: link, Other: other, Created: w.created[l.dst]})
 	}
 	for _, key := range w.closed {
 		c, err := closedNode(ctx, w.tx, w.sc, key)

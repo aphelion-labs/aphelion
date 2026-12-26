@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -28,13 +30,25 @@ func (k *KB) Handler() http.Handler {
 	return mux
 }
 
-// handlePost decodes the body into a request, runs call and answers. The
-// body has no size limit, because only the user's own account can connect
-// (D7, ADR 0017).
+// handlePost decodes the body into a request, runs call and answers, with
+// 413 if the body is over the hub's limit (requirement "Requests are limited
+// in size"). It reads the body to its end: what follows the object counts
+// towards the limit too, and the server notices only after the end that a
+// client has left, which ends the context of the call (requirement "A caller
+// that leaves stops its work").
 func handlePost[Req, Res any](call func(context.Context, Req) (Res, error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req Req
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		err := json.NewDecoder(r.Body).Decode(&req)
+		if err == nil {
+			_, err = io.Copy(io.Discard, r.Body)
+		}
+		if large := (*http.MaxBytesError)(nil); errors.As(err, &large) {
+			reply(w, nil, &Error{http.StatusRequestEntityTooLarge, fmt.Sprintf(
+				"the request is larger than %d bytes, the most that the hub reads: store less in one call. Nothing was saved.", large.Limit)})
+			return
+		}
+		if err != nil {
 			reply(w, nil, invalid("the body is not a JSON object of the call: %v. Nothing was saved.", err))
 			return
 		}

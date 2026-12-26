@@ -33,8 +33,8 @@ const pair = 2
 
 // reindex writes the row of the node key in nodes_fts again, from what is
 // stored now, and adds its words to the words of its repository. A write
-// calls it for its node and each new thing, link and tag when they add a
-// name or a tag, and Moved when a name joins or leaves the node's project.
+// calls it for its node, link and tag when they add a name or a tag, and
+// Moved when a name joins or leaves the node's project.
 //
 // The name of a thing of another repository is in the row, but its words are
 // not added: the thing's own row did that in its repository, so that they
@@ -58,21 +58,28 @@ func reindex(ctx context.Context, tx *sql.Tx, key int64) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM nodes_fts WHERE rowid = ?", key); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO nodes_fts (rowid, title, body, tags, hidden) VALUES (?, ?, ?, ?, ?)",
-		key, title, body, tagText, hiddenText(title, body, tags, names)); err != nil {
+	if err := addRow(ctx, tx, key, title, body, tagText, hiddenText(title, body, tags, names)); err != nil {
 		return err
 	}
-	words, err := fold(ctx, tx, strings.Join([]string{title, body, tagText, hiddenText(title, body, tags, own)}, "\n"))
-	if err != nil {
+	return addWords(ctx, tx, repo, title, body, tagText, hiddenText(title, body, tags, own))
+}
+
+// addRow adds the row of the node key to nodes_fts.
+func addRow(ctx context.Context, tx *sql.Tx, key int64, title, body, tags, hidden string) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO nodes_fts (rowid, title, body, tags, hidden) VALUES (?, ?, ?, ?, ?)",
+		key, title, body, tags, hidden)
+	return err
+}
+
+// addWords adds the different words of texts, folded, to the words of the
+// repository repo.
+func addWords(ctx context.Context, tx *sql.Tx, repo int64, texts ...string) error {
+	if err := putFold(ctx, tx, strings.Join(texts, "\n")); err != nil {
 		return err
 	}
-	for _, w := range words {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO words (repository_id, word) VALUES (?, ?) ON CONFLICT DO NOTHING",
-			repo, w); err != nil {
-			return err
-		}
-	}
-	return nil
+	_, err := tx.ExecContext(ctx, `INSERT INTO words (repository_id, word) SELECT ?, term FROM temp.fold_words WHERE true
+		ON CONFLICT DO NOTHING`, repo)
+	return err
 }
 
 // namesOf returns the names of the things of its project that the node key is
@@ -140,19 +147,9 @@ func column(ctx context.Context, tx *sql.Tx, q string, args ...any) ([]string, e
 	return out, rows.Err()
 }
 
-// fold returns the different words of text as SQLite's own tokenizer folds
-// them, in its order, by way of a temporary FTS5 table and fts5vocab, so that
-// a query and the notes are always treated alike and no Unicode library is
-// added (D5). The temporary tables belong to the one connection.
-func fold(ctx context.Context, tx *sql.Tx, text string) ([]string, error) {
-	if err := putFold(ctx, tx, text); err != nil {
-		return nil, err
-	}
-	return column(ctx, tx, "SELECT term FROM temp.fold_words")
-}
-
-// tokens returns every word of text as fold folds it, repeated ones too, in
-// the order of the text: the search needs the last part of a name (D5).
+// tokens returns every word of text as SQLite's own tokenizer folds it,
+// repeated ones too, in the order of the text: the search needs the last part
+// of a name (D5).
 func tokens(ctx context.Context, tx *sql.Tx, text string) ([]string, error) {
 	if err := putFold(ctx, tx, text); err != nil {
 		return nil, err
@@ -160,7 +157,11 @@ func tokens(ctx context.Context, tx *sql.Tx, text string) ([]string, error) {
 	return column(ctx, tx, "SELECT term FROM temp.fold_tokens ORDER BY offset")
 }
 
-// putFold makes text the one row of the temporary table of fold and tokens.
+// putFold makes text the one row of the temporary table temp.fold, whose
+// words are then in temp.fold_words, each once, and in temp.fold_tokens, as
+// SQLite's own tokenizer folds them. So a query and the notes are always
+// treated alike and no Unicode library is added (D5). The temporary tables
+// belong to the connection of the call's transaction.
 func putFold(ctx context.Context, tx *sql.Tx, text string) error {
 	for _, q := range []string{
 		"CREATE VIRTUAL TABLE IF NOT EXISTS temp.fold USING fts5 (text, tokenize = '" + foldTokenizer + "')",

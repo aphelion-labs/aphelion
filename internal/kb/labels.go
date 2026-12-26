@@ -108,12 +108,14 @@ func normalTag(tag string) (string, error) {
 // normalTags normalises tags and drops repeated ones, in their order.
 func normalTags(tags []string) ([]string, error) {
 	var out []string
+	seen := map[string]bool{}
 	for _, tag := range tags {
 		t, err := normalTag(tag)
 		if err != nil {
 			return nil, err
 		}
-		if !slices.Contains(out, t) {
+		if !seen[t] {
+			seen[t] = true
 			out = append(out, t)
 		}
 	}

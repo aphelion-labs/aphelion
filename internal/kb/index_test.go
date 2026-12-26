@@ -73,22 +73,23 @@ func (s *shop) inTx(t *testing.T, f func(tx *sql.Tx)) {
 	f(tx)
 }
 
-// Words are folded by SQLite's own tokenizer, with their endings (D5).
-func TestFold(t *testing.T) {
+// Words are folded by SQLite's own tokenizer, with their endings, in the
+// order of the text (D5).
+func TestTokens(t *testing.T) {
 	s := newShop(t, false)
 	s.inTx(t, func(tx *sql.Tx) {
 		for in, want := range map[string][]string{
-			"Connection connections CONNECT": {"connect", "connection", "connections"},
-			"Café cafe naïve":                {"cafe", "naive"},
-			"src/login.ts order_total":       {"login", "order", "src", "total", "ts"},
+			"Connection connections CONNECT": {"connection", "connections", "connect"},
+			"Café cafe naïve":                {"cafe", "cafe", "naive"},
+			"src/login.ts order_total":       {"src", "login", "ts", "order", "total"},
 			`"*()`:                           nil,
 		} {
-			got, err := fold(context.Background(), tx, in)
+			got, err := tokens(context.Background(), tx, in)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if !slices.Equal(got, want) {
-				t.Errorf("fold(%q) = %q, want %q", in, got, want)
+				t.Errorf("tokens(%q) = %q, want %q", in, got, want)
 			}
 		}
 	})

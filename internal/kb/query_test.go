@@ -167,14 +167,14 @@ func TestSlipBetweenForms(t *testing.T) {
 		// The note's word without -ing or -ed.
 		found("deplyo", "deploying takes an hour", "deploying"),
 		found("migrte", "migrating keeps the rows", "migrating"),
-		found("stpo", "stopping the daemon", "stopping"),
+		found("sotp", "stopping the daemon", "stopping"),
 		found("deplyo", "it is deployed at night", "deployed"),
 		found("migrte", "the rows are migrated", "migrated"),
-		found("stpo", "the daemon stopped", "stopped"),
+		found("sotp", "the daemon stopped", "stopped"),
 		found("retyr", "the call is retried", "retried"),
 		// Two words with a slip and the same ending, as before.
 		found("sesions", "sessions expire at night", "sessions"),
-		found("deplyoing", "deploying takes an hour", "deploying"),
+		found("deploiyng", "deploying takes an hour", "deploying"),
 		// Words that only look like a form of another one.
 		none("greed", "agree"),
 		none("boring", "the bot"),

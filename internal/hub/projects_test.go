@@ -27,12 +27,19 @@ func serveSocket(t *testing.T, dbPath string) *http.Client {
 	t.Helper()
 	db := hubdb.Open(dbPath)
 	t.Cleanup(func() { _ = db.Close() })
+	return serveHub(t, db, func(h http.Handler) http.Handler { return h })
+}
+
+// serveHub is serveSocket with the database db and with around put around
+// the hub's handler.
+func serveHub(t *testing.T, db *hubdb.DB, around func(http.Handler) http.Handler) *http.Client {
+	t.Helper()
 	sock := filepath.Join(t.TempDir(), "hub.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: hub.New(tickets.New(tickets.Options{}), db, kb.New(db, testMachine, time.Now)).Handler()}
+	srv := &http.Server{Handler: around(hub.New(tickets.New(tickets.Options{}), db, kb.New(db, testMachine, time.Now)).Handler())}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	tr := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {

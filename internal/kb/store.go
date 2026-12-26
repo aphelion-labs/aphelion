@@ -3,6 +3,7 @@ package kb
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 )
 
@@ -48,6 +49,28 @@ func nodeIn(ctx context.Context, tx *sql.Tx, sc scope, key int64) (n Node, ok bo
 	}
 	n.Tags, err = tagsOf(ctx, tx, key)
 	return n, err == nil, err
+}
+
+// summaries returns the summary of each node of keys.
+func summaries(ctx context.Context, tx *sql.Tx, keys []int64) (map[int64]Summary, error) {
+	ids, err := json.Marshal(keys)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT "+nodeCols+nodeFrom+"WHERE n.id IN (SELECT value FROM json_each(?))", string(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[int64]Summary{}
+	for rows.Next() {
+		n, err := scanNode(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[n.key] = n.summary()
+	}
+	return out, rows.Err()
 }
 
 // nodeByID returns the node that id names in the project of sc, or 404 in

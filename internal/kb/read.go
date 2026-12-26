@@ -16,7 +16,7 @@ const goneNote = "the node that replaced it is no longer in the project"
 // nothing.
 func (k *KB) Get(ctx context.Context, req NodeRequest) (GetResult, error) {
 	var res GetResult
-	err := k.inTx(ctx, func(tx *sql.Tx) error {
+	err := k.readTx(ctx, func(tx *sql.Tx) error {
 		sc, n, err := target(ctx, tx, req)
 		if err != nil {
 			return err
@@ -70,7 +70,7 @@ func (k *KB) Neighbors(ctx context.Context, req NeighborsRequest) (NeighborsResu
 		}
 	}
 	var res NeighborsResult
-	err := k.inTx(ctx, func(tx *sql.Tx) error {
+	err := k.readTx(ctx, func(tx *sql.Tx) error {
 		sc, n, err := target(ctx, tx, req.NodeRequest)
 		if err != nil {
 			return err
@@ -124,12 +124,7 @@ func target(ctx context.Context, tx *sql.Tx, req NodeRequest) (scope, Node, erro
 		n, err := nodeByID(ctx, tx, sc, req.ID)
 		return sc, n, err
 	}
-	var ref thingRef
-	if req.File != "" {
-		ref, err = fileRef(ctx, tx, sc, req.File)
-	} else {
-		ref, err = nameRef(sc, req.Name)
-	}
+	ref, err := oneRef(ctx, tx, sc, req.File, req.Name)
 	if err != nil {
 		return scope{}, Node{}, err
 	}
@@ -145,4 +140,21 @@ func target(ctx context.Context, tx *sql.Tx, req NodeRequest) (scope, Node, erro
 		return scope{}, Node{}, notFound("there is no thing %q in this project.", ref.name)
 	}
 	return sc, n, nil
+}
+
+// oneRef is the thing that a reading call names by file or, if that is "",
+// by name.
+func oneRef(ctx context.Context, tx *sql.Tx, sc scope, file, name string) (thingRef, error) {
+	if file == "" {
+		return nameRef(sc, name)
+	}
+	f, err := sc.locate(ctx, []string{file})
+	if err != nil {
+		return thingRef{}, err
+	}
+	refs, err := refsOf(ctx, tx, sc, f, nil)
+	if err != nil {
+		return thingRef{}, err
+	}
+	return refs[0], nil
 }

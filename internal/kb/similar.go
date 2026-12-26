@@ -1,8 +1,10 @@
 package kb
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -44,23 +46,26 @@ type TagCount struct {
 	Nodes int    `json:"nodes"`
 }
 
-// similarTo is what a call asks similar for: the node it wrote, whose
-// similar nodes are listed (0 for none), the things it created, the tags it
-// added to the node tagged, and how many of each list at most.
+// similarTo is what a call asks similar for, before it stores anything.
 type similarTo struct {
-	node   int64
-	things []int64
-	tagged int64
+	text   []string   // the title and the body of the node to be written; nil for no similar nodes
+	links  []nodeLink // the links that node will have to other nodes
+	things []thingRef // the things that the call names
+	tagged int64      // the node that gets the tags, if it exists already
 	tags   []string
-	count  int
+	count  int // how many of each list at most
 }
 
 // similar finds what looks like want in the project of sc, with the search
-// of design.md of change 3, D5. It reads and changes nothing else.
+// of design.md of change 3, D5. It only reads.
+//
+// It runs before the call stores anything. So it holds up no write, compares
+// a node only with what was there and never with itself, and grows in step
+// with the size of the call.
 func similar(ctx context.Context, tx *sql.Tx, sc scope, want similarTo) (Similar, error) {
-	out := Similar{Nodes: []SimilarNode{}, Names: []Summary{}, Tags: []TagCount{}}
+	out := Similar{Nodes: []SimilarNode{}}
 	var err error
-	if want.node != 0 {
+	if want.text != nil {
 		if out.Nodes, err = similarNodes(ctx, tx, sc, want); err != nil {
 			return Similar{}, err
 		}
@@ -72,116 +77,127 @@ func similar(ctx context.Context, tx *sql.Tx, sc scope, want similarTo) (Similar
 	return out, err
 }
 
-// similarNodes runs the query of the new node's title, body, tags and names,
-// any word counting, without the node itself, and returns the best active
-// decisions and notes, ranked like search results, each with the words of
-// the query it holds and the links between the two (requirement "A write
-// reports similar nodes and never merges").
+// sharing is a node that shares words with the one to be written: which
+// words of it, and its bm25() for them.
+type sharing struct {
+	words []string
+	bm25  float64
+}
+
+// similarNodes returns the best active decisions and notes that hold words
+// of the new node's title, body, tags and names, ranked like search results,
+// each with those words and the links between the two (requirement "A write
+// reports similar nodes and never merges"). A node that the call replaces is
+// closed and not among them.
 //
 // Each word is looked up whole, as the first step of a search finds it, and
 // not by the looser steps: they would read the words of the project for
 // every word of the new node that no other node holds, which for a long note
 // in a large project takes minutes, and they find wrong words, such as
 // events for even. A word that no node holds matches nothing.
+//
+// Each word has a query of its own. The bm25() of a node for several words is
+// the sum of its bm25() for each (https://www.sqlite.org/fts5.html#the_bm25_function),
+// so the order is that of one query for all, which would compare every node
+// that it finds with every word.
 func similarNodes(ctx context.Context, tx *sql.Tx, sc scope, want similarTo) ([]SimilarNode, error) {
-	var title, body string
-	if err := tx.QueryRowContext(ctx, "SELECT title, body FROM nodes WHERE id = ?", want.node).Scan(&title, &body); err != nil {
-		return nil, err
+	text := slices.Concat(want.text, want.tags)
+	for _, ref := range want.things {
+		text = append(text, ref.name)
 	}
-	tags, err := column(ctx, tx, "SELECT tag FROM tags WHERE node_id = ? ORDER BY rowid", want.node)
+	q, args := finder{tx: tx, project: sc.project}.match("nodes_fts.rowid, bm25(nodes_fts)")
+	find, err := tx.PrepareContext(ctx, q+" AND n.label IN (?, ?) AND n.status = ?")
 	if err != nil {
 		return nil, err
 	}
-	names, _, err := namesOf(ctx, tx, want.node)
-	if err != nil {
-		return nil, err
-	}
-	var words, exprs []string
-	for _, w := range queryWords(strings.Join(slices.Concat([]string{title, body}, tags, names), "\n")) {
-		if !isCommon(w) {
-			words = append(words, w)
-			exprs = append(exprs, "("+strings.Join(wholeForms(w), " OR ")+")")
+	defer func() { _ = find.Close() }()
+	args = append(args, Decision, Note, Active)
+	found := map[int64]*sharing{}
+	words := 0
+	for _, w := range queryWords(strings.Join(text, "\n")) {
+		if isCommon(w) {
+			continue
 		}
-	}
-	keys, err := bestActive(ctx, finder{tx: tx, project: sc.project, except: []int64{want.node}}, exprs, want.count)
-	if err != nil || len(keys) == 0 {
-		return []SimilarNode{}, err
-	}
-	shared := map[int64][]string{}
-	for i, expr := range exprs {
-		holders, err := keyColumn(ctx, tx, `SELECT rowid FROM nodes_fts WHERE nodes_fts MATCH ?
-			AND rowid IN (SELECT value FROM json_each(?))`, expr, keyList(keys))
-		if err != nil {
+		words++
+		if err := addSharing(ctx, find, found, w, args); err != nil {
 			return nil, err
 		}
-		for _, k := range holders {
-			shared[k] = append(shared[k], words[i])
+	}
+	labels := map[int64][]string{}
+	for _, l := range want.links {
+		if l.label == Replaces {
+			delete(found, l.dst.key)
+		} else if !slices.Contains(labels[l.dst.key], l.label) {
+			labels[l.dst.key] = append(labels[l.dst.key], l.label)
 		}
 	}
+	keys := slices.SortedFunc(maps.Keys(found), func(a, b int64) int {
+		x, y := found[a], found[b]
+		if full := len(x.words) == words; full != (len(y.words) == words) {
+			if full {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(cmp.Compare(x.bm25, y.bm25), cmp.Compare(a, b))
+	})
 	out := []SimilarNode{}
-	for _, k := range keys {
+	for _, k := range keys[:min(want.count, len(keys))] {
 		n, _, err := nodeIn(ctx, tx, sc, k)
 		if err != nil {
 			return nil, err
 		}
-		sn := SimilarNode{Summary: n.summary(), Shared: append([]string{}, shared[k]...)}
-		if sn.Links, err = column(ctx, tx, `SELECT label FROM links WHERE (src = ? AND dst = ?) OR (src = ? AND dst = ?)
-			GROUP BY label ORDER BY min(id)`, want.node, k, k, want.node); err != nil {
-			return nil, err
-		}
-		if sn.Links == nil {
-			sn.Links = []string{}
-		}
-		out = append(out, sn)
+		out = append(out, SimilarNode{Summary: n.summary(), Shared: found[k].words, Links: append([]string{}, labels[k]...)})
 	}
 	return out, nil
 }
 
-// bestActive returns the first count active decisions and notes of the
-// project in the order of finder.rank: those that match every one of exprs
-// first, then those that match some, each group by bm25() and id. It asks
-// SQLite for these only, so that a write does not read every node that
-// shares a word with it.
-func bestActive(ctx context.Context, f finder, exprs []string, count int) ([]int64, error) {
-	if len(exprs) == 0 {
-		return nil, nil
-	}
-	top := func(expr string, n int) ([]int64, error) {
-		q, args := f.match("nodes_fts.rowid")
-		return keyColumn(ctx, f.tx, q+" AND n.label IN (?, ?) AND n.status = ? ORDER BY bm25(nodes_fts), nodes_fts.rowid LIMIT ?",
-			append(append([]any{expr}, args...), Decision, Note, Active, n)...)
-	}
-	keys, err := top(strings.Join(exprs, " AND "), count)
+// addSharing adds the word w to each node that find finds for it.
+func addSharing(ctx context.Context, find *sql.Stmt, found map[int64]*sharing, w string, args []any) error {
+	rows, err := find.QueryContext(ctx, append([]any{strings.Join(wholeForms(w), " OR ")}, args...)...)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	partial, err := top(strings.Join(exprs, " OR "), count+len(keys))
-	if err != nil {
-		return nil, err
-	}
-	for _, k := range partial {
-		if len(keys) < count && !slices.Contains(keys, k) {
-			keys = append(keys, k)
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var k int64
+		var bm25 float64
+		if err := rows.Scan(&k, &bm25); err != nil {
+			return err
 		}
+		if found[k] == nil {
+			found[k] = &sharing{}
+		}
+		found[k].words = append(found[k].words, w)
+		found[k].bm25 += bm25
 	}
-	return keys, nil
+	return rows.Err()
 }
 
-// similarNames returns the things of the project, other than those the call
-// created, that a search for the name of a new thing, or for the last part
-// of a new file path, finds with all its words, best first (requirement "New
-// things come with similar names").
+// similarNames returns the things of the project that a search for the name
+// of a new thing, or for the last part of a new file path, finds with all its
+// words, best first (requirement "New things come with similar names"). It
+// looks for no more names than the answer can show, the first ones: every
+// look reads the words of the project, and a call can name very many.
 func similarNames(ctx context.Context, tx *sql.Tx, sc scope, want similarTo) ([]Summary, error) {
 	out := []Summary{}
-	f := finder{tx: tx, project: sc.project, things: true, except: want.things}
+	f := finder{tx: tx, project: sc.project, things: true}
 	seen := map[int64]bool{}
-	for _, key := range want.things {
-		var name string
-		var isFile bool
-		if err := tx.QueryRowContext(ctx, "SELECT title, is_file FROM nodes WHERE id = ?", key).Scan(&name, &isFile); err != nil {
+	looked := map[thingRef]bool{}
+	for _, ref := range want.things {
+		if len(looked) == want.count {
+			break
+		}
+		key, err := findThing(ctx, tx, ref)
+		if err != nil {
 			return nil, err
 		}
-		if isFile {
+		if key != 0 || looked[ref] {
+			continue
+		}
+		looked[ref] = true
+		name := ref.name
+		if ref.file {
 			name = path.Base(name)
 		}
 		p, err := f.phrasing(ctx, name)
@@ -212,10 +228,11 @@ func similarNames(ctx context.Context, tx *sql.Tx, sc scope, want similarTo) ([]
 	return out, nil
 }
 
-// similarTags returns, for the tags of the call that no other node of the
+// similarTags returns, for the new tags of the call that no other node of the
 // project has, the tags of the project that look alike, each with how many
 // nodes have it, the most used first (requirement "New tags come with
-// similar tags").
+// similar tags"). As for names, it looks for no more tags than the answer can
+// show.
 func similarTags(ctx context.Context, tx *sql.Tx, sc scope, want similarTo) ([]TagCount, error) {
 	out := []TagCount{}
 	if len(want.tags) == 0 {
@@ -228,13 +245,15 @@ func similarTags(ctx context.Context, tx *sql.Tx, sc scope, want similarTo) ([]T
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var used []TagCount // the tags that other nodes have
+	var used []TagCount        // the tags that other nodes have
+	known := map[string]bool{} // these, and those that the node has already
 	for rows.Next() {
 		var t TagCount
 		var others int
 		if err := rows.Scan(&t.Tag, &t.Nodes, &others); err != nil {
 			return nil, err
 		}
+		known[t.Tag] = true
 		if others > 0 {
 			used = append(used, t)
 		}
@@ -244,7 +263,7 @@ func similarTags(ctx context.Context, tx *sql.Tx, sc scope, want similarTo) ([]T
 	}
 	var fresh []string
 	for _, t := range want.tags {
-		if !slices.ContainsFunc(used, func(u TagCount) bool { return u.Tag == t }) {
+		if !known[t] && len(fresh) < want.count {
 			fresh = append(fresh, t)
 		}
 	}

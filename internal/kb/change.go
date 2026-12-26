@@ -33,21 +33,43 @@ func (k *KB) Link(ctx context.Context, req LinkRequest) (LinkResult, error) {
 	case req.To == "" && label != About:
 		return LinkResult{}, invalid("only an %s link can lead to a file or a name; link to a node by its id. Nothing was saved.", About)
 	}
+	p, err := placeOf(req.Folder)
+	if err != nil {
+		return LinkResult{}, err
+	}
+	var files []located
+	var names []string
+	if req.File != "" {
+		if files, err = p.locate(ctx, []string{req.File}); err != nil {
+			return LinkResult{}, err
+		}
+	}
+	if req.Name != "" {
+		names = []string{req.Name}
+	}
+	var alike Similar
+	err = k.readTx(ctx, func(tx *sql.Tx) error {
+		sc, err := p.scope(ctx, tx)
+		if err != nil {
+			return err
+		}
+		refs, err := refsOf(ctx, tx, sc, files, names)
+		if err != nil {
+			return err
+		}
+		alike, err = similar(ctx, tx, sc, similarTo{things: refs, count: defaultSimilar})
+		return err
+	})
+	if err != nil {
+		return LinkResult{}, err
+	}
 	var res LinkResult
-	err := k.inTx(ctx, func(tx *sql.Tx) error {
-		sc, err := scopeOf(ctx, tx, req.Folder)
-		if err != nil {
-			return err
-		}
-		st, err := k.stamp(ctx, tx, &sc, req.Caller)
-		if err != nil {
-			return err
-		}
+	err = k.store(ctx, p, req.Caller, func(tx *sql.Tx, sc scope, st stamp) error {
 		from, err := nodeByID(ctx, tx, sc, req.From)
 		if err != nil {
 			return err
 		}
-		dst, created, err := linkTarget(ctx, tx, sc, st, req)
+		dst, created, err := linkTarget(ctx, tx, sc, st, req.To, files, names)
 		if err != nil {
 			return err
 		}
@@ -77,39 +99,29 @@ func (k *KB) Link(ctx context.Context, req LinkRequest) (LinkResult, error) {
 			return err
 		}
 		res.Link.Created = created
-		want := similarTo{count: defaultSimilar}
-		if created {
-			want.things = []int64{dst.key}
-		}
-		res.Similar, err = similar(ctx, tx, sc, want)
-		return err
+		return nil
 	})
+	res.Similar = alike
 	return res, err
 }
 
-// linkTarget returns the node that a link call leads to: the node To, or the
-// thing of File or Name, and whether the call created that thing.
-func linkTarget(ctx context.Context, tx *sql.Tx, sc scope, st stamp, req LinkRequest) (Node, bool, error) {
-	if req.To != "" {
-		n, err := nodeByID(ctx, tx, sc, req.To)
+// linkTarget returns the node that a link call leads to: the node to, or the
+// thing of its one file or name, and whether the call created that thing.
+func linkTarget(ctx context.Context, tx *sql.Tx, sc scope, st stamp, to string, files []located, names []string) (Node, bool, error) {
+	if to != "" {
+		n, err := nodeByID(ctx, tx, sc, to)
 		return n, false, err
 	}
-	var ref thingRef
-	var err error
-	if req.File != "" {
-		ref, err = fileRef(ctx, tx, sc, req.File)
-	} else {
-		ref, err = nameRef(sc, req.Name)
-	}
+	refs, err := refsOf(ctx, tx, sc, files, names)
 	if err != nil {
 		return Node{}, false, err
 	}
-	key, created, err := thing(ctx, tx, st, ref)
+	keys, created, err := thingsOf(ctx, tx, st, refs)
 	if err != nil {
 		return Node{}, false, err
 	}
-	n, _, err := nodeIn(ctx, tx, sc, key)
-	return n, created, err
+	n, _, err := nodeIn(ctx, tx, sc, keys[0])
+	return n, created[n.key], err
 }
 
 // addLink stores the link src label dst, and refuses it with 409 if it
@@ -139,13 +151,13 @@ func (k *KB) Tag(ctx context.Context, req TagRequest) (TagResult, error) {
 	if len(tags) == 0 {
 		return TagResult{}, invalid("tags are missing: give at least one tag. Nothing was saved.")
 	}
-	var res TagResult
-	err = k.inTx(ctx, func(tx *sql.Tx) error {
-		sc, err := scopeOf(ctx, tx, req.Folder)
-		if err != nil {
-			return err
-		}
-		st, err := k.stamp(ctx, tx, &sc, req.Caller)
+	p, err := placeOf(req.Folder)
+	if err != nil {
+		return TagResult{}, err
+	}
+	var alike Similar
+	err = k.readTx(ctx, func(tx *sql.Tx) error {
+		sc, err := p.scope(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -153,31 +165,39 @@ func (k *KB) Tag(ctx context.Context, req TagRequest) (TagResult, error) {
 		if err != nil {
 			return err
 		}
+		alike, err = similar(ctx, tx, sc, similarTo{tagged: n.key, tags: tags, count: defaultSimilar})
+		return err
+	})
+	if err != nil {
+		return TagResult{}, err
+	}
+	var res TagResult
+	err = k.store(ctx, p, req.Caller, func(tx *sql.Tx, sc scope, st stamp) error {
+		n, err := nodeByID(ctx, tx, sc, req.Node)
+		if err != nil {
+			return err
+		}
 		if n.Label == Thing {
 			return invalid("%s is a thing, which has no tags: tag a note about it. Nothing was saved.", n.ID)
 		}
-		var added []string
+		added := false
 		for _, t := range tags {
 			ok, err := insertTag(ctx, tx, st, n.key, t)
 			if err != nil {
 				return err
 			}
-			if ok {
-				added = append(added, t)
-			}
+			added = added || ok
 		}
-		if len(added) > 0 {
+		if added {
 			if err := reindex(ctx, tx, n.key); err != nil {
 				return err
 			}
 		}
 		res.Node = n.ID
-		if res.Tags, err = tagRecords(ctx, tx, n.key); err != nil {
-			return err
-		}
-		res.Similar, err = similar(ctx, tx, sc, similarTo{tagged: n.key, tags: added, count: defaultSimilar})
+		res.Tags, err = tagRecords(ctx, tx, n.key)
 		return err
 	})
+	res.Similar = alike
 	return res, err
 }
 
@@ -189,16 +209,12 @@ func (k *KB) Supersede(ctx context.Context, req SupersedeRequest) (Closed, error
 	if err := req.check(); err != nil {
 		return Closed{}, err
 	}
+	p, err := placeOf(req.Folder)
+	if err != nil {
+		return Closed{}, err
+	}
 	var res Closed
-	err := k.inTx(ctx, func(tx *sql.Tx) error {
-		sc, err := scopeOf(ctx, tx, req.Folder)
-		if err != nil {
-			return err
-		}
-		st, err := k.stamp(ctx, tx, &sc, req.Caller)
-		if err != nil {
-			return err
-		}
+	err = k.store(ctx, p, req.Caller, func(tx *sql.Tx, sc scope, st stamp) error {
 		old, err := nodeByID(ctx, tx, sc, req.Old)
 		if err != nil {
 			return err
@@ -247,16 +263,12 @@ func (k *KB) Retract(ctx context.Context, req RetractRequest) (Closed, error) {
 	if err := req.check(); err != nil {
 		return Closed{}, err
 	}
+	p, err := placeOf(req.Folder)
+	if err != nil {
+		return Closed{}, err
+	}
 	var res Closed
-	err := k.inTx(ctx, func(tx *sql.Tx) error {
-		sc, err := scopeOf(ctx, tx, req.Folder)
-		if err != nil {
-			return err
-		}
-		st, err := k.stamp(ctx, tx, &sc, req.Caller)
-		if err != nil {
-			return err
-		}
+	err = k.store(ctx, p, req.Caller, func(tx *sql.Tx, sc scope, st stamp) error {
 		n, err := nodeByID(ctx, tx, sc, req.Node)
 		if err != nil {
 			return err

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/aphelion-labs/aphelion/internal/hubdb"
@@ -45,14 +47,23 @@ func (r Request) Check() error {
 
 // handle decodes the request, runs call and answers with its result as
 // JSON, or with {"error": "..."}: 400 for invalid input, 409 for a name that
-// is taken, and 503 with the message of the off state when the database
-// cannot be used (D3; requirement
-// "A strong message says what is off"). The body has no size limit, because
-// only the user's own account can connect (D3, ADR 0017).
+// is taken, 413 for a body over the hub's limit, and 503 with the message of
+// the off state when the database cannot be used (D3; requirements "A strong
+// message says what is off" and "Requests are limited in size").
 func handle(db *hubdb.DB, call func(context.Context, *sql.DB, Request) (any, error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req Request
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		err := json.NewDecoder(r.Body).Decode(&req)
+		if err == nil {
+			// What follows the object counts towards the limit too.
+			_, err = io.Copy(io.Discard, r.Body)
+		}
+		if large := (*http.MaxBytesError)(nil); errors.As(err, &large) {
+			answer(w, http.StatusRequestEntityTooLarge, errorBody(fmt.Sprintf(
+				"the request is larger than %d bytes, the most that the hub reads. Nothing was changed.", large.Limit)))
+			return
+		}
+		if err != nil {
 			answer(w, http.StatusBadRequest, errorBody("the body is not a JSON object with folder, project and as: "+err.Error()))
 			return
 		}

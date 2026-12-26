@@ -2,7 +2,6 @@ package kb
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -172,36 +171,33 @@ func TestCountAndStart(t *testing.T) {
 // "Large number".
 func TestLargeCount(t *testing.T) {
 	s := newShop(t, false)
-	// Stored and indexed as a write stores them, in one transaction and
-	// without the similar nodes of each write: every note shares both words
-	// with all before it, so that each write would rank them all.
-	err := s.kb.inTx(context.Background(), func(tx *sql.Tx) error {
-		ctx := context.Background()
-		sc, err := scopeOf(ctx, tx, s.web)
-		if err != nil {
-			return err
-		}
-		st, err := s.kb.stamp(ctx, tx, &sc, claude)
-		if err != nil {
-			return err
-		}
-		for i := range 1200 {
-			key, err := insertNode(ctx, tx, st, st.repo, Note, fmt.Sprintf("audit entry %d", i+1), false, "", st.at)
-			if err != nil {
-				return err
-			}
-			if err := reindex(ctx, tx, key); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	first := s.note(t, s.web, "audit entry 1")
+	s.copies(t, first, "audit entry ", 1200)
 	res := s.search(t, SearchRequest{Q: []string{"audit entry"}, Count: 1000})
 	if len(res.Results) != 1000 || res.Matches != 1200 || res.NextStart != 1001 {
 		t.Errorf("%d results, %d matches, next start %d", len(res.Results), res.Matches, res.NextStart)
+	}
+}
+
+// copies fills the project with copies of the node id until there are n of
+// them, titled title and a number. SQL copies the rows of the node and its
+// index, so that a test pays for the size and not for each write.
+func (s *shop) copies(t *testing.T, id, title string, n int) {
+	t.Helper()
+	_, key, err := parseID(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`WITH RECURSIVE i(n) AS (SELECT 2 UNION ALL SELECT n + 1 FROM i WHERE n < ?3)
+			INSERT INTO nodes (repository_id, label, title, is_file, body, status, valid_from, recorded_at, agent, session, machine, branch, commit_sha, source)
+			SELECT repository_id, label, ?2 || i.n, is_file, body, status, valid_from, recorded_at, agent, session, machine, branch, commit_sha, source
+			FROM i, nodes WHERE id = ?1 ORDER BY i.n`,
+		`INSERT INTO nodes_fts (rowid, title, body, tags, hidden) SELECT id, title, body, '', '' FROM nodes WHERE id > ?1 AND title LIKE ?2 || '%'`,
+	} {
+		if _, err := s.db.Exec(q, key, title, n); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

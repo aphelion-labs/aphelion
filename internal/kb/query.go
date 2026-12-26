@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -80,19 +79,14 @@ type phrasing struct {
 }
 
 // finder looks words up in the nodes of one project, and in things only if
-// things is set, leaving out the nodes except: what a call wrote is not
-// similar to itself. Every query runs in the call's transaction.
+// things is set. A word of the table words then has to be found in a thing,
+// because the table holds the words of every node of the project. Every query
+// runs in the call's transaction.
 type finder struct {
 	tx      *sql.Tx
 	project string
 	things  bool
-	except  []int64
 }
-
-// checks reports whether a word of the table words has to be found in a
-// node: the table holds the words of every node of the project, also of
-// those that the finder leaves out.
-func (f finder) checks() bool { return f.things || len(f.except) > 0 }
 
 // phrasing splits q at white space, trims the punctuation of each word,
 // drops repeated words and common ones, and looks up every other word (D5,
@@ -281,7 +275,7 @@ func (f finder) beginnings(ctx context.Context, toks []string) ([]alt, error) {
 		a := alt{c, phrase(strings.Join(append(slices.Clone(head), c), " "))}
 		// A word of the table is in a node of the project; with other
 		// parts before it, or in some nodes only, the node has to be found.
-		if len(head) > 0 || f.checks() {
+		if len(head) > 0 || f.things {
 			ok, err := f.exists(ctx, a.expr)
 			if err != nil {
 				return nil, err
@@ -330,7 +324,7 @@ func (f finder) slips(ctx context.Context, w string) ([]alt, error) {
 			(plural && oneSlip([]rune(single), []rune(c)) && !held(c+pluralS.end)) ||
 			slices.ContainsFunc(withoutEnding(c), func(b string) bool { return oneSlip(rw, []rune(b)) && !held(b) }) {
 			a := alt{c, phrase(c)}
-			if f.checks() {
+			if f.things {
 				ok, err := f.exists(ctx, a.expr)
 				if err != nil {
 					return nil, err
@@ -360,10 +354,17 @@ var pluralS = ending{end: "s"}
 // endings are those that a word of a note may lose (D5; draft ADR 0030;
 // requirement "Each word is looked up in steps").
 var endings = []ending{
-	pluralS, {end: "ies", instead: "y"},
-	{end: "ses", instead: "s"}, {end: "xes", instead: "x"}, {end: "zes", instead: "z"}, {end: "hes", instead: "h"},
-	{end: "ied", instead: "y"}, {end: "ed", instead: "e"}, {end: "ed", doubled: true},
-	{end: "ing", instead: "e"}, {end: "ing", doubled: true},
+	pluralS,
+	{end: "ies", instead: "y"},
+	{end: "ses", instead: "s"},
+	{end: "xes", instead: "x"},
+	{end: "zes", instead: "z"},
+	{end: "hes", instead: "h"},
+	{end: "ied", instead: "y"},
+	{end: "ed", instead: "e"},
+	{end: "ed", doubled: true},
+	{end: "ing", instead: "e"},
+	{end: "ing", doubled: true},
 }
 
 // longestEnding is how many characters longer than the word its longest form
@@ -468,7 +469,7 @@ func allNumbers(parts []string) bool {
 }
 
 // match is the start of every query of nodes_fts that keeps to the nodes
-// of the project, in things only to things, and leaves out except.
+// of the project, or to its things.
 func (f finder) match(cols string) (string, []any) {
 	q := "SELECT " + cols + ` FROM nodes_fts JOIN nodes n ON n.id = nodes_fts.rowid
 		JOIN repositories r ON r.id = n.repository_id WHERE nodes_fts MATCH ? AND r.project = ?`
@@ -477,20 +478,7 @@ func (f finder) match(cols string) (string, []any) {
 		q += " AND n.label = ?"
 		args = append(args, Thing)
 	}
-	if len(f.except) > 0 {
-		q += " AND n.id NOT IN (SELECT value FROM json_each(?))"
-		args = append(args, keyList(f.except))
-	}
 	return q, args
-}
-
-// keyList is keys as a JSON array, for json_each.
-func keyList(keys []int64) string {
-	s := make([]string, len(keys))
-	for i, k := range keys {
-		s[i] = strconv.FormatInt(k, 10)
-	}
-	return "[" + strings.Join(s, ",") + "]"
 }
 
 // exists reports whether a node of the project matches expr.

@@ -2,7 +2,9 @@ package hub_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -10,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aphelion-labs/aphelion/internal/hubdb"
 )
@@ -183,6 +186,90 @@ func TestKnowledgeCallsRefuseOtherRequests(t *testing.T) {
 		if resp.StatusCode != http.StatusMethodNotAllowed {
 			t.Errorf("%s %s: %s, want 405", call.method, call.path, resp.Status)
 		}
+	}
+}
+
+// A request of 10,485,760 bytes is read, and one of a byte more is refused
+// with 413 and changes nothing, wherever the bytes are (requirement "Requests
+// are limited in size").
+func TestRequestsAreLimitedInSize(t *testing.T) {
+	const limit = 10_485_760
+	root := realDir(t, t.TempDir())
+	c := serveSocket(t, hubdb.Path(root, ""))
+	w := kbWriter{"folder": root, "agent": "claude-code", "session": "s-1", "source": "agent"}
+	write := w.body(t, map[string]any{"title": "Stripe retries a webhook"})
+	join := body(t, map[string]any{"folder": root, "project": "shop"})
+	for path, req := range map[string]string{"/kb/write": write, "/projects/join": join} {
+		for name, tooLarge := range map[string]string{
+			"after the object": req + strings.Repeat(" ", limit+1-len(req)),
+			"in the object":    `{"x": "` + strings.Repeat("x", limit) + `"}`,
+		} {
+			status, v := post(t, c, path, tooLarge)
+			if msg, _ := v["error"].(string); status != http.StatusRequestEntityTooLarge || !strings.Contains(msg, "10485760 bytes") {
+				t.Errorf("POST %s, too large %s: %d %v, want 413 with the limit", path, name, status, v)
+			}
+		}
+	}
+	search := url.Values{"folder": {root}, "q": {"stripe"}}
+	if status, v := kbGet(t, c, "/kb/search", search); status != http.StatusOK || v["matches"] != 0.0 || v["project"] != root {
+		t.Errorf("after the refused requests: %d %v, want nothing stored and no project", status, v)
+	}
+	for path, req := range map[string]string{"/kb/write": write, "/projects/join": join} {
+		if status, v := post(t, c, path, req+strings.Repeat(" ", limit-len(req))); status != http.StatusOK {
+			t.Errorf("POST %s of %d bytes: %d %v, want 200", path, limit, status, v)
+		}
+	}
+}
+
+// A client that closes its connection ends its call, also one that waits for
+// its turn to write, and nothing of it is stored (requirement "A caller that
+// leaves stops its work", scenario "Client leaves during a write").
+func TestClientLeavesDuringAWrite(t *testing.T) {
+	root := realDir(t, t.TempDir())
+	db := hubdb.Open(hubdb.Path(root, ""))
+	t.Cleanup(func() { _ = db.Close() })
+	ended := make(chan struct{}, 1)
+	c := serveHub(t, db, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h.ServeHTTP(w, r)
+			ended <- struct{}{}
+		})
+	})
+	sqlDB, err := db.SQL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy, err := sqlDB.Begin() // another write goes on until the end of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := kbWriter{"folder": root, "agent": "claude-code", "session": "s-1", "source": "agent"}
+	write := w.body(t, map[string]any{"title": "Stripe retries a webhook"})
+	// With and without a length that the server knows beforehand.
+	for name, reader := range map[string]io.Reader{"length": strings.NewReader(write), "chunks": io.MultiReader(strings.NewReader(write))} {
+		waiting := sqlDB.Stats().WaitCount
+		ctx, leave := context.WithCancel(context.Background())
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://hub/kb/write", reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			for sqlDB.Stats().WaitCount == waiting {
+				time.Sleep(time.Millisecond)
+			}
+			leave()
+		}()
+		if resp, err := c.Do(req); err == nil {
+			_ = resp.Body.Close()
+			t.Fatalf("%s: answered %s while another write went on", name, resp.Status)
+		}
+		<-ended // the call has ended, although the other write has not
+	}
+	if err := busy.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, v := kbGet(t, c, "/kb/search", url.Values{"folder": {root}, "q": {"stripe"}}); v["matches"] != 0.0 {
+		t.Errorf("a write whose client left was stored: %v", v)
 	}
 }
 

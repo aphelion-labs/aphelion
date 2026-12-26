@@ -20,7 +20,7 @@ The hub SHALL serve the knowledge base on its Unix socket (ADR 0017) as JSON ove
 
 ### Requirement: A refused call stores nothing and says why
 
-A refused call SHALL store nothing and SHALL answer with a JSON object holding `error`: with status 400 for invalid input, 404 for an unknown node, 409 for a conflict with what is stored, and 503 when knowledge is off (requirement "Knowledge is off while the database cannot be used").
+A refused call SHALL store nothing and SHALL answer with a JSON object holding `error`: with status 400 for invalid input, 404 for an unknown node, 409 for a conflict with what is stored, 413 for a request that is too large (hub requirement "Requests are limited in size"), and 503 when knowledge is off (requirement "Knowledge is off while the database cannot be used"). Only a call that stores something SHALL say that nothing was saved.
 
 #### Scenario: Invalid input
 
@@ -31,6 +31,34 @@ A refused call SHALL store nothing and SHALL answer with a JSON object holding `
 
 - **WHEN** a client gets an id that does not exist
 - **THEN** the hub answers 404
+
+### Requirement: No text makes a call fail
+
+The hub SHALL store a title and a body as they arrive, whatever characters they hold, and SHALL answer every query. No character SHALL make a call fail in a title, a body or a query, or in a tag or a name that is not refused (requirement "A name that could stand for another one is refused").
+
+#### Scenario: Pasted program output
+
+- **WHEN** an agent writes a note whose body is the output of a program, with escape sequences, bytes of value 0 between letters and a line of 40,000 characters
+- **THEN** the note comes back with the same body, and a search for each of its words finds it
+
+#### Scenario: Strange characters in a query
+
+- **WHEN** a client searches for words that hold, inside, before or after them, a byte of value 0, half of a surrogate pair, a character without a width, one that turns the direction of the text, or an accent without a letter
+- **THEN** no search answers an error
+
+### Requirement: A caller that leaves stops its work
+
+When the client of a call closes its connection, the hub SHALL stop the work of that call. A call that stores something SHALL then store nothing, unless it had stored everything already.
+
+#### Scenario: Client leaves during a search
+
+- **WHEN** a client asks for many phrasings and closes the connection after the first ones were looked up
+- **THEN** the hub looks up no more of them
+
+#### Scenario: Client leaves during a write
+
+- **WHEN** a client writes a note and closes the connection before the hub has stored it
+- **THEN** the note, its things, tags and links are not stored
 
 ### Requirement: Knowledge is off while the database cannot be used
 
@@ -150,7 +178,7 @@ When a repository joins or leaves a project (hub requirements "One command puts 
 
 ### Requirement: A link that leads out of the project is not shown
 
-A link between nodes that are no longer in one project SHALL stay stored, and SHALL be left out of every answer until they are in one again. A node that was replaced over such a link SHALL stay superseded.
+A link between nodes that are no longer in one project SHALL stay stored, and SHALL be left out of every answer until they are in one again. Until then a search SHALL NOT find a node by the name of a thing that such a link leads to, and no answer SHALL hold a word of that name. A node that was replaced over such a link SHALL stay superseded.
 
 #### Scenario: Replaced by a node that left
 
@@ -161,6 +189,11 @@ A link between nodes that are no longer in one project SHALL stay stored, and SH
 
 - **WHEN** a note of `shop-web` is linked to a note of `shop-api`, and `shop-api` leaves the project and joins it again
 - **THEN** the neighbors of the note in `shop-web` hold the link again
+
+#### Scenario: Name of a thing that left
+
+- **WHEN** a note of `shop-web` is about the file `src/ledgerExport.go` of `shop-api`, nothing else in `shop-web` holds the word, and `shop-api` leaves the project
+- **THEN** searches in `shop-web` for `ledgerExport.go`, for `ledg` and for `legder` find nothing and list the word with *none*, and find the note again once both are in one project again
 
 ### Requirement: A label comes from a fixed list and a tag with # was made up by an agent
 
@@ -314,7 +347,7 @@ The hub SHALL store every name that is not a file path exactly as it was given. 
 
 ### Requirement: New things come with similar names
 
-For each thing that a call creates, the answer SHALL list existing things of the project whose names look alike, each with its repository: those that a search for the new name, or for the last part of a new file path, finds with all its words. It SHALL list at most as many as similar nodes (requirement "A write reports similar nodes and never merges"). Nothing SHALL be merged.
+For each thing that a call creates, the answer SHALL list existing things of the project whose names look alike, each with its repository: those that a search for the new name, or for the last part of a new file path, finds with all its words. It SHALL list at most as many as similar nodes (requirement "A write reports similar nodes and never merges"), and look for the names of at most as many new things, the first ones that the call names, so that a call about very many files does not take ever longer. Nothing SHALL be merged.
 
 #### Scenario: Short path for a known file
 
@@ -330,6 +363,11 @@ For each thing that a call creates, the answer SHALL list existing things of the
 
 - **WHEN** `shop-api` has the thing `JIRA-123` and an agent in `shop-web` writes a note about `JIRA-123`
 - **THEN** the write creates a thing for `shop-web` and lists the one of `shop-api` with its id
+
+#### Scenario: More new things than the answer lists
+
+- **WHEN** a write that asks for 2 similar nodes is about four new names, and only the third looks like a thing of the project
+- **THEN** all four things are created and the answer lists no similar name; with 3 similar nodes it lists that thing
 
 ### Requirement: Tags are free and record who added them
 
@@ -347,7 +385,7 @@ A write SHALL accept any number of tags, and `tag` SHALL add tags to a decision 
 
 ### Requirement: New tags come with similar tags
 
-When a call uses a tag that no other node of the project has, the answer SHALL list the tags of the project that look alike, each with the number of nodes that have it, the most used first (owner decision, issue #3, 2026-12-25). Tags look alike when they share a word apart from its ending, when one is the beginning of the other, or when they are one slip apart. It SHALL list at most as many as similar nodes. Nothing SHALL be merged.
+When a call uses a tag that no other node of the project has, the answer SHALL list the tags of the project that look alike, each with the number of nodes that have it, the most used first (owner decision, issue #3, 2026-12-25). Tags look alike when they share a word apart from its ending, when one is the beginning of the other, or when they are one slip apart. It SHALL list at most as many as similar nodes, and look for at most as many new tags, the first ones. Nothing SHALL be merged.
 
 #### Scenario: Similar tag in use
 
@@ -410,9 +448,14 @@ A write SHALL store its node, its tags, every thing it creates, every link, and 
 - **WHEN** the second of two names in a write is empty
 - **THEN** the hub answers 400, and neither the first thing nor the node was stored
 
+#### Scenario: Id that the write is about to give
+
+- **WHEN** a write has a link to the id that its own node or a thing it creates would get
+- **THEN** the hub answers 404 as for any unknown node, and nothing is stored
+
 ### Requirement: A write reports similar nodes and never merges
 
-Every write SHALL answer with the active decisions and notes of the project that share words with the new one's title, body, tags and names, ranked like search results, each with the shared words and any links between the two. There SHALL be at most 5 unless the call asks for another number (owner decision, issue #3, 2026-12-25). A write SHALL never merge, change or delete another node because it is similar (ADR 0006).
+Every write SHALL answer with the active decisions and notes of the project that share words with the new one's title, body, tags and names, ranked like search results, each with the shared words and any links between the two. These are the ones that were stored when the write came; two writes at the same moment need not name each other. There SHALL be at most 5 unless the call asks for another number (owner decision, issue #3, 2026-12-25). A write SHALL never merge, change or delete another node because it is similar (ADR 0006).
 
 #### Scenario: Likely duplicate shown
 
@@ -575,6 +618,8 @@ Search SHALL look up each word of the query by itself and SHALL take the first s
 3. *slip*: a word one typing slip away, with one letter too many, missing, wrong, or swapped with its neighbour;
 4. *parts*: the parts of a name, each looked up as a word of its own.
 
+A *slip* SHALL also count between two forms of a word: a word of a node also counts without its English plural, *-ing* or *-ed* ending, and the word of the query without a plural *s*. The word of the query SHALL NOT lose another ending, because what is left is too often one slip away from a different word.
+
 #### Scenario: English ending
 
 - **WHEN** a note says "the lease expires after 30 minutes" and a client searches for `leases expired`
@@ -594,6 +639,26 @@ Search SHALL look up each word of the query by itself and SHALL take the first s
 
 - **WHEN** a note says "the upload needs a presigned link" and a client searches for `presinged`
 - **THEN** the note is a result found by a *slip*
+
+#### Scenario: Typo in the singular of a plural
+
+- **WHEN** a note says "sessions expire at night", no node holds `session`, and a client searches for `sesion`
+- **THEN** the note is a result found by a *slip*, and the answer names `sessions` as the word used
+
+#### Scenario: Typo in a plural
+
+- **WHEN** a note says "the session expires at night", no node holds `sessions`, and a client searches for `sesions`
+- **THEN** the note is a result found by a *slip*, and the answer names `session` as the word used
+
+#### Scenario: Typo in another form
+
+- **WHEN** one note says "deploying takes an hour", another "it is deployed at night", no node holds `deploy`, and a client searches for `deplyo`
+- **THEN** both notes are results found by a *slip*
+
+#### Scenario: Word that only looks like another form
+
+- **WHEN** a note holds the word `agree`, another `bot`, and a client searches for `greed` and for `boring`
+- **THEN** neither search has a result, and both words are listed with *none*
 
 #### Scenario: Accent
 

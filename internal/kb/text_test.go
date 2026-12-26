@@ -136,8 +136,14 @@ func TestPastedOutput(t *testing.T) {
 func TestRefusalOfARead(t *testing.T) {
 	s := newShop(t, false)
 	for _, v := range []url.Values{
-		{"id": {"note-9"}}, {"id": {"nine"}}, {"name": {"Stripe"}}, {"name": {"\uFFFD"}}, {"file": {"\uFFFD"}}, {"file": {" "}},
-		{"id": {"note-9"}, "folder": {"shop-web"}}, {"id": {"note-9"}, "folder": {s.web + "/gone"}},
+		{"id": {"note-9"}},
+		{"id": {"nine"}},
+		{"name": {"Stripe"}},
+		{"name": {"\uFFFD"}},
+		{"file": {"\uFFFD"}},
+		{"file": {" "}},
+		{"id": {"note-9"}, "folder": {"shop-web"}},
+		{"id": {"note-9"}, "folder": {s.web + "/gone"}},
 	} {
 		if !v.Has("folder") {
 			v.Set("folder", s.web)

@@ -128,7 +128,7 @@ func (k *KB) Search(ctx context.Context, req SearchRequest) (SearchResult, error
 		return SearchResult{}, err
 	}
 	var res SearchResult
-	err = k.inTx(ctx, func(tx *sql.Tx) error {
+	err = k.readTx(ctx, func(tx *sql.Tx) error {
 		sc, err := scopeOf(ctx, tx, req.Folder)
 		if err != nil {
 			return err
@@ -236,7 +236,7 @@ func (s *search) thingFilter(ctx context.Context) ([]NodeRef, error) {
 	}
 	var keys []int64
 	if s.req.File != "" {
-		ref, err := fileRef(ctx, s.tx, s.sc, s.req.File)
+		ref, err := oneRef(ctx, s.tx, s.sc, s.req.File, "")
 		if err != nil {
 			return nil, err
 		}
