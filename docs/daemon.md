@@ -16,7 +16,7 @@ Log lines and errors go to stderr. If another process already listens on the hoo
 - `/proc/<pid>/stat`, to check that a registry entry's process is live (Linux only for now).
 - The hook log, `$XDG_RUNTIME_DIR/aphelion/hooks/claude-code/<sessionId>.jsonl`. The daemon writes it from hooks and never prunes it. Without `XDG_RUNTIME_DIR` it is `aphelion-<uid>/hooks/claude-code/` under the system temp directory.
 
-At start the daemon creates each folder of the hook log, from `aphelion` or `aphelion-<uid>` down, with mode 0700. If one already exists and is a symbolic link, belongs to another user or is open to group or others, the daemon refuses to start and names it, for example `aphelion: hook log directory: /tmp/aphelion-1000 is owned by user 1001, not 1000` (draft ADR 0026). Another user on the machine can create that folder under the shared temp directory first. Remove the folder, with root's help if it is not yours, or set `XDG_RUNTIME_DIR`, which a systemd login does.
+At start the daemon creates each folder of the hook log, from `aphelion` or `aphelion-<uid>` down, with mode 0700. If one already exists and is a symbolic link, belongs to another user or is open to group or others, the daemon refuses to start and names it, for example `aphelion: hook log directory: /tmp/aphelion-1000 is owned by user 1001, not 1000` (draft ADR 0026). Another user on the machine can create that folder under the shared temp directory first. Remove the folder, with root's help if it is not yours, or set `XDG_RUNTIME_DIR`, which a systemd login does. If the hook log folder is deleted while the daemon runs, hooks fail with a server error until the daemon is restarted (issue #94).
 
 ## Hooks
 

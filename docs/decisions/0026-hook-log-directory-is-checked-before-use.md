@@ -33,7 +33,7 @@ Chosen option: 1, because it closes the attack and keeps hooks working where `XD
 
 - The check runs under `$XDG_RUNTIME_DIR` too, so there is one code path. That directory is the user's with mode 0700 by the XDG Base Directory specification, so the check passes there unless something is wrong.
 - Mode 0700 is the mode the XDG Base Directory specification requires of `$XDG_RUNTIME_DIR`, and the mode the code already creates the folders with.
-- Once `aphelion-<uid>` is the user's own with mode 0700, nobody else can create, rename or replace anything inside it. The temp directory is sticky, so nobody else can rename or remove `aphelion-<uid>` itself. A check at start therefore stays true while the daemon runs.
+- Once `aphelion-<uid>` is the user's own with mode 0700, nobody else can create, rename or replace anything inside it. The temp directory is sticky, so nobody else can rename or remove `aphelion-<uid>` itself. The user's own programs and root still can, for example a clean-up of the temp directory, and another user can then create it again (issue #94). So the daemon opens the hook log directory once, right after the check, and reads and writes hook logs only through that open directory, never through its path again. Before each use it checks that the open directory is still the user's with no access for group or others. A directory deleted while the daemon runs is then not written to, because no file can be created in it, and whatever takes its place is never used. Hooks are lost until the daemon restarts, which checks the folders again.
 - A failed check stops the daemon at start, as a taken hook address already does, instead of turning hooks off quietly.
 
 ### Consequences
@@ -47,6 +47,7 @@ Chosen option: 1, because it closes the attack and keeps hooks working where `XD
 
 - Tests for the scenarios of the daemon requirement "Hook log directory is private to the user": a folder owned by another user (where the test can arrange it), a folder open to others holding a planted link whose target stays unchanged, a folder that is a link, and a first start.
 - A `cmd/aphelion` test that the daemon exits with an error naming the folder.
+- Tests for the scenarios "Folder replaced while the daemon runs" and "Folder opened to others while the daemon runs" (issue #94).
 
 ## Pros and cons of the options
 
@@ -78,3 +79,4 @@ Chosen option: 1, because it closes the attack and keeps hooks working where `XD
 - Code on main at c04e9e6: `internal/adapter/claudecode/hooklog.go`, `DefaultHookDir` and `appendHookRecord`.
 - XDG Base Directory specification, `$XDG_RUNTIME_DIR`: https://specifications.freedesktop.org/basedir-spec/latest/ (mode 0700, owned by the user).
 - Change folder: `openspec/changes/45-pin-hook-port/design.md`, D1.
+- Issue #94, item 1, from the review of pull request #86 (checked 2026-12-26).
