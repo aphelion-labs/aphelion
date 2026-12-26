@@ -207,7 +207,7 @@ Each knowledge tool SHALL send the hub its call and return the hub's answer as J
 
 ### Requirement: The statement about a coming replacement stays at the top
 
-When the hub's answer holds `notice`, the tool's answer SHALL start with it, before every other field, and SHALL keep `replacement` and `replaces` (owner comment, issue #7, 2026-12-26; knowledge requirement "A coming replacement comes with a statement at the top"). In an answer that was cut, `notice` SHALL hold the hub's line for every node that is still in it, whole unless a title alone is too long for the answer.
+When the hub's answer holds `notice`, the tool's answer SHALL start with it, before every other field, and SHALL keep `replacement` and `replaces` (owner comment, issue #7, 2026-12-26; knowledge requirement "A coming replacement comes with a statement at the top"). In an answer that was cut, `notice` SHALL hold the hub's line for each replaced node that is still in it and no other line, whole unless they alone do not fit.
 
 #### Scenario: Search with a coming replacement
 
@@ -219,9 +219,19 @@ When the hub's answer holds `notice`, the tool's answer SHALL start with it, bef
 - **WHEN** an agent asks for 50 results, each with a planned replacement, and they do not fit
 - **THEN** the answer starts with a `notice` that has the hub's line for each result in the answer and no line about others
 
+#### Scenario: Many replaced at once
+
+- **WHEN** a plan replaces 60 decisions from a later date and an agent gets the plan
+- **THEN** the answer holds the first of `replaces` that fit, and `notice` has the hub's whole line for each of them and no line about others
+
 ### Requirement: Answers stay within 10,000 bytes
 
-Every answer, an error too, SHALL be at most 10,000 bytes of UTF-8, counted as the agent receives it (owner decision, issue #7, 2026-12-26: Claude Code warns above 10,000 tokens, and that many bytes stayed below for every text measured; draft ADR 0048). An answer that is not an error SHALL be valid JSON. What does not fit SHALL be left out as whole items from the end of a list, the longest list first.
+Every answer, an error too, SHALL be at most 10,000 bytes of UTF-8 as the agent receives it, and valid JSON unless it is an error (owner, issue #7, 2026-12-26; draft ADR 0048). No answer of the hub SHALL make a tool fail by its size. Whole items SHALL be left out first, from the end of the longest list, and only then texts be cut. What the hub says to the agent, ids, counts and who wrote a note SHALL stay whole while anything else can be shortened.
+
+#### Scenario: Any answer
+
+- **WHEN** a test gives each tool random answers with the fields of the hub's own types, from empty ones to ones far too large, with a long list and a long text in every place
+- **THEN** each tool's answer is valid JSON of at most 10,000 bytes and no error, and every list in it is the start of the hub's
 
 #### Scenario: Large count
 
@@ -232,6 +242,26 @@ Every answer, an error too, SHALL be at most 10,000 bytes of UTF-8, counted as t
 
 - **WHEN** 40 sessions work in the project and an agent calls `sessions`
 - **THEN** the answer is at most 10,000 bytes and holds the first sessions that fit, each whole
+
+#### Scenario: Long lists in a result
+
+- **WHEN** the one result of a search with the file `src` is a note about 300 files under `src` with 300 tags
+- **THEN** the answer holds the note, the first of its files and tags, and the first of `things`
+
+#### Scenario: Hidden results
+
+- **WHEN** a search finds one current decision and seven that were replaced, and the bodies of all do not fit
+- **THEN** the answer holds the current one and the first hidden ones that fit, each whole
+
+#### Scenario: Saved all the same
+
+- **WHEN** an agent writes a note that shares 1,500 words with an older one
+- **THEN** the tool answers with the new note's id and not with an error
+
+#### Scenario: What stays
+
+- **WHEN** an agent searches for 150 words, and then for 700, whose list alone does not fit
+- **THEN** the first answer says of every word how it was found, and the second of the first words that fit
 
 #### Scenario: Bytes, not characters
 
@@ -245,7 +275,7 @@ Every answer, an error too, SHALL be at most 10,000 bytes of UTF-8, counted as t
 
 ### Requirement: An answer that was cut says how to get the rest
 
-An answer from which something was left out SHALL say so in `cut`: for each list or text, how much was left out and which call gets it (draft ADR 0048). `search`, `sessions` and `neighbors` SHALL take `start`, the place in the list from which to go on. The counts of a search SHALL stay those of the whole search, and its `next_start` SHALL be the place of the first result left out.
+An answer from which something was left out SHALL say so in `cut`: for each list or text, how much was left out and which call gets it, what else to do, or that no call shows it (draft ADR 0048). `search`, `sessions`, `neighbors` and, for tags, `get` SHALL take `start`, the place in the list from which to go on. The counts of a search SHALL stay those of the whole search, and its `next_start` SHALL be the place of the first result left out.
 
 #### Scenario: Rest of a search
 
@@ -257,6 +287,21 @@ An answer from which something was left out SHALL say so in `cut`: for each list
 - **WHEN** an agent calls `sessions` or `neighbors` again with each `start` it is given
 - **THEN** the answers together hold every session of the project, or every link of the node, once
 
+#### Scenario: Many tags
+
+- **WHEN** a node has 300 tags and an agent calls `get` again with each `start` it is given
+- **THEN** the answers together hold every tag, and who added each, once and in order
+
+#### Scenario: Things of a folder
+
+- **WHEN** an agent searches with the file `src`, which 300 files in the project match, and the answer does not hold them all in `things`
+- **THEN** `cut` says how many were left out and what to do, and a search for `src` with the label `thing`, gone on with each `start`, has each of the 300 once
+
+#### Scenario: Following every sentence
+
+- **WHEN** a test follows the sentences of `cut` that name a call, in random answers of every tool
+- **THEN** each leads to everything that its list or body left out, nothing missing and nothing twice
+
 #### Scenario: Rest after a write
 
 - **WHEN** an agent writes a note with 100 links and the answer does not hold them all
@@ -264,7 +309,7 @@ An answer from which something was left out SHALL say so in `cut`: for each list
 
 ### Requirement: A long text comes in parts
 
-A text that does not fit on its own SHALL be cut between two characters, never inside a character or its escape, and `cut` SHALL say how many bytes of it are left. For a body, `cut` SHALL name `get` with the node's id and `body_start`, the byte at which the rest begins, and `get` SHALL return the body from there. A `body_start` past the end or inside a character SHALL be refused with an error that says so.
+A text SHALL be cut between two characters, never inside a character or its escape, and `cut` SHALL say how many bytes of it are left. For a body, `cut` SHALL name `get` with the node's id and `body_start`, the byte at which the rest begins, and `get` SHALL return the body from there. A `body_start` past the end or inside a character SHALL be refused with an error that says so.
 
 #### Scenario: Reading a long body
 
@@ -302,7 +347,7 @@ Every text in an answer SHALL stay inside its JSON string, and every character t
 
 ### Requirement: An answer says who wrote each note
 
-An answer that holds the text of a decision or note SHALL say which agent and session wrote it and when: `search` with `written_by` (knowledge requirement "A search result says who wrote it") and `get` with `provenance` and `recorded_at` (owner decision, issue #7, 2026-12-26; draft ADR 0048). An answer that was cut SHALL keep this for every note that is still in it.
+An answer that holds the text of a decision or note SHALL say which agent and session wrote it and when: `search` with `written_by` (knowledge requirement "A search result says who wrote it") and `get` with `provenance` and `recorded_at` (owner decision, issue #7, 2026-12-26; draft ADR 0048). An answer that was cut SHALL keep this for every note that is still in it, whole unless that alone does not fit.
 
 #### Scenario: Search
 

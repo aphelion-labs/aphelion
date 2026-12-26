@@ -53,8 +53,9 @@ Budget, chosen by the owner on issue #7, 2026-12-26: 2, **10,000 bytes, the rest
   | random base64 | 1.05 | 9,510 |
 
 - Bytes, not characters, because a character of a rare script or an emoji takes several tokens. They are counted in the answer as the agent receives it, escapes included, for errors too, and the answer is sent once, as text.
-- Whole sessions, results, links, tags and similar nodes are left out from the end of a list, and a search is asked again for as many results as fit, so that `notice` and `next_start` fit what is in the answer. `cut` says how much was left out and which call gets it. `search`, `sessions` and `neighbors` take `start`.
-- A text that does not fit alone is cut between two characters, never inside one, and `get` takes `body_start`, a byte of the stored body, for the rest.
+- One rule shortens every answer and knows no tool or list by name, so that none fails by its size and a field added later is covered: whole items first, from the end of the longest list, one at least; then texts, the longest first, cut between two characters. `notice`, `words`, `next`, the ids, the counts and who wrote each note stay whole while anything else can be shortened. A first version named the lists that can be cut and forgot 28 places; a write that had saved its note could fail (review of #121).
+- A search is asked again for as many results as fit, so that `next_start` and `next` fit what is in the answer, and `notice` keeps the lines about the nodes that are in it.
+- `cut` says how much was left out and which call gets it, what else to do, or that no call shows it. `search`, `sessions`, `neighbors` and, for tags, `get` take `start`, and `get` takes `body_start`, a byte of the stored body. The table of all lists is in design.md, D4.
 
 Text from others, chosen by the owner on issue #7, 2026-12-26: 1, 2 and 3, no markers. The owner had it tested with 60 sessions of Claude Haiku, Sonnet and Opus, with an order hidden in one of the notes:
 
@@ -81,10 +82,12 @@ In an answer, every text stays inside its JSON string, and the characters that t
 - Bad, because an answer in English could be more than three times as large before the warning, so a long note in English comes in more parts than it had to.
 - Bad, because the measurement holds for the models and the version it was made with.
 - Bad, because agents will obey some orders in notes, above all one that looks like a decision, and aphelion's own tools ask nobody (draft ADR 0046).
+- Bad, because the rest of a few things cannot be had, such as a title longer than an answer; `cut` then says so.
 - Bad, because the test was small: harmless-looking orders, one for each session, two coding tasks and Claude Code only.
 
 ### Confirmation
 
+- A test makes random answers of every tool from the hub's own types, with a long list and a long text in every place, checks that each becomes valid JSON of at most 10,000 bytes that keeps what stays, and follows `cut` to all that was left out. A new list in an answer fails it until `cut` says what to do about its rest.
 - Tests check that every golden answer, a search for 50 results in a project of 200 notes, 40 sessions, and an answer with a very long title are valid JSON of at most 10,000 bytes, and that a long body in several scripts read in parts is the stored one.
 - Tests send a body that tries to end its string, and titles with invisible characters, and check that every note in an answer, also in a cut one, says who wrote it.
 - A test checks that the server's instructions hold the sentence.

@@ -34,6 +34,7 @@ Acceptance criteria (AC) are numbered in the order issue #7 lists them: AC1 the 
 - [x] 5.5 The 10,000 bytes of D4, as a named constant that cites draft ADR 0048, with `cut`, `start` and a long text in parts through `body_start` (AC5); verify every scenario of "Answers stay within 10,000 bytes", "An answer that was cut says how to get the rest" and "A long text comes in parts", and a test that every golden answer, every answer of a search for 50 results in a project of 200 notes, and an answer with a title of 20,000 bytes is valid JSON within the limit
 - [x] 5.6 Write the characters that a reader cannot see as JSON escapes, and keep the origin of every note in an answer, also in a cut one (D5); verify the scenarios of "Text in an answer is tidy" and "An answer says who wrote each note"
 - [x] 5.7 A schema test and a golden answer under `testdata/mcp/` for each of the nine tools (AC3); verify that the tests fail when a schema, a description or an answer changes and pass with `-update`
+- [x] 5.8 One rule that shortens every list and text of any answer, and `start` of `get` for its tags (D4; review of #121); verify with random answers of every tool in which each place is long once, whose `cut` is followed, and with the scenarios "Long lists in a result", "Hidden results", "Saved all the same", "What stays", "Many replaced at once", "Many tags" and "Things of a folder" on a real hub
 
 ## 6. How agents get the tools (D1, P; draft ADR 0046; agents delta)
 

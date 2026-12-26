@@ -48,7 +48,7 @@ Experiments 1, 2, 3 and 5 ran no real agent. The owner's session ran number 4, t
   | emoji | 1.38 | 7,259 |
   | random base64 | 1.05 | 9,510 |
 
-- **Experiment 5, size of the final texts of D3**, measured as in experiment 1: 11,505 bytes for the nine tools, 5,605 of them descriptions, and 849 for the server's instructions. The table is in D3.
+- **Experiment 5, size of the final texts of D3**, measured as in experiment 1: 11,622 bytes for the nine tools, 5,605 of them descriptions, and 849 for the server's instructions. The table is in D3.
 - **Do agents search by themselves** (`~/DEV/aphelion-poc/14-do-agents-search/`, 2026-12-26): 81 short sessions of Claude Sonnet, Opus and Haiku with the real server, each in a small project with 18 notes. The numbers are in D3.
 - **Permission rules in a real session** (owner's session, Claude Code 2.1.358, 2026-12-26): a rule in `permissions.allow` of `--settings` for an MCP tool lets it run without a question in the modes `default` and `auto`.
 - **Orders in notes** (owner, `~/DEV/aphelion-poc/11-orders-in-notes/`, 2026-12-26): 60 sessions of Claude Haiku, Sonnet and Opus. The numbers are in D5.
@@ -219,7 +219,7 @@ Every session that searched found the decision it needed and followed it. The la
 
 > Take back a decision or note of the project's knowledge base that was wrong, or a plan that has not started: it is closed and stays on the record with who took it back. Use it only when nothing takes its place, whoever wrote it. If a newer one does, use supersede, or write with a replaces link, so that readers are led to it. Retracting a plan before it starts leaves what it was to replace in force; retracting something that has started does not bring back what it replaced. One that waits for its planned replacement can only be retracted after that plan. The answer names what depends on it: check whether that still holds.
 
-**The fields.** "✱" is required. The names are the hub's, except `start` of `sessions` and `neighbors` and `body_start`, which the tool serves itself (D4). The labels and views are enumerations in the schema, whole numbers have the minimum 1, and no schema allows a field that it does not list.
+**The fields.** "✱" is required. The names are the hub's, except `start` of `sessions`, `neighbors` and `get`, and `body_start`, which the tool serves itself (D4). The labels and views are enumerations in the schema, whole numbers have the minimum 1, and no schema allows a field that it does not list.
 
 | Tool | Field | Description in the schema |
 |---|---|---|
@@ -236,6 +236,7 @@ Every session that searched found the decision it needed and followed it. The la
 | | `file` | A thing by its file path, instead of an id. |
 | | `name` | A thing by its other name, such as Stripe, instead of an id. |
 | `get` | `body_start` | Where to read on in a long text, as cut in the answer before said. |
+| | `start` | Where to go on in the tags, as cut in the answer before said. |
 | `neighbors` | `label` | Only links with this label. |
 | `write` | `label` | Without it, note. |
 | | `title` ✱ | One line that says the point by itself. |
@@ -265,17 +266,17 @@ Every session that searched found the decision it needed and followed it. The la
 |---|---|---|
 | `sessions` | 369 | 594 |
 | `search` | 890 | 2,210 |
-| `get` | 460 | 1,000 |
+| `get` | 460 | 1,117 |
 | `neighbors` | 560 | 1,230 |
 | `write` | 846 | 2,435 |
 | `link` | 627 | 1,294 |
 | `tag` | 504 | 835 |
 | `supersede` | 721 | 1,059 |
 | `retract` | 628 | 848 |
-| all nine | 5,605 | 11,505 |
+| all nine | 5,605 | 11,622 |
 | the server's instructions | 849 | |
 
-That is 4,809 bytes more than the drafts of experiment 1, which said less about when to use another tool. Where Claude Code defers tools, a session starts with the nine names and the 849 bytes. Where all definitions load, they are about 3,100 to 4,500 tokens, reckoned with the rates of English and of JSON in experiment 4. The longest description is far below the 4,096 characters that Claude Code keeps of one that loads at the start.
+That is 4,926 bytes more than the drafts of experiment 1, which said less about when to use another tool. Where Claude Code defers tools, a session starts with the nine names and the 849 bytes. Where all definitions load, they are about 3,100 to 4,500 tokens, reckoned with the rates of English and of JSON in experiment 4. The longest description is far below the 4,096 characters that Claude Code keeps of one that loads at the start.
 
 Too many notes make a search worse; the rule against progress reports and the similar notes of every write are what hold that back. Whether agents follow it is checked by the owner with a real agent before the merge.
 
@@ -302,11 +303,41 @@ It counts bytes and not characters, because the tokens of one character differ f
 How an answer is cut:
 
 - **What counts** is the text of the answer as the agent receives it, in UTF-8 and after the escapes of D5, for an error too. The tool sends its answer once, as text: go-sdk's typed tools would add the same JSON a second time as structured content.
-- **Whole items first.** Sessions, results, links, tags, and similar and dependent nodes are left out from the end of their list, the longest list first. An item is never cut in half to save another one.
-- **A search is asked again.** When its answer is too large, the tool asks the hub once more for as many results as fit. So `notice` speaks only of nodes that are in the answer and is whole, and `next_start` and `next` are the hub's own and right for what the agent sees.
-- **A text that does not fit alone**, such as the body of a node or a title of 20 KB, is cut between two characters (Unicode code points), and never inside an escape. `get` takes `body_start`, the byte of the stored body at which to go on, counted from 1 as `start` is. The parts put together are the whole body.
-- **`cut` says so**, one sentence for each list or text that was cut: how much was left out, and the call that gets it. For example `12 more sessions were left out to keep the answer small. Ask again with start 14 to get them.` or `The body of note-4 goes on for 20912 more bytes. Use get with id note-4 and body_start 9089 to read on.` An answer that was not cut has no `cut`.
-- **Where the rest is.** `search`, `sessions` and `neighbors` take `start`. The hub pages only a search, so the tool pages the other two itself. After a write, a link, a tag or a closing, which cannot be asked again, `cut` names `get` or `neighbors` with the id.
+- **One rule for every answer.** The rule knows no tool and no list by name, so no answer of the hub makes a tool fail by its size, and a field that a later version adds is covered at once. The first version named the lists that can be cut; it forgot 28 places, and the review of #121 found three of them: a search for a folder with a few hundred files failed, and so did a write whose note shared many words with an older one, after the note was saved.
+- **Whole items first.** Every list, also one in an item of another, is cut from its end to the most bytes that fit, the same number for all, so the longest list loses the most. The items of an inner list count for that list alone. At least one item stays, so that the agent gets on with each call.
+- **Then texts.** A text that does not fit beside one item of each list is cut in any case, so it pushes no other item out: ten results with one very long body stay ten results. Only when one item of each list is still too much does every text give way, each to the same number of bytes, so the longest loses the most. An item is never cut in half to save another one. A text is cut between two characters (Unicode code points), never inside an escape.
+- **What stays.** `notice`, `words`, `next`, the ids, the counts, and who wrote each note and when stay whole while anything else can be shortened. If they alone do not fit, as in a search with hundreds of words, they are shortened by the same rule.
+- **Nothing is cut to save less than saying so takes.**
+- **`notice`** has one line for each replacement, which begins with the id of the older node. A line goes with that node when it is left out.
+- **A search is asked again** for as many results as fit, until they do. So `next_start`, `next` and `words` are the hub's own and right for what the agent sees.
+- **`get` takes `body_start`**, the byte of the stored body at which to go on, counted from 1 as `start` is. The parts put together are the whole body.
+- **`cut` says so**, one sentence for each list or text that was cut: how much was left out, and the call that gets it. For example `12 more sessions were left out to keep the answer small. Ask again with start 14 to get them.` or `The body of note-4 goes on for 20912 more bytes. Use get with id note-4 and body_start 9089 to read on.` When a sentence names no call, the last one says `Where no call is named here, none shows the rest.` An answer that was not cut has no `cut`.
+
+**Where the rest is.** The hub pages only the results of a search. The tool pages `sessions`, the links of `neighbors` and the tags of `get` itself, from the hub's whole answer. A call that stores something cannot be made again, so `cut` then names one that reads.
+
+| List | In the answers of | What `cut` says to do |
+|---|---|---|
+| `sessions` | `sessions` | the same call with `start` |
+| `results` | `search` | the same call with `start` |
+| `links` | `neighbors` | the same call with `start` |
+| `tags`, `tagged` (who added each) | `get` | the same call with `start` |
+| `hidden.results` | `search` | `search` with the view `history`, which has them as results |
+| `things` that `file` or `name` matches | `search` | more of the path or name, or a search for it with only the label `thing` |
+| `about`, `contradicted_by`, `replaces` of a node | `search`, `get` | `neighbors` with its id and the label `about`, `contradicts` or `replaces` |
+| `missing`, `words` and the `words` in it | `search` | `search` with fewer words |
+| `as`, the words found in place of one | `search` | `search` with a longer word, which finds fewer |
+| `tags` of a node | the others | `get` with its id |
+| `links` | `write` | `neighbors` with the id |
+| `closed`, `reopened`, `dependents` | the five that store | `neighbors` with the id and the label `replaces` or `depends on` |
+| `similar.nodes`, `similar.names`, `similar.tags` | `write`, `link`, `tag` | `search` with words of the title, the name or the tag |
+| `shared` and `links` of a similar node | `write` | `get` or `neighbors` with its id |
+| `next`; `status_facts` and `changed` of a session | `search`; `sessions` | no call shows the rest |
+
+A long body is read on with `get`. For a long title, name, tag or repository of a node, `cut` names `get`, which shows as much of it as fits. No call shows the rest of any other text, such as a branch, a folder or what a session does.
+
+One sentence can lead to less than it should: a search for a thing looks words up in every note, so when a note holds the word `pay` and the things only begin with it, the search with the label `thing` finds none of them. Giving more of the path always works, so the sentence says that first.
+
+**How it is tried.** A test fills the hub's own types by reflection with random values: tiny and far too large answers, a long list and a long text in every place, one giant item, empty lists, several scripts, characters that are escaped. For each tool it checks the size, that every list is the start of the hub's, that what stays is there, and that following `cut` reaches everything. It fails at the reviewed commit in the three places of the review and in 25 more lists. A new list fails it until `cut` says what to do about its rest.
 
 ### D5. Text written by others stays data (draft ADR 0048)
 
