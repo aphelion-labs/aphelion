@@ -175,7 +175,7 @@ func (k *KB) Tag(ctx context.Context, req TagRequest) (TagResult, error) {
 		if res.Tags, err = tagRecords(ctx, tx, n.key); err != nil {
 			return err
 		}
-		res.Similar, err = similar(ctx, tx, sc, similarTo{tags: added, count: defaultSimilar})
+		res.Similar, err = similar(ctx, tx, sc, similarTo{tagged: n.key, tags: added, count: defaultSimilar})
 		return err
 	})
 	return res, err

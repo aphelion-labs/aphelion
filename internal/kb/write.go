@@ -54,7 +54,7 @@ func (k *KB) Write(ctx context.Context, req WriteRequest) (WriteResult, error) {
 		if res, err = w.result(ctx); err != nil {
 			return err
 		}
-		res.Similar, err = similar(ctx, tx, sc, similarTo{node: key, things: w.created, tags: in.tags, count: in.similar})
+		res.Similar, err = similar(ctx, tx, sc, similarTo{node: key, things: w.created, tagged: key, tags: in.tags, count: in.similar})
 		return err
 	})
 	return res, err

@@ -42,12 +42,7 @@ func reindex(ctx context.Context, tx *sql.Tx, key int64) error {
 		Scan(&title, &body, &repo); err != nil {
 		return err
 	}
-	tags, err := column(ctx, tx, "SELECT tag FROM tags WHERE node_id = ? ORDER BY rowid", key)
-	if err != nil {
-		return err
-	}
-	names, err := column(ctx, tx, `SELECT t.title FROM links l JOIN nodes t ON t.id = l.dst
-		WHERE l.src = ? AND l.label = ? AND t.label = ? ORDER BY l.id`, key, About, Thing)
+	tags, names, err := tagsAndNames(ctx, tx, key)
 	if err != nil {
 		return err
 	}
@@ -71,6 +66,17 @@ func reindex(ctx context.Context, tx *sql.Tx, key int64) error {
 		}
 	}
 	return nil
+}
+
+// tagsAndNames returns the tags of the node key as they are stored, and the
+// names of the things it is about, in the order they were added.
+func tagsAndNames(ctx context.Context, tx *sql.Tx, key int64) (tags, names []string, err error) {
+	if tags, err = column(ctx, tx, "SELECT tag FROM tags WHERE node_id = ? ORDER BY rowid", key); err != nil {
+		return nil, nil, err
+	}
+	names, err = column(ctx, tx, `SELECT t.title FROM links l JOIN nodes t ON t.id = l.dst
+		WHERE l.src = ? AND l.label = ? AND t.label = ? ORDER BY l.id`, key, About, Thing)
+	return tags, names, err
 }
 
 // column returns the one column of the rows of the query q.

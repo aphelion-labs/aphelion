@@ -2,6 +2,7 @@ package kb
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -171,7 +172,33 @@ func TestCountAndStart(t *testing.T) {
 // "Large number".
 func TestLargeCount(t *testing.T) {
 	s := newShop(t, false)
-	s.writeNotes(t, s.web, "audit entry", 1200)
+	// Stored and indexed as a write stores them, in one transaction and
+	// without the similar nodes of each write: every note shares both words
+	// with all before it, so that each write would rank them all.
+	err := s.kb.inTx(context.Background(), func(tx *sql.Tx) error {
+		ctx := context.Background()
+		sc, err := scopeOf(ctx, tx, s.web)
+		if err != nil {
+			return err
+		}
+		st, err := s.kb.stamp(ctx, tx, &sc, claude)
+		if err != nil {
+			return err
+		}
+		for i := range 1200 {
+			key, err := insertNode(ctx, tx, st, st.repo, Note, fmt.Sprintf("audit entry %d", i+1), false, "", st.at)
+			if err != nil {
+				return err
+			}
+			if err := reindex(ctx, tx, key); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	res := s.search(t, SearchRequest{Q: []string{"audit entry"}, Count: 1000})
 	if len(res.Results) != 1000 || res.Matches != 1200 || res.NextStart != 1001 {
 		t.Errorf("%d results, %d matches, next start %d", len(res.Results), res.Matches, res.NextStart)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -79,12 +80,19 @@ type phrasing struct {
 }
 
 // finder looks words up in the nodes of one project, and in things only if
-// things is set. Every query runs in the call's transaction.
+// things is set, leaving out the nodes except: what a call wrote is not
+// similar to itself. Every query runs in the call's transaction.
 type finder struct {
 	tx      *sql.Tx
 	project string
 	things  bool
+	except  []int64
 }
+
+// checks reports whether a word of the table words has to be found in a
+// node: the table holds the words of every node of the project, also of
+// those that the finder leaves out.
+func (f finder) checks() bool { return f.things || len(f.except) > 0 }
 
 // phrasing splits q at white space, trims the punctuation of each word,
 // drops repeated words and common ones, and looks up every other word (D5,
@@ -259,8 +267,8 @@ func (f finder) beginnings(ctx context.Context, toks []string) ([]alt, error) {
 		}
 		a := alt{c, phrase(strings.Join(append(slices.Clone(head), c), " "))}
 		// A word of the table is in a node of the project; with other
-		// parts before it, or in things only, the node has to be found.
-		if len(head) > 0 || f.things {
+		// parts before it, or in some nodes only, the node has to be found.
+		if len(head) > 0 || f.checks() {
 			ok, err := f.exists(ctx, a.expr)
 			if err != nil {
 				return nil, err
@@ -297,7 +305,7 @@ func (f finder) slips(ctx context.Context, w string) ([]alt, error) {
 	for _, c := range cands {
 		if oneSlip(rw, []rune(c)) {
 			a := alt{c, phrase(c)}
-			if f.things {
+			if f.checks() {
 				ok, err := f.exists(ctx, a.expr)
 				if err != nil {
 					return nil, err
@@ -380,7 +388,7 @@ func allNumbers(parts []string) bool {
 }
 
 // match is the start of every query of nodes_fts that keeps to the nodes
-// of the project, and in things only to things.
+// of the project, in things only to things, and leaves out except.
 func (f finder) match(cols string) (string, []any) {
 	q := "SELECT " + cols + ` FROM nodes_fts JOIN nodes n ON n.id = nodes_fts.rowid
 		JOIN repositories r ON r.id = n.repository_id WHERE nodes_fts MATCH ? AND r.project = ?`
@@ -389,7 +397,20 @@ func (f finder) match(cols string) (string, []any) {
 		q += " AND n.label = ?"
 		args = append(args, Thing)
 	}
+	if len(f.except) > 0 {
+		q += " AND n.id NOT IN (SELECT value FROM json_each(?))"
+		args = append(args, keyList(f.except))
+	}
 	return q, args
+}
+
+// keyList is keys as a JSON array, for json_each.
+func keyList(keys []int64) string {
+	s := make([]string, len(keys))
+	for i, k := range keys {
+		s[i] = strconv.FormatInt(k, 10)
+	}
+	return "[" + strings.Join(s, ",") + "]"
 }
 
 // exists reports whether a node of the project matches expr.
