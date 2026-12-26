@@ -154,6 +154,19 @@ func TestEndedSessionGivesNoProcess(t *testing.T) {
 	}
 }
 
+// Code of a session that ended with its process keeps its row when another
+// process gets the same number later, in the same folder. After /clear the
+// old and the new session come in one list, because Claude Code rewrites
+// the entry of the process in place.
+func TestProcessNumberUsedAgain(t *testing.T) {
+	m, _ := withCode([]window.Editor{codeOf("%1", "a", codePID)}, hubLists("a", session.StatusWorking, codePID))
+	m = update(m, listMsg(hub.List{Sessions: []feed.Event{hubLists("a", session.StatusExited, codePID)}}))
+	m = update(m, listMsg(hub.List{Sessions: []feed.Event{hubLists("b", session.StatusWorking, codePID)}}))
+	if got, want := rowTexts(m), []string{"b working", "a code open"}; !slices.Equal(got, want) {
+		t.Errorf("rows %q, want %q", got, want)
+	}
+}
+
 // Without a daemon, with a daemon that stopped and with one that lists
 // nothing, the rows of open code stay, below the header that says so, and
 // enter shows the code, also when its folder is gone (requirement "Open code

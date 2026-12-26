@@ -56,7 +56,14 @@ func (m *Model) matchCode(evs []feed.Event) []window.Editor {
 			continue
 		}
 		ses := window.Session{ID: ev.SessionID, Name: Clean(ev.Name), Folder: e.Folder, AgentPID: ev.PID}
-		if ses == e.Session || ev.Status == session.StatusExited { // the code keeps what it had of a session that ended
+		if ev.Status == session.StatusExited {
+			// The code keeps the name, but not the process: it ended with
+			// the session, since no successor came in the same list, and
+			// its number can go to another.
+			ses = e.Session
+			ses.AgentPID = 0
+		}
+		if ses == e.Session {
 			continue
 		}
 		if err := m.win.Assign(e, ses); err != nil {

@@ -57,23 +57,44 @@ func Open(dir string, list []string) error {
 	if err := PrepareDir(dir); err != nil {
 		return err
 	}
-	var err error
-	if s.Command("has-session", "-t", sessionName).Run() == nil {
+	runs, err := s.runs()
+	switch {
+	case err != nil:
+		return err
+	case runs:
 		if err := s.restoreList(list); err != nil {
 			return fmt.Errorf("start the list again: %w", err)
 		}
 		err = onTerminal(s.Command("attach-session", "-t", sessionName))
-	} else {
+	default:
 		err = onTerminal(s.Command(startArgs(list)...))
 	}
 	listErr := s.listError()
-	if s.Command("has-session", "-t", sessionName).Run() == nil {
+	runs, runsErr := s.runs()
+	switch {
+	case runsErr != nil: // the window may still run, so its sockets stay
+		return errors.Join(err, listErr, runsErr)
+	case runs:
 		if listErr != nil {
 			listErr = fmt.Errorf("the list ended: %w\nThe code you opened stays open with its unsaved edits; aphelion tui shows it again", listErr)
 		}
 		return errors.Join(err, listErr)
 	}
 	return errors.Join(err, listErr, s.removeSockets())
+}
+
+// runs says whether the window runs, as tmux answers; the error says that
+// tmux could not answer, for example because it could not start.
+func (s Server) runs() (bool, error) {
+	err := s.Command("has-session", "-t", sessionName).Run()
+	var no *exec.ExitError
+	if errors.As(err, &no) && no.Exited() {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("ask tmux whether the window runs: %w", err)
+	}
+	return true, nil
 }
 
 // Command is tmux with args on this server: `-S` names its socket, and TMUX
