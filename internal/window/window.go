@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/aphelion-labs/aphelion/internal/notmux"
 )
 
 // socketName is the file name of the window's tmux socket in the hub's
@@ -49,9 +51,14 @@ func New(dir string) Server { return Server{Socket: filepath.Join(dir, socketNam
 // running (requirement "Closing the terminal closes nothing"); when the
 // window ends, it removes the sockets (requirement "Nothing of the window
 // runs after quitting"). A list that ended while code is open is started
-// again before attaching, and an error that ended the list is returned.
+// again before attaching, and an error that ended the list is returned. In a
+// terminal inside the window itself, it refuses before anything starts
+// (requirement "The window does not open inside itself").
 func Open(dir string, list []string) error {
 	s := New(dir)
+	if s.surrounds(notmux.Outer) {
+		return errInside
+	}
 	if err := s.CheckPrograms(); err != nil {
 		return err
 	}
@@ -82,6 +89,28 @@ func Open(dir string, list []string) error {
 		return errors.Join(err, listErr)
 	}
 	return errors.Join(err, listErr, s.removeSockets())
+}
+
+// errInside is why the window does not open in a terminal inside it, such as
+// one of its Neovim's :terminal, which would show the window in itself
+// (requirement "The window does not open inside itself").
+var errInside = errors.New("aphelion tui is already running here: this terminal is inside its window")
+
+// surrounds says whether outer, the value TMUX had when aphelion started,
+// names this server, so that the terminal is inside the window. tmux sets
+// TMUX to the path of its socket, its process id and the session, separated
+// by commas, and takes the path as all before the first comma
+// (environ_for_session in tmux's environ.c, main in tmux.c). The paths
+// compare as files, so another spelling of the same path counts too; a
+// path that names no file is not this server.
+func (s Server) surrounds(outer string) bool {
+	path, _, _ := strings.Cut(outer, ",")
+	theirs, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	ours, err := os.Stat(s.Socket)
+	return err == nil && os.SameFile(theirs, ours)
 }
 
 // noWindow are tmux's words for a window that does not run: without its
