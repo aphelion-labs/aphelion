@@ -12,8 +12,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
-	"strings"
 	"syscall"
 	"unicode/utf8"
 
@@ -30,9 +28,8 @@ const projectUsage = `usage: aphelion project join <project> [--as <name>]
 
 Run it in a repository, or in any folder. aphelion daemon has to run.
 
-  join <project>   put this repository into the project, and create the project
-                   if there is none; a value with a / is the folder of a
-                   repository, and means that repository's project
+  join <project>   put this repository into the project with that name, and
+                   create the project if there is none
   --as <name>      the repository's name in the project: a new name for a
                    different repository whose name is taken, or the name of one
                    in the project for another copy of it, such as a second
@@ -70,8 +67,8 @@ func runProject(args []string, stdout io.Writer) error {
 			cmd.Usage()
 			return errors.New("join takes one project")
 		}
-		if strings.Contains(name, "/") && !filepath.IsAbs(name) {
-			name = filepath.Join(folder, name)
+		if err := project.CheckName(name); err != nil {
+			return err
 		}
 		var j project.Joined
 		if err := callHub(sock, "/projects/join", project.Request{Folder: folder, Project: name, As: *as}, &j); err != nil {

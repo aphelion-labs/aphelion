@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -183,24 +184,27 @@ func TestJoinAs(t *testing.T) {
 	}
 }
 
-// A project value with a "/" means the project of that folder; a folder the
-// hub does not know is refused and nothing changes (scenario "Unknown
-// folder").
-func TestJoinByFolder(t *testing.T) {
+// A project is only a name. A value that could be taken for a folder is
+// refused with the right form, so neither a link in a download nor a slip
+// such as "join .." puts repositories together, and nobody can join the
+// project of a repository that is alone, which has its folder's path as its
+// name (requirement "A project is only a name").
+func TestJoinRefusesPaths(t *testing.T) {
 	s := newShop(t)
 	s.join(t, s.web, "shop", "")
-	got := s.join(t, s.api, s.web, "")
-	if got.Project != "shop" || got.Created || len(got.Repositories) != 2 {
-		t.Errorf("join by folder: %+v, want shop with 2 repositories", got)
-	}
+	s.leave(t, s.web)
 	before := rows(t, s.db)
-	other := mkdir(t, filepath.Join(s.root, "other"))
-	for _, folder := range []string{filepath.Join(s.root, "shpo"), other} {
-		_, err := join(context.Background(), s.db, other, folder, "")
-		refused(t, err, http.StatusNotFound, folder, "Nothing was changed")
+	for _, name := range []string{"", ".", "..", "/", s.web, "../shop-web", "./workspace", "shop/", "a/b"} {
+		_, err := join(context.Background(), s.db, s.api, name, "")
+		refused(t, err, http.StatusBadRequest, strconv.Quote(name), "aphelion project join shop", "Nothing was changed")
 	}
 	if after := rows(t, s.db); !reflect.DeepEqual(after, before) {
 		t.Errorf("rows %q, want them unchanged %q", after, before)
+	}
+	for _, name := range []string{"...", ".shop", "shop-web", "my shop"} {
+		if got := s.join(t, s.api, name, ""); got.Project != name {
+			t.Errorf("join %q: %+v", name, got)
+		}
 	}
 }
 
@@ -233,82 +237,6 @@ func TestLeave(t *testing.T) {
 	}
 }
 
-// After leave a repository is alone in its project, also when others joined
-// the project that is named by its folder. Those stay together, under the
-// folder of one of them (requirements "A repository can leave its project"
-// and "A repository is a project of its own until it joins one"; ADR 0029).
-func TestLeaveIsAlone(t *testing.T) {
-	// own makes each folder known to the hub as a project of its own.
-	own := func(t *testing.T, s shop, folders ...string) {
-		for _, f := range folders {
-			s.join(t, f, "shop", "")
-			s.leave(t, f)
-		}
-	}
-	for _, tc := range []struct {
-		name  string
-		setup func(t *testing.T, s shop, app string)
-		want  func(s shop, app string) (Left, []string)
-	}{
-		{
-			name: "others joined it",
-			setup: func(t *testing.T, s shop, app string) {
-				own(t, s, s.web)
-				s.join(t, s.api, s.web, "")
-				s.join(t, app, s.web, "")
-			},
-			want: func(s shop, app string) (Left, []string) {
-				return Left{Project: app, Left: true, Repositories: []Repository{{"app", app}, {"shop-api", s.api}}},
-					[]string{app + " " + app + " app", s.api + " " + app + " shop-api", s.web + " " + s.web + " shop-web"}
-			},
-		},
-		{
-			name: "others joined it before it moved to another project",
-			setup: func(t *testing.T, s shop, app string) {
-				own(t, s, s.web)
-				s.join(t, s.api, s.web, "")
-				s.join(t, s.web, "shop", "")
-				s.join(t, app, "shop", "")
-			},
-			want: func(s shop, app string) (Left, []string) {
-				return Left{Project: "shop", Left: true, Repositories: []Repository{{"app", app}}},
-					[]string{app + " shop app", s.api + " " + s.api + " shop-api", s.web + " " + s.web + " shop-web"}
-			},
-		},
-		{
-			// shop-web and app share the project named by shop-api's folder,
-			// and shop-api is in the one named by shop-web's.
-			name: "the projects are named by each other's folders",
-			setup: func(t *testing.T, s shop, app string) {
-				own(t, s, s.web, s.api)
-				s.join(t, app, s.api, "")
-				s.join(t, s.api, s.web, "")
-				s.join(t, s.web, app, "")
-			},
-			want: func(s shop, app string) (Left, []string) {
-				return Left{Project: app, Left: true, Repositories: []Repository{{"app", app}}},
-					[]string{app + " " + app + " app", s.api + " " + s.api + " shop-api", s.web + " " + s.web + " shop-web"}
-			},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := newShop(t)
-			app := mkdir(t, filepath.Join(s.root, "app"))
-			tc.setup(t, s, app)
-			want, wantRows := tc.want(s, app)
-			if got := s.leave(t, s.web); !reflect.DeepEqual(got, want) {
-				t.Errorf("leave %+v, want %+v", got, want)
-			}
-			if got := rows(t, s.db); !reflect.DeepEqual(got, wantRows) {
-				t.Errorf("rows %q, want %q", got, wantRows)
-			}
-			if again := s.leave(t, s.web); again.Left || len(again.Repositories) != 1 {
-				t.Errorf("leave again %+v, want a project of its own", again)
-			}
-		})
-	}
-}
-
 // Invalid input is refused with 400.
 func TestInvalidInput(t *testing.T) {
 	s := newShop(t)
@@ -316,7 +244,6 @@ func TestInvalidInput(t *testing.T) {
 		{"", "shop"},
 		{"shop-web", "shop"},
 		{filepath.Join(s.root, "missing"), "shop"},
-		{s.web, ""},
 	} {
 		_, err := join(context.Background(), s.db, tc.folder, tc.project, "")
 		refused(t, err, http.StatusBadRequest)

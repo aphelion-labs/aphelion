@@ -77,7 +77,7 @@ func realDir(t *testing.T, dir string) string {
 }
 
 // Each project call answers on the hub's socket with its status: 200, 400
-// for invalid input, 404 for an unknown folder and 409 for a taken name
+// for invalid input, and 409 for a taken name
 // (design.md of change 98, D3).
 func TestProjectCalls(t *testing.T) {
 	root := realDir(t, t.TempDir())
@@ -93,14 +93,14 @@ func TestProjectCalls(t *testing.T) {
 		{"create", "/projects/join", body(t, map[string]string{"folder": web, "project": "shop"}), http.StatusOK, `"created":true`},
 		{"join", "/projects/join", body(t, map[string]string{"folder": api, "project": "shop"}), http.StatusOK, `"created":false`},
 		{"taken", "/projects/join", body(t, map[string]string{"folder": otherWeb, "project": "shop"}), http.StatusConflict, "--as"},
-		{"unknown folder", "/projects/join", body(t, map[string]string{"folder": otherWeb, "project": filepath.Join(root, "shpo")}), http.StatusNotFound, "knows no repository"},
+		{"project that is a folder", "/projects/join", body(t, map[string]string{"folder": otherWeb, "project": web}), http.StatusBadRequest, "is not the name of a project"},
 		{"not JSON", "/projects/join", "shop", http.StatusBadRequest, "not a JSON object"},
 		{"relative folder", "/projects/join", body(t, map[string]string{"folder": "shop-web", "project": "shop"}), http.StatusBadRequest, "not an absolute path"},
 		{"folder with a bad byte", "/projects/join", `{"folder": "` + root + "/caf\xe9" + `", "project": "shop"}`, http.StatusBadRequest, "not valid UTF-8"},
 		{"project with a bad byte", "/projects/join", `{"folder": "` + api + `", "project": "caf` + "\xe9" + `"}`, http.StatusBadRequest, "not valid UTF-8"},
 		{"name with a bad byte", "/projects/join", `{"folder": "` + api + `", "project": "shop", "as": "caf` + "\xe9" + `"}`, http.StatusBadRequest, "not valid UTF-8"},
 		{"leave, folder with a bad byte", "/projects/leave", `{"folder": "` + root + "/caf\xe9" + `"}`, http.StatusBadRequest, "not valid UTF-8"},
-		{"no project", "/projects/join", body(t, map[string]string{"folder": web}), http.StatusBadRequest, "project is missing"},
+		{"no project", "/projects/join", body(t, map[string]string{"folder": web}), http.StatusBadRequest, "is not the name of a project"},
 		{"leave", "/projects/leave", body(t, map[string]string{"folder": api}), http.StatusOK, `"left":true`},
 		{"leave, not JSON", "/projects/leave", "{", http.StatusBadRequest, "not a JSON object"},
 		{"leave, missing folder", "/projects/leave", body(t, map[string]string{"folder": filepath.Join(root, "missing")}), http.StatusBadRequest, "folder cannot be used"},

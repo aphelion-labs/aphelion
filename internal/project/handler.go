@@ -39,9 +39,9 @@ func (r Request) Check() error {
 }
 
 // handle decodes the request, runs call and answers with its result as
-// JSON, or with {"error": "..."}: 400 for invalid input, 404 for a folder
-// the hub does not know, 409 for a name that is taken, and 503 with the
-// message of the off state when the database cannot be used (D3; requirement
+// JSON, or with {"error": "..."}: 400 for invalid input, 409 for a name that
+// is taken, and 503 with the message of the off state when the database
+// cannot be used (D3; requirement
 // "A strong message says what is off"). The body has no size limit, because
 // only the user's own account can connect (D3, ADR 0017).
 func handle(db *hubdb.DB, call func(context.Context, *sql.DB, Request) (any, error)) http.Handler {

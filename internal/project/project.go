@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
@@ -62,24 +61,29 @@ func repo(folder string) (string, error) {
 	return r, nil
 }
 
+// CheckName refuses a value that is not the name of a project, because it is
+// empty or could be taken for a folder: a project is only a name, so that no
+// link in a download decides which one is meant (requirement "A project is
+// only a name"; ADR 0029).
+func CheckName(project string) error {
+	if project == "" || project == "." || project == ".." || strings.Contains(project, "/") {
+		return fmt.Errorf("%q is not the name of a project. Nothing was changed. "+
+			"Give a name without a /, for example: aphelion project join shop", project)
+	}
+	return nil
+}
+
 // join puts the repository of folder into project, under the name as, or
 // the name of its folder when as is empty (requirements "One command puts a
 // repository into a project" and "A repository's name is unique in its
-// project"). A project that holds a "/" is a folder and means the project of
-// that folder.
+// project").
 func join(ctx context.Context, db *sql.DB, folder, project, as string) (Joined, error) {
 	r, err := repo(folder)
 	if err != nil {
 		return Joined{}, err
 	}
-	if project == "" {
-		return Joined{}, invalid("project is missing: give the name of a project, or the folder of a repository in it")
-	}
-	target := ""
-	if strings.Contains(project, "/") {
-		if target, err = Recognise(project); err != nil {
-			return Joined{}, unknown(project)
-		}
+	if err := CheckName(project); err != nil {
+		return Joined{}, invalid("%v", err)
 	}
 	name := as
 	if name == "" {
@@ -90,17 +94,6 @@ func join(ctx context.Context, db *sql.DB, folder, project, as string) (Joined, 
 		return Joined{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if target != "" {
-		var p string
-		err := tx.QueryRowContext(ctx, "SELECT project FROM repositories WHERE folder = ?", target).Scan(&p)
-		if errors.Is(err, sql.ErrNoRows) {
-			return Joined{}, unknown(project)
-		}
-		if err != nil {
-			return Joined{}, err
-		}
-		project = p
-	}
 	var holder string
 	err = tx.QueryRowContext(ctx, "SELECT folder FROM repositories WHERE project = ? AND name = ? AND folder != ?",
 		project, name, r).Scan(&holder)
@@ -128,8 +121,8 @@ func join(ctx context.Context, db *sql.DB, folder, project, as string) (Joined, 
 // leave makes the repository of folder a project of its own again: the
 // project is named by its folder's full path and the repository by its
 // folder's name (requirements "A repository can leave its project" and "A
-// repository is a project of its own until it joins one"). Others that
-// joined the project of that name keep each other's company (ADR 0029).
+// repository is a project of its own until it joins one"). It is alone there,
+// because no name that join takes is a path (CheckName).
 func leave(ctx context.Context, db *sql.DB, folder string) (Left, error) {
 	r, err := repo(folder)
 	if err != nil {
@@ -143,54 +136,21 @@ func leave(ctx context.Context, db *sql.DB, folder string) (Left, error) {
 	defer func() { _ = tx.Rollback() }()
 	var project string
 	err = tx.QueryRowContext(ctx, "SELECT project FROM repositories WHERE folder = ?", r).Scan(&project)
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && project == r) {
 		return own, nil // a project of its own already; nothing to change
 	}
 	if err != nil {
 		return Left{}, err
 	}
-	stay, err := list(ctx, tx, project)
-	if err != nil {
-		return Left{}, err
-	}
-	stay = slices.DeleteFunc(stay, func(s Repository) bool { return s.Folder == r })
-	if project == r && len(stay) == 0 {
-		return own, nil // alone already; nothing to change
-	}
 	if _, err := tx.ExecContext(ctx, "UPDATE repositories SET project = ?, name = ? WHERE folder = ?",
 		own.Project, own.Repositories[0].Name, r); err != nil {
 		return Left{}, err
 	}
-	if err := vacate(ctx, tx, r); err != nil {
+	repos, err := list(ctx, tx, project)
+	if err != nil {
 		return Left{}, err
 	}
-	if len(stay) > 0 { // vacate may have renamed their project
-		if err := tx.QueryRowContext(ctx, "SELECT project FROM repositories WHERE folder = ?", stay[0].Folder).Scan(&project); err != nil {
-			return Left{}, err
-		}
-	}
-	return Left{Project: project, Left: true, Repositories: stay}, tx.Commit()
-}
-
-// vacate leaves the project that is named by folder to the repository of
-// that folder. The others in it stay together, and their project takes the
-// folder of one of them as its name, which is vacated first. That ends,
-// because the repository that leaves has its own project already, so no
-// folder comes up twice.
-func vacate(ctx context.Context, tx *sql.Tx, folder string) error {
-	var next string
-	err := tx.QueryRowContext(ctx, "SELECT folder FROM repositories WHERE project = ? AND folder != ? ORDER BY folder", folder, folder).Scan(&next)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if err := vacate(ctx, tx, next); err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, "UPDATE repositories SET project = ? WHERE project = ? AND folder != ?", next, folder, folder)
-	return err
+	return Left{Project: project, Left: true, Repositories: repos}, tx.Commit()
 }
 
 // list returns the repositories of project sorted by name, then folder.
@@ -209,15 +169,6 @@ func list(ctx context.Context, tx *sql.Tx, project string) ([]Repository, error)
 		repos = append(repos, r)
 	}
 	return repos, rows.Err()
-}
-
-// unknown refuses a project value that names a folder the hub does not know
-// (requirement "One command puts a repository into a project", scenario
-// "Unknown folder").
-func unknown(folder string) error {
-	return &refusal{http.StatusNotFound, fmt.Sprintf(
-		"The hub knows no repository at %s, so it cannot tell which project you mean. Nothing was changed. "+
-			"Check the folder, or give the name of the project.", folder)}
 }
 
 // taken refuses a name that another repository holds in the project, and

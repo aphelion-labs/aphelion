@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -141,9 +142,9 @@ func TestProjectJoinAndLeave(t *testing.T) {
 		api+" is a project of its own already. Nothing was changed.\n"; got != want {
 		t.Errorf("second leave printed %q, want %q", got, want)
 	}
-	if got, want := projectOK(t, api, "join", "--as", "backend", "../shop-web"),
+	if got, want := projectOK(t, api, "join", "--as", "backend", "shop"),
 		"Joined project shop. It now holds 2 repositories:\n  backend    "+api+"\n  shop-web   "+web+"\n"; got != want {
-		t.Errorf("join by folder with --as printed\n%s\nwant\n%s", got, want)
+		t.Errorf("join with --as printed\n%s\nwant\n%s", got, want)
 	}
 	if !reflect.DeepEqual(files(t, web), webBefore) || !reflect.DeepEqual(files(t, api), apiBefore) {
 		t.Error("a file in a repository or its git directory was added or changed")
@@ -177,7 +178,7 @@ func TestProjectSurvivesRestart(t *testing.T) {
 }
 
 // Each refusal fails the command with the hub's error and changes nothing
-// (scenarios "Name already taken" and "Unknown folder").
+// (scenarios "Name already taken" and "A folder instead of a name").
 func TestProjectRefusals(t *testing.T) {
 	code := t.TempDir()
 	first, second := filepath.Join(code, "a", "app"), filepath.Join(code, "b", "app")
@@ -189,7 +190,13 @@ func TestProjectRefusals(t *testing.T) {
 	projectDaemon(t, t.TempDir())
 	projectOK(t, first, "join", "shop")
 	projectFails(t, second, []string{"join", "shop"}, "already holds a repository named app", "--as <name>", "second clone", "moved", "--as app")
-	projectFails(t, second, []string{"join", filepath.Join(code, "shpo")}, "knows no repository at "+filepath.Join(code, "shpo"), "Nothing was changed")
+	// A download can bring a link to a repository of the user.
+	if err := os.Symlink(first, filepath.Join(second, "workspace")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"", ".", "..", "./workspace", first} {
+		projectFails(t, second, []string{"join", name}, strconv.Quote(name)+" is not the name of a project", "aphelion project join shop", "Nothing was changed")
+	}
 	if got := projectOK(t, second, "leave"); !strings.Contains(got, "project of its own already") {
 		t.Errorf("leave after the refusals printed %q, want that nothing joined", got)
 	}
@@ -214,7 +221,7 @@ func TestProjectRefusesBadNames(t *testing.T) {
 	want := `caf\xe9" is not valid UTF-8`
 	projectFails(t, bad, []string{"join", "evil"}, want)
 	projectFails(t, bad, []string{"leave"}, want)
-	projectFails(t, api, []string{"join", "../caf\xe9"}, want)
+	projectFails(t, api, []string{"join", "caf\xe9"}, want)
 	if got := projectOK(t, api, "leave"); !strings.HasPrefix(got, "Left project shop.") {
 		t.Errorf("leave in shop-api printed %q, want that it was still in shop", got)
 	}
