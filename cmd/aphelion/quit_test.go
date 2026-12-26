@@ -14,16 +14,21 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/aphelion-labs/aphelion/internal/feed"
 )
 
-// The quit question's first keys and labels, and the label and keys while
-// the Neovims end after y, as the list draws them.
+// The quit question's first keys and labels, and the label while the
+// Neovims end after y, as the list draws them.
 const (
 	askedYes      = "y quit"
 	askedNoAnswer = "Not answered yet"
 	notEnded      = "Not ended yet"
-	endsNow       = "y ends them now"
 )
+
+// endsNow is the last line of the list's pane while the Neovim of session
+// name is being ended after y.
+func endsNow(name string) string { return "y ends " + name + " now" }
 
 // hubFile is the unsaved file of the scenario "An unsaved edit".
 var hubFile = filepath.Join("internal", "hub", "hub.go")
@@ -54,6 +59,45 @@ func asks(t *testing.T, priv tmuxServer) {
 	t.Helper()
 	priv.run("send-keys", "-t", listPane, "q")
 	waitUntil(t, "the quit question", priv.shows(listPane, askedYes))
+}
+
+// asksFromTerminal types alt-w and then q in the terminal, as the user does
+// with a Neovim in front that may not read keys, and waits until the
+// question shows (requirement "alt-w goes to the list from anywhere").
+func asksFromTerminal(t *testing.T, user, priv tmuxServer) {
+	t.Helper()
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	typeKeys(user, "q")
+	waitUntil(t, "the quit question", priv.shows(listPane, askedYes))
+}
+
+// partHas says whether the part label of the quit question names each of
+// in and none of out.
+func partHas(priv tmuxServer, label string, in, out []string) func() (bool, string) {
+	return func() (bool, string) {
+		for _, name := range in {
+			if ok, saw := lineAfter(priv, label, name)(); !ok {
+				return false, saw
+			}
+		}
+		for _, name := range out {
+			if ok, saw := lineAfter(priv, label, name)(); ok {
+				return false, saw
+			}
+		}
+		return true, ""
+	}
+}
+
+// shada is the ShaDa file of the test's Neovims.
+func (e *windowEnv) shada(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(e.nvimState(), "shada", "main.shada"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 // lineAfter says whether the quit question in the list's pane shows text in
@@ -119,10 +163,11 @@ func TestClosingTerminalKeepsWindow(t *testing.T) {
 
 // q with code open names the sessions whose code is open and A's unsaved
 // hub.go; n keeps everything; B, held in Neovim's hit-enter prompt, is named
-// as not answering, and y still quits (requirements "Quitting asks and
-// closes everything", scenarios "An unsaved edit" and "Keep working", and
-// "The quit question waits for no clock", scenario "A Neovim that does not
-// answer"; AC2, task 5.2).
+// as not answering, and y still quits. Every key is typed in the terminal,
+// with B's prompt in front (requirements "Quitting asks and closes
+// everything", scenarios "An unsaved edit" and "Keep working", and "The quit
+// question waits for no clock", scenario "A Neovim that does not answer";
+// AC2, task 5.2 of change 79).
 func TestQuitAsksAndKeeps(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -136,7 +181,7 @@ func TestQuitAsksAndKeeps(t *testing.T) {
 
 	priv.run("send-keys", "-t", codePane, `:echo "a\nb"`, "Enter")
 	waitUntil(t, "session-b's Neovim waits in its prompt", priv.shows(codePane, "Press ENTER"))
-	asks(t, priv)
+	asksFromTerminal(t, user, priv)
 	waitUntil(t, "the question names hub.go", lineAfter(priv, "Unsaved", "hub.go"))
 	waitUntil(t, "the question names session-a", lineAfter(priv, "Code open", "session-a"))
 	waitUntil(t, "the question names session-b as not answering", lineAfter(priv, askedNoAnswer, "session-b"))
@@ -144,7 +189,7 @@ func TestQuitAsksAndKeeps(t *testing.T) {
 		t.Errorf("session-a, which answered, is named as not answering:\n%s", saw)
 	}
 
-	priv.run("send-keys", "-t", listPane, "n")
+	typeKeys(user, "n")
 	waitUntil(t, "n closes the question", func() (bool, string) {
 		ok, saw := priv.shows(listPane, askedYes)()
 		return !ok, saw
@@ -158,9 +203,9 @@ func TestQuitAsksAndKeeps(t *testing.T) {
 		}
 	}
 
-	asks(t, priv)
+	asksFromTerminal(t, user, priv)
 	waitUntil(t, "session-b is still not answering", lineAfter(priv, askedNoAnswer, "session-b"))
-	priv.run("send-keys", "-t", listPane, "y")
+	typeKeys(user, "y")
 	tuiExits(t, user)
 	e.nothingRuns(t)
 }
@@ -204,56 +249,217 @@ func TestQuitPromptNeovimEndsByItself(t *testing.T) {
 	priv.run("send-keys", "-t", codePane, `:echo "`+historyMark+`\nb"`, "Enter")
 	waitUntil(t, "session-a's Neovim waits in its prompt", priv.shows(codePane, "Press ENTER"))
 
-	asks(t, priv)
+	asksFromTerminal(t, user, priv)
 	waitUntil(t, "the question names session-a as not answering", lineAfter(priv, askedNoAnswer, "session-a"))
-	priv.run("send-keys", "-t", listPane, "y")
+	typeKeys(user, "y")
 	tuiExits(t, user)
 	e.nothingRuns(t)
-	shada, err := os.ReadFile(filepath.Join(e.nvimState(), "shada", "main.shada"))
-	if err != nil || !bytes.Contains(shada, []byte(historyMark)) {
-		t.Errorf("session-a's ShaDa file does not hold its command history (%v)", err)
+	if !bytes.Contains(e.shada(t), []byte(historyMark)) {
+		t.Error("session-a's ShaDa file does not hold its command history")
 	}
 	if left := e.swapFiles(t); len(left) > 0 {
 		t.Errorf("swap files are left: %v", left)
 	}
 }
 
-// A Neovim busy in a loop of Lua, which neither answers nor reads keys, does
-// not end after y: the list names its session as not ended yet and the
-// window stays; another y ends it, and nothing of the window runs
-// afterwards, not even the process with its buffers that its TUI started,
-// and no socket of the window is left (requirements "Quitting lets each
-// Neovim end by itself", scenario "A Neovim that hangs", "The quit question
-// waits for no clock" and "Nothing of the window runs after quitting").
-func TestQuitHangingNeovim(t *testing.T) {
+// hangs makes the Neovim with the focus run a loop of Lua that neither
+// answers nor reads keys, typed in the terminal, and waits until it runs:
+// it first writes the file busy in its folder dir.
+func hangs(t *testing.T, user tmuxServer, dir string) {
+	t.Helper()
+	typeKeys(user, ":lua vim.fn.writefile({}, 'busy') while true do end", "Enter")
+	waitUntil(t, "the Neovim in front is busy", func() (bool, string) {
+		_, err := os.Stat(filepath.Join(dir, "busy"))
+		return err == nil, fmt.Sprint(err)
+	})
+}
+
+// With session-a's Neovim in front busy in a loop, alt-w typed in the
+// terminal goes to the list; from the code in full screen it brings back the
+// whole window, and in the list it changes nothing, also in full screen.
+// From the list, q asks and y ends session-b's Neovim, which answered,
+// before session-a's, which did not: b's history is kept, and the list names
+// only session-a as not ended yet, and the window stays. Another y ends it,
+// and nothing of the window runs afterwards, not even the process with its
+// buffers that its TUI started, and no socket of the window is left
+// (requirements "alt-w goes to the list from anywhere", "Quitting lets each
+// Neovim end by itself", scenario "A Neovim that hangs", "Neovims end one
+// after another", "The quit question waits for no clock" and "Nothing of the
+// window runs after quitting"; issue #111, acceptance criteria).
+func TestHangingNeovimAltWAndQuit(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sessionsAB(t, e)
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
 	keepDeadPanes(user)
-	openCode(t, e, priv)
-	busy := filepath.Join(e.base, "a", "busy")
-	priv.run("send-keys", "-t", codePane, ":lua vim.fn.writefile({}, 'busy') while true do end", "Enter")
-	waitUntil(t, "session-a's Neovim is busy", func() (bool, string) {
-		_, err := os.Stat(busy)
-		return err == nil, fmt.Sprint(err)
-	})
+	priv.run("send-keys", "-t", listPane, "j")
+	mustExpr(t, e, openCode(t, e, priv), "histadd(':', '"+historyMark+"-b')")
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	typeKeys(user, "k")
+	codeAfter(t, e, priv, func() { typeKeys(user, "Enter") })
+	hangs(t, user, filepath.Join(e.base, "a"))
 
-	asks(t, priv)
-	waitUntil(t, "the question names session-a as not answering", lineAfter(priv, askedNoAnswer, "session-a"))
-	priv.run("send-keys", "-t", listPane, "y")
-	waitUntil(t, "the list names session-a as not ended yet", lineAfter(priv, notEnded, "session-a"))
-	if ok, saw := priv.shows(listPane, endsNow)(); !ok {
-		t.Errorf("the list does not show %q:\n%s", endsNow, saw)
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	typeKeys(user, "C-l")
+	focusIs(t, priv, "1")
+	typeKeys(user, "M-s")
+	zoomedIs(t, priv, true)
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	zoomedIs(t, priv, false)
+	// In the list: tmux runs alt-w before the ? typed after it, so once the
+	// key help has opened or closed, alt-w has run.
+	const helpShown = "Marks"
+	typeKeys(user, "M-w", "?")
+	waitUntil(t, "the key help", priv.shows(listPane, helpShown))
+	focusIs(t, priv, "0")
+	zoomedIs(t, priv, false)
+	typeKeys(user, "M-s")
+	zoomedIs(t, priv, true)
+	typeKeys(user, "M-w", "?")
+	waitUntil(t, "the help closes", func() (bool, string) {
+		ok, saw := priv.shows(listPane, helpShown)()
+		return !ok, saw
+	})
+	focusIs(t, priv, "0")
+	zoomedIs(t, priv, true)
+
+	typeKeys(user, "q")
+	waitUntil(t, "the quit question", priv.shows(listPane, askedYes))
+	waitUntil(t, "only session-a does not answer", partHas(priv, askedNoAnswer, []string{"session-a"}, []string{"session-b"}))
+	typeKeys(user, "y")
+	waitUntil(t, "session-b's Neovim ends and session-a's not", partHas(priv, notEnded, []string{"session-a"}, []string{"session-b"}))
+	if ok, saw := priv.shows(listPane, endsNow("session-a"))(); !ok {
+		t.Errorf("the list does not show %q:\n%s", endsNow("session-a"), saw)
+	}
+	if !bytes.Contains(e.shada(t), []byte(historyMark+"-b")) {
+		t.Error("session-b's ShaDa file does not hold its command history")
 	}
 	if out, err := priv.try("has-session", "-t", "aphelion"); err != nil {
 		t.Fatalf("the window ended without a second y: %v: %s", err, out)
 	}
-	priv.run("send-keys", "-t", listPane, "y")
+	typeKeys(user, "y")
 	tuiExits(t, user)
 	e.nothingRuns(t)
 	if files, err := os.ReadDir(e.private()); err != nil || len(files) != 1 || files[0].Name() != "hub.sock" {
 		t.Errorf("the private folder holds %v (%v), want only hub.sock", files, err)
+	}
+}
+
+// quitters is how many Neovims quit together in TestQuitKeepsEveryHistory:
+// four, as in the owner's measurement on issue #111 (2026-12-26), in which
+// four Neovims quitting at once lost 8 of 40 history entries.
+const quitters = 4
+
+// entriesEach is how many history entries each of those Neovims adds, ten as
+// in that measurement.
+const entriesEach = 10
+
+// Several Neovims, each with history entries of its own, quit together with
+// q and y; every entry is in the ShaDa file afterwards, and no temporary
+// ShaDa file is left beside it (requirement "Neovims end one after another",
+// scenario "History of every Neovim kept").
+func TestQuitKeepsEveryHistory(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	var evs []feed.Event
+	var marks []string
+	for i := range quitters {
+		name := fmt.Sprintf("s%d", i)
+		evs = append(evs, codeSession(t, name, "session-"+name, e.folder(t, name)))
+	}
+	serveHub(t, e, evs...)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-s0")
+	keepDeadPanes(user)
+	for i := range quitters {
+		if i > 0 {
+			priv.run("send-keys", "-t", listPane, "j")
+		}
+		mark := fmt.Sprintf("%s-%d-", historyMark, i)
+		mustExpr(t, e, openCode(t, e, priv), fmt.Sprintf("map(range(%d), {_, n -> histadd(':', '%s' .. n)})", entriesEach, mark))
+		for n := range entriesEach {
+			marks = append(marks, mark+strconv.Itoa(n))
+		}
+	}
+
+	asksFromTerminal(t, user, priv)
+	waitUntil(t, "every Neovim answers", func() (bool, string) {
+		ok, saw := priv.shows(listPane, askedNoAnswer)()
+		return !ok, saw
+	})
+	typeKeys(user, "y")
+	tuiExits(t, user)
+	e.nothingRuns(t)
+	shada := e.shada(t)
+	for _, m := range marks {
+		if !bytes.Contains(shada, []byte(m)) {
+			t.Errorf("the ShaDa file does not hold %s", m)
+		}
+	}
+	if tmp, err := filepath.Glob(filepath.Join(e.nvimState(), "shada", "*.tmp.*")); err != nil || len(tmp) > 0 {
+		t.Errorf("temporary ShaDa files are left: %v (%v)", tmp, err)
+	}
+}
+
+// refuseQuit is Lua for the test's Neovim configuration: in the folder a, a
+// QuitPre autocommand counts in g:quit_tries and closes the window that
+// :qa! would quit from, so that Neovim refuses to quit
+// (before_quit_autocmds in Neovim's ex_docmd.c).
+const refuseQuit = `if vim.fn.fnamemodify(vim.fn.getcwd(), ':t') == 'a' then
+  vim.api.nvim_create_autocmd('QuitPre', {callback = function()
+    vim.g.quit_tries = (vim.g.quit_tries or 0) + 1
+    local w = vim.api.nvim_get_current_win()
+    vim.cmd('split')
+    vim.api.nvim_win_close(w, true)
+  end})
+end
+`
+
+// Session-a's Neovim refuses :qa!; after q and y it has not ended, so the
+// list names it first as not ended yet and session-b's after it, and the
+// window stays, although its quit returned. A second y ends only session-a's
+// Neovim; session-b's then ends by itself and keeps its history, and the
+// window closes (requirements "Quitting lets each Neovim end by itself",
+// scenario "A Neovim that refuses to quit", and "Neovims end one after
+// another").
+func TestQuitRefusedNeovim(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	e.nvimInit = refuseQuit
+	sessionsAB(t, e)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+	keepDeadPanes(user)
+	priv.run("send-keys", "-t", listPane, "j")
+	sockB := openCode(t, e, priv)
+	mustExpr(t, e, sockB, "histadd(':', '"+historyMark+"-b')")
+	priv.run("send-keys", "-t", listPane, "k")
+	sockA := openCode(t, e, priv) // beside the list, so the question names it first
+
+	asksFromTerminal(t, user, priv)
+	waitUntil(t, "every Neovim answers", func() (bool, string) {
+		ok, saw := priv.shows(listPane, askedNoAnswer)()
+		return !ok, saw
+	})
+	typeKeys(user, "y")
+	exprIs(t, e, sockA, "get(g:, 'quit_tries', 0)", "1") // it refused, and still answers
+	waitUntil(t, "the list names session-a and session-b as not ended yet", partHas(priv, notEnded, []string{"session-a", "session-b"}, nil))
+	out := priv.run("capture-pane", "-p", "-t", listPane)
+	if a, b := strings.Index(out, "  session-a"), strings.Index(out, "  session-b"); a < 0 || b < a || !strings.Contains(out, endsNow("session-a")) {
+		t.Errorf("the list does not name session-a first and end with %q:\n%s", endsNow("session-a"), out)
+	}
+	if got := mustExpr(t, e, sockB, "1"); got != "1" {
+		t.Errorf("session-b's Neovim answers %q while session-a's is being ended", got)
+	}
+	if out, err := priv.try("has-session", "-t", "aphelion"); err != nil {
+		t.Fatalf("the window ended without a second y: %v: %s", err, out)
+	}
+	typeKeys(user, "y")
+	tuiExits(t, user)
+	e.nothingRuns(t)
+	if !bytes.Contains(e.shada(t), []byte(historyMark+"-b")) {
+		t.Error("session-b's ShaDa file does not hold its command history")
 	}
 }
 

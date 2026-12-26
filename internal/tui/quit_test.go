@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -76,8 +77,8 @@ func TestQuitAsks(t *testing.T) {
 }
 
 // ending is the list after y in asked: the question's asks ended, and the
-// ends of A and B not yet run; it returns them.
-func ending(t *testing.T) (Model, *fakeWindow, []tea.Cmd) {
+// end of A, the first Neovim to end, not yet run; it returns it.
+func ending(t *testing.T) (Model, *fakeWindow, tea.Cmd) {
 	t.Helper()
 	m, f := asked(t)
 	next, cmd := m.Update(keyPress(yes))
@@ -88,50 +89,106 @@ func ending(t *testing.T) (Model, *fakeWindow, []tea.Cmd) {
 	if m.asking.ctx.Err() == nil {
 		t.Error("y leaves the ask of the Neovim held in a prompt waiting")
 	}
-	batch, ok := cmd().(tea.BatchMsg)
-	if !ok || len(batch) != len(f.editors) {
-		t.Fatalf("y gives %v, want one end for each Neovim", batch)
-	}
-	return m, f, batch
+	return m, f, cmd
 }
 
-// y ends A, which answered, and B, which did not and so may wait in a prompt,
-// each by itself, and quits only once both have ended; the list's pane names
-// those not ended yet, and the list then closes the window (requirements
-// "Quitting lets each Neovim end by itself", scenario "A Neovim in a prompt
-// ends by itself", and "The quit question waits for no clock").
-func TestQuitYesEndsEach(t *testing.T) {
-	m, f, ends := ending(t)
-	if screen := stripRight(plain(m)); !strings.Contains(screen, labelNotEnded+"\n  session-a\n  session-b\n\n"+closingPrompt) ||
-		strings.Contains(screen, questionPrompt) {
-		t.Errorf("after y, the pane does not name both as not ended yet:\n%s", screen)
+// endsNext runs end, the end of one Neovim, gives the list what it returns,
+// and returns the list and the end of the next Neovim, or nil.
+func endsNext(t *testing.T, m Model, end tea.Cmd) (Model, tea.Cmd) {
+	t.Helper()
+	msg := end()
+	if _, ok := msg.(endedMsg); !ok {
+		t.Fatalf("an end returns %v, want an endedMsg", msg)
 	}
-	got := []tea.Msg{ends[0](), ends[1]()}
+	next, cmd := m.Update(msg)
+	return next.(Model), cmd
+}
+
+// notEnded reads the part "Not ended yet" and the last line of the list's
+// pane.
+func notEnded(m Model) (names []string, last string) {
+	names, _ = partOf(plain(m), labelNotEnded)
+	lines := strings.Split(strings.TrimRight(stripRight(plain(m)), "\n"), "\n")
+	return names, strings.TrimSpace(lines[len(lines)-1])
+}
+
+// y ends A, which answered, and then B, which did not and so may wait in a
+// prompt, each by itself and each only once the one before has ended, and
+// quits once both have ended; the list's pane names those not ended yet in
+// that order and the session of the one y would end, and the list then
+// closes the window (requirements "Quitting lets each Neovim end by
+// itself", scenario "A Neovim in a prompt ends by itself", "Neovims end one
+// after another" and "The quit question waits for no clock").
+func TestQuitYesEndsEach(t *testing.T) {
+	m, f, end := ending(t)
+	if names, last := notEnded(m); !slices.Equal(names, []string{"session-a", "session-b"}) || last != "y ends session-a now" {
+		t.Errorf("after y, the pane names %q as not ended yet and ends with %q:\n%s", names, last, plain(m))
+	}
+	if strings.Contains(plain(m), questionPrompt) {
+		t.Errorf("after y, the question's keys are still shown:\n%s", plain(m))
+	}
+	if len(f.ends) > 0 {
+		t.Errorf("End is called before the list ran its first end: %v", f.ends)
+	}
+	m, end = endsNext(t, m, end)
+	if want := []endCall{{editorA, false}}; !slices.Equal(f.ends, want) {
+		t.Errorf("End is called with %v, want %v", f.ends, want)
+	}
+	if end == nil {
+		t.Fatal("once A has ended, the list does not end B")
+	}
+	if names, last := notEnded(m); !slices.Equal(names, []string{"session-b"}) || last != "y ends session-b now" {
+		t.Errorf("once A has ended, the pane names %q and ends with %q:\n%s", names, last, plain(m))
+	}
+	m, end = endsNext(t, m, end)
 	if want := []endCall{{editorA, false}, {editorB, true}}; !slices.Equal(f.ends, want) {
 		t.Errorf("End is called with %v, want %v", f.ends, want)
 	}
-	next, cmd := m.Update(got[0])
-	m = next.(Model)
-	if cmd != nil {
-		t.Error("the list quits while B has not ended")
-	}
-	if names, _ := partOf(plain(m), labelNotEnded); !slices.Equal(names, []string{"session-b"}) {
-		t.Errorf("once A has ended, the pane names %q as not ended yet, want session-b:\n%s", names, plain(m))
-	}
-	next, cmd = m.Update(got[1])
-	if cmd == nil || !reflect.DeepEqual(cmd(), tea.Quit()) {
+	if end == nil || !reflect.DeepEqual(end(), tea.Quit()) {
 		t.Fatal("the list does not quit once both have ended")
 	}
-	if err := next.(Model).finish(); err != nil || f.closed != 1 {
-		t.Errorf("after quitting, Close is called %d times (%v), want once", f.closed, err)
+	// The list draws itself once more as it quits, and a y may still come.
+	if screen := plain(m); strings.Contains(screen, labelNotEnded) {
+		t.Errorf("once both have ended, the pane names some as not ended yet:\n%s", screen)
+	}
+	if _, cmd := m.Update(keyPress(yes)); cmd != nil || len(f.kills) > 0 {
+		t.Errorf("y once both have ended kills %v", f.kills)
+	}
+	if err := m.finish(); err != nil || f.closed != 1 || len(f.kills) > 0 {
+		t.Errorf("after quitting, Close is called %d times (%v) and Kill %v, want Close once", f.closed, err, f.kills)
 	}
 }
 
-// While a Neovim has not ended, y quits at once and the list then closes the
-// window, which kills it; any other key changes nothing (requirement
-// "Quitting lets each Neovim end by itself", scenario "A Neovim that hangs").
+// Those that answered end first, then those that did not, each in the order
+// of the question: here A, which answered, before B, which the question
+// names first (requirement "Neovims end one after another").
+func TestQuitAnsweredEndFirst(t *testing.T) {
+	f := &fakeWindow{
+		width: smallW, code: true, editors: []window.Editor{editorB, editorA},
+		unsaved: map[string][]string{editorA.Socket: nil},
+	}
+	m := press(inWindow(f, smallW, smallH, drawn()...), "q")
+	t.Cleanup(m.asking.stop)
+	m = update(m, m.asking.next())
+	next, end := m.Update(keyPress(yes))
+	m = next.(Model)
+	if names, last := notEnded(m); !slices.Equal(names, []string{"session-a", "session-b"}) || last != "y ends session-a now" {
+		t.Errorf("after y, the pane names %q and ends with %q, want A first:\n%s", names, last, plain(m))
+	}
+	m, end = endsNext(t, m, end)
+	endsNext(t, m, end)
+	if want := []endCall{{editorA, false}, {editorB, true}}; !slices.Equal(f.ends, want) {
+		t.Errorf("End is called with %v, want %v", f.ends, want)
+	}
+}
+
+// While a Neovim has not ended, y kills only that one, by its process; its
+// end then returns, the next ends by itself, and y kills only that one in
+// turn; any other key changes nothing (requirements "Quitting lets each
+// Neovim end by itself", scenario "A Neovim that hangs", and "Neovims end
+// one after another").
 func TestQuitYesWhileEnding(t *testing.T) {
-	m, f, _ := ending(t)
+	m, f, end := ending(t)
 	before := plain(m)
 	for _, k := range []string{"n", "q", "ctrl+c", "enter", "ctrl+l"} {
 		next, cmd := m.Update(keyPress(k))
@@ -139,12 +196,43 @@ func TestQuitYesWhileEnding(t *testing.T) {
 			t.Errorf("%s while the Neovims end changes something:\n%s", k, plain(next.(Model)))
 		}
 	}
-	if f.focused > 0 || f.closed > 0 {
-		t.Errorf("keys while ending focus the code %d times and close %d times", f.focused, f.closed)
+	if f.focused > 0 || f.closed > 0 || len(f.kills) > 0 {
+		t.Errorf("keys while ending focus the code %d times, close %d times and kill %v", f.focused, f.closed, f.kills)
 	}
 	next, cmd := m.Update(keyPress(yes))
+	m = next.(Model)
+	if cmd != nil || !slices.Equal(f.kills, []window.Editor{editorA}) {
+		t.Fatalf("y while A ends kills %v and gives %v, want A killed and nothing more", f.kills, cmd)
+	}
+	m, end = endsNext(t, m, end) // A's end returns once it is killed
+	if end == nil {
+		t.Fatal("once A is killed, B does not end")
+	}
+	next, cmd = m.Update(keyPress(yes))
+	m = next.(Model)
+	if cmd != nil || !slices.Equal(f.kills, []window.Editor{editorA, editorB}) {
+		t.Errorf("y while B ends kills %v, want A and then B", f.kills)
+	}
+	if m, end = endsNext(t, m, end); end == nil || !reflect.DeepEqual(end(), tea.Quit()) {
+		t.Fatal("the list does not quit once both have ended")
+	}
+	if want := []endCall{{editorA, false}, {editorB, true}}; !slices.Equal(f.ends, want) {
+		t.Errorf("End is called with %v, want %v", f.ends, want)
+	}
+	if err := m.finish(); err != nil || f.closed != 1 {
+		t.Errorf("after quitting, Close is called %d times (%v), want once", f.closed, err)
+	}
+}
+
+// When y cannot kill the Neovim being ended, the list quits and then closes
+// the window, which kills each Neovim still there (requirement "Nothing of
+// the window runs after quitting").
+func TestQuitKillFails(t *testing.T) {
+	m, f, _ := ending(t)
+	f.killErr = errors.New("tmux failed")
+	next, cmd := m.Update(keyPress(yes))
 	if cmd == nil || !reflect.DeepEqual(cmd(), tea.Quit()) {
-		t.Fatal("y while the Neovims end does not quit")
+		t.Fatal("y does not quit when the kill fails")
 	}
 	if err := next.(Model).finish(); err != nil || f.closed != 1 {
 		t.Errorf("after quitting, Close is called %d times (%v), want once", f.closed, err)

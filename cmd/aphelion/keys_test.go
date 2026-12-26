@@ -21,10 +21,11 @@ import (
 // userPane is the pane of the user's tmux that shows the window.
 const userPane = "user:0.0"
 
-// The key line's texts of the drawings A and B of the change's design.md.
+// The key line's texts of the drawings A and B of the change's design.md,
+// with alt-w in the code (change 111).
 const (
 	listKeys = "enter open · ctrl-l code · alt-s full screen · ? keys · q quit"
-	codeKeys = "ctrl-h ctrl-l move between splits and the list (normal mode) · alt-s full screen"
+	codeKeys = "ctrl-h ctrl-l splits and list (normal mode) · alt-w list · alt-s full screen"
 )
 
 // userConfigCtrlH maps ctrl-h in normal and insert mode in the test's
@@ -70,7 +71,7 @@ func exprIs(t *testing.T, e *windowEnv, sock, expr, want string) {
 // Neovim makes once the user's configuration has loaded.
 func keysMapped(t *testing.T, e *windowEnv, sock string) {
 	t.Helper()
-	exprIs(t, e, sock, "get(maparg('<C-h>', 'n', 0, 1), 'desc', '')", "move between splits and the list (normal mode)")
+	exprIs(t, e, sock, "get(maparg('<C-h>', 'n', 0, 1), 'desc', '')", "splits and list (normal mode)")
 }
 
 // lastLine is the last line of the window, the key line, as the user's

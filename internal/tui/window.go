@@ -42,10 +42,12 @@ type Window interface {
 	// Unsaved asks the Neovim on sock for the names of its buffers with
 	// unsaved edits, and waits for its answer until ctx ends.
 	Unsaved(ctx context.Context, sock string) ([]string, error)
-	// End ends the Neovim e by itself, and returns once it has ended or
-	// Close killed it; waits says that it did not answer the quit question
-	// and may wait in a prompt.
+	// End ends the Neovim e by itself, and returns once its process has
+	// ended, by itself or because Kill or Close killed it; waits says that
+	// it did not answer the quit question and may wait in a prompt.
 	End(e window.Editor, waits bool)
+	// Kill ends the Neovim e by its process.
+	Kill(e window.Editor) error
 	// Close kills each Neovim still there and then ends the window, with
 	// the list in it.
 	Close() error

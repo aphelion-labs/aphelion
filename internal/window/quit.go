@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -81,26 +83,63 @@ func (s Server) Unsaved(ctx context.Context, sock string) ([]string, error) {
 	return names, nil
 }
 
-// quitKeys end a Neovim in any mode and in a prompt that waits for a key:
-// ctrl-\ ctrl-n goes to normal mode, and :qa! ends it with its unsaved edits
-// (`:help CTRL-\_CTRL-N`).
-const quitKeys = `<C-\><C-N>:qa!<CR>`
+// quitCmd ends a Neovim with its unsaved edits. silent! keeps an error while
+// it ends, such as E137 or E138 when it cannot write its ShaDa file, from
+// leaving it at "Press ENTER", which getout() shows after an error that was
+// not silent (`:help :silent!`; design.md of change 111, "No Press-ENTER at
+// exit").
+const quitCmd = "silent! qa!"
 
-// End ends the Neovim e by itself, with :qa! over its socket, so that it
-// writes its ShaDa file and removes its swap files (requirement "Quitting
-// lets each Neovim end by itself"). It runs :qa! as an expression, which
-// returns once Neovim has run it and so ended. A Neovim that waits, because
+// quitKeys end a Neovim in any mode and in a prompt that waits for a key:
+// ctrl-\ ctrl-n goes to normal mode, and quitCmd ends it (`:help
+// CTRL-\_CTRL-N`).
+const quitKeys = `<C-\><C-N>:` + quitCmd + `<CR>`
+
+// End ends the Neovim e by itself, with quitCmd over its socket, so that it
+// writes its ShaDa file and removes its swap files, and returns only once
+// its process has ended (requirements "Quitting lets each Neovim end by
+// itself" and "Neovims end one after another"). A Neovim that waits, because
 // it did not answer the quit question and may wait in a prompt, is first
-// sent the keys quitKeys, which it reads even there. One busy in a loop reads
-// neither, and End then returns only once Close has killed it: no clock
-// decides that it hangs, the user does (requirement "The quit question waits
-// for no clock").
+// sent the keys quitKeys, which it reads even there; then quitCmd runs as an
+// expression. That returns also when Neovim refuses to quit, for example
+// because an autocommand stops it, so End first opens a connection of its
+// own to the socket, sends nothing on it, and reads it until Neovim closes
+// it, which it does only as its process ends, after it has written its
+// ShaDa file (design.md of change 111, "When a Neovim has ended"). A
+// Neovim whose socket takes no connection has ended already. One busy in a
+// loop reads nothing, and End then returns only once Kill or Close has
+// killed it: no clock decides that it hangs, the user does (requirement
+// "The quit question waits for no clock").
 func (s Server) End(e Editor, waits bool) {
+	conn, err := net.Dial("unix", e.Socket)
+	if err != nil {
+		return
+	}
+	defer func() { _ = conn.Close() }()
 	ctx := context.Background()
 	if waits {
 		_ = nvimClient(ctx, "--server", e.Socket, "--remote-send", quitKeys).Run()
 	}
-	_ = nvimClient(ctx, "--server", e.Socket, "--remote-expr", "execute('qa!')").Run()
+	_ = nvimClient(ctx, "--server", e.Socket, "--remote-expr", "execute('"+quitCmd+"')").Run()
+	_, _ = io.Copy(io.Discard, conn) // what Neovim sends to every channel, until it closes this one
+}
+
+// Kill ends the Neovim e by its process, the one with the buffers that it
+// recorded, or, before it has recorded it, by killing its pane; its End then
+// returns (requirement "Quitting lets each Neovim end by itself"). A process
+// that has ended already is no error.
+func (s Server) Kill(e Editor) error {
+	if e.Pid == 0 {
+		return s.run("kill-pane", "-t", e.Pane)
+	}
+	p, err := os.FindProcess(e.Pid)
+	if err == nil {
+		err = p.Kill()
+	}
+	if errors.Is(err, os.ErrProcessDone) {
+		return nil
+	}
+	return err
 }
 
 // Close ends what is left of the window: it kills each Neovim whose pane is
