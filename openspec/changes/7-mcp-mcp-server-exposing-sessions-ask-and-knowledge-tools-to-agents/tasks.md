@@ -16,7 +16,7 @@ Acceptance criteria (AC) are numbered in the order issue #7 lists them: AC1 the 
 - [x] 3.1 Add go-sdk v1.9.1 and `aphelion mcp`, which serves the nine tools over stdio with the server name `aphelion` and finds the socket as `callHub` does; verify a test that lists the tools through in-memory transports ("aphelion serves the agent tools over stdio", scenario "Listing the tools")
 - [x] 3.2 Answer every call from the hub anew and map an unreachable hub to the errors of D8 (AC6); verify tests with no socket, a stale socket and no `XDG_RUNTIME_DIR` for every tool, and the scenario "Daemon starts later"
 - [x] 3.3 Pass on the hub's refusals; verify the three scenarios of "A tool passes on why the hub refused"
-- [ ] 3.4 Keep `internal/mcp` free of adapter packages and of agent files (ADR 0013); verify an import-boundary test like the hub's and the scenarios of "The tools reach the hub only"
+- [x] 3.4 Keep `internal/mcp` free of adapter packages and of agent files (ADR 0013); verify an import-boundary test like the hub's and the scenarios of "The tools reach the hub only"
 
 ## 4. The calling session (D6, D7; draft ADR 0049)
 
