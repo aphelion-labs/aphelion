@@ -91,7 +91,9 @@ func needWindowPrograms(t *testing.T) string {
 // a folder of programs first on PATH below it.
 type windowEnv struct {
 	base, home, runtime, bin string
-	path                     string // PATH
+	path                     string   // PATH
+	nvimInit                 string   // more Lua for the test's Neovim configuration
+	tuiEnv                   []string // more variables for `aphelion tui`, such as NO_COLOR=1
 }
 
 func newWindowEnv(t *testing.T) *windowEnv {
@@ -305,16 +307,18 @@ func codeSession(t *testing.T, id, name, cwd string) feed.Event {
 // sets, to show that the user's own configuration loads.
 const testNvimVar = "aphelion_test_config"
 
-// openWindow runs `aphelion tui` in a session of the user's tmux of width
-// by height, with a Neovim configuration under the test's HOME, and waits
-// until the list shows the session first, the name of a session the hub
-// serves. It returns the user's tmux and aphelion's.
+// openWindow runs `aphelion tui`, with the variables of e.tuiEnv, in a
+// session of the user's tmux of width by height, with a Neovim
+// configuration under the test's HOME, and waits until the list shows the
+// session first, the name of a session the hub serves. It returns the
+// user's tmux and aphelion's.
 func openWindow(t *testing.T, e *windowEnv, tmux, width, height, first string) (user, priv tmuxServer) {
 	t.Helper()
-	e.write(t, filepath.Join("home", ".config", "nvim", "init.lua"), "vim.g."+testNvimVar+" = 1\n", 0o600)
+	e.write(t, filepath.Join("home", ".config", "nvim", "init.lua"), "vim.g."+testNvimVar+" = 1\n"+e.nvimInit, 0o600)
 	user = newServer(t, e, tmux, filepath.Join(e.base, "user.sock"))
 	priv = e.privateServer(t, tmux)
-	user.run("new-session", "-d", "-s", "user", "-x", width, "-y", height, "--", aphelionBinary(t), "tui")
+	program := append(append([]string{"env"}, e.tuiEnv...), aphelionBinary(t), "tui")
+	user.run(append([]string{"new-session", "-d", "-s", "user", "-x", width, "-y", height, "--"}, program...)...)
 	waitUntil(t, "the list shows "+first, priv.shows(listPane, first))
 	return user, priv
 }
