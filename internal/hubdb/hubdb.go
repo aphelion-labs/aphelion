@@ -85,8 +85,12 @@ func open(path string, migs []string) *DB {
 
 // prepare creates the directory of path with mode 0700 and the file with
 // mode 0600, and gives both those modes if they existed. It writes no data:
-// SQLite reads an empty file as an empty database.
+// SQLite reads an empty file as an empty database. A relative path, from a
+// relative HOME, is refused, so that no mode of the working directory changes.
 func prepare(path string) error {
+	if !filepath.IsAbs(path) {
+		return errors.New("not an absolute path")
+	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return err

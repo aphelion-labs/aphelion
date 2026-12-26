@@ -377,6 +377,18 @@ func TestPlaceNotWritable(t *testing.T) {
 	}
 }
 
+// A relative path, as from a relative HOME, turns the database off and
+// leaves the working directory alone.
+func TestRelativePath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	path := Path("", "home")
+	d := open(path, migrations)
+	wantOff(t, d, path, "cannot be opened or created (not an absolute path)", "Make sure that your account")
+	if entries, err := os.ReadDir("."); err != nil || len(entries) != 0 {
+		t.Errorf("working directory holds %v (%v), want nothing", entries, err)
+	}
+}
+
 // Damage that a call meets after the start turns the database off for good;
 // other errors pass through (scenario "Damage found later").
 func TestDamageFoundLater(t *testing.T) {
