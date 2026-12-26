@@ -1,0 +1,428 @@
+# Knowledge
+
+The knowledge base is the shared memory of a [project](projects.md): decisions and notes that agents write as they work, linked to each other and to the files and other things they are about. The hub keeps it in its database ([daemon.md](daemon.md#the-database)) with who wrote what, from where and when, and never deletes anything: a decision that changes is replaced by a new one, and both stay on the record (ADR 0006).
+
+Every repository of a project shares the project's knowledge, and nothing outside the project sees it. A repository, or a folder without git, that has joined no project is a project of its own, so the knowledge base works in any folder with nothing set up. It needs no language model, no download and no network.
+
+Agents reach it through the hub's calls ([The calls](#the-calls)). Agent tools that make these calls come later.
+
+## Labels and tags
+
+Every node and every link has a **label**, and a node can have **tags**. The rule:
+
+- **A label is written without `#` and comes from aphelion's fixed list.** aphelion does something with each label (draft ADR 0030).
+- **A tag is written with `#` and was made up by an agent.** aphelion does nothing with it but store it and find its words.
+
+For example, a decision about card payments has the label *decision* and the tags `#payments` and `#checkout`:
+
+```
+dec-1  decision  Card payments go through Stripe Checkout   #payments #checkout
+```
+
+`decision` is on aphelion's list; `#payments` and `#checkout` are words an agent chose.
+
+The labels of nodes:
+
+| Label | What it is | What aphelion does with it |
+|---|---|---|
+| `decision` | something that was decided | a search can be narrowed to decisions; later, decisions are what a session gets at its start (ADR 0006) |
+| `note` | everything else: how something works, something found out, a trap, steps to follow | nothing special; the default |
+| `thing` | a file or another name that decisions and notes are about | made by a link, never written; a search returns it only when asked for |
+
+The labels of links:
+
+| Label | What aphelion does with it |
+|---|---|
+| `replaces` | closes the older node, as `supersede` does |
+| `contradicts` | every search shows it with both nodes, in `contradicted_by` |
+| `about` | ties a node to a thing; the thing's name becomes searchable, and a search can be narrowed to the nodes about it |
+| `depends on` | when the node it rests on is closed, the answer names the nodes that depend on it |
+| `related to` | nothing special; the default |
+
+A label that is not on the list is refused with 400. A word of your own goes into the tags. A label joins the list only when aphelion learns to do something with it.
+
+**Tags** are free. They are stored in small letters, without a leading `#` and with a hyphen for a space, so `#Payments`, `payments` and `#payments` are one tag; every answer shows them with `#`. Each tag records who added it and when, so a tag that a second agent adds later carries that agent's name (`POST /kb/tag`). When a call uses a tag that no other node of the project has, the answer lists the project's tags that look alike, with how many nodes have each, so that the agent can use the existing one: `#payment` lists `#payments`.
+
+## Files and other names
+
+A write names what a node is about in two lists, so that the hub never has to guess whether `GET /users` is a path:
+
+- `files` are file paths. A relative path starts at the call's folder. A file in a repository of the project is named by its path in that repository, such as `src/payments/stripe.ts`, so the main folder, a subfolder and every worktree give one name, and two agents writing about one file meet on one thing. A file outside every repository of the project, such as `/etc/nginx/nginx.conf`, is named by its full path.
+- `about` holds any other names, such as `Stripe`, `JIRA-123`, `GET /users` or `Ana`. They are taken as they are.
+
+Each thing belongs to a repository: `issue 7` means something else in each repository. A name that two repositories use, such as `JIRA-123`, is therefore one thing in each; a write lists the other one among its similar names, and a search finds the notes of both. A name, path, tag or folder that is not valid UTF-8 or holds the character U+FFFD is refused with 400, because it could stand for another one.
+
+## Nothing is deleted
+
+A node is `active` until it is closed, in one of two ways:
+
+- `POST /kb/supersede`, or a write or link with the label `replaces`: a newer node replaces it. It becomes `superseded`.
+- `POST /kb/retract`: it was wrong. It becomes `retracted`.
+
+Any agent may close a node, and the record says who did. Closing a node answers with the active nodes that `depend on` it, so that the agent can check them. Nothing is ever deleted or changed in place, and a closed node stays on the record.
+
+Every node and link has two times: when it was true (`valid_from` and `valid_to`) and when the hub learned and unlearned it (`recorded_at` and `expired_at`). Times are UTC RFC 3339 to the second, and `""` is an open end. A write may set `valid_from`, for something that has been true for a while; the hub's clock sets the rest. A search shows what is valid now, or what was valid at a time you name, or everything.
+
+## How a search finds words
+
+A search takes one or more phrasings of a question, one `q` each, and finds the decisions and notes of the project that hold their words, in the title, the body, the tags, or the names of the things they are about.
+
+1. Each phrasing is split at spaces, punctuation around a word is dropped, and so are 65 common English words such as `the`, `how` and `with` (the list is in draft ADR 0030).
+2. Each word is looked up in steps, and the first step that finds it in a note of the project counts:
+   - **whole**: the word itself, also with another English ending (`payment` finds `payments`), without accents, and in any case.
+   - **beginning**: the words that begin with it, so `chec` finds `checkout`. In a name of several parts only the last part may be unfinished, as in `clean_resp`.
+   - **slip**: the words that are one typing slip away, a letter too many, too few, wrong or swapped with its neighbour, so `paymnts` finds `payments`.
+   - **parts**: a name that no note holds whole is split into its parts, such as `getUserById` into `get`, `User`, `By` and `Id`, and each part is looked up as a word of its own.
+3. Notes that hold all the words come first, then notes that hold some, each group in the order of SQLite's `bm25()`, which ranks rare words and short notes higher.
+
+Names and paths are found by their parts: `getUserById`, `get_user_by_id` and `src/users/get.ts` each hold the word `user`. Text without spaces between words, such as Chinese, Japanese or Thai, is found by any part of it. A looser step never changes a number, so `8081` does not find `8080` and `1.2` does not find `1.27`. A word of one character is only looked up whole, and a word of two gets no slip, because one slip would be half of it.
+
+Every answer says how each word was found (`words`), and each result which words it does not hold (`missing`). When a word was found by a looser step, the answer names the words it used, so a wrong guess, such as `lease` for `leave`, shows. `next` says in plain words what to try next, for example to ask again in other words: one call can hold several phrasings, and a note is placed by its best place in any of them.
+
+Without `count`, an answer holds up to 10 results, and stops after the notes that hold all the words if there are any; `next_start` and `next` say how many more there are and how to get them. With `count`, it holds that many, with no maximum.
+
+When an agent writes a node, the answer lists up to 5 active decisions and notes of the project that share words with it (`similar.nodes`), each with the words they share and the links between the two, so that the agent sees a likely duplicate. Here a word counts only whole: the looser steps would read every word of the project for each word of a long note, and would find wrong words, such as `events` for `even`. Nothing is ever merged.
+
+## The calls
+
+The hub serves these calls on its socket, `$XDG_RUNTIME_DIR/aphelion/hub.sock` ([daemon.md](daemon.md#the-hub)), as JSON over plain HTTP:
+
+| Call | Takes | Answers |
+|---|---|---|
+| `POST /kb/write` | `label` (else `note`), `title`, `body`, `tags`, `files`, `about`, `links` (each `label`, else `related to`, and `to`, an id), `valid_from`, `similar` (how many similar nodes; else 5) | the node; its links, each with whether its thing is new; the nodes it closed; similar nodes, names and tags |
+| `POST /kb/link` | `from`, `label` (else `related to`), and one of `to` (an id), `file` and `name` (only for `about`) | the link; the node it closed, for `replaces`; similar names, for a new thing |
+| `POST /kb/tag` | `node`, `tags` | every tag of the node with who added it; similar tags, for new ones |
+| `POST /kb/supersede` | `old`, `new` | the closed node, the `replaces` link, and the nodes that depend on it |
+| `POST /kb/retract` | `node` | the closed node, the retraction, and the nodes that depend on it |
+| `GET /kb/node` | one of `id`, `file` and `name` | the node with every field, who added each tag, and how it was closed |
+| `GET /kb/neighbors` | as `/kb/node`, and `label` | every link at the node, each with the node at its other end |
+| `GET /kb/search` | `q` (one for each phrasing), `view` (`current`, the default, `as_of` with `at`, or `history`), `label` (several; else `decision` and `note`), `repository`, `file` or `name`, `count`, `start` | the results, how each word was found, what the view hid, and what to try next |
+
+Every call takes `folder`, the absolute path of the folder it is made for: it works inside that folder's project. The calls that store something also take `agent`, the agent's name, `session`, its session, and `source`, one of `agent`, `hook` and `import`; only `import` may leave out `session`. The `GET` calls take their parameters in the URL. Ids are a short prefix for the label and a number, such as `dec-1`, `note-4` and `thing-2`.
+
+The hub fills in the rest of the provenance itself: the machine, the repository, and the branch and commit of the folder's own git directory, which it reads without running git. Everything that a call stores carries them. The hub answers names and text as they are stored; a program that prints them should clean them of terminal control characters first.
+
+The examples run one after the other, from two repositories that have joined the project `shop` ([projects.md](projects.md)): `shop-api` and `shop-web`. The first answer is shown in full. The others leave out `provenance` and the four times, which every node, link, tag and retraction carries.
+
+### Write
+
+An agent in `shop-api` records a decision about two things, a file and a name:
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-api", "agent": "claude-code", "session": "s-41", "source": "agent", "label": "decision", "title": "Card payments go through Stripe Checkout", "body": "We send the customer to Stripe Checkout and never see card numbers.", "tags": ["#payments", "#checkout"], "files": ["src/payments/stripe.ts"], "about": ["Stripe"]}' http://hub/kb/write
+```
+
+```json
+{
+  "node": {
+    "id": "dec-1", "label": "decision", "title": "Card payments go through Stripe Checkout",
+    "body": "We send the customer to Stripe Checkout and never see card numbers.",
+    "tags": ["#payments", "#checkout"], "repository": "shop-api", "status": "active",
+    "valid_from": "2026-12-26T09:14:02Z", "valid_to": "", "recorded_at": "2026-12-26T09:14:02Z", "expired_at": "",
+    "provenance": {"agent": "claude-code", "session": "s-41", "machine": "ana-laptop", "repository": "shop-api",
+                   "branch": "main", "commit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "source": "agent"}
+  },
+  "links": [
+    {"from": "dec-1", "label": "about", "to": "thing-2",
+     "valid_from": "2026-12-26T09:14:02Z", "valid_to": "", "recorded_at": "2026-12-26T09:14:02Z", "expired_at": "",
+     "provenance": {"agent": "claude-code", "session": "s-41", "machine": "ana-laptop", "repository": "shop-api",
+                    "branch": "main", "commit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "source": "agent"},
+     "other": {"id": "thing-2", "label": "thing", "name": "src/payments/stripe.ts", "file": true, "repository": "shop-api", "status": "active"},
+     "created": true},
+    {"from": "dec-1", "label": "about", "to": "thing-3",
+     "valid_from": "2026-12-26T09:14:02Z", "valid_to": "", "recorded_at": "2026-12-26T09:14:02Z", "expired_at": "",
+     "provenance": {"agent": "claude-code", "session": "s-41", "machine": "ana-laptop", "repository": "shop-api",
+                    "branch": "main", "commit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "source": "agent"},
+     "other": {"id": "thing-3", "label": "thing", "name": "Stripe", "repository": "shop-api", "status": "active"},
+     "created": true}
+  ],
+  "closed": [],
+  "similar": {"nodes": [], "names": [], "tags": []}
+}
+```
+
+An agent in `shop-web` writes a note that depends on the decision. The answer lists the decision as a similar node, with the words they share and the link between them:
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-web", "agent": "codex", "session": "s-7", "source": "agent", "title": "The checkout page redirects to Stripe", "body": "After paying, the customer comes back to /checkout/done.", "tags": ["#checkout"], "files": ["src/pages/checkout.tsx"], "links": [{"label": "depends on", "to": "dec-1"}]}' http://hub/kb/write
+```
+
+```json
+{
+  "node": {"id": "note-4", "label": "note", "title": "The checkout page redirects to Stripe",
+           "body": "After paying, the customer comes back to /checkout/done.", "tags": ["#checkout"],
+           "repository": "shop-web", "status": "active"},
+  "links": [
+    {"from": "note-4", "label": "about", "to": "thing-5",
+     "other": {"id": "thing-5", "label": "thing", "name": "src/pages/checkout.tsx", "file": true, "repository": "shop-web", "status": "active"},
+     "created": true},
+    {"from": "note-4", "label": "depends on", "to": "dec-1",
+     "other": {"id": "dec-1", "label": "decision", "title": "Card payments go through Stripe Checkout", "repository": "shop-api", "status": "active"}}
+  ],
+  "closed": [],
+  "similar": {
+    "nodes": [
+      {"id": "dec-1", "label": "decision", "title": "Card payments go through Stripe Checkout", "repository": "shop-api", "status": "active",
+       "shared": ["checkout", "Stripe", "customer"], "links": ["depends on"]}
+    ],
+    "names": [],
+    "tags": []
+  }
+}
+```
+
+### Link
+
+The note is also about Stripe. From `shop-web` that is a new thing, because each thing belongs to a repository, and the answer lists the names of the project that look alike:
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-web", "agent": "codex", "session": "s-7", "source": "agent", "from": "note-4", "label": "about", "name": "Stripe"}' http://hub/kb/link
+```
+
+```json
+{
+  "link": {"from": "note-4", "label": "about", "to": "thing-6",
+           "other": {"id": "thing-6", "label": "thing", "name": "Stripe", "repository": "shop-web", "status": "active"},
+           "created": true},
+  "similar": {
+    "nodes": [],
+    "names": [
+      {"id": "thing-3", "label": "thing", "name": "Stripe", "repository": "shop-api", "status": "active"},
+      {"id": "thing-2", "label": "thing", "name": "src/payments/stripe.ts", "file": true, "repository": "shop-api", "status": "active"}
+    ],
+    "tags": []
+  }
+}
+```
+
+### Tag
+
+Another agent adds a tag to the note. The answer shows every tag with who added it, and the tag of the project that looks like the new one:
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-web", "agent": "claude-code", "session": "s-9", "source": "agent", "node": "note-4", "tags": ["#payment"]}' http://hub/kb/tag
+```
+
+```json
+{
+  "node": "note-4",
+  "tags": [
+    {"tag": "#checkout", "recorded_at": "2026-12-26T09:15:40Z",
+     "provenance": {"agent": "codex", "session": "s-7", "machine": "ana-laptop", "repository": "shop-web",
+                    "branch": "main", "commit": "9fceb02d0ae598e95dc970b74767f19372d61af8", "source": "agent"}},
+    {"tag": "#payment", "recorded_at": "2026-12-26T09:17:12Z",
+     "provenance": {"agent": "claude-code", "session": "s-9", "machine": "ana-laptop", "repository": "shop-web",
+                    "branch": "main", "commit": "9fceb02d0ae598e95dc970b74767f19372d61af8", "source": "agent"}}
+  ],
+  "similar": {"nodes": [], "names": [], "tags": [{"tag": "#payments", "nodes": 1}]}
+}
+```
+
+### Get a node
+
+`GET /kb/node` returns one node of the project, whatever its status, with who added each tag, what superseded it (`superseded_by`) and its `retraction`. A thing can also be named by `file` or `name`, as in a write, but is never created by it.
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/node --data-urlencode 'folder=/home/ana/code/shop-web' --data-urlencode 'id=dec-1'
+```
+
+```json
+{
+  "node": {"id": "dec-1", "label": "decision", "title": "Card payments go through Stripe Checkout",
+           "body": "We send the customer to Stripe Checkout and never see card numbers.",
+           "tags": ["#payments", "#checkout"], "repository": "shop-api", "status": "active"},
+  "tagged": [{"tag": "#payments"}, {"tag": "#checkout"}]
+}
+```
+
+### Neighbors
+
+`GET /kb/neighbors` lists every link at a node, in both directions, each with the node at its other end; `label` keeps only the links with that label.
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/neighbors --data-urlencode 'folder=/home/ana/code/shop-web' --data-urlencode 'id=dec-1'
+```
+
+```json
+{
+  "node": {"id": "dec-1", "label": "decision", "title": "Card payments go through Stripe Checkout", "repository": "shop-api", "status": "active"},
+  "links": [
+    {"from": "dec-1", "label": "about", "to": "thing-2",
+     "other": {"id": "thing-2", "label": "thing", "name": "src/payments/stripe.ts", "file": true, "repository": "shop-api", "status": "active"}},
+    {"from": "dec-1", "label": "about", "to": "thing-3",
+     "other": {"id": "thing-3", "label": "thing", "name": "Stripe", "repository": "shop-api", "status": "active"}},
+    {"from": "note-4", "label": "depends on", "to": "dec-1",
+     "other": {"id": "note-4", "label": "note", "title": "The checkout page redirects to Stripe", "repository": "shop-web", "status": "active"}}
+  ]
+}
+```
+
+### Search
+
+A search in two phrasings, one with a slip. No note holds `paymnts`, so it was found by a slip, and the answer says which word it used instead. Both notes hold all the words of a phrasing, and `missing` is empty:
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/search --data-urlencode 'folder=/home/ana/code/shop-web' --data-urlencode 'q=stripe paymnts' --data-urlencode 'q=card checkout'
+```
+
+```json
+{
+  "project": "shop",
+  "matches": 2, "with_all_words": 2,
+  "results": [
+    {"id": "dec-1", "label": "decision", "tags": ["#payments", "#checkout"], "repository": "shop-api",
+     "title": "Card payments go through Stripe Checkout", "body": "We send the customer to Stripe Checkout and never see card numbers.",
+     "about": [{"id": "thing-2", "name": "src/payments/stripe.ts"}, {"id": "thing-3", "name": "Stripe"}],
+     "missing": [], "contradicted_by": []},
+    {"id": "note-4", "label": "note", "tags": ["#checkout", "#payment"], "repository": "shop-web",
+     "title": "The checkout page redirects to Stripe", "body": "After paying, the customer comes back to /checkout/done.",
+     "about": [{"id": "thing-5", "name": "src/pages/checkout.tsx"}, {"id": "thing-6", "name": "Stripe"}],
+     "missing": [], "contradicted_by": []}
+  ],
+  "words": [
+    {"q": "stripe paymnts", "words": [{"word": "stripe", "found": "whole"}, {"word": "paymnts", "found": "slip", "as": ["payments"]}]},
+    {"q": "card checkout", "words": [{"word": "card", "found": "whole"}, {"word": "checkout", "found": "whole"}]}
+  ],
+  "hidden": {"matches": 0, "results": []},
+  "next": []
+}
+```
+
+A word that no note holds is `"found": "none"`, and a common word `"found": "common"`. When there are more results than the answer holds, it also has `next_start`, the place to ask for with `start`. When a filter left out matches, `next` says how many and in which repositories. `things` names the things that `file` or `name` stood for.
+
+### Supersede
+
+A new decision replaces the old one. First the new decision is written; the old one is the most similar node:
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-api", "agent": "claude-code", "session": "s-43", "source": "agent", "label": "decision", "title": "Card payments go through Adyen", "body": "Adyen takes over from Stripe on 1 March.", "tags": ["#payments"]}' http://hub/kb/write
+```
+
+```json
+{
+  "node": {"id": "dec-7", "label": "decision", "title": "Card payments go through Adyen",
+           "body": "Adyen takes over from Stripe on 1 March.", "tags": ["#payments"], "repository": "shop-api", "status": "active"},
+  "links": [],
+  "closed": [],
+  "similar": {
+    "nodes": [
+      {"id": "dec-1", "label": "decision", "title": "Card payments go through Stripe Checkout", "repository": "shop-api", "status": "active",
+       "shared": ["Card", "payments", "go", "through", "Stripe"], "links": []},
+      {"id": "note-4", "label": "note", "title": "The checkout page redirects to Stripe", "repository": "shop-web", "status": "active",
+       "shared": ["payments", "Stripe"], "links": []}
+    ],
+    "names": [],
+    "tags": []
+  }
+}
+```
+
+Then it supersedes the old one. The answer names the note that depends on the closed decision, so that the agent can check it:
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-api", "agent": "claude-code", "session": "s-43", "source": "agent", "old": "dec-1", "new": "dec-7"}' http://hub/kb/supersede
+```
+
+```json
+{
+  "node": {"id": "dec-1", "label": "decision", "title": "Card payments go through Stripe Checkout",
+           "body": "We send the customer to Stripe Checkout and never see card numbers.",
+           "tags": ["#payments", "#checkout"], "repository": "shop-api", "status": "superseded"},
+  "link": {"from": "dec-7", "label": "replaces", "to": "dec-1"},
+  "dependents": [
+    {"id": "note-4", "label": "note", "title": "The checkout page redirects to Stripe", "repository": "shop-web", "status": "active"}
+  ]
+}
+```
+
+A write with a link `{"label": "replaces", "to": "dec-1"}` does both in one call. A search now leaves the old decision out of its results and lists it under `hidden`, with the reason `superseded`. The view `history` returns it, marked with what superseded it:
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/search --data-urlencode 'folder=/home/ana/code/shop-web' --data-urlencode 'q=card payments' --data-urlencode 'label=decision' --data-urlencode 'view=history'
+```
+
+```json
+{
+  "project": "shop",
+  "matches": 2, "with_all_words": 2,
+  "results": [
+    {"id": "dec-1", "label": "decision", "tags": ["#payments", "#checkout"], "repository": "shop-api",
+     "title": "Card payments go through Stripe Checkout", "body": "We send the customer to Stripe Checkout and never see card numbers.",
+     "about": [{"id": "thing-2", "name": "src/payments/stripe.ts"}, {"id": "thing-3", "name": "Stripe"}],
+     "missing": [], "contradicted_by": [],
+     "superseded_by": {"node": {"id": "dec-7", "label": "decision", "title": "Card payments go through Adyen", "repository": "shop-api", "status": "active"},
+                       "at": "2026-12-26T09:20:31Z"}},
+    {"id": "dec-7", "label": "decision", "tags": ["#payments"], "repository": "shop-api",
+     "title": "Card payments go through Adyen", "body": "Adyen takes over from Stripe on 1 March.",
+     "about": [], "missing": [], "contradicted_by": []}
+  ],
+  "words": [
+    {"q": "card payments", "words": [{"word": "card", "found": "whole"}, {"word": "payments", "found": "whole"}]}
+  ],
+  "hidden": {"matches": 0, "results": []},
+  "next": ["The filter label decision left out 1 nodes that match, in shop-web (1); the search covers them without the filter."]
+}
+```
+
+The view `as_of` with `at`, a time in RFC 3339, shows what was valid then, as the hub knew it then.
+
+### Retract
+
+A note that was wrong is retracted. The answer records who retracted it:
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-web", "agent": "codex", "session": "s-8", "source": "agent", "node": "note-4"}' http://hub/kb/retract
+```
+
+```json
+{
+  "node": {"id": "note-4", "label": "note", "title": "The checkout page redirects to Stripe",
+           "body": "After paying, the customer comes back to /checkout/done.", "tags": ["#checkout", "#payment"],
+           "repository": "shop-web", "status": "retracted"},
+  "retraction": {"recorded_at": "2026-12-26T09:22:05Z",
+                 "provenance": {"agent": "codex", "session": "s-8", "machine": "ana-laptop", "repository": "shop-web",
+                                "branch": "main", "commit": "9fceb02d0ae598e95dc970b74767f19372d61af8", "source": "agent"}},
+  "dependents": []
+}
+```
+
+### Errors
+
+A refused call stores nothing and answers `{"error": "..."}` with a status:
+
+| Status | When |
+|---|---|
+| 400 | invalid input, such as a body that is not JSON, a missing title, folder, agent or session, a label that is not on the list, or a name that is not valid UTF-8 |
+| 404 | a node that does not exist, or is in another project |
+| 409 | a conflict with what is stored, such as a link that exists already or a node that is closed already |
+| 503 | the daemon cannot use its database; the error is its message ([daemon.md](daemon.md#the-database)), which says that knowledge is off and what to do, followed by `Nothing was read or saved. Tell your user.` |
+
+For example, 400:
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-web", "agent": "codex", "session": "s-8", "source": "agent", "body": "No title here."}' http://hub/kb/write
+```
+
+```json
+{"error": "title is missing: give the node a title. Nothing was saved."}
+```
+
+404:
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/node --data-urlencode 'folder=/home/ana/code/shop-web' --data-urlencode 'id=note-99'
+```
+
+```json
+{"error": "there is no node note-99. Nothing was saved."}
+```
+
+409:
+
+```sh
+curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -d '{"folder": "/home/ana/code/shop-web", "agent": "codex", "session": "s-8", "source": "agent", "node": "note-4"}' http://hub/kb/retract
+```
+
+```json
+{"error": "note-4 is retracted already, so it cannot be retracted. Nothing was changed."}
+```
