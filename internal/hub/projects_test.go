@@ -10,11 +10,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aphelion-labs/aphelion/internal/hub"
 	"github.com/aphelion-labs/aphelion/internal/hubdb"
+	"github.com/aphelion-labs/aphelion/internal/kb"
 	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
+
+// testMachine is the machine name that the hubs of these tests store.
+const testMachine = "ana-laptop"
 
 // serveSocket serves a hub with the database at dbPath on a Unix socket, as
 // the daemon does, and returns a client for it.
@@ -27,7 +32,7 @@ func serveSocket(t *testing.T, dbPath string) *http.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: hub.New(tickets.New(tickets.Options{}), db).Handler()}
+	srv := &http.Server{Handler: hub.New(tickets.New(tickets.Options{}), db, kb.New(db, testMachine, time.Now)).Handler()}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	tr := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {

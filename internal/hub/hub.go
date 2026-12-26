@@ -8,6 +8,7 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/hubdb"
+	"github.com/aphelion-labs/aphelion/internal/kb"
 	"github.com/aphelion-labs/aphelion/internal/project"
 	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
@@ -27,16 +28,18 @@ type List struct {
 type Hub struct {
 	tickets *tickets.Service
 	db      *hubdb.DB // serves the project calls
+	kb      *kb.KB    // serves the knowledge calls
 
 	mu      sync.Mutex
 	line    []byte        // the newest list as one JSON line; nil before the first Publish
 	changed chan struct{} // closed, and replaced, by each Publish
 }
 
-// New returns a hub that has no list yet, serves the tickets of tk and the
-// project calls from db; requests for the list wait for the first Publish.
-func New(tk *tickets.Service, db *hubdb.DB) *Hub {
-	return &Hub{tickets: tk, db: db, changed: make(chan struct{})}
+// New returns a hub that has no list yet, serves the tickets of tk, the
+// project calls from db and the knowledge calls of k; requests for the list
+// wait for the first Publish.
+func New(tk *tickets.Service, db *hubdb.DB, k *kb.KB) *Hub {
+	return &Hub{tickets: tk, db: db, kb: k, changed: make(chan struct{})}
 }
 
 // Publish replaces the list with evs, passes it on to the tickets and wakes
@@ -85,8 +88,9 @@ func (h *Hub) next(ctx context.Context, changed <-chan struct{}) (line []byte, n
 }
 
 // Handler serves GET /sessions, GET /sessions/watch, GET /tickets, GET
-// /tickets/watch, and POST /projects/join and POST /projects/leave
-// (design.md of change 98, D3). It does not know what it listens on.
+// /tickets/watch, POST /projects/join and POST /projects/leave (design.md of
+// change 98, D3), and the knowledge calls under /kb/ (design.md of change 3,
+// D7). It does not know what it listens on.
 func (h *Hub) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /sessions", h.fetch)
@@ -95,6 +99,7 @@ func (h *Hub) Handler() http.Handler {
 	mux.HandleFunc("GET /tickets/watch", h.watchTickets)
 	mux.Handle("POST /projects/join", project.HandleJoin(h.db))
 	mux.Handle("POST /projects/leave", project.HandleLeave(h.db))
+	mux.Handle("/kb/", h.kb.Handler())
 	return mux
 }
 
