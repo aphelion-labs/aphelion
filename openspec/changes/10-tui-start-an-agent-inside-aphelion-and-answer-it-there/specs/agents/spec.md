@@ -218,14 +218,42 @@ While an agent of the window runs, its session SHALL be the one of this machine 
 - **WHEN** the agent of the window with process id 4101 has ended, and later a session started in another terminal has `pid` 4101
 - **THEN** `enter` on that session shows no agent pane
 
+### Requirement: A session that another process runs is not the agent's
+
+While the hub lists no session with the `pid` of a running agent, the agent SHALL keep the session it had. When the hub lists that one with another process, for example because the user resumed it in another terminal, it SHALL count as started elsewhere for `alt-n`, and the running agent and its code SHALL have a row of their own. An agent that has ended, and its code, SHALL stay with their session.
+
+#### Scenario: Ended here and resumed elsewhere
+
+- **WHEN** session A's agent has ended, the hub lists A as waiting with another `pid`, and the user presses `alt-n`
+- **THEN** A's code is shown and has the focus, with the ended agent's last screen below it, and the window says that A is answered in its own terminal
+
+#### Scenario: Running here and elsewhere
+
+- **WHEN** session A's agent of the window runs and the hub lists A with another `pid`
+- **THEN** A's row shows what the hub says, a second row with A's name reads `agent open`, and `enter` on that one shows the agent and its code, with no process started
+
+### Requirement: The code of a session that an agent takes over keeps a row
+
+When an agent of the window takes over a session for which the window has other code or another agent, for example because the user resumes a conversation in it, the session's row SHALL show that agent with the code above it. The other code and agent SHALL keep running, and SHALL have a row of their own, which reads `code open`, `agent open` or `agent ended`.
+
+#### Scenario: A conversation resumed in a new agent
+
+- **WHEN** session A was started elsewhere and has ended, its code is open with an unsaved edit, the user starts an agent, and the hub then lists A with that agent's process id
+- **THEN** `enter` on A shows that agent with the code above it, and `enter` on a second row with A's name, which reads `code open`, shows the Neovim with the unsaved edit
+
 ### Requirement: A started agent keeps a row
 
-While the hub does not list the session of an agent of the window, also when no daemon runs or before its first listing, the list SHALL show one row for the agent and its code, grey, after every session. It SHALL read `agent open` while the agent's process runs and `agent ended` afterwards, because the window knows only that (ADR 0008). Its name SHALL be the one its session had, or the last element of its folder. `enter` SHALL reach it, and it SHALL go when the agent's pane closes.
+While the hub does not list the session of an agent of the window, also when no daemon runs or before its first listing, the list SHALL show one row for the agent and its code, grey, after every session. It SHALL read `agent open` while the agent's process runs, and `agent ended` from its end on, with no key press (ADR 0008). Its name SHALL be the one its session had, or the last element of its folder. `enter` SHALL reach it, and it SHALL go when the agent's pane closes.
 
 #### Scenario: No daemon
 
 - **WHEN** no daemon runs and the user starts an agent in `/src/app`
 - **THEN** the list shows one row `app` reading `agent open` and none reading `code open`, and `enter` on it shows that agent and its code
+
+#### Scenario: It ends without a daemon
+
+- **WHEN** no daemon runs, the row of an agent reads `agent open`, the agent's process ends, and the user presses no key
+- **THEN** the row reads `agent ended`, also when the agent is out of sight
 
 #### Scenario: Ended long ago
 
@@ -234,7 +262,7 @@ While the hub does not list the session of an agent of the window, also when no 
 
 ### Requirement: Enter shows a session's agent with its code
 
-`enter` on a session with an agent of the window SHALL show its code and its agent below it and move the focus to the code. When the session's Neovim has ended, it SHALL start a new Neovim above the agent.
+`enter` on a session with an agent of the window, running or ended, SHALL show its code and its agent below it and move the focus to the code. When the session's Neovim has ended, it SHALL start a new Neovim above the agent. When none can start (tui requirement "A session that cannot be opened says why"), it SHALL say why, show the agent alone and move the focus to it.
 
 #### Scenario: Open
 
@@ -245,6 +273,11 @@ While the hub does not list the session of an agent of the window, also when no 
 
 - **WHEN** session A's agent of the window runs, A's Neovim has ended and the user presses `enter` on A
 - **THEN** a new Neovim is shown above A's agent, whose process id did not change
+
+#### Scenario: Its folder is gone
+
+- **WHEN** session A's agent of the window is out of sight, A's Neovim has ended, A's folder no longer exists and the user presses `enter` on A
+- **THEN** A's agent is shown alone and has the focus, the list's pane says that the folder is gone and names it, and no Neovim was started
 
 ### Requirement: Each started agent keeps running out of sight
 
@@ -391,7 +424,7 @@ With the focus in an agent, every key SHALL go to the agent except aphelion's `a
 
 ### Requirement: An agent that ended keeps its last screen
 
-When an agent of the window ends, its pane SHALL keep its last screen, and its title SHALL say that it ended. The row SHALL show what the hub says, `exited`, while the daemon lists the session, and then what the requirement "A started agent keeps a row" says. The pane SHALL stay until a new agent takes its place, the Neovim above it ends, or the user quits.
+When an agent of the window ends, its pane SHALL keep its last screen, and its title SHALL say that it ended. The row SHALL show what the hub says, such as `exited`, while the daemon lists the session, and then what the requirement "A started agent keeps a row" says. The pane SHALL stay until a new agent takes its place, a Neovim above it ends after the agent did, or the user quits; with any doubt about which of the two ended first, it SHALL stay.
 
 #### Scenario: Ended
 
@@ -403,14 +436,24 @@ When an agent of the window ends, its pane SHALL keep its last screen, and its t
 - **WHEN** the agent of session A has ended and the user ends the Neovim above it
 - **THEN** the agent's pane is closed and the list takes the whole window
 
+#### Scenario: Its Neovim ended first
+
+- **WHEN** the user ends the Neovim above session A's running agent, and the agent then prints an error and ends
+- **THEN** the agent's pane keeps the whole height and still shows the error, its title says `ended`, and a list from the hub or a new size of the terminal changes nothing about it
+
 ### Requirement: An ended agent is started again in its place
 
-When the agent of the session on which the user pressed `a` has ended and the user keeps the folder of the question, `enter` SHALL start a new agent, not the old conversation, in the ended agent's place and below the same code, which then belongs to the new agent's session (owner decision, issue #10, 2026-12-26, OD 8). In another folder the new agent SHALL get a place and a Neovim of its own, and the ended agent SHALL stay as it is.
+When the agent of the session on which the user pressed `a` has ended and the user keeps the folder of the question, `enter` SHALL start a new agent, not the old conversation, in the ended agent's place, below the same code or, when its Neovim has ended, a new one; the code then belongs to the new agent's session (owner decision, issue #10, 2026-12-26, OD 8). In another folder the new agent SHALL get a place and a Neovim of its own, and the ended agent SHALL stay as it is.
 
 #### Scenario: Started again
 
 - **WHEN** session A's agent has ended, A's Neovim has an unsaved edit, and the user presses `a` on A and then `enter`
 - **THEN** a new agent process runs in A's folder in the ended agent's place, below the same Neovim with its unsaved edit
+
+#### Scenario: Started again without its Neovim
+
+- **WHEN** the user ended the Neovim of session A, A's agent has ended since, and the user presses `a` on A and then `enter`
+- **THEN** a new agent process runs in A's folder in the ended agent's place, below a new Neovim
 
 #### Scenario: Another folder
 

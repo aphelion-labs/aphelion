@@ -35,7 +35,7 @@ The key help SHALL list every key the TUI answers to on the screen it was opened
 
 ### Requirement: The row of open code makes up no status
 
-The row of open code whose session the hub does not list SHALL read `code open` in place of a status, because the hub says nothing about that session any more (ADR 0008); with an agent of the window below the code, it SHALL read what the requirement "A started agent keeps a row" says. Its details SHALL show the folder and say why there is no status: that the daemon no longer lists the session, or, without a daemon, what the screen without a daemon says.
+The row of open code whose session the hub does not list SHALL read `code open` in place of a status, because the hub says nothing about that session any more (ADR 0008); with an agent of the window below the code, it SHALL read what the requirement "A started agent keeps a row" says. Its details SHALL show the folder and say why there is no status: that the daemon no longer lists the session or lists none for this code or agent, or, without a daemon, what the screen without a daemon says.
 
 #### Scenario: No longer listed
 

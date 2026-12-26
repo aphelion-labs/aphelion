@@ -148,9 +148,13 @@ Messages go in place of the key line until the next key, with tmux's `display-me
 
 ### D5. An agent that ended keeps its last screen (draft ADR 0037)
 
-The agent's pane keeps its last screen after the agent ends (tmux's `remain-on-exit`, for this pane), and its title adds `ended`, so the user can read why it ended. tmux's own line about the dead pane would push the first line out (item 7 above), so `remain-on-exit-format` is set empty, with `set-option -q`, which tmux 3.2 ignores. On 3.2 that one line is lost.
+The agent's pane keeps its last screen after the agent ends (tmux's `remain-on-exit`, for this pane), and its title adds `ended`, so the user can read why it ended. tmux's own line about the dead pane would push the first line out (item 7 above), so `remain-on-exit-format` is set empty, with `set-option -q`, which tmux 3.2a ignores. On 3.2a that one line is lost.
 
-The pane goes when a new agent takes its place, when the user ends the Neovim above it, or on quitting. So `:q` clears the place of a session that is done. The list hears that a Neovim has ended from tmux's global hook `pane-exited`, which signals a channel the list waits on with `wait-for`: above an agent or out of sight, the end of a Neovim changes nothing about the list's own pane, so nothing else tells it. `a` on that session asks for the folder like any other start; with the folder kept, the new agent runs in the ended one's place, below the same Neovim (OD 8). Nothing starts by itself.
+The pane goes when a new agent takes its place, when the user ends the Neovim above it after the agent ended, or on quitting. So `:q` clears the place of a session that is done. A Neovim that ended before the agent takes nothing with it: the agent then stands alone, and its last screen stays (review of #110, 2026-12-26). The list knows the order because it looks at the window at each end, and remembers the ended agents that it saw below their code; it reads the agents before the Neovims, so code that it finds then still ran after the agent had ended. When both ended between two looks, or while no list ran, the order is in doubt and the pane stays.
+
+The list hears of each end by itself, with no daemon, no key press and no clock. That a Neovim has ended comes from tmux's global hook `pane-exited`, which signals a channel the list waits on with `wait-for`: above an agent or out of sight, the end of a Neovim changes nothing about the list's own pane, so nothing else tells it. For an agent that hook never runs, because its pane stays, and `pane-died`, which would, can be missed by tmux up to 3.5a built with utempter (draft ADR 0025). So the list waits on the process of each running agent, as quitting does (D6), and also asks the process, not only tmux, whether an agent has ended. Only where the system gives no handle to wait on, as macOS, `pane-died` tells.
+
+`a` on that session asks for the folder like any other start; with the folder kept, the new agent runs in the ended one's place, below the same Neovim (OD 8), or below a new one when that has ended. Nothing starts by itself.
 
 ### D6. Quitting lets each agent end by itself (draft ADR 0037)
 
@@ -189,6 +193,46 @@ Before it sends, the command checks that `$XDG_RUNTIME_DIR/aphelion/` is the use
 - **Meanwhile** the rows stay on screen and follow the hub. A new list changes neither the text nor the question, also when the session it was filled in from is gone.
 
 The question's own last line names its keys. The window's key line stays as it is for the list, as during the quit question.
+
+### D10. Every situation in which code or agent is missing, has ended or is another process's
+
+The review of #110 found four faults in situations with only one of the two, code or agent. They are one family, so this section goes through all of them for one session: what became of its code and its agent and in which order, what the hub says of the session, and whether its folder is there. Tests go through the same table: `internal/tui/situations_test.go` through every combination with a stand-in for the window, `cmd/aphelion/situations_test.go` through those in which tmux decides.
+
+What the window has decides what the keys do. "Alone" means as high as the window, beside the list.
+
+| Code and agent | `enter` | `enter`, folder gone | `a`, folder kept | `:q` | the agent ends |
+|---|---|---|---|---|---|
+| neither, or only ended ones that are put away | a new Neovim | says so, starts nothing | a new agent below a new Neovim | | |
+| code, no agent | the code | the code | a new agent below a new Neovim | the list takes the window | |
+| code above a running agent | both | both | a new agent in a place of its own | the agent alone | its last screen stays below the code |
+| a running agent, its code ended | a new Neovim above it | says so, the agent alone with the focus | a new agent in a place of its own | | its last screen stays, alone |
+| code above an ended agent | both | both | again in its place, below the same code | the ended agent goes too | |
+| an ended agent, its code ended before it | a new Neovim above it | says so, the ended agent alone with the focus | again in its place, below a new Neovim | | |
+
+With the folder gone, `a` says so in its question and starts nothing. `alt-g` moves between what stands beside the list, also to an agent that has ended. `q` asks while a Neovim or an agent runs, and a pane that only holds a last screen does not hold it up.
+
+What the hub says decides the row and `alt-n`.
+
+| The hub | Row | `alt-n`, when it waits |
+|---|---|---|
+| lists the session in the agent's process | what the hub says | the agent, with the focus, also when it has just ended and the hub does not know yet |
+| lists it as exited | `exited` | |
+| does not list it, or there is no daemon | one grey row: `code open`, `agent open` or `agent ended` | |
+| lists it in another process, the agent runs | what the hub says, and a grey row `agent open` for the agent and its code | what `enter` does on the hub's row, and "answered in its own terminal" |
+| lists it in another process, the agent has ended | what the hub says; code and last screen stay with it | what `enter` does, and "answered in its own terminal" |
+
+The requirements left these points open or said two things. Each choice loses nothing of the user's and follows the rule next to it:
+
+1. **Folder gone, no Neovim, but an agent.** "Start nothing" and "`enter` SHALL reach it" both hold: the list says that the folder is gone, and the agent is shown alone with the focus, as `ctrl-l` goes to an agent that stands alone. The same holds for an ended agent whose session was resumed on another machine.
+2. **A running agent whose session the hub gives to another process.** The agent's session is the one with its `pid`, so this one is not. The agent and its code get a row of their own, and the selection stays on the session.
+3. **A running agent whose session reads `exited`.** It keeps that session until another one has its `pid`. The hub can hear of an agent's end before tmux does, and taking the session away in that moment would part the ended agent from it.
+4. **An ended agent whose session runs elsewhere.** The two stay together, so `enter` still reaches the last screen; the title says that this agent has ended, and only `alt-n` tells the difference.
+5. **An agent that takes over a session that has code, or another agent, of its own,** as after resuming a conversation in it. "The code above the agent SHALL belong to the same session" and "two sessions never share a Neovim" leave one Neovim too many. The code above the agent goes with it, because it is on screen with it; the other keeps a row `code open`. Before, one of the two Neovims could be reached from no row.
+6. **`a` on an ended agent whose Neovim has ended.** It starts a new Neovim above it, because `a` always gives an agent below code.
+7. **An agent that ends while the quit question names it** leaves the question, which names the agents that run.
+8. **Why a grey row has no status.** For an agent that the hub never listed, "no longer lists this session" was wrong; the details then say that the daemon lists no session for it.
+
+Which pane has the focus after `:q` stays tmux's choice: the one that had it before.
 
 ## The owner's answers
 
