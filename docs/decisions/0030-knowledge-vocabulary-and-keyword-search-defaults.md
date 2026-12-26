@@ -67,6 +67,7 @@ Labels 3, word search 4 and search by meaning 2 (owner, issue #3, 2026-12-25).
 - 65 common English words are left out of a query.
 - An empty or partial answer says what to try next, and what a filter left out.
 - 10 results and 5 similar notes unless the call asks for another number. The hub has no maximum; the size of an answer is limited by the agent's tool (#7).
+- The similar notes of a write share whole words with it: there each word is looked up whole only, without the beginning, the slip and the parts. Those steps run for every word that no other note holds, so the write of a note of 1,000 words in a project of 104,000 different words took far too long, and they matched wrong words, such as `events` for `even` and `post` for `host` (issue #3, task 4.6, 2026-12-26). Similar names and similar tags use every step.
 
 ### Search by meaning (built in #4)
 

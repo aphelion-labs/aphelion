@@ -141,7 +141,7 @@ The write transaction fills the index and `words`, and so do `link` and `tag` wh
 
 **Several phrasings** are merged by a node's best place in any of the lists, then its next best, and so on. The usual formula (reciprocal rank fusion) needs a constant, k = 60, and did no better in the experiment.
 
-**Similar nodes on a write** use the same query from the new node's title, body, tags and names, with any word counting.
+**Similar nodes on a write** use the query of the new node's title, body, tags and names, with any word counting, nodes with all its words first. Each word is looked up whole only, by the first step: the beginning, the slip and the parts are not used here. Those steps run for every word that no other node holds, so for a long note they read the words of the project again and again; a note of 1,000 words in a project of 104,000 different words took far too long to write (task 4.6, 2026-12-26). They also find wrong words, such as `events` for `even` and `post` for `host`, which make unrelated nodes look similar. A word of the new node that no other node holds therefore matches nothing. Similar names and similar tags still use every step: a name is short, and a typo in it is what they are for.
 
 **One slip and short words.** The rule is derived, not chosen: in a word of two characters one slip is half of the word, so what is left does not say which word was meant. From three characters on, more of the word is right than wrong. As a check, unrelated dictionary words were compared with the 772 different words of the experiment's notes. Of those with two letters 96% were one slip away from some word, with three 78%, four 41%, five 16%, six 5%. So a slip on a word of three or four letters is often a different word, and that is why the answer always names it. Elasticsearch's default, `AUTO`, also allows no slip below three characters.
 
@@ -290,6 +290,7 @@ The owner can overrule any of these.
 | Tags are stored in small letters with a hyphen for a space | `#Payments` and `#payments` would otherwise be two, and a shown tag ends at a space |
 | The hub fills in branch and commit itself | it already knows the folder; agents would type them wrong or leave them out |
 | It reads them and starts no git | see D10; the cost is that both stay empty with a separate git directory and with the `reftable` format |
+| Similar nodes on a write look each word up whole only; similar names and tags use every step | the looser steps made the write of a long note in a large project take far too long, and matched wrong words such as `events` for `even`; see D5 (task 4.6, 2026-12-26) |
 
 ## Designed away or postponed
 
