@@ -6,6 +6,7 @@ package main
 // the developer's PATH (tasks.md of change 10).
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -102,6 +103,19 @@ func (s fakeAgent) ran(t *testing.T, pid string) (args []string, cwd string) {
 		t.Fatal(err)
 	}
 	return args, strings.TrimSuffix(string(c), "\n")
+}
+
+// read are the lines that the stand-in of process pid has read.
+func (s fakeAgent) read(t *testing.T, pid string) []string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(s.records, pid+".read"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
 }
 
 // startAgentIn goes to the list with alt-w, presses a there, replaces the
