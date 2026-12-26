@@ -226,7 +226,7 @@ When the hub's answer holds `notice`, the tool's answer SHALL start with it, bef
 
 ### Requirement: Answers stay within 10,000 bytes
 
-Every answer, an error too, SHALL be at most 10,000 bytes of UTF-8 as the agent receives it, and valid JSON unless it is an error (owner, issue #7, 2026-12-26; draft ADR 0048). No answer of the hub SHALL make a tool fail by its size. Whole items SHALL be left out first, from the end of the longest list, and only then texts be cut. What the hub says to the agent, ids, counts and who wrote a note SHALL stay whole while anything else can be shortened.
+Every answer, an error too, SHALL be at most 10,000 bytes of UTF-8 as the agent receives it, and valid JSON unless it is an error (owner, issue #7, 2026-12-26; draft ADR 0048). No answer of the hub SHALL make a tool fail by its size. Whole items SHALL be left out first, from the end of the longest list, and only then texts be cut. What the hub says to the agent, ids, counts and who wrote a note SHALL stay whole while one item of each list and the start of each text fit beside them.
 
 #### Scenario: Any answer
 
