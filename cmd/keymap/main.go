@@ -1,6 +1,7 @@
 // Command keymap writes the keys of internal/window/keys.go into the keyboard
-// map, docs/keyboard-map/index.html, and changes nothing else in it (issue
-// 115). Run it from the root of the repository: make keymap.
+// map, docs/keyboard-map/index.html, changes nothing else in it, and prints what
+// a person still has to do there (issue 115). Run it from the root of the
+// repository: make keymap.
 package main
 
 import (
@@ -30,6 +31,9 @@ func run() error {
 	out, err := keymap.Sync(page, window.Keys)
 	if err != nil {
 		return err
+	}
+	for _, msg := range keymap.Check(out, window.Keys) {
+		fmt.Println("still to do by hand:", msg)
 	}
 	return os.WriteFile(keymap.PagePath, out, pageMode) //nolint:gosec // a page of the repository, read by everyone
 }

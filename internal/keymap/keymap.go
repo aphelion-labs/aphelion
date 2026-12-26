@@ -1,7 +1,10 @@
 // Package keymap keeps the keyboard map, docs/keyboard-map/index.html, in step
-// with the key table of internal/window/keys.go (issue 115). The map is one
-// self-contained page. Its block "window-keys" is written from the table by
-// Sync and checked by Check; everything else in it is written by hand.
+// with the key table of internal/window/keys.go (issue 115, draft ADR 0043).
+// The map is one self-contained page. What it shows of the keys that work today
+// stands in it once, in the block "window-keys": Sync writes it from the table
+// and the page draws it. What the table cannot say (the label on the keycap,
+// remarks, sources) is written by hand in the block "key-data", and Check fails
+// when a key has changed since a person last read those words.
 package keymap
 
 import (
@@ -9,7 +12,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
+	"maps"
+	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/aphelion-labs/aphelion/internal/window"
@@ -21,6 +28,16 @@ const PagePath = "docs/keyboard-map/index.html"
 // Command is what a person runs to bring the page up to date; messages name it.
 const Command = "make keymap"
 
+// Ids of contexts[] in the page: where the list reads a key, and where Neovim
+// does with a mapping of aphelion.
+const (
+	inList   = "list"
+	inNormal = "nvim-normal"
+)
+
+// aphelion is the id that the page's own rows carry in "by".
+const aphelion = "aphelion"
+
 // takenFrom lists the programs whose keys aphelion takes away: the agents,
 // Neovim and the shells the map describes (issue 115, "A key that aphelion
 // takes needs an entry"). Ids are those of programs[] in the page.
@@ -28,86 +45,54 @@ var takenFrom = []string{"claude-code", "opencode", "neovim", "bash", "zsh"}
 
 var errBlock = errors.New("keymap: block not found in the page")
 
-// entry is one key as the page's block "window-keys" holds it: the fields of
-// window.Key, one line each, so that a change shows in a diff.
-type entry struct {
-	Names []string `json:"names"`
-	Tea   []string `json:"tea,omitempty"`
-	Tmux  []string `json:"tmux,omitempty"`
-	Vim   string   `json:"vim,omitempty"`
-	Split string   `json:"split,omitempty"`
-	Edge  []string `json:"edge,omitempty"`
-	Help  string   `json:"help,omitempty"`
-	List  string   `json:"list,omitempty"`
-	Code  string   `json:"code,omitempty"`
+// row is one key as the page draws it, for the panes where it does one thing.
+type row struct {
+	Key  string   `json:"key"`            // the name of its words in "key-data"
+	Each []string `json:"each"`           // the strokes, each of which does it
+	In   []string `json:"in"`             // ids of contexts[]
+	Does string   `json:"does,omitempty"` // the list's help; "" when that does not name it, then its words say it
+	How  string   `json:"how"`            // what reads the key, and what that runs
 }
 
-func entries(keys []window.Key) []entry {
-	out := make([]entry, len(keys))
-	for i, k := range keys {
-		out[i] = entry(k)
+// rows gives the rows of k; panes are the panes of the window. The help
+// describes a key as the list and tmux handle it. What Neovim's normal mode
+// does with it is a row of its own, because the help does not tell.
+func rows(k window.Key, panes []string) []row {
+	var each []string
+	for _, n := range k.Names {
+		each = append(each, stroke(n))
+	}
+	var out []row
+	if len(k.Tea) > 0 || len(k.Tmux) > 0 {
+		r := row{Key: each[0], Each: each, In: []string{inList}, Does: k.Help}
+		var how []string
+		if len(k.Tea) > 0 {
+			how = append(how, "the list reads "+strings.Join(k.Tea, ", "))
+		}
+		if len(k.Tmux) > 0 {
+			r.In = panes
+			how = append(how, "tmux "+k.Tmux[0]+": "+strings.Join(k.Tmux[1:], " "))
+		}
+		r.How = strings.Join(how, "; ")
+		out = append(out, r)
+	}
+	if k.Vim != "" {
+		how := "Neovim " + k.Vim + ": wincmd " + k.Split
+		if len(k.Edge) > 0 {
+			how += "; from the last split, tmux: " + strings.Join(k.Edge, " ")
+		}
+		out = append(out, row{Key: each[0] + " in Neovim", Each: each, In: []string{inNormal}, How: how})
 	}
 	return out
 }
 
-func encode(es []entry) ([]byte, error) {
-	var b bytes.Buffer
-	b.WriteString("[\n")
-	for i, e := range es {
-		line, err := marshal(e)
-		if err != nil {
-			return nil, err
-		}
-		b.WriteString("  ")
-		b.Write(line)
-		if i+1 < len(es) {
-			b.WriteByte(',')
-		}
-		b.WriteByte('\n')
+func allRows(keys []window.Key, panes []string) []row {
+	var out []row
+	for _, k := range keys {
+		out = append(out, rows(k, panes)...)
 	}
-	b.WriteString("]")
-	return b.Bytes(), nil
+	return out
 }
-
-// marshal is json.Marshal without the escaping of <, > and &, so that
-// Neovim's "<C-h>" stays readable in the page.
-func marshal(v any) ([]byte, error) {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return nil, err
-	}
-	return bytes.TrimRight(b.Bytes(), "\n"), nil
-}
-
-func blockRe(id string) *regexp.Regexp {
-	return regexp.MustCompile(`(?s)(<script type="application/json" id="` + regexp.QuoteMeta(id) + `">\n)(.*?)(\n</script>)`)
-}
-
-func block(page []byte, id string) ([]byte, error) {
-	m := blockRe(id).FindSubmatch(page)
-	if m == nil {
-		return nil, fmt.Errorf("%w: %s", errBlock, id)
-	}
-	return m[2], nil
-}
-
-// Sync returns the page with its block "window-keys" written from keys, and
-// nothing else changed.
-func Sync(page []byte, keys []window.Key) ([]byte, error) {
-	body, err := encode(entries(keys))
-	if err != nil {
-		return nil, err
-	}
-	re := blockRe("window-keys")
-	if !re.Match(page) {
-		return nil, fmt.Errorf("%w: window-keys", errBlock)
-	}
-	return re.ReplaceAll(page, append(append([]byte("${1}"), escapeDollar(body)...), "${3}"...)), nil
-}
-
-func escapeDollar(b []byte) []byte { return bytes.ReplaceAll(b, []byte("$"), []byte("$$")) }
 
 // stroke is a key as the page writes it: Names of keys.go carry "ctrl+c" and
 // arrows.
@@ -122,10 +107,34 @@ func stroke(name string) string {
 	return name
 }
 
+// seen stands for everything keys.go says of k. A person copies it to the words
+// of k after reading them, so that Check can tell when k changes after that. A
+// checksum does, because a change is to be noticed and nobody hides one. A
+// field without a value is left out, so a new field of window.Key asks only for
+// the keys that use it.
+func seen(k window.Key) string {
+	var b []byte
+	v := reflect.ValueOf(k)
+	for i := range v.NumField() {
+		if f := v.Field(i); !f.IsZero() {
+			b = fmt.Appendf(b, "%s %q\n", v.Type().Field(i).Name, f.Interface())
+		}
+	}
+	return fmt.Sprintf("%08x", crc32.ChecksumIEEE(b))
+}
+
+// words is what a person wrote about one row.
+type words struct {
+	Label string `json:"label"`
+	Does  string `json:"does"`
+	Seen  string `json:"seen"`
+}
+
 type binding struct {
 	By     string   `json:"by"`
 	Keys   []string `json:"keys"`
 	Each   []string `json:"each"`
+	In     []string `json:"in"`
 	When   string   `json:"when"`
 	Status string   `json:"status"`
 	Src    []string `json:"src"`
@@ -133,105 +142,204 @@ type binding struct {
 
 // covers says whether the row is for exactly this one key.
 func (b binding) covers(s string) bool {
-	for _, k := range b.Each {
-		if k == s {
-			return true
-		}
-	}
-	return len(b.Keys) == 1 && b.Keys[0] == s
+	return slices.Contains(b.Each, s) || len(b.Keys) == 1 && b.Keys[0] == s
 }
 
+// data is what this package reads of the block "key-data".
 type data struct {
-	Bindings  []binding `json:"bindings"`
-	NoDefault []binding `json:"noDefault"`
-	Sources   map[string]json.RawMessage
+	Contexts []struct {
+		ID     string `json:"id"`
+		Status string `json:"status"` // "" when the pane is built
+	} `json:"contexts"`
+	Words     map[string]words           `json:"words"`
+	Bindings  []binding                  `json:"bindings"`
+	NoDefault []binding                  `json:"noDefault"`
+	Sources   map[string]json.RawMessage `json:"sources"`
 }
 
-// Check compares the page with keys and returns one message for each
-// difference. Each says which key and what to do.
-func Check(page []byte, keys []window.Key) []string {
+// panes are the places of the window that are built, in the page's order.
+func (d data) panes() []string {
 	var out []string
-	out = append(out, checkBlock(page, keys)...)
-
-	raw, err := block(page, "key-data")
-	if err != nil {
-		return append(out, err.Error())
-	}
-	var d data
-	if err := json.Unmarshal(raw, &d); err != nil {
-		return append(out, "keymap: the page's key-data is not JSON: "+err.Error())
-	}
-	return append(out, checkRows(d, keys)...)
-}
-
-func checkBlock(page []byte, keys []window.Key) []string {
-	raw, err := block(page, "window-keys")
-	if err != nil {
-		return []string{err.Error()}
-	}
-	var have []entry
-	if err := json.Unmarshal(raw, &have); err != nil {
-		return []string{"keymap: the page's window-keys is not JSON; run: " + Command}
-	}
-	haveBy := map[string]entry{}
-	for _, e := range have {
-		haveBy[e.Names[0]] = e
-	}
-	var out []string
-	want := entries(keys)
-	wantBy := map[string]bool{}
-	for _, e := range want {
-		name := e.Names[0]
-		wantBy[name] = true
-		h, ok := haveBy[name]
-		switch {
-		case !ok:
-			out = append(out, fmt.Sprintf("key %s is in internal/window/keys.go and not in the map; run: %s", name, Command))
-		case !sameJSON(h, e):
-			out = append(out, fmt.Sprintf("key %s differs between internal/window/keys.go and the map; run: %s", name, Command))
-		}
-	}
-	for _, e := range have {
-		if !wantBy[e.Names[0]] {
-			out = append(out, fmt.Sprintf("key %s is in the map and no longer in internal/window/keys.go; run: %s", e.Names[0], Command))
+	for _, c := range d.Contexts {
+		if c.Status == "" {
+			out = append(out, c.ID)
 		}
 	}
 	return out
 }
 
-func sameJSON(a, b entry) bool {
-	x, _ := marshal(a)
-	y, _ := marshal(b)
-	return bytes.Equal(x, y)
+func parse(page []byte) (data, error) {
+	var d data
+	m := blockRe("key-data").FindSubmatch(page)
+	if m == nil {
+		return d, fmt.Errorf("%w: key-data", errBlock)
+	}
+	if err := json.Unmarshal(m[2], &d); err != nil {
+		return d, fmt.Errorf("keymap: the page's key-data is not JSON: %w", err)
+	}
+	return d, nil
 }
 
-// checkRows looks at the hand-written rows: each key of keys.go has a row of
-// aphelion with status "today", each such row has its key, and each key that
-// aphelion takes from a program has a word on what that program does with it.
-func checkRows(d data, keys []window.Key) []string {
+func blockRe(id string) *regexp.Regexp {
+	return regexp.MustCompile(`(?s)(<script type="application/json" id="` + regexp.QuoteMeta(id) + `">\n)(.*?)(\n</script>)`)
+}
+
+// Sync returns the page with its block "window-keys" written from keys, and
+// nothing else changed.
+func Sync(page []byte, keys []window.Key) ([]byte, error) {
+	d, err := parse(page)
+	if err != nil {
+		return nil, err
+	}
+	body, err := encode(keys, d.panes())
+	if err != nil {
+		return nil, err
+	}
+	re := blockRe("window-keys")
+	if !re.Match(page) {
+		return nil, fmt.Errorf("%w: window-keys", errBlock)
+	}
+	body = bytes.ReplaceAll(body, []byte("$"), []byte("$$"))
+	return re.ReplaceAll(page, append(append([]byte("${1}"), body...), "${3}"...)), nil
+}
+
+// encode writes the rows of keys, one line each so that a change shows in a
+// diff, and the key lines of the list and the code as the program makes them.
+func encode(keys []window.Key, panes []string) ([]byte, error) {
+	var lines [][]byte
+	for _, r := range allRows(keys, panes) {
+		line, err := marshal(r)
+		if err != nil {
+			return nil, err
+		}
+		lines = append(lines, append([]byte("  "), line...))
+	}
+	keyLines, err := marshal(map[string]string{
+		"list": window.KeyLine(keys, func(k window.Key) string { return k.List }),
+		"code": window.KeyLine(keys, func(k window.Key) string { return k.Code }),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return fmt.Appendf(nil, "{\"keys\": [\n%s\n],\n\"lines\": %s}", bytes.Join(lines, []byte(",\n")), keyLines), nil
+}
+
+// marshal is json.Marshal without the escaping of <, > and &, so that
+// Neovim's "<C-h>" stays readable in the page.
+func marshal(v any) ([]byte, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(b.Bytes(), "\n"), nil
+}
+
+// Check compares the page with keys and returns one message for each thing to
+// do, which names the key and the step.
+func Check(page []byte, keys []window.Key) []string {
+	d, err := parse(page)
+	if err != nil {
+		return []string{err.Error()}
+	}
 	var out []string
-	inTable := map[string]bool{}
+	synced, err := Sync(page, keys)
+	switch {
+	case err != nil:
+		out = append(out, err.Error())
+	case !bytes.Equal(synced, page):
+		out = append(out, "the map does not show the keys of internal/window/keys.go as they are; run: "+Command)
+	}
+	out = append(out, checkWords(d, keys)...)
+	out = append(out, checkBindings(d, keys)...)
+	return append(out, checkTaken(d, keys)...)
+}
+
+// elsewhere names the other places of the page that tell of a key by hand.
+const elsewhere = `what it says of the key elsewhere ("bindings", "line" of the agent, "notes") and does with it in the drawn window (simPress and TOUR)`
+
+// checkWords looks at the hand-written words: each row of keys has them, a
+// person read them after the key last changed, and no others are left.
+func checkWords(d data, keys []window.Key) []string {
+	var out []string
+	left := maps.Clone(d.Words)
 	for _, k := range keys {
-		for _, n := range k.Names {
-			s := stroke(n)
-			inTable[s] = true
-			if !hasToday(d.Bindings, s) {
-				out = append(out, fmt.Sprintf(
-					`key %s has no row of aphelion with status "today" in the map's bindings; add one`, s))
+		rs := rows(k, d.panes())
+		if len(rs) == 0 {
+			out = append(out, fmt.Sprintf("key %s has neither Tea nor Tmux nor Vim in internal/window/keys.go, so nothing reads it; add one or remove the key", k.Names[0]))
+		}
+		for _, r := range rs {
+			w, ok := d.Words[r.Key]
+			delete(left, r.Key)
+			if msg := w.wrong(r, seen(k), ok); msg != "" {
+				out = append(out, msg)
 			}
 		}
 	}
+	for _, key := range slices.Sorted(maps.Keys(left)) {
+		out = append(out, fmt.Sprintf(
+			`key %s is no longer in internal/window/keys.go; in %s remove %q from "words" of key-data, and correct %s`, key, PagePath, key, elsewhere))
+	}
+	return out
+}
+
+// wrong says what to do about the words of r, "" when they are right. want is
+// the key as it is now, and ok whether there are words at all.
+func (w words) wrong(r row, want string, ok bool) string {
+	switch {
+	case !ok:
+		does := ""
+		if r.Does == "" {
+			does = `, "does"`
+		}
+		return fmt.Sprintf(`key %s has no words on the map; in %s add %q to "words" of key-data, with "label"%s, "src" and "seen": %q`,
+			r.Key, PagePath, r.Key, does, want)
+	case w.Seen != want:
+		return fmt.Sprintf(`key %s changed in internal/window/keys.go since a person read its words on the map; in %s read %q in "words" of key-data, and %s; correct what is wrong, then set its "seen" to %q`,
+			r.Key, PagePath, r.Key, elsewhere, want)
+	case w.Label == "":
+		return fmt.Sprintf(`key %s has no "label" in "words" of key-data; add the short text for the keycap`, r.Key)
+	case r.Does == "" && w.Does == "":
+		return fmt.Sprintf(`the help does not say what key %s does; add "does" to its entry in "words" of key-data`, r.Key)
+	case r.Does != "" && w.Does != "":
+		return fmt.Sprintf(`what key %s does is written twice; the map shows Help of internal/window/keys.go, so remove "does" from its entry in "words" of key-data`, r.Key)
+	}
+	return ""
+}
+
+// checkBindings looks at aphelion's hand-written rows, which are for keys that
+// do not work yet and for temporary states: none is for a key that works today
+// in the same place.
+func checkBindings(d data, keys []window.Key) []string {
+	var out []string
 	for _, b := range d.Bindings {
-		if b.By != "aphelion" || b.Status != "today" || b.When != "" {
+		if b.By != aphelion || b.When != "" {
 			continue
 		}
-		for _, s := range append(append([]string{}, b.Keys...), b.Each...) {
-			if !inTable[s] {
-				out = append(out, fmt.Sprintf(
-					`the map says key %s works today and internal/window/keys.go has no such key; change its status or remove the row`, s))
+		if b.Status == "today" {
+			out = append(out, fmt.Sprintf(
+				`the map's bindings say by hand that key %s works today; remove that row, because these keys come from internal/window/keys.go`, strings.Join(append(b.Each, b.Keys...), " ")))
+			continue
+		}
+		for _, r := range allRows(keys, d.panes()) {
+			for _, s := range r.Each {
+				for _, in := range r.In {
+					if b.covers(s) && slices.Contains(b.In, in) {
+						out = append(out, fmt.Sprintf(
+							`key %s works today in %q and the map's bindings still have it there as %q; remove that place from the row, or the row`, s, in, b.Status))
+					}
+				}
 			}
 		}
 	}
+	return out
+}
+
+// checkTaken wants a word on what each program does with each key that
+// aphelion takes from it.
+func checkTaken(d data, keys []window.Key) []string {
+	var out []string
 	for _, k := range keys {
 		if len(k.Tmux) == 0 && k.Vim == "" {
 			continue // the list handles it; no program loses it
@@ -248,15 +356,6 @@ func checkRows(d data, keys []window.Key) []string {
 		}
 	}
 	return out
-}
-
-func hasToday(rows []binding, s string) bool {
-	for _, b := range rows {
-		if b.By == "aphelion" && b.Status == "today" && b.When == "" && b.covers(s) {
-			return true
-		}
-	}
-	return false
 }
 
 func hasWord(d data, prog, s string) bool {
