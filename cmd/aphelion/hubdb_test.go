@@ -17,10 +17,12 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/hubdb"
 )
 
-// A daemon whose database cannot be used starts, says on standard error what
-// is off, with the file and the reason, still serves the sessions, and
-// leaves the data in the file alone (requirement "A database that cannot be
-// used turns off only what needs it", AC2).
+// A daemon whose database cannot be used starts, says on standard error that
+// knowledge and projects are off, with the file and the reason, still serves
+// the sessions, and leaves the data in the file alone (requirements "A
+// database that cannot be used turns off only what needs it" and "Knowledge
+// is off while the database cannot be used", scenario "Message at the
+// start").
 func TestDaemonHubDatabaseOff(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -53,7 +55,10 @@ func TestDaemonHubDatabaseOff(t *testing.T) {
 			if len(got) != recordedSessions {
 				t.Errorf("hub serves %d sessions, want %d", len(got), recordedSessions)
 			}
-			for _, want := range []string{"PROJECTS ARE OFF. The database " + path + " " + tc.reason, "then restart the daemon"} {
+			for _, want := range []string{
+				"KNOWLEDGE AND PROJECTS ARE OFF. The database " + path + " " + tc.reason,
+				"Notes can neither be saved nor searched", "then restart the daemon",
+			} {
 				if !strings.Contains(logs.String(), want) {
 					t.Errorf("standard error %q does not say %q", logs.String(), want)
 				}

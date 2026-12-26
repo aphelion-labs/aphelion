@@ -136,7 +136,7 @@ func TestProjectCallsWhileDatabaseOff(t *testing.T) {
 		if status != http.StatusServiceUnavailable {
 			t.Errorf("POST %s: status %d, want 503", call, status)
 		}
-		for _, want := range []string{"PROJECTS ARE OFF. The database " + path, "Nothing was read or saved. Tell your user."} {
+		for _, want := range []string{"KNOWLEDGE AND PROJECTS ARE OFF. The database " + path, "Nothing was read or saved. Tell your user."} {
 			if !strings.Contains(msg, want) {
 				t.Errorf("POST %s: error %q does not say %q", call, msg, want)
 			}

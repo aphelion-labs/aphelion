@@ -291,9 +291,11 @@ func TestKnowledgeMigration(t *testing.T) {
 	}
 }
 
-// wantOff checks that d is off with a message that names the file, the
-// reason and what to do, and an answer that also says that nothing was read
-// or saved (requirement "A strong message says what is off").
+// wantOff checks that d is off with a message that says that knowledge and
+// projects are off, names the file, the reason and what to do, and an answer
+// that also says that nothing was read or saved (requirements "A strong
+// message says what is off" and "Knowledge is off while the database cannot
+// be used").
 func wantOff(t *testing.T, d *DB, path, reason, todo string) {
 	t.Helper()
 	off := d.Off()
@@ -302,7 +304,13 @@ func wantOff(t *testing.T, d *DB, path, reason, todo string) {
 	}
 	msg := off.Error()
 	t.Log(msg)
-	for _, want := range []string{"PROJECTS ARE OFF.", path, reason, "Repositories can neither join nor leave a project.", todo, "then restart the daemon"} {
+	if !strings.HasPrefix(msg, "KNOWLEDGE AND PROJECTS ARE OFF. The database "+path+" "+reason) {
+		t.Errorf("message %q does not start with what is off, the file and the reason", msg)
+	}
+	for _, want := range []string{
+		"Notes can neither be saved nor searched, and repositories can neither join nor leave a project.",
+		todo, "then restart the daemon",
+	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message %q does not say %q", msg, want)
 		}

@@ -298,7 +298,7 @@ func TestProjectDatabaseOff(t *testing.T) {
 	projectDaemon(t, dataDir)
 	folder := t.TempDir()
 	for _, args := range [][]string{{"join", "shop"}, {"leave"}} {
-		projectFails(t, folder, args, "PROJECTS ARE OFF. The database "+path+" was written by a newer aphelion",
+		projectFails(t, folder, args, "KNOWLEDGE AND PROJECTS ARE OFF. The database "+path+" was written by a newer aphelion",
 			"Update aphelion, or move the file away", "Nothing was read or saved. Tell your user.")
 	}
 }
