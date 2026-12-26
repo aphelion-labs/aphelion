@@ -110,16 +110,16 @@ func (s *Service) check(ctx context.Context, r *run, sessions []Session) {
 		var limit rateLimitError
 		switch {
 		case err == nil:
-		case ctx.Err() != nil:
-			return // nobody wants the check any more
-		case errors.As(err, &status):
-			s.setProblem(ids[i:i+1], &Problem{Reason: ReasonError, Text: status.text})
-		case errors.As(err, &limit):
+		case errors.As(err, &limit): // before ctx: the pause holds whoever waits
 			s.mu.Lock()
 			s.pauseUntil = limit.until
 			s.mu.Unlock()
 			s.stop(ids, &Problem{Reason: ReasonRateLimited, Text: limit.Error(), RetryAt: &limit.until})
 			return
+		case ctx.Err() != nil:
+			return // nobody wants the check any more
+		case errors.As(err, &status):
+			s.setProblem(ids[i:i+1], &Problem{Reason: ReasonError, Text: status.text})
 		default:
 			s.stop(ids[i:], &Problem{Reason: ReasonUnreachable, Text: err.Error()})
 			return

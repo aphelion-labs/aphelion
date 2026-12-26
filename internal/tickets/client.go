@@ -167,7 +167,8 @@ func (rd *reader) page(ctx context.Context, addr, accept string, decode func([]b
 // do sends req and reads its body. A request that has no answer begun after
 // noAnswerTimeout is cancelled and counts as unreachable; one timer covers
 // connecting too, and a body that is slow to arrive is accepted (design.md
-// D3). When ctx ends first, do returns ctx's error.
+// D3). When ctx ends first, do returns ctx's error, unless GitHub has already
+// refused for a rate limit.
 func (rd *reader) do(ctx context.Context, req *http.Request) (*http.Response, []byte, error) {
 	reqCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -181,11 +182,12 @@ func (rd *reader) do(ctx context.Context, req *http.Request) (*http.Response, []
 		return nil, nil, unreachableError{}
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if !inTime {
-		return nil, nil, unreachableError{}
-	}
 	body, err := io.ReadAll(resp.Body)
-	if err != nil {
+	if err != nil || !inTime {
+		var limit rateLimitError
+		if errors.As(classify(resp, body, rd.clock.Now()), &limit) {
+			return nil, nil, limit // it holds for the next check too
+		}
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}

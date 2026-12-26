@@ -311,6 +311,10 @@ func (s *Service) finish(ctx context.Context, r *run) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lookUpUnseenLocked(ctx)
+	if s.again {
+		// A follower came after ctx ended; a pause would answer it now.
+		s.lookUpUnseenLocked(context.Background())
+	}
 	r.cancel()
 	s.run = nil
 	s.pruneLocked()

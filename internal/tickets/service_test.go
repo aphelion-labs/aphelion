@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -269,6 +270,130 @@ func TestRateLimits(t *testing.T) {
 				t.Errorf("after the pause: %s, want a check without a problem", mustJSON(t, a))
 			}
 		})
+	}
+}
+
+// roundTrip is a transport made of a function.
+type roundTrip func(req *http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+// endOfBody is an empty body whose end is what the function returns.
+type endOfBody func() error
+
+func (f endOfBody) Read([]byte) (int, error) { return 0, f() }
+func (endOfBody) Close() error               { return nil }
+
+// limitOnce answers the next request with a rate limit of status and header,
+// after calling arrive; end ends its body. Later requests reach the fake
+// server. Call it while no check runs.
+func (h *harness) limitOnce(status int, header map[string]string, arrive func(), end func(ctx context.Context) error) {
+	var limited atomic.Bool
+	next := h.gh.transport()
+	h.svc.transport = countingTransport{h: h, next: roundTrip(func(req *http.Request) (*http.Response, error) {
+		if !limited.CompareAndSwap(false, true) {
+			return next.RoundTrip(req)
+		}
+		arrive()
+		resp := &http.Response{
+			StatusCode: status, Status: http.StatusText(status), Header: http.Header{}, Request: req,
+			Body: endOfBody(func() error { return end(req.Context()) }),
+		}
+		for k, v := range header {
+			resp.Header.Set(k, v)
+		}
+		return resp, nil
+	})}
+}
+
+// wantPause fails unless a fetch now sends no request and says rate_limited
+// until until.
+func (h *harness) wantPause(until time.Time) {
+	h.t.Helper()
+	n := h.sent()
+	a := h.fetch()
+	if h.sent() != n {
+		h.t.Error("a request during the pause")
+	}
+	if p := a.Repos[0].Problem; p == nil || p.Reason != ReasonRateLimited || p.RetryAt == nil || !p.RetryAt.Equal(until) {
+		h.t.Errorf("problem %s, want rate_limited until %v", mustJSON(h.t, p), until)
+	}
+}
+
+// TestRateLimitAsTheClientLeaves: the pause starts although nobody waits for
+// the check any more, also when only the head of the answer arrived
+// (requirement "Checks pause on a rate limit").
+func TestRateLimitAsTheClientLeaves(t *testing.T) {
+	until := start.Add(10 * time.Minute)
+	for _, c := range []struct {
+		name   string
+		status int
+		header map[string]string
+	}{
+		{"403", http.StatusForbidden, map[string]string{"X-Ratelimit-Remaining": "0", "X-Ratelimit-Reset": unix(until)}},
+		{"429", http.StatusTooManyRequests, map[string]string{"Retry-After": "600"}},
+	} {
+		for _, end := range []error{io.EOF, context.Canceled} {
+			t.Run(c.name+" "+end.Error(), func(t *testing.T) {
+				h := newHarness(t)
+				h.octo("main", func(r *fakeRepo) { r.issues = []fakeIssue{{Number: 12}} })
+				ctx, leave := context.WithCancel(t.Context())
+				h.limitOnce(c.status, c.header, func() {}, func(reqCtx context.Context) error {
+					leave()
+					<-reqCtx.Done()
+					return end
+				})
+				if _, err := h.svc.Fetch(ctx); err == nil {
+					t.Error("Fetch returned no error after its context ended")
+				}
+				h.idle()
+				h.wantPause(until)
+			})
+		}
+	}
+}
+
+// TestRateLimitAsTheRequestTimesOut: a rate limit that arrives when the 10
+// seconds have just passed starts the pause too.
+func TestRateLimitAsTheRequestTimesOut(t *testing.T) {
+	h := newHarness(t)
+	h.octo("main", func(*fakeRepo) {})
+	h.limitOnce(http.StatusTooManyRequests, map[string]string{"Retry-After": "600"},
+		func() { h.clk.Advance(noAnswerTimeout) }, func(context.Context) error { return io.EOF })
+	h.fetch()
+	h.wantPause(start.Add(noAnswerTimeout + 10*time.Minute))
+}
+
+// TestFollowerJoinsACheckThatEndsInAPause: a follower that comes after the
+// last client left, but before the check has ended in a rate limit, gets the
+// sessions that started meanwhile in its first line.
+func TestFollowerJoinsACheckThatEndsInAPause(t *testing.T) {
+	h := newHarness(t)
+	h.twoRepos()
+	h.fetch()
+	ctx, leave := context.WithCancel(t.Context())
+	left, release := make(chan struct{}), make(chan struct{})
+	h.limitOnce(http.StatusTooManyRequests, map[string]string{"Retry-After": "600"}, func() {}, func(reqCtx context.Context) error {
+		leave()
+		<-reqCtx.Done()
+		close(left)
+		<-release
+		return io.EOF
+	})
+	go func() { _, _ = h.svc.Fetch(ctx) }()
+	<-left
+	h.startTwo()
+	ch := h.svc.Follow(t.Context())
+	eventually(t, "the follower to join", func() bool {
+		h.svc.mu.Lock()
+		defer h.svc.mu.Unlock()
+		return len(h.svc.followers) == 1
+	})
+	n := h.sent()
+	close(release)
+	wantTwo(t, next(t, ch), ReasonRateLimited, true)
+	if h.sent() != n {
+		t.Error("a request during the pause")
 	}
 }
 
