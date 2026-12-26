@@ -1,8 +1,8 @@
 -- aphelion's part of each Neovim the window starts. The binary holds this
 -- file and gives it to Neovim with --cmd, before the user's configuration
 -- loads, so nothing is written into that configuration (design.md D3 of
--- change 79, draft ADR 0023). The question about unsaved buffers is added
--- to the table Aphelion.
+-- change 79, draft ADR 0023). The question about unsaved buffers and the
+-- record of the process's id are added to the table Aphelion.
 Aphelion = {}
 
 -- keys maps each of keys, {lhs, split, desc, edge}, in normal mode: it
@@ -48,4 +48,15 @@ function Aphelion.unsaved()
     end
   end
   return vim.fn.json_encode(names)
+end
+
+-- record runs the tmux command cmd with this process's id added, which
+-- stores it in an option of the Neovim's pane, so that quitting can end
+-- this process also when it does not answer or does not end by itself
+-- (requirement "Nothing of the window runs after quitting"). From Neovim
+-- 0.10 on, --cmd runs in the process with the buffers, which Neovim's TUI
+-- in the pane starts as a process of its own.
+function Aphelion.record(cmd)
+  table.insert(cmd, tostring(vim.fn.getpid()))
+  vim.fn.system(cmd)
 end

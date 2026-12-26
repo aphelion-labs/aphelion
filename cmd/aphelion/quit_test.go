@@ -154,6 +154,33 @@ func TestQuitAsksAndKeeps(t *testing.T) {
 	waitUntil(t, "session-b is still not answering", lineAfter(priv, askedNoAnswer, "session-b"))
 	priv.run("send-keys", "-t", listPane, "y")
 	tuiExits(t, user)
+	e.nothingRuns(t)
+}
+
+// A Neovim busy in a loop of Lua, which neither answers nor reads keys,
+// still ends when the user answers y, and nothing of the window runs
+// afterwards, not even the process with its buffers that its TUI started
+// (requirements "The quit question waits for no clock" and "Nothing of the
+// window runs after quitting"; task 5.3).
+func TestQuitEndsBusyNeovim(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	sessionsAB(t, e)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+	keepDeadPanes(user)
+	openCode(t, e, priv)
+	busy := filepath.Join(e.base, "a", "busy")
+	priv.run("send-keys", "-t", codePane, ":lua vim.fn.writefile({}, 'busy') while true do end", "Enter")
+	waitUntil(t, "session-a's Neovim is busy", func() (bool, string) {
+		_, err := os.Stat(busy)
+		return err == nil, fmt.Sprint(err)
+	})
+
+	asks(t, priv)
+	waitUntil(t, "the question names session-a as not answering", lineAfter(priv, askedNoAnswer, "session-a"))
+	priv.run("send-keys", "-t", listPane, "y")
+	tuiExits(t, user)
+	e.nothingRuns(t)
 }
 
 // windowProcesses are those of the window with two sessions' code open: the
@@ -203,4 +230,5 @@ func TestQuitEndsEverything(t *testing.T) {
 		left := slices.DeleteFunc(slices.Clone(pids), func(p int) bool { return !alive(p) })
 		return len(left) == 0, fmt.Sprint("still running: ", left)
 	})
+	e.nothingRuns(t)
 }

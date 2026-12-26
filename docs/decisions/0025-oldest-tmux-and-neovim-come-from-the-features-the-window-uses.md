@@ -46,7 +46,7 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 | tmux | Formats `#{…}` with `#{?…}` conditionals | 1.6 | `CHANGES` "FROM 1.5 TO 1.6" |
 | tmux | `#{==:…}` comparisons | 2.4 | `CHANGES` "FROM 2.3 TO 2.4" |
 | tmux | User options `@name` | 1.8 | `CHANGES` "FROM 1.7 TO 1.8" |
-| tmux | Pane options with `set-option -p` (the kind and title of each pane) | 3.0 | `CHANGES` "FROM 2.9 TO 3.0" |
+| tmux | Pane options with `set-option -p` (the kind and title of each pane, and the id of its Neovim's process) | 3.0 | `CHANGES` "FROM 2.9 TO 3.0" |
 | tmux | `status-format` (the key line) | 2.9 | `CHANGES` "FROM 2.8 TO 2.9" |
 | tmux | `#[align=left list=on]` with `#[list=right-marker]` (the key line and the code's title cut with `…`) | 2.9 | `CHANGES` "FROM 2.8 TO 2.9" adds "align" and "list" to the `#[]` syntax; `style.c` at tag 2.9 reads `right-marker` |
 | tmux | `#{window_zoomed_flag}` (the list sets no width in full screen) | 2.0 | Not in `CHANGES`; `format.c` has it at tag 2.0 and not at tag 1.9 |
@@ -77,6 +77,7 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 | Neovim | `vim.fn.winnr('h')` and `vim.fn.winnr('l')` (is there a split to the left or right) | 0.4.0 | `runtime/doc/eval.txt` documents `{N}h` and `{N}l` at tag v0.4.0 and not at v0.3.0 |
 | Neovim | `vim.fn.system` with a list (runs `tmux` without a shell) | 0.3.0 or earlier | `runtime/doc/eval.txt` at tag v0.3.0: `{cmd}` "is treated exactly as in jobstart()"; older versions not checked |
 | Neovim | `vim.fn.json_encode` and `luaeval()` (the answer about unsaved files), `execute()` (`:qa!` for a Neovim that answered) | 0.3.0 or earlier | `runtime/doc/eval.txt` at tag v0.3.0; older versions not checked |
+| Neovim | `vim.fn.getpid()` (the process id each Neovim stores in its pane option, which quitting kills) | 0.3.0 or earlier | `runtime/doc/eval.txt` at tag v0.3.0 (from Vim); older versions not checked |
 | Neovim | `vim.fn.fnamemodify` with `:~` and `:.` (the names of unsaved files) | 0.3.0 or earlier | `runtime/doc/cmdline.txt` at tag v0.3.0, "filename-modifiers"; older versions not checked |
 
 Features the window does not use, because they would raise the oldest versions: in tmux, `new-session -e` (3.2, "FROM 3.1c TO 3.2"), `terminal-features` (3.2, same section) and `pane-border-format` set for one pane (3.3, "FROM 3.2a TO 3.3"); in Neovim, `vim.cmd.<command>` (0.8.0, release notes "lua: Allow vim.cmd to be indexed") and `vim.system` (0.10.0, `news-0.10.txt`).

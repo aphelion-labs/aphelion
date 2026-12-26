@@ -8,11 +8,13 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -114,6 +116,35 @@ func newWindowEnv(t *testing.T) *windowEnv {
 	}
 	e.path = e.bin + string(os.PathListSeparator) + os.Getenv("PATH")
 	return e
+}
+
+// running returns the processes whose arguments name a path below dir, the
+// test's folder: its tmux servers and its Neovims, each with its socket,
+// including the process with the buffers that Neovim's TUI starts.
+func running(t *testing.T, dir string) []int {
+	t.Helper()
+	out, err := exec.Command("ps", "-A", "-o", "pid=", "-o", "args=").Output()
+	if err != nil {
+		t.Fatalf("ps: %v", err)
+	}
+	var pids []int
+	for line := range strings.SplitSeq(string(out), "\n") {
+		pid, args, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if n, err := strconv.Atoi(pid); err == nil && n != os.Getpid() && strings.Contains(args, dir+string(filepath.Separator)) {
+			pids = append(pids, n)
+		}
+	}
+	return pids
+}
+
+// nothingRuns waits until no process of the test's folder runs (requirement
+// "Nothing of the window runs after quitting").
+func (e *windowEnv) nothingRuns(t *testing.T) {
+	t.Helper()
+	waitUntil(t, "no process of the window runs", func() (bool, string) {
+		left := running(t, e.private())
+		return len(left) == 0, fmt.Sprint("still running: ", left)
+	})
 }
 
 // environ is the whole environment of the test's programs: nothing of the

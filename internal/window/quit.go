@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -16,22 +17,25 @@ import (
 type Editor struct {
 	Name   string // the name of its session, as the code's title shows it
 	Socket string // the path of its socket
+	Pid    int    // the id of its process with the buffers; 0 until Neovim has recorded it
 }
 
 // Editors lists the window's Neovims, the one beside the list first, then
 // those out of sight (requirement "Quitting asks and closes everything").
 func (s Server) Editors() ([]Editor, error) {
 	out, err := s.Command("list-panes", "-s", "-t", sessionName,
-		"-F", "#{pane_id} #{"+optSession+"} #{"+optTitle+"}").Output()
+		"-F", "#{pane_id} #{"+optPid+"} #{"+optSession+"} #{"+optTitle+"}").Output()
 	if err != nil {
 		return nil, fmt.Errorf("ask tmux for the panes: %w", err)
 	}
 	var eds []Editor
 	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
 		pane, rest, _ := strings.Cut(line, " ")
+		pid, rest, _ := strings.Cut(rest, " ")
 		id, title, _ := strings.Cut(rest, " ")
 		if id != "" { // only a Neovim's pane has a session
-			eds = append(eds, Editor{Name: strings.ReplaceAll(title, "##", "#"), Socket: s.editorSocket(pane)})
+			n, _ := strconv.Atoi(pid) // empty until Neovim has recorded it
+			eds = append(eds, Editor{Name: strings.ReplaceAll(title, "##", "#"), Socket: s.editorSocket(pane), Pid: n})
 		}
 	}
 	return eds, nil
@@ -70,19 +74,34 @@ const quitKeys = `<C-\><C-N>:qa!<CR>`
 // too (requirement "Nothing of the window runs after quitting"). Each of
 // answered, which answered the quit question, runs :qa! as an expression,
 // which returns once it has ended. Each of others may wait in a prompt and
-// not answer, so it is sent the keys quitKeys, which it reads even there,
-// and is not waited for; ending the session ends what is left. The list
-// runs in the session, so Close returns only when it fails.
+// not answer, so it is sent the keys quitKeys, which it reads even there;
+// one busy in a loop reads nothing. Then each Neovim whose pane is still
+// there is killed by the process id it recorded (Aphelion.record of
+// editor.lua): ending the session alone is not enough, because from Neovim
+// 0.10 on, the process with the buffers, which the TUI in the pane starts,
+// can outlive its pane: told by its TUI to end, it may wait for a key that
+// no one can send any more. The list runs in the session, so Close returns
+// only when it fails, and kills before it ends the session.
 func (s Server) Close(answered, others []Editor) error {
 	ctx := context.Background()
-	var wg sync.WaitGroup
+	var qa, keys sync.WaitGroup
 	for _, e := range answered {
-		wg.Go(func() { _ = nvimClient(ctx, "--server", e.Socket, "--remote-expr", "execute('qa!')").Run() })
+		qa.Go(func() { _ = nvimClient(ctx, "--server", e.Socket, "--remote-expr", "execute('qa!')").Run() })
 	}
 	for _, e := range others {
-		wg.Go(func() { _ = nvimClient(ctx, "--server", e.Socket, "--remote-send", quitKeys).Run() })
+		keys.Go(func() { _ = nvimClient(ctx, "--server", e.Socket, "--remote-send", quitKeys).Run() })
 	}
-	wg.Wait()
+	qa.Wait()
+	left, _ := s.Editors() // read now, so no id is of a Neovim that ended long ago
+	for _, e := range left {
+		if e.Pid == 0 {
+			continue
+		}
+		if p, err := os.FindProcess(e.Pid); err == nil {
+			_ = p.Kill()
+		}
+	}
+	keys.Wait() // each ends once its Neovim has read the keys or was killed
 	return s.run("kill-session", "-t", sessionName)
 }
 

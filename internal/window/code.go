@@ -29,10 +29,13 @@ const (
 // Pane options of each Neovim's pane: the session it belongs to, written in
 // hex so that no character of a session's id means anything to tmux, and
 // the title the line above the code shows (requirement "The code's title
-// names its session").
+// names its session"), and the id of the Neovim process with the buffers,
+// which Neovim stores itself (Aphelion.record of editor.lua; requirement
+// "Nothing of the window runs after quitting").
 const (
 	optSession = "@aphelion_session"
 	optTitle   = "@aphelion_title"
+	optPid     = "@aphelion_pid"
 )
 
 // literal doubles each # in s, which tmux draws and expands as one #, so
@@ -130,7 +133,7 @@ func (s Server) startEditor(id, name, cwd string) (string, error) {
 		return "", err
 	}
 	err = s.run("respawn-pane", "-k", "-t", pane, "-c", literal(cwd),
-		"--", "nvim", "--listen", sock, "--cmd", s.editorCmd(), ";",
+		"--", "nvim", "--listen", sock, "--cmd", s.editorCmd(pane), ";",
 		"set-option", "-p", "-t", pane, optSession, hex.EncodeToString([]byte(id)), ";",
 		"set-option", "-p", "-t", pane, optTitle, literal(name))
 	if err != nil {
@@ -140,13 +143,15 @@ func (s Server) startEditor(id, name, cwd string) (string, error) {
 	return pane, nil
 }
 
-// editorCmd is the command line that Neovim runs with --cmd: editorLua, and
-// a call that maps the keys of Keys that Neovim takes, whose tmux command
-// names this server with -S, so it reaches no other tmux server (design.md
-// D1 and D3). --cmd takes one command line, and Neovim 0.7's help of :lua
-// says nothing about line breaks in it, so the Lua goes in as one Lua string
-// on one line, which Lua 5.1's loadstring runs (draft ADR 0025).
-func (s Server) editorCmd() string {
+// editorCmd is the command line that Neovim runs with --cmd in pane:
+// editorLua, a call that maps the keys of Keys that Neovim takes, and a
+// call that records Neovim's process id in the pane's option optPid. Their
+// tmux commands name this server with -S, so they reach no other tmux
+// server (design.md D1 and D3). --cmd takes one command line, and Neovim
+// 0.7's help of :lua says nothing about line breaks in it, so the Lua goes
+// in as one Lua string on one line, which Lua 5.1's loadstring runs (draft
+// ADR 0025).
+func (s Server) editorCmd(pane string) string {
 	var maps []string
 	for _, k := range Keys {
 		if k.Vim == "" {
@@ -162,7 +167,12 @@ func (s Server) editorCmd() string {
 		}
 		maps = append(maps, m+"}")
 	}
-	chunk := editorLua + "\nAphelion.keys({" + strings.Join(maps, ",") + "})\n"
+	var record []string
+	for _, a := range []string{"tmux", "-S", s.Socket, "set-option", "-p", "-t", pane, optPid} {
+		record = append(record, luaString(a))
+	}
+	chunk := editorLua + "\nAphelion.keys({" + strings.Join(maps, ",") + "})\n" +
+		"Aphelion.record({" + strings.Join(record, ",") + "})\n"
 	return `lua assert(loadstring(` + luaString(chunk) + `, "=aphelion"))()`
 }
 

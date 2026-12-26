@@ -37,7 +37,7 @@ func TestKeysFromTable(t *testing.T) {
 	if want := [][]string{{"bind-key", "-n", "M-s", "resize-pane", "-Z"}}; !slices.EqualFunc(binds, want, slices.Equal) {
 		t.Errorf("tmux binds %q, want %q", binds, want)
 	}
-	cmd := New("/run/x").editorCmd()
+	cmd := New("/run/x").editorCmd("%1")
 	for _, want := range []string{`lhs=\"<C-h>\",split=\"h\"`, `lhs=\"<C-l>\",split=\"l\"`, `\"-S\",\"/run/x/tmux.sock\",\"select-pane\"`} {
 		if !strings.Contains(cmd, want) {
 			t.Errorf("Neovim's command line lacks %s:\n%s", want, cmd)
@@ -48,7 +48,7 @@ func TestKeysFromTable(t *testing.T) {
 // Neovim gets aphelion's Lua as one line of printable ASCII, and runs it:
 // Aphelion.keys exists after --cmd (task 4.2; draft ADR 0025, Neovim 0.7.0).
 func TestEditorCmdOneLine(t *testing.T) {
-	cmd := New("/run/\"x\\\n").editorCmd()
+	cmd := New("/run/\"x\\\n").editorCmd("%1")
 	for _, c := range cmd {
 		if c < ' ' || c > '~' {
 			t.Fatalf("Neovim's command line holds %q", c)
