@@ -109,6 +109,18 @@ type Source interface {
 // bytes (OD 3 (b), 2026-12-25); requirement "Hook bodies are limited in size".
 const MaxHookBody = 10 << 20
 
+// Starter is implemented by an adapter whose agent aphelion's window can
+// start (design.md of change 10, D1; draft ADR 0036). The window looks the
+// program up on PATH and starts it as an argument list, with no shell, in the
+// folder the user chose; nothing from a session goes on its command line.
+type Starter interface {
+	// StartCommand returns the program, a name to look up on PATH, and its
+	// arguments, which start the agent so that it sends its hooks through
+	// aphelion, the absolute path of the aphelion binary, read once when the
+	// list starts (D7).
+	StartCommand(aphelion string) (program string, args []string)
+}
+
 // HookReceiver is implemented by a Source that receives its agent's hooks.
 // The daemon checks each source for it and mounts HookHandler at
 // POST /hooks/<Agent()> on its hook listener (ADR 0014).
