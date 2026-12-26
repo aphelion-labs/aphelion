@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -347,6 +348,36 @@ func TestEnterOpensCode(t *testing.T) {
 	enterAgain(t, priv)
 	if got := priv.run("list-panes", "-a", "-F", "#{pane_id} #{pane_pid}"); got != panes {
 		t.Errorf("a second enter changed the panes from\n%s\nto\n%s", panes, got)
+	}
+}
+
+// Neovim starts in a pane that has its place beside the list and its size
+// already, the first code as well as the next: a Neovim whose terminal
+// changes its size while it starts can miss that, as 0.7.0 does, and then
+// draws for the size it saw first. A program named nvim, first on PATH,
+// notes the size and then runs the real one.
+func TestNeovimStartsAtItsSize(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	real, err := exec.LookPath("nvim")
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(e.base, "sizes")
+	e.write(t, filepath.Join("bin", "nvim"), "#!/bin/sh\ncase \"$*\" in *--listen*) stty size >>'"+log+"' ;; esac\nexec '"+real+"' \"$@\"\n", 0o700)
+	sessionsAB(t, e)
+	_, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+	want := ""
+	for _, keys := range [][]string{{"Enter"}, {"j", "Enter"}} {
+		codeAfter(t, e, priv, func() { priv.run(append([]string{"send-keys", "-t", listPane}, keys...)...) })
+		want += priv.format(codePane, "#{pane_height} #{pane_width}") + "\n"
+		b, err := os.ReadFile(log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(b); got != want {
+			t.Errorf("Neovims started at the sizes\n%swant\n%s", got, want)
+		}
 	}
 }
 

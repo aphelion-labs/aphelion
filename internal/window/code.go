@@ -180,8 +180,9 @@ func (s Server) ShowCode(ses Session, listW int) error {
 			pane = f[1]
 		}
 	}
+	var start []string
 	if pane == "" {
-		if pane, err = s.startEditor(ses); err != nil {
+		if pane, start, err = s.newEditor(ses); err != nil {
 			return err
 		}
 	}
@@ -193,38 +194,44 @@ func (s Server) ShowCode(ses Session, listW int) error {
 	default:
 		cmds = append(cmds, "swap-pane", "-d", "-s", pane, "-t", shown, ";")
 	}
-	return s.run(append(append(cmds, "select-pane", "-t", pane, ";"), fit(listW)...)...)
+	cmds = append(append(cmds, "select-pane", "-t", pane, ";"), fit(listW)...)
+	if start == nil {
+		return s.run(cmds...)
+	}
+	// Neovim starts last, in a pane that has its size: one whose terminal
+	// changes its size while it starts can miss that, as 0.7.0 does.
+	if err := s.run(append(append(cmds, ";"), start...)...); err != nil {
+		_ = s.run("kill-pane", "-t", pane)
+		return fmt.Errorf("start Neovim for %s: %w", ses.Name, err)
+	}
+	return nil
 }
 
-// startEditor starts the Neovim of ses in a window of its own, out of
-// sight, and returns its pane. Its socket is named after the pane's number,
-// which tmux chooses, so that no socket name comes from a session
-// (requirement "Socket names never come from sessions"). The pane starts
-// with cat, which waits without reading or writing a file, because the
-// number is known only once the pane exists; Neovim then replaces it.
-func (s Server) startEditor(ses Session) (string, error) {
+// newEditor makes a pane for the Neovim of ses, in a window of its own, out
+// of sight, and returns it with the tmux commands that start Neovim in it.
+// Neovim's socket is named after the pane's number, which tmux chooses, so
+// that no socket name comes from a session (requirement "Socket names never
+// come from sessions"). The pane starts with cat, which waits without
+// reading or writing a file, because the number is known only once the pane
+// exists; Neovim then replaces it.
+func (s Server) newEditor(ses Session) (pane string, start []string, err error) {
 	out, err := s.Command("new-window", "-d", "-P", "-F", "#{pane_id}", "--", "cat").Output()
 	if err != nil {
-		return "", fmt.Errorf("start a window for the code of %s: %w", ses.Name, err)
+		return "", nil, fmt.Errorf("start a window for the code of %s: %w", ses.Name, err)
 	}
-	pane := strings.TrimSpace(string(out))
+	pane = strings.TrimSpace(string(out))
 	sock := s.editorSocket(pane)
 	// Pane numbers start again with a new tmux server, so a socket of this
 	// name is one that a Neovim of an earlier server left behind; Neovim
 	// would refuse to start on it.
 	if err := os.Remove(sock); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", err
+		return "", nil, errors.Join(err, s.run("kill-pane", "-t", pane))
 	}
-	err = s.run(append([]string{
+	return pane, append([]string{
 		"set-option", "-s", optFolder, argument(ses.Folder), ";",
 		"respawn-pane", "-k", "-t", pane, "-c", "#{" + optFolder + "}",
 		"--", "nvim", "--listen", sock, "--cmd", s.editorCmd(pane), ";",
-	}, belongs(pane, ses)...)...)
-	if err != nil {
-		_ = s.run("kill-pane", "-t", pane)
-		return "", fmt.Errorf("start Neovim for %s: %w", ses.Name, err)
-	}
-	return pane, nil
+	}, belongs(pane, ses)...), nil
 }
 
 // editorCmd is the command line that Neovim runs with --cmd in pane:
