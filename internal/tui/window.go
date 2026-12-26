@@ -6,7 +6,9 @@ import (
 	"image/color"
 	"os"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aphelion-labs/aphelion/internal/window"
@@ -69,6 +71,12 @@ type Window interface {
 	// and the line of the pane with the focus in teal; nil draws without
 	// colour.
 	Colours(grey, teal color.Color) error
+	// TrueColour says whether at least one terminal is attached to the
+	// window and every one shows 24-bit colour.
+	TrueColour() (bool, error)
+	// AwaitClients returns once a terminal has attached to the window or
+	// left it; the error says that the window no longer answers.
+	AwaitClients() error
 	// Editors lists the window's Neovims.
 	Editors() ([]window.Editor, error)
 	// Unsaved asks the Neovim on sock for the names of its buffers with
@@ -146,6 +154,67 @@ func (m *Model) paint() {
 	if err := m.win.Colours(foreground(m.grey()), foreground(m.teal())); err != nil {
 		m.note = err.Error()
 	}
+}
+
+// trueColourMsg says whether every terminal attached to the window shows
+// 24-bit colour.
+type trueColourMsg bool
+
+// clientsMsg says that a terminal has attached to the window or left it.
+type clientsMsg struct{}
+
+// trueColour asks the window whether its terminals show 24-bit colour; in
+// the window, tmux knows it of each terminal and the list's own TERM does
+// not tell it (draft ADR 0050).
+func (m Model) trueColour() tea.Msg {
+	if m.win == nil {
+		return nil
+	}
+	rgb, err := m.win.TrueColour()
+	if err != nil {
+		return nil
+	}
+	return trueColourMsg(rgb)
+}
+
+// awaitClients waits for the next clientsMsg, until the window no longer
+// answers.
+func (m Model) awaitClients() tea.Msg {
+	if m.win == nil || m.win.AwaitClients() != nil {
+		return nil
+	}
+	return clientsMsg{}
+}
+
+// clientsChanged forgets the colours of the terminal that showed the window
+// until now and asks again for the colours and for 24-bit colour, which now
+// come from the terminals attached now (draft ADR 0050).
+func (m Model) clientsChanged() (Model, tea.Cmd) {
+	m.text, m.background = nil, nil
+	m.paint()
+	return m, tea.Batch(m.trueColour, m.awaitClients, tea.RequestForegroundColor, tea.RequestBackgroundColor)
+}
+
+// setTrueColour makes the profile the list draws with in the window true
+// colour when every terminal shows 24-bit colour, and else the one its own
+// environment gives, as Bubble Tea detected it; never colour where that
+// gives none (requirement "The screen works without colour"). The message
+// changes the profile of Bubble Tea's renderer too, which otherwise turns
+// the grey into one of 256 colours.
+func (m Model) setTrueColour(rgb bool) (Model, tea.Cmd) {
+	m.wanted = m.detected
+	if rgb && m.detected > colorprofile.ASCII {
+		m.wanted = colorprofile.TrueColor
+	}
+	if m.profile == m.wanted {
+		return m, nil
+	}
+	return m, profile(m.wanted)
+}
+
+// profile is a command that sets the colour profile p.
+func profile(p colorprofile.Profile) tea.Cmd {
+	return func() tea.Msg { return tea.ColorProfileMsg{Profile: p} }
 }
 
 // foreground is the text colour of s, or nil when s has none.

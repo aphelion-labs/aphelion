@@ -120,8 +120,14 @@ type Model struct {
 	// does; the grey is made from them (design D2 of change 84).
 	text, background color.Color
 	// profile: the colour profile Bubble Tea reports when it starts, unknown
-	// until then (design D3 of change 84).
+	// until then (design D3 of change 84), and in the window the one that
+	// setTrueColour sets.
 	profile colorprofile.Profile
+	// detected: the colour profile of the list's own environment, as Bubble
+	// Tea detects it; wanted: the profile the list draws with in the window
+	// once the window has said whether its terminals show 24-bit colour,
+	// unknown until then (setTrueColour; draft ADR 0050).
+	detected, wanted colorprofile.Profile
 	// noColor: NO_COLOR is set to a value that is not empty
 	// (https://no-color.org). The colour profile turns colour off only for
 	// a true value such as 1 (design.md of change 72, "Context").
@@ -202,6 +208,9 @@ func Run(sock, home string, win Window, agent session.Starter, aphelion string) 
 	defer cancel()
 	m := New(ctx, sock, home)
 	m.win, m.host = win, host
+	// As Bubble Tea detects it, from its output and environment, which are
+	// these by default.
+	m.detected = colorprofile.Detect(os.Stdout, os.Environ())
 	m.agent, m.agentArgs = agent.StartCommand(aphelion)
 	// The window's tmux server started the list in the folder in which
 	// aphelion tui ran; without it, the folder question is filled in empty.
@@ -230,9 +239,11 @@ func (m Model) finish() error {
 }
 
 // Init starts following the hub and asks the terminal for its text colour
-// and its background (design D2 of change 84).
+// and its background (design D2 of change 84), and in the window whether its
+// terminals show 24-bit colour (draft ADR 0050).
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.follow, m.next, m.paneExit, tea.RequestForegroundColor, tea.RequestBackgroundColor)
+	return tea.Batch(m.follow, m.next, m.paneExit, m.trueColour, m.awaitClients,
+		tea.RequestForegroundColor, tea.RequestBackgroundColor)
 }
 
 // paneExitMsg says that a pane of the window has gone because its program
@@ -276,8 +287,19 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		m.arrange()
 		m.evenAgent()
 	case tea.ColorProfileMsg:
+		changed := m.profile != colorprofile.Unknown && m.profile != msg.Profile
 		m.profile = msg.Profile
 		m.paint()
+		switch {
+		case m.wanted != colorprofile.Unknown && m.profile != m.wanted: // such as Bubble Tea's first, late
+			return m, profile(m.wanted)
+		case changed && m.win != nil: // else what is drawn already keeps the colours of the profile before
+			return m, tea.ClearScreen
+		}
+	case trueColourMsg:
+		return m.setTrueColour(bool(msg))
+	case clientsMsg:
+		return m.clientsChanged()
 	case tea.ForegroundColorMsg:
 		m.text = msg.Color
 		m.paint()

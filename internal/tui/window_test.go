@@ -62,6 +62,10 @@ type fakeWindow struct {
 	front beside
 	nvims int
 	exits int
+	// rgb: what TrueColour says; clients: how many attaches and departures
+	// of terminals AwaitClients has still to tell of.
+	rgb     bool
+	clients int
 }
 
 // beside is what stands beside the list: the panes of the code and of the
@@ -172,6 +176,16 @@ func (f *fakeWindow) AwaitPaneExit() error {
 	f.exits--
 	return nil
 }
+
+func (f *fakeWindow) AwaitClients() error {
+	if f.clients == 0 {
+		return errors.New("no window")
+	}
+	f.clients--
+	return nil
+}
+
+func (f *fakeWindow) TrueColour() (bool, error) { return f.rgb, nil }
 
 func (f *fakeWindow) AwaitAgent(a window.Agent) error {
 	if slices.ContainsFunc(f.agents, func(o window.Agent) bool { return o.Pane == a.Pane && o.Dead }) {
