@@ -3,6 +3,7 @@
 //	aphelion --version   print the version
 //	aphelion daemon      write this machine's session feed to stdout
 //	aphelion tui         show the live list of this machine's sessions
+//	aphelion project     put this repository into a project or take it out
 package main
 
 import (
@@ -32,13 +33,15 @@ import (
 var version = "dev"
 
 // usage is the help text: daemon (requirement "Daemon command writes the feed
-// to stdout") and tui (owner decision 1, issue #9, 2026-12-25; requirement
-// "One command opens the session list").
+// to stdout"), tui (owner decision 1, issue #9, 2026-12-25; requirement
+// "One command opens the session list") and project (requirement "One
+// command puts a repository into a project").
 const usage = `usage: aphelion [--version] <command>
 
 commands:
-  daemon   write this machine's session feed to stdout as NDJSON until interrupted
-  tui      show the live list of this machine's sessions until you press q
+  daemon    write this machine's session feed to stdout as NDJSON until interrupted
+  tui       show the live list of this machine's sessions until you press q
+  project   put this repository into a project, or take it out again
 `
 
 func main() {
@@ -70,6 +73,8 @@ func run(args []string, stdout io.Writer) error {
 		return runDaemon(context.Background(), rest, stdout, env)
 	case "tui":
 		return runTUI(rest)
+	case "project":
+		return runProject(rest, stdout)
 	default:
 		top.Usage()
 		return fmt.Errorf("unknown command %q", cmd)
