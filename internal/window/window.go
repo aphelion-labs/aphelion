@@ -122,9 +122,10 @@ func (s Server) surrounds(outer string) bool {
 }
 
 // noWindow are tmux's words for a window that does not run: without its
-// session, its server or its socket, or with a server that is ending
-// (cmd-find.c and client.c of tmux).
-var noWindow = []string{"can't find session", "no server running", "No such file or directory", "server exited"}
+// session, without any session, as for the moment between the window's end
+// and the server's, without its server or its socket, or with a server that
+// is ending (cmd-find.c and client.c of tmux).
+var noWindow = []string{"can't find session", "no current target", "no server running", "No such file or directory", "server exited"}
 
 // runs says whether the window runs, as tmux answers. The error says that
 // tmux could not tell: it did not start, or the server runs but does not
