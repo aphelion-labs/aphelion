@@ -25,6 +25,7 @@ None.
 ### Modified Capabilities
 
 - `hub`: the hub keeps one SQLite database, survives one that cannot be used, and knows which repositories form a project (ADDED). "Hub keeps its state in memory only" now names the database among the files the daemon writes (MODIFIED).
+- `tickets`: "Tickets are never written to disk" names the database among the files the daemon writes, and says it holds nothing from GitHub (MODIFIED).
 
 ## Impact
 

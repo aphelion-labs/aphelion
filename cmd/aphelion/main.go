@@ -20,6 +20,7 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/adapter/claudecode"
 	"github.com/aphelion-labs/aphelion/internal/daemon"
+	"github.com/aphelion-labs/aphelion/internal/hubdb"
 	"github.com/aphelion-labs/aphelion/internal/session"
 	"github.com/aphelion-labs/aphelion/internal/tickets"
 	"github.com/aphelion-labs/aphelion/internal/tui"
@@ -85,6 +86,7 @@ type daemonEnv struct {
 	now       func() time.Time
 	hookAddr  string
 	hubSocket string          // "" turns the hub off
+	hubDB     string          // the hub's database file, opened only while the hub is on
 	tickets   tickets.Options // zero means GitHub, gh's token, git and the system clock
 	coalesce  time.Duration
 	rescan    time.Duration
@@ -92,9 +94,14 @@ type daemonEnv struct {
 
 // defaultDaemonEnv is this machine: the Claude Code directory, /proc, the
 // hook log directory, the host name and the clock, with the recorded owner
-// decisions for the hook address, the hub's socket and the snapshot timing.
+// decisions for the hook address, the hub's socket and database, and the
+// snapshot timing.
 func defaultDaemonEnv() (daemonEnv, error) {
 	dir, err := claudecode.DefaultDir()
+	if err != nil {
+		return daemonEnv{}, err
+	}
+	home, err := os.UserHomeDir()
 	if err != nil {
 		return daemonEnv{}, err
 	}
@@ -106,6 +113,7 @@ func defaultDaemonEnv() (daemonEnv, error) {
 		claudeDir: dir, proc: claudecode.ProcFS(), hookDir: claudecode.DefaultHookDir(),
 		machine: host, now: time.Now,
 		hookAddr: daemon.HookAddr, hubSocket: daemon.HubSocket(os.Getenv("XDG_RUNTIME_DIR")),
+		hubDB:    hubdb.Path(os.Getenv("XDG_DATA_HOME"), home),
 		coalesce: daemon.Coalesce, rescan: daemon.Rescan,
 	}, nil
 }
@@ -149,7 +157,7 @@ func runDaemon(ctx context.Context, args []string, stdout io.Writer, env daemonE
 	src := claudecode.NewSource(os.DirFS(env.claudeDir), env.claudeDir, env.proc, env.hookDir)
 	return daemon.Run(ctx, daemon.Config{
 		Sources: []session.Source{src}, Out: stdout, Machine: env.machine, Now: env.now,
-		Logf: log.Printf, HookAddr: env.hookAddr, HubSocket: env.hubSocket, Tickets: env.tickets,
+		Logf: log.Printf, HookAddr: env.hookAddr, HubSocket: env.hubSocket, HubDB: env.hubDB, Tickets: env.tickets,
 		Coalesce: env.coalesce, Rescan: env.rescan,
 	})
 }

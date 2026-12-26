@@ -18,6 +18,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aphelion-labs/aphelion/internal/daemon"
+	"github.com/aphelion-labs/aphelion/internal/hubdb"
 	"github.com/aphelion-labs/aphelion/internal/tui"
 )
 
@@ -90,7 +91,7 @@ func TestTUIShowsDaemonStartedLater(t *testing.T) {
 
 	claudeDir, hookDir := copyRecorded(t)
 	env := recordedEnv(claudeDir, hookDir)
-	env.hubSocket = sock
+	env.hubSocket, env.hubDB = sock, hubdb.Path(t.TempDir(), "")
 	ctx, stop := context.WithCancel(context.Background())
 	daemonDone := make(chan error, 1)
 	go func() { daemonDone <- runDaemon(ctx, nil, io.Discard, env) }()

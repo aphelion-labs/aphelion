@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/aphelion-labs/aphelion/internal/daemon"
+	"github.com/aphelion-labs/aphelion/internal/hubdb"
 	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
 
@@ -194,13 +195,13 @@ func onlyHookListener(t *testing.T, logs string) {
 
 // The daemon serves the tickets of its sessions' repository from a fake
 // GitHub: it looks for nothing before a client asks, sends only GETs to the
-// API, listens only on its hook address, writes only its socket and the hook
-// log, and after a restart asks again without an ETag (requirements "Hub
-// runs inside the daemon with no network", "Tickets are never written to
-// disk").
+// API, listens only on its hook address, writes only its socket, the hook
+// log and the hub's database, which holds nothing from GitHub, and after a
+// restart asks again without an ETag (requirements "Hub runs inside the
+// daemon with no network", "Tickets are never written to disk").
 func TestDaemonServesTickets(t *testing.T) {
 	logs := captureLog(t)
-	runtimeDir := t.TempDir()
+	runtimeDir, dataDir := t.TempDir(), t.TempDir()
 	claudeDir, _ := copyRecorded(t)
 	hookDir := filepath.Join(runtimeDir, "aphelion", "hooks", "claude-code")
 	copyHooks(t, hookDir)
@@ -213,6 +214,7 @@ func TestDaemonServesTickets(t *testing.T) {
 	runtimeBefore, claudeBefore := files(t, runtimeDir), files(t, claudeDir)
 	env := recordedEnv(claudeDir, hookDir)
 	env.hubSocket = daemon.HubSocket(runtimeDir)
+	env.hubDB = hubdb.Path(dataDir, "")
 	env.tickets = api.options(t)
 
 	var out syncBuffer
@@ -295,6 +297,13 @@ func TestDaemonServesTickets(t *testing.T) {
 	if after := files(t, runtimeDir); !reflect.DeepEqual(after, runtimeBefore) {
 		t.Errorf("files under XDG_RUNTIME_DIR after the runs:\n%v\nwant\n%v", after, runtimeBefore)
 	}
+	db := filepath.Join("aphelion", "hub.db")
+	if after := slices.Sorted(maps.Keys(files(t, dataDir))); !slices.Equal(after, []string{db}) {
+		t.Errorf("files under the data directory after the runs %q, want %q", after, db)
+	}
+	if tables := tableRows(t, filepath.Join(dataDir, db)); !reflect.DeepEqual(tables, map[string]int{"repositories": 0}) {
+		t.Errorf("tables and their rows %v, want only an empty repositories", tables)
+	}
 	if after := files(t, claudeDir); !reflect.DeepEqual(after, claudeBefore) {
 		t.Error("files under the Claude Code directory changed")
 	}
@@ -321,7 +330,7 @@ func TestDaemonTicketsWithoutGitOrCredential(t *testing.T) {
 	if _, err := os.Stat(recordedWork); !errors.Is(err, os.ErrNotExist) {
 		t.Skipf("%s exists on this machine and may hold a repository", recordedWork)
 	}
-	out, done, sock := startHub(t, claudeDir, hookDir, t.TempDir(), recordedSessions)
+	out, done, sock := startHub(t, claudeDir, hookDir, t.TempDir(), t.TempDir(), recordedSessions)
 
 	if got := string(hubGet(t, sock, "/tickets")); got != `{"repos":[],"tickets":[]}` {
 		t.Errorf("tickets %s, want two empty lists", got)

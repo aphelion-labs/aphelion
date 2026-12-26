@@ -12,6 +12,7 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/hub"
+	"github.com/aphelion-labs/aphelion/internal/hubdb"
 	"github.com/aphelion-labs/aphelion/internal/session"
 	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
@@ -35,6 +36,7 @@ type Config struct {
 	Logf      func(format string, args ...any) // non-fatal errors
 	HookAddr  string
 	HubSocket string // the hub's Unix socket, from HubSocket; "" turns the hub off
+	HubDB     string // the hub's database file, from hubdb.Path; opened only while the hub is on
 	// Tickets replaces what the hub's tickets reach outside the process; its
 	// zero value means GitHub, gh's token, git and the system clock.
 	Tickets  tickets.Options
@@ -65,6 +67,19 @@ func Run(ctx context.Context, c Config) error {
 			return fmt.Errorf("hub: %w", err)
 		}
 		c.Logf("hub on %s", c.HubSocket)
+		// The database is opened once the hub's socket is up. One that
+		// cannot be used turns off only what needs it, and says so
+		// (requirement "A database that cannot be used turns off only what
+		// needs it", draft ADR 0028).
+		db := hubdb.Open(c.HubDB)
+		defer func() {
+			if err := db.Close(); err != nil {
+				c.Logf("hub database: %v", err)
+			}
+		}()
+		if off := db.Off(); off != nil {
+			c.Logf("%v", off)
+		}
 		// The tickets look for nothing until a client asks (requirement
 		// "Tickets are an extra").
 		hb = hub.New(tickets.New(c.Tickets))
