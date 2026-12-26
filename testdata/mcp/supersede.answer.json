@@ -1,0 +1,53 @@
+{
+  "node": {
+    "id": "dec-1",
+    "label": "decision",
+    "title": "Refunds take five days",
+    "body": "The bank needs five working days.",
+    "tags": [
+      "#refunds"
+    ],
+    "repository": "notes",
+    "status": "superseded",
+    "valid_from": "<time>",
+    "valid_to": "<time>",
+    "recorded_at": "<time>",
+    "expired_at": "<time>",
+    "provenance": {
+      "agent": "claude-code",
+      "session": "s-1",
+      "machine": "ana-laptop",
+      "repository": "notes",
+      "branch": "",
+      "commit": "",
+      "source": "agent"
+    }
+  },
+  "link": {
+    "from": "dec-5",
+    "label": "replaces",
+    "to": "dec-1",
+    "valid_from": "<time>",
+    "valid_to": "",
+    "recorded_at": "<time>",
+    "expired_at": "",
+    "provenance": {
+      "agent": "claude-code",
+      "session": "s-1",
+      "machine": "ana-laptop",
+      "repository": "notes",
+      "branch": "",
+      "commit": "",
+      "source": "agent"
+    }
+  },
+  "dependents": [
+    {
+      "id": "note-3",
+      "label": "note",
+      "title": "Refunds wait for the bank",
+      "repository": "notes",
+      "status": "active"
+    }
+  ]
+}

@@ -44,6 +44,10 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0043](0043-one-keyboard-map-kept-by-a-test-and-shown-on-github-pages.md) | One keyboard map, kept in step with the keys by a test and shown on GitHub Pages | proposed |
 | [0044](0044-only-alt-keys-belong-to-aphelion-in-an-agent.md) | In an agent only alt keys belong to aphelion: `alt-w` goes to the list, `alt-g` switches between code and agent (amends 0022) | accepted |
 | [0045](0045-a-replacement-that-starts-later-leaves-the-old-decision-in-force.md) | A replacement that starts later leaves the old decision in force until then, and the answer says so at the top | proposed |
+| [0046](0046-agents-get-the-tools-from-the-start-command-or-one-line-of-their-own.md) | Agents get aphelion's tools from the command that starts them, or from one line of their user; aphelion changes no setting unasked | proposed |
+| [0047](0047-one-agent-tool-per-hub-call-and-the-rule-for-searching-in-the-server-instructions.md) | One agent tool per hub call, named as in the API; when to search and write is said in the server's instructions | proposed |
+| [0048](0048-agent-tool-answers-have-a-measured-size-budget-and-keep-others-text-as-data.md) | Agent tool answers stay under a measured size budget, are cut whole and say so, and keep text written by others as data | proposed |
+| [0049](0049-agent-tools-know-their-session-from-the-agent-process-and-show-only-their-project.md) | Agent tools know their session, agent and folder from the agent's process, never from the model, and show only their project's sessions | proposed |
 
 ## Process
 

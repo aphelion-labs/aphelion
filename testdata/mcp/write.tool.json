@@ -1,0 +1,87 @@
+{
+  "description": "Write a new decision or note into the project's knowledge base, so that other sessions and later ones find it. Use it when something was decided, or when you found out something that another session will need and cannot see in the project's files; not for progress or a summary of your work. Search first. The label is decision (something that was decided) or note (everything else); what it is about goes into files and about, and words of your own go into tags, each written with #, such as #payments. If it takes the place of an older one, give a links entry with the label replaces, which closes the older one in the same step. The answer lists similar entries; if one of them says the same, use supersede to keep only the new one. A text cannot be changed once it is written. To connect or tag something that exists already, use link or tag.",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "about": {
+        "description": "Other names it is about, such as a service, an interface or a person.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "body": {
+        "description": "The details and the reasons.",
+        "type": "string"
+      },
+      "files": {
+        "description": "The files it is about. A relative path starts at the folder of your session.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "label": {
+        "description": "Without it, note.",
+        "enum": [
+          "decision",
+          "note"
+        ],
+        "type": "string"
+      },
+      "links": {
+        "description": "Links from the new one to decisions and notes that exist.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "description": "replaces closes that one; contradicts: both cannot be right; depends on: the new one rests on it; related to: anything else.",
+              "enum": [
+                "replaces",
+                "contradicts",
+                "depends on",
+                "related to"
+              ],
+              "type": "string"
+            },
+            "to": {
+              "description": "Its id, such as dec-1.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "to"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "similar": {
+        "description": "How many similar entries to list. Without it, up to 5.",
+        "minimum": 1,
+        "type": "integer"
+      },
+      "tags": {
+        "description": "Words of your own, each with #, such as #payments. Prefer tags that the project has already.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": {
+        "description": "One line that says the point by itself.",
+        "type": "string"
+      },
+      "valid_from": {
+        "description": "When it starts to hold, such as 2027-03-01T00:00:00Z, if not now. With a later time it is a plan, and what it replaces holds until then.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "title"
+    ],
+    "type": "object"
+  },
+  "name": "write"
+}

@@ -1,0 +1,71 @@
+{
+  "project": "<folder>",
+  "matches": 2,
+  "with_all_words": 2,
+  "results": [
+    {
+      "id": "note-3",
+      "label": "note",
+      "tags": [],
+      "repository": "notes",
+      "title": "Refunds wait for the bank",
+      "body": "A refund starts only when the bank approves it.",
+      "written_by": {
+        "agent": "claude-code",
+        "session": "s-1",
+        "at": "<time>"
+      },
+      "about": [
+        {
+          "id": "thing-4",
+          "name": "Stripe"
+        }
+      ],
+      "missing": [],
+      "contradicted_by": []
+    },
+    {
+      "id": "dec-1",
+      "label": "decision",
+      "tags": [
+        "#refunds"
+      ],
+      "repository": "notes",
+      "title": "Refunds take five days",
+      "body": "The bank needs five working days.",
+      "written_by": {
+        "agent": "claude-code",
+        "session": "s-1",
+        "at": "<time>"
+      },
+      "about": [
+        {
+          "id": "thing-2",
+          "name": "src/refund.ts"
+        }
+      ],
+      "missing": [],
+      "contradicted_by": []
+    }
+  ],
+  "words": [
+    {
+      "q": "refunds bank",
+      "words": [
+        {
+          "word": "refunds",
+          "found": "whole"
+        },
+        {
+          "word": "bank",
+          "found": "whole"
+        }
+      ]
+    }
+  ],
+  "hidden": {
+    "matches": 0,
+    "results": []
+  },
+  "next": []
+}

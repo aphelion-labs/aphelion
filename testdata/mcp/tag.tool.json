@@ -1,0 +1,25 @@
+{
+  "description": "Add tags to a decision or note that is already in the project's knowledge base. A tag is a word of your own, written with #, such as #payments, by which others find it. Use it when a word that someone would search for is missing. Where a tag of the project fits, use that one: the answer lists those that look like yours. Tags cannot be removed. The labels, such as decision, are fixed and are not tags. For a new decision or note, give its tags in write; to say which file or name it is about, use link.",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "node": {
+        "description": "The id of the decision or note, such as note-4.",
+        "type": "string"
+      },
+      "tags": {
+        "description": "The tags, each with #, such as #payments.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "node",
+      "tags"
+    ],
+    "type": "object"
+  },
+  "name": "tag"
+}

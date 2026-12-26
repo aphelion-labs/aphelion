@@ -33,7 +33,7 @@ The terminal UI is where you work, not a window you tab to now and then [0007]. 
 - Agent: the session's agent runs below its code, and you answer it there. One key takes you to the next session that waits for you [0022].
 - Launch: you normally start agents from inside aphelion. Sessions you started elsewhere still appear on the board, and you answer them in the terminal they run in [0007, 0022].
 - Status line: a segment in every Claude Code session shows the team's state.
-- In-session tools: a skill and an MCP tool let your own agent ask the hub what the team is doing.
+- In-session tools: MCP tools let your own agent see the sessions of its project and search and write its knowledge, always for the project of the folder it started in. Agents you start in aphelion have them with nothing set up and use them without a question, unless your own rules say otherwise; an agent started elsewhere gets them with one line [0046, 0047, 0049]. A skill may come later [0046].
 
 The window needs tmux, which arranges it, and Neovim. aphelion runs a tmux server of its own and changes neither your tmux nor your Neovim setup. The daemon and the hub need neither program [0022].
 

@@ -1,0 +1,39 @@
+{
+  "description": "Connect a decision or note that is already in the project's knowledge base to another one, or to a file or name that it is about. Use it when you notice a connection that is missing. The labels are fixed: contradicts (both cannot be right; every search then shows it), depends on (from rests on to, and is named when to is closed), about (from is about a file or a name) and related to (any other connection; the default). A link changes neither of the two. If one takes the place of the other, use supersede; if one is wrong, use retract. For a new decision or note, give its links in write; for a word to find it by, use tag.",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "file": {
+        "description": "With about: the file. A relative path starts at the folder of your session.",
+        "type": "string"
+      },
+      "from": {
+        "description": "The id of the decision or note that the link starts at, such as note-4.",
+        "type": "string"
+      },
+      "label": {
+        "description": "Without it, related to.",
+        "enum": [
+          "contradicts",
+          "depends on",
+          "about",
+          "related to"
+        ],
+        "type": "string"
+      },
+      "name": {
+        "description": "With about: another name, such as Stripe.",
+        "type": "string"
+      },
+      "to": {
+        "description": "The id at the other end. Give exactly one of to, file and name.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "from"
+    ],
+    "type": "object"
+  },
+  "name": "link"
+}

@@ -1,0 +1,19 @@
+{
+  "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+  },
+  "description": "List the agent sessions of this project and what each one is doing: its status (working, idle, waiting for its user, or exited), its folder, its branch if it has one, and its latest activity. Use it to see who else works here, before you start something that may overlap, and when your user asks what is going on. For what the sessions decided or found out, use search.",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "start": {
+        "description": "Where to go on, as cut or next in the answer before said.",
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "name": "sessions"
+}

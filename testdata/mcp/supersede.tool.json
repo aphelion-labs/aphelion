@@ -1,0 +1,22 @@
+{
+  "description": "Replace an older decision or note with a newer one, when both are already in the project's knowledge base: the older one is closed, stays on the record and names the newer one. Use it when the newer one takes the place of the older one or says the same, whoever wrote them. If the newer one is not written yet, use write with a replaces link, which does both. If the older one was wrong and nothing takes its place, use retract. If the newer one starts on a later date, the older one holds until then. A closed one cannot replace another, and a plan that has not started cannot be replaced: retract the plan, then replace the one that holds. The answer names what depends on the older one: check whether that still holds.",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "new": {
+        "description": "The id of the newer one, which takes its place, such as dec-7.",
+        "type": "string"
+      },
+      "old": {
+        "description": "The id of the older one, which is closed, such as dec-1.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "old",
+      "new"
+    ],
+    "type": "object"
+  },
+  "name": "supersede"
+}
