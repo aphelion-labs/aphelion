@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -97,6 +99,57 @@ func TestTokens(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A large text leaves nothing behind that slows down the texts after it on
+// the same connection, whether its call ends well or not (foldSlots).
+func TestLargeTextLeavesNoTable(t *testing.T) {
+	t.Parallel()
+	s := newShop(t, false)
+	ctx := context.Background()
+	var large strings.Builder
+	for i := range foldSlots {
+		fmt.Fprintf(&large, "w%d ", i)
+	}
+	for _, ends := range []string{"commit", "rollback"} {
+		tx, err := s.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		toks, err := tokens(ctx, tx, large.String())
+		if err != nil || len(toks) != foldSlots || toks[7] != "w7" {
+			t.Fatalf("%d words, %v; want %d in their order", len(toks), err, foldSlots)
+		}
+		if toks, err = tokens(ctx, tx, "a small text"); err != nil || !slices.Equal(toks, []string{"a", "small", "text"}) {
+			t.Fatalf("%q, %v after a large text", toks, err)
+		}
+		if ends == "commit" {
+			err = tx.Commit()
+		} else {
+			err = tx.Rollback()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := s.count(t, "temp.sqlite_schema WHERE name LIKE 'fold_large%'"); n != 0 {
+			t.Errorf("%d tables of the large text after a %s", n, ends)
+		}
+	}
+	// A call that is stopped in the middle undoes them.
+	tx, err := s.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopped := errors.New("the caller left")
+	if err := fold(ctx, tx, large.String(), func(string) error { return stopped }); !errors.Is(err, stopped) {
+		t.Fatal(err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.count(t, "temp.sqlite_schema WHERE name LIKE 'fold_large%'"); n != 0 {
+		t.Errorf("%d tables of the large text after a call that was stopped", n)
+	}
 }
 
 // match returns the ids that the FTS5 query q finds in the index.

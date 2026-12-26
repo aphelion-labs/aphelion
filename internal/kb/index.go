@@ -74,12 +74,11 @@ func addRow(ctx context.Context, tx *sql.Tx, key int64, title, body, tags, hidde
 // addWords adds the different words of texts, folded, to the words of the
 // repository repo.
 func addWords(ctx context.Context, tx *sql.Tx, repo int64, texts ...string) error {
-	if err := putFold(ctx, tx, strings.Join(texts, "\n")); err != nil {
+	return fold(ctx, tx, strings.Join(texts, "\n"), func(table string) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO words (repository_id, word) SELECT ?, term FROM temp."+table+`_words WHERE true
+			ON CONFLICT DO NOTHING`, repo)
 		return err
-	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO words (repository_id, word) SELECT ?, term FROM temp.fold_words WHERE true
-		ON CONFLICT DO NOTHING`, repo)
-	return err
+	})
 }
 
 // namesOf returns the names of the things of its project that the node key is
@@ -150,31 +149,61 @@ func column(ctx context.Context, tx *sql.Tx, q string, args ...any) ([]string, e
 // tokens returns every word of text as SQLite's own tokenizer folds it,
 // repeated ones too, in the order of the text: the search needs the last part
 // of a name (D5).
-func tokens(ctx context.Context, tx *sql.Tx, text string) ([]string, error) {
-	if err := putFold(ctx, tx, text); err != nil {
-		return nil, err
-	}
-	return column(ctx, tx, "SELECT term FROM temp.fold_tokens ORDER BY offset")
+func tokens(ctx context.Context, tx *sql.Tx, text string) (toks []string, err error) {
+	err = fold(ctx, tx, text, func(table string) error {
+		toks, err = column(ctx, tx, "SELECT term FROM temp."+table+"_tokens ORDER BY offset")
+		return err
+	})
+	return toks, err
 }
 
-// putFold makes text the one row of the temporary table temp.fold, whose
-// words are then in temp.fold_words, each once, and in temp.fold_tokens, as
-// SQLite's own tokenizer folds them. So a query and the notes are always
-// treated alike and no Unicode library is added (D5). The temporary tables
-// belong to the connection of the call's transaction.
-func putFold(ctx context.Context, tx *sql.Tx, text string) error {
-	for _, q := range []string{
-		"CREATE VIRTUAL TABLE IF NOT EXISTS temp.fold USING fts5 (text, tokenize = '" + foldTokenizer + "')",
-		"CREATE VIRTUAL TABLE IF NOT EXISTS temp.fold_words USING fts5vocab (temp, fold, row)",
-		"CREATE VIRTUAL TABLE IF NOT EXISTS temp.fold_tokens USING fts5vocab (temp, fold, instance)",
-		"DELETE FROM temp.fold",
-	} {
-		if _, err := tx.ExecContext(ctx, q); err != nil {
-			return err
+// foldSlots is how many slots the hash table of an FTS5 table has at first.
+// It doubles when half of them are taken by different words, never shrinks,
+// and is walked for every row (fts5_hash.c in SQLite 3.53).
+const foldSlots = 1024
+
+// fold makes text the one row of a temporary table and calls read with its
+// name: the words of text are then in temp.<table>_words, each once, and in
+// temp.<table>_tokens, as SQLite's own tokenizer folds them. So a query and
+// the notes are always treated alike and no Unicode library is added (D5).
+//
+// The table fold stays with the connection for the next text. A text that can
+// hold more words than half of foldSlots, which takes two bytes for each, has
+// a table of its own, which ends with the call: one large text would
+// otherwise slow down every later one on the connection. Neither keeps its
+// text, because only a table without can be emptied; DELETE leaves a mark for
+// every word (https://www.sqlite.org/fts5.html#the_delete_all_command).
+func fold(ctx context.Context, tx *sql.Tx, text string, read func(table string) error) error {
+	exec := func(queries ...string) error {
+		for _, q := range queries {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				return err
+			}
 		}
+		return nil
 	}
-	_, err := tx.ExecContext(ctx, "INSERT INTO temp.fold (text) VALUES (?)", text)
-	return err
+	table, large := "fold", len(text) >= foldSlots
+	if large {
+		table = "fold_large"
+	}
+	if err := exec(
+		"CREATE VIRTUAL TABLE IF NOT EXISTS temp."+table+" USING fts5 (text, content = '', tokenize = '"+foldTokenizer+"')",
+		"CREATE VIRTUAL TABLE IF NOT EXISTS temp."+table+"_words USING fts5vocab (temp, "+table+", row)",
+		"CREATE VIRTUAL TABLE IF NOT EXISTS temp."+table+"_tokens USING fts5vocab (temp, "+table+", instance)",
+		"INSERT INTO temp."+table+" ("+table+") VALUES ('delete-all')",
+	); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO temp."+table+" (text) VALUES (?)", text); err != nil {
+		return err
+	}
+	if err := read(table); err != nil {
+		return err
+	}
+	if large {
+		return exec("DROP TABLE temp."+table+"_words", "DROP TABLE temp."+table+"_tokens", "DROP TABLE temp."+table)
+	}
+	return nil
 }
 
 // hiddenText is the hidden column of a node: what the tokenizer misses (D5).

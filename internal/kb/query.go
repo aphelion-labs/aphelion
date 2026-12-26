@@ -210,7 +210,18 @@ func joinAlts(alts []alt) string {
 	for i, a := range alts {
 		exprs[i] = a.expr
 	}
-	return strings.Join(exprs, " OR ")
+	return joined("OR", exprs)
+}
+
+// joined joins FTS5 expressions with op, halves in parentheses: for each op
+// in a row FTS5's parser copies the list so far (sqlite3Fts5ParseNode in
+// fts5_expr.c), so that a chain of very many would take ever longer.
+func joined(op string, exprs []string) string {
+	if len(exprs) <= 1 {
+		return strings.Join(exprs, "")
+	}
+	half := len(exprs) - len(exprs)>>1
+	return "(" + joined(op, exprs[:half]) + ") " + op + " (" + joined(op, exprs[half:]) + ")"
 }
 
 // wholeForms are the FTS5 phrases that find w whole: w itself, its parts in
@@ -432,8 +443,10 @@ func oneSlip(a, b []rune) bool {
 // found by their parts" and "Text without spaces between words is found").
 func partsOf(w string) []string {
 	var parts []string
+	seen := map[string]bool{}
 	add := func(p string) {
-		if !isCommon(p) && !slices.ContainsFunc(parts, func(q string) bool { return strings.EqualFold(p, q) }) {
+		if low := strings.ToLower(p); !isCommon(p) && !seen[low] {
+			seen[low] = true
 			parts = append(parts, p)
 		}
 	}
@@ -524,13 +537,11 @@ func (f finder) rank(ctx context.Context, p phrasing) (ranked, error) {
 		}
 		r.holds[i] = map[int64]bool{}
 		all = all && w.complete
-		for _, t := range w.terms {
-			some = append(some, "("+t+")")
-		}
+		some = append(some, w.terms...)
 		if !w.complete {
 			continue
 		}
-		keys, err := f.keys(ctx, "("+strings.Join(w.terms, ") AND (")+")")
+		keys, err := f.keys(ctx, joined("AND", w.terms))
 		if err != nil {
 			return ranked{}, err
 		}
@@ -541,7 +552,7 @@ func (f finder) rank(ctx context.Context, p phrasing) (ranked, error) {
 	if len(some) == 0 {
 		return r, nil
 	}
-	keys, err := f.keys(ctx, strings.Join(some, " OR "))
+	keys, err := f.keys(ctx, joined("OR", some))
 	if err != nil {
 		return ranked{}, err
 	}
