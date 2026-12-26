@@ -270,7 +270,7 @@ func TestQuitEditorThenEnter(t *testing.T) {
 func TestEnterOpensCode(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
-	cwd := e.folder(t, "no-git")
+	cwd := e.folder(t, "plain") // the list may show it, so it must not name git
 	serveHub(t, e, codeSession(t, "a", "plain-folder", cwd))
 	_, priv := openWindow(t, e, tmux, termWidth, termHeight, "plain-folder")
 	sock := openCode(t, e, priv)
