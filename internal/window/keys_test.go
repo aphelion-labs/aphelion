@@ -1,6 +1,7 @@
 package window
 
 import (
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -55,6 +56,9 @@ func TestEditorCmdOneLine(t *testing.T) {
 		}
 	}
 	if _, err := exec.LookPath("nvim"); err != nil {
+		if os.Getenv("CI") != "" { // CI installs Neovim, so it never skips (task 6.2)
+			t.Fatalf("running the command line needs nvim on PATH (%v)", err)
+		}
 		t.Skipf("skipped: running the command line needs nvim on PATH (%v)", err)
 	}
 	out, err := exec.Command("nvim", "--headless", "--clean", "--cmd", cmd,

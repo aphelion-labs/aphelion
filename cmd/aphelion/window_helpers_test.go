@@ -77,11 +77,15 @@ func aphelionBinary(t *testing.T) string {
 
 // needWindowPrograms returns the path of the real tmux, and skips the test
 // when tmux or nvim is not on PATH: such a test needs both (issue #79,
-// definition of done; CI installs both).
+// definition of done). CI installs both, so where CI is set, as GitHub
+// Actions sets it, the test fails instead and cannot pass by skipping.
 func needWindowPrograms(t *testing.T) string {
 	t.Helper()
 	for _, p := range []string{"nvim", "tmux"} {
 		if _, err := exec.LookPath(p); err != nil {
+			if os.Getenv("CI") != "" {
+				t.Fatalf("this test of the window needs %s on PATH (%v)", p, err)
+			}
 			t.Skipf("skipped: this test of the window needs %s on PATH (%v)", p, err)
 		}
 	}
