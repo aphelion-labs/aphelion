@@ -25,10 +25,14 @@ if ! command -v go >/dev/null 2>&1; then
   echo "pre-push: go is not on PATH; refusing" >&2
   exit 1
 fi
+# Git sets GIT_DIR and more for a hook. A test that runs git init would then
+# change this repository's own settings (issue #101), so go does not see them.
+mapfile -t git_vars < <(git rev-parse --local-env-vars)
+without_git_vars() ( unset "${git_vars[@]}"; "$@" )
 echo "pre-push: go vet ./..." >&2
-go vet ./... </dev/null || { echo "pre-push: go vet failed; refusing" >&2; exit 1; }
+without_git_vars go vet ./... </dev/null || { echo "pre-push: go vet failed; refusing" >&2; exit 1; }
 echo "pre-push: go test -short ./..." >&2
-go test -short ./... </dev/null || { echo "pre-push: go test failed; refusing" >&2; exit 1; }
+without_git_vars go test -short ./... </dev/null || { echo "pre-push: go test failed; refusing" >&2; exit 1; }
 
 # Nothing to compare (a push of main only): no fetch needed, which also lets the
 # very first push to an empty remote through.
