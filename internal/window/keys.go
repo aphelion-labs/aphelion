@@ -26,7 +26,7 @@ const moveText = "splits and list (normal mode)"
 // The keys of the window (requirements "Keys", "ctrl-l moves from the list
 // to the code", "ctrl-h and ctrl-l in Neovim go through its splits first",
 // "alt-w goes to the list from anywhere" and "alt-s is full screen and
-// back"; ADR 0022). tmux takes alt-w before the pane in front, so it works
+// back"; ADRs 0022 and 0044). tmux takes alt-w before the pane in front, so it works
 // whatever that pane does (owner decision, issue #111, 2026-12-26).
 // select-pane on the pane that has the focus already returns before it
 // touches full screen (cmd_select_pane_exec in tmux's cmd-select-pane.c,

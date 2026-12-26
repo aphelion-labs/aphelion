@@ -83,7 +83,7 @@ Chosen: for the width, option 2, the owner's answer of 2026-12-25 on issue #79, 
 - Bad, because quitting with code open always costs one more key.
 - Bad, because a Neovim that hangs costs a second `y`; good, because no Neovim that could end is killed.
 - Good, because every Neovim that ends keeps its history, and one that hangs costs the others nothing; bad, because quitting takes as long as the Neovims together take to end.
-- Bad, because no program in the window gets `alt-w`, such as zsh's and Emacs's copy, or Claude Code's key for the word `ultracode`, for which ADR 0022 left `alt-w` unused. The owner accepts that (issue #111, 2026-12-26), because Backspace dismisses the word too (design.md of change 111, D2).
+- Bad, because no program in the window gets `alt-w`, such as zsh's and Emacs's copy, or Claude Code's key for the word `ultracode`. The owner accepts that (ADR 0044; design.md of change 111, D2).
 - Bad, because teal now has one use outside the list, which ADR 0020 must be read together with.
 
 ### Confirmation
@@ -181,6 +181,6 @@ Chosen: for the width, option 2, the owner's answer of 2026-12-25 on issue #79, 
 
 - Issue #79, description and the owner's comments of 2026-12-25, including the answer to OD 1: a third.
 - Change folder `openspec/changes/79-tui-one-window-with-the-sessions-and-your-code-in-neovim/design.md`, drawings A and B, D5 and OD 1.
-- ADR 0020 (draft), ADR 0022, draft ADR 0023.
+- ADR 0020 (draft), ADR 0022, draft ADR 0023, ADR 0044.
 - Prototype: `~/DEV/aphelion-poc/07-one-window/README.md`, "Keys" and "Placeholder numbers" (2026-12-25), and `setSessions` in its `list.go` for the rows of open code (2026-12-26).
 - That `/clear` gives a running process a new session id, and that Claude Code rewrites the registry entry in place: `internal/adapter/claudecode`, `readRegistry` and `TestSnapshotEntryNamesAnotherSession`.
