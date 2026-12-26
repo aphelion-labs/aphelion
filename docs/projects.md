@@ -31,6 +31,8 @@ Left project shop. It now holds 1 repository:
   shop-web   /home/ana/code/shop-web
 ```
 
+After that the repository is alone in its project. If others had joined the project that is named by its folder, they stay together, and their project is then named by the folder of one of them.
+
 Both commands need a running daemon ([daemon.md](daemon.md)). Without one they fail with `aphelion: no aphelion daemon is running: aphelion daemon has to run (...)`. While the daemon cannot use its database they fail with its message, which says what to do ([daemon.md](daemon.md#the-database)).
 
 ## A second clone, a moved folder: `--as`
@@ -50,7 +52,7 @@ Joined project shop. It now holds 3 repositories:
 
 ## Only the hub knows the grouping
 
-Which repositories form a project is kept only in the hub's database. aphelion writes nothing into a repository or its git directory, and reads no grouping from one, so a downloaded repository cannot claim to belong to your project. aphelion also checks what git says: a folder whose `.git` file points at another repository, or whose git configuration names another repository's folder, stands for itself.
+Which repositories form a project is kept only in the hub's database. aphelion writes nothing into a repository or its git directory, and reads no grouping from one, so a downloaded repository cannot claim to belong to your project. aphelion does not go by the folder's git configuration either: a folder belongs to another folder's repository only if it lies below it, or if that repository lists it as its worktree. Otherwise it stands for itself, whatever its `.git` says. A repository that belongs to another account of the machine does not count.
 
 Which repositories share a project is your decision. Any program of your account can call the hub, so an agent could run `aphelion project join` too: its permission prompt is where you see that.
 

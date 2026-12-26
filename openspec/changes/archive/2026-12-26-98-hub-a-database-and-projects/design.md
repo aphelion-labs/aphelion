@@ -58,7 +58,7 @@ An answer to a call ends with: `Nothing was read or saved. Tell your user.` Chec
 
 One table is enough: each row is a folder that the hub knows, with its project and its repository name. A project exists as long as a row names it. What a later feature stores for a folder carries the folder's row, as the notes of #3 do. So joining or leaving a project changes one field of one row, and the data comes along unchanged.
 
-**How a folder is recognised.** The hub follows symbolic links, then asks git with the variables `GIT_DIR` and `GIT_WORK_TREE` removed, as argument lists without a shell:
+**How a folder is recognised.** Replaced on 2026-12-26 after the review of the pull request: aphelion reads the folders itself and starts no git (draft ADR 0029), because step 2 let a `core.worktree` that names a folder above pass, and step 3 needs git 2.36. First planned: the hub follows symbolic links, then asks git with the variables `GIT_DIR` and `GIT_WORK_TREE` removed, as argument lists without a shell:
 
 1. `git -C <folder> rev-parse --show-toplevel` gives the top. No git, or no git program: the folder stands for itself.
 2. The call's folder must be the top or below it. If not, the folder stands for itself.
