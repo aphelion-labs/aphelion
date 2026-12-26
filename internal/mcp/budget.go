@@ -242,14 +242,16 @@ func (f *fitting) say(v *value, path []string, owner *value, key string, cut *[]
 		}
 	case '"':
 		if v.keep < len(v.text) {
-			*cut = append(*cut, f.textCut(owner, key, v))
+			inList := len(path) > 0 && path[len(path)-1] == "*"
+			*cut = append(*cut, f.textCut(owner, key, inList, v))
 		}
 	}
 }
 
-// textCut is the sentence for the text v, field key of owner, that the
-// answer holds in part (requirement "A long text comes in parts").
-func (f *fitting) textCut(owner *value, key string, v *value) string {
+// textCut is the sentence for the text v, field key of owner or, if inList,
+// an entry in that field's list, that the answer holds in part (requirement
+// "A long text comes in parts").
+func (f *fitting) textCut(owner *value, key string, inList bool, v *value) string {
 	id := nodeID(owner)
 	if id == "" {
 		if s := owner.get("session_id"); s != nil {
@@ -257,11 +259,14 @@ func (f *fitting) textCut(owner *value, key string, v *value) string {
 		}
 	}
 	what := "The " + key
+	if inList {
+		what = "An entry in " + key
+	}
 	if id != "" {
 		what += " of " + id
 	}
 	s := fmt.Sprintf("%s goes on for %d more bytes.", what, len(v.text)-v.keep)
-	if key == "body" && id != "" {
+	if key == "body" && !inList && id != "" {
 		s += fmt.Sprintf(" Use get with id %s and body_start %d to read on.", id, f.bodyGap+v.keep+1)
 	}
 	return s

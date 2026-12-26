@@ -302,6 +302,15 @@ func TestLongTexts(t *testing.T) {
 	if c := strings.Join(cutOf(v), " "); !strings.Contains(c, "The title of "+long+" goes on for ") {
 		t.Errorf("write: cut %q, want it to say how much of the title is left", c)
 	}
+
+	// A text that is an entry of a list, here a tag of 20,000 bytes.
+	v, _ = within(t, cs, "write", map[string]any{"title": "Refunds", "tags": []string{"#" + strings.Repeat("refunds", 20_000/len("refunds"))}})
+	tags, _ := provenanceOf(v, "node")["tags"].([]any)
+	shown, _ := tags[0].(string)
+	want := fmt.Sprintf("An entry in tags of %s goes on for %d more bytes.", idOf(v), 1+20_000/len("refunds")*len("refunds")-len(shown))
+	if !slices.Contains(cutOf(v), want) {
+		t.Errorf("write with a tag of 20,000 bytes: cut %q, want %q", cutOf(v), want)
+	}
 }
 
 // Requirement "Answers stay within 10,000 bytes": an error too, also the
