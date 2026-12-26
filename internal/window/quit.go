@@ -1,6 +1,7 @@
 package window
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -51,11 +52,18 @@ func (s Server) editorSocket(pane string) string {
 // Unsaved asks the Neovim on sock for the names of its buffers with unsaved
 // edits, through the function unsaved of editor.lua, and waits for its
 // answer until ctx ends, with no clock of its own (requirement "The quit
-// question waits for no clock").
+// question waits for no clock"). Neovim prints the answer on stdout from
+// 0.9.2 on and on stderr before (draft ADR 0025).
 func (s Server) Unsaved(ctx context.Context, sock string) ([]string, error) {
-	out, err := nvimClient(ctx, "--server", sock, "--remote-expr", "luaeval('Aphelion.unsaved()')").Output()
-	if err != nil {
+	cmd := nvimClient(ctx, "--server", sock, "--remote-expr", "luaeval('Aphelion.unsaved()')")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("ask the Neovim on %s: %w", sock, err)
+	}
+	out := stdout.Bytes()
+	if len(out) == 0 {
+		out = stderr.Bytes()
 	}
 	var names []string
 	if err := json.Unmarshal(out, &names); err != nil {
