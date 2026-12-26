@@ -44,6 +44,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # Not the default, go.mod: see `lint`.
+          cache-dependency-path: go.sum
       - run: go build ./...
       - run: make check-sqlite-libc
       - run: go vet ./...
@@ -73,9 +75,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          # A key of its own. With the default key, go.mod alone, this job and
-          # `go` save under one name: only the first to finish can, and the
-          # other compiles everything again on every run (issue #103).
+          # Each job has a key of its own. Under the default key, go.mod alone,
+          # only the first of the two to finish can save, and the other compiles
+          # everything again on every run (issue #103).
           cache-dependency-path: |
             go.mod
             Makefile
