@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aphelion keyboard map</title>
+<meta name="claude:search" content="An interactive keyboard map for aphelion, a keyboard-driven terminal program. Press or tap keys on a drawn ANSI keyboard to see what each key and combination does in each pane, what other programs do with the same key, and which combinations are still free. A small drawn window reacts to the keys as a simulation. Also called a keybinding cheat sheet or shortcut map.">
+<style>
+:root{
+  /* layout: the keyboard and the window it drives sit side by side; what one combination does, aphelion's own keys, the free keys and the sources follow in one column */
+  --bg:#f3f6f5; --surface:#ffffff; --ink:#14201d; --quiet:#55645f; --line:#c8d3cf;
+  --key:#ffffff; --key-edge:#a9b7b2; --hatch:#b3c0bb;
+  --teal:#167969; --on-teal:#ffffff; --teal-wash:#dff1ec; --amber:#8a5d00; --wait:#14201d;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","JetBrains Mono",Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","Noto Sans","Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d1412; --surface:#131c19; --ink:#dfe8e5; --quiet:#8fa09a; --line:#2b3935;
+    --key:#19231f; --key-edge:#3c4d47; --hatch:#3f504a;
+    --teal:#26CEB4; --on-teal:#04231d; --teal-wash:#12302a; --amber:#e0b040; --wait:#e0b040;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d1412; --surface:#131c19; --ink:#dfe8e5; --quiet:#8fa09a; --line:#2b3935;
+  --key:#19231f; --key-edge:#3c4d47; --hatch:#3f504a;
+  --teal:#26CEB4; --on-teal:#04231d; --teal-wash:#12302a; --amber:#e0b040; --wait:#e0b040;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans)}
+.wrap{max-width:1400px;margin:0 auto;padding:0 clamp(16px,2.5vw,32px) 72px}
+a{color:var(--teal)}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+button{font:inherit;color:inherit}
+.quiet{color:var(--quiet)}
+
+.top{display:flex;flex-wrap:wrap;gap:2px 24px;align-items:baseline;justify-content:space-between;padding:14px 0 9px;border-bottom:1px solid var(--line);font-family:var(--mono)}
+h1{font:600 16px/1.4 var(--mono);margin:0}
+h1 b{color:var(--teal);font-weight:700}
+.top span{font-size:12.5px;color:var(--quiet)}
+.lead{max-width:68ch;margin:14px 0 0}
+h2{font:600 15px/1.35 var(--mono);margin:0 0 8px;text-wrap:balance}
+h3{font:600 12.5px/1.4 var(--mono);margin:0 0 6px;color:var(--quiet)}
+section.block{margin-top:36px}
+section.block>p{max-width:68ch;margin:0 0 10px}
+
+/* the stage */
+.stage{display:grid;gap:22px 28px;margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.stage:focus{outline:none}
+.stage:focus-within{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
+.board,.side{min-width:0;display:flex;flex-direction:column;gap:10px}
+.side{order:-1}
+@media (min-width:1180px){
+  .stage{grid-template-columns:minmax(0,1.9fr) minmax(380px,1fr);align-items:start}
+  .side{order:0}
+}
+.bar{display:flex;flex-wrap:wrap;gap:8px 22px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.seg-l{font:600 12px/1 var(--mono);color:var(--quiet);margin-right:4px}
+.btn{border:1px solid var(--key-edge);background:var(--key);border-radius:4px;padding:3px 9px;font:500 12.5px/1.45 var(--mono);cursor:pointer}
+.btn:hover{border-color:var(--ink)}
+.btn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn[hidden]{display:none}
+
+.readout{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:start;min-height:88px;padding:8px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
+.ro-chord{display:flex;gap:4px;align-items:center;font-family:var(--mono);white-space:nowrap;padding-top:1px}
+.ro-text{margin:0;font-size:13.5px;line-height:1.45}
+.ro-text div+div{margin-top:2px}
+.ro-where{font:600 12px/1.4 var(--mono);color:var(--quiet)}
+@media (max-width:560px){.readout{grid-template-columns:minmax(0,1fr)}}
+.kbd{display:inline-block;font:600 12.5px/1.2 var(--mono);border:1px solid var(--key-edge);border-bottom-width:2px;border-radius:4px;padding:2px 6px;background:var(--key);color:var(--ink);white-space:nowrap}
+button.kbd{cursor:pointer}
+button.kbd:hover{border-color:var(--ink)}
+.chip{display:inline-block;font:600 11px/1.5 var(--mono);padding:0 6px;border-radius:3px;white-space:nowrap;border:1.5px solid var(--teal);color:var(--teal);vertical-align:1px}
+.chip.today{background:var(--teal);color:var(--on-teal)}
+.chip.decided{background:var(--teal-wash)}
+.chip.planned,.chip.question{border-style:dashed}
+.chip.dropped{border-color:var(--quiet);color:var(--quiet);text-decoration:line-through}
+.chip.free{border-color:var(--ink);color:var(--ink)}
+.src{font-size:12px;color:var(--quiet)}
+.src a{color:inherit}
+
+/* the keyboard: every row is 15 key units wide */
+.kbwrap{container-type:inline-size;container-name:kb}
+.kb{display:flex;flex-direction:column;gap:.6cqw;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.krow{display:flex;gap:.6cqw}
+.key{flex:var(--w,1) 1 0;min-width:0;height:calc(110cqw / 15 - .6cqw);min-height:21px;position:relative;display:flex;flex-direction:column;align-items:flex-start;padding:.35cqw .5cqw;border:1px solid var(--key-edge);border-radius:max(3px,.5cqw);background:var(--key);color:var(--ink);font-family:var(--mono);text-align:left;line-height:1.1;cursor:pointer;overflow:hidden;transition:transform .08s}
+.key .leg{font-size:clamp(9px,1.6cqw,15px);font-weight:600;white-space:nowrap}
+.key .leg small{font-weight:400;opacity:.7;margin-left:.35em;font-size:.85em}
+.key.wide .leg{font-size:clamp(7px,1.35cqw,14px)}
+.key .lab{font:500 clamp(8px,1.22cqw,11.5px)/1.12 var(--sans);margin-top:.2cqw;overflow-wrap:anywhere}
+.key .tags{position:absolute;right:.45cqw;bottom:.3cqw;font:600 clamp(7px,1cqw,10px)/1 var(--mono);color:var(--teal);white-space:nowrap}
+.key.ap-today{background:var(--teal);border-color:var(--teal);color:var(--on-teal)}
+.key.ap-today .tags{color:var(--on-teal)}
+.key.ap-decided{border:2px solid var(--teal);background:var(--teal-wash)}
+.key.ap-planned{border:2px dashed var(--teal)}
+.key.ap-question{border:2px dashed var(--teal);background:var(--teal-wash)}
+.key.ap-question .leg::after{content:" ?"}
+.key.theirs{background-image:repeating-linear-gradient(135deg,var(--hatch) 0 1.5px,transparent 1.5px 7px);color:var(--quiet)}
+.key.theirs .lab,.key.around .lab{font-family:var(--mono);font-weight:600}
+.key.theirs .leg,.key.theirs .lab{background:var(--key);border-radius:2px;padding:0 .3cqw;margin-left:-.3cqw}
+.key.clash{background-image:repeating-linear-gradient(135deg,currentColor 0 1.5px,transparent 1.5px 5px);background-size:max(7px,15%) 100%;background-position:right top;background-repeat:no-repeat}
+.key.around{border:2px dotted var(--quiet)}
+.key.free{border:2px solid var(--ink)}
+.key.free .lab{font-weight:700}
+.key.sel{outline:3px solid var(--ink);outline-offset:1px;z-index:2}
+.key.flash{transform:translateY(2px);box-shadow:inset 0 0 0 3px var(--ink)}
+.key.mod{align-items:center;justify-content:center;color:var(--quiet)}
+.key.mod .leg{font-size:clamp(8px,1.25cqw,12.5px);font-weight:500}
+.key.mod.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.key.dead{opacity:.5;cursor:default;align-items:center;justify-content:center}
+.key.dead .leg{font-size:clamp(8px,1.25cqw,12.5px);font-weight:500}
+@container kb (max-width:600px){
+  .key{align-items:center;justify-content:center;padding:0}
+  .key .lab,.key .tags,.key .leg small{display:none}
+  .key.tagged::after{content:"";position:absolute;right:2px;bottom:2px;width:4px;height:4px;background:var(--teal)}
+  .key.ap-today.tagged::after{background:var(--on-teal)}
+}
+.listen{margin:0;font-size:12.5px;color:var(--quiet)}
+.legend{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px}
+.legend li{display:flex;gap:6px;align-items:center}
+.legend li[hidden]{display:none}
+.legend .key{flex:none;width:26px;height:20px;min-height:0;padding:0;cursor:default;align-items:center;justify-content:center;font-size:10px;font-weight:600}
+.legend .tagdemo{font:600 10px/1 var(--mono);color:var(--teal);white-space:nowrap}
+.codes{margin:0;font-size:12.5px;color:var(--quiet)}
+.codes b{font:600 12px/1 var(--mono);color:var(--ink)}
+.notes{margin:0;padding:0 0 0 18px;font-size:13px;color:var(--quiet);max-width:96ch}
+.notes li+li{margin-top:2px}
+
+/* the drawn window */
+.side-h{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:space-between}
+.side-h h2{margin:0}
+.sim-tag{font:600 11.5px/1.5 var(--mono);border:1px dashed var(--quiet);border-radius:3px;padding:0 6px;color:var(--quiet)}
+.win{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr) auto;height:324px;border:1px solid var(--key-edge);border-radius:4px;background:var(--bg);font:11px/1.45 var(--mono);overflow:hidden}
+.pane{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;min-width:0;border:0;border-radius:0;margin:0;padding:0;background:none;color:inherit;font:inherit;text-align:left;overflow:hidden;cursor:pointer}
+.pane>span,.pane .srow,.pane .code>span,.below>span{display:block}
+.p-list{grid-row:1 / 3;border-right:1px solid var(--line)}
+.p-code{grid-column:2;grid-row:1}
+.p-agent{grid-column:2;grid-row:2;border-top:1px solid var(--line)}
+.win.nocode .p-list{grid-column:1 / -1;border-right:0}
+.win.nocode .p-code,.win.nocode .p-agent,.win.noagent .p-agent{display:none}
+.win.noagent .p-code{grid-row:1 / 3}
+.win.full .pane,.win.quit .pane{display:none}
+.win.full[data-focus="list"] .p-list,.win.full[data-focus="code"] .p-code,.win.full[data-focus="agent"] .p-agent{display:flex;grid-column:1 / -1;grid-row:1 / 3;border:0}
+.win[data-focus="list"] .p-list,.win[data-focus="code"] .p-code,.win[data-focus="agent"] .p-agent{box-shadow:inset 0 0 0 2px var(--teal)}
+.gone{display:none;grid-column:1 / -1;grid-row:1 / 3;place-items:center;color:var(--quiet)}
+.win.quit .gone{display:grid}
+.ptitle{padding:2px 8px;border-bottom:1px solid var(--line);color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ptitle b{color:var(--teal)}
+.ptitle em{font-style:normal;border:1px dashed var(--quiet);border-radius:3px;padding:0 4px;margin-left:4px}
+.amber{color:var(--amber)}
+.srow{display:flex !important;gap:6px;padding:0 8px;white-space:pre}
+.srow .nm{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.srow.quiet{color:var(--quiet)}
+.srow.wait{font-weight:700}
+.srow.wait .mk{color:var(--amber)}
+.srow.wait .st{color:var(--wait)}
+.srow.sel .nm{color:var(--teal)}
+.below{border-top:1px solid var(--line);margin-top:3px;padding:3px 8px;white-space:pre-wrap}
+.below .ttl{color:var(--teal)}
+.below .dim,.helpk{color:var(--quiet)}
+.code{padding:2px 0;white-space:pre;overflow:hidden}
+.code i{display:inline-block;width:3ch;margin-right:1ch;text-align:right;font-style:normal;color:var(--quiet)}
+.mode{padding:0 8px;font-weight:700}
+.ag{padding:3px 8px;white-space:pre-wrap}
+.keyline{grid-column:1 / -1;padding:2px 8px;border-top:1px solid var(--line);color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.keyline.msg{color:var(--ink)}
+.log{list-style:none;margin:0;padding:0;font-size:13px;min-height:5.6em}
+.log li{padding:2px 0;border-bottom:1px solid var(--line)}
+.log li:first-child{font-weight:600}
+.log .kbd{font-size:11.5px}
+
+/* what one combination does */
+.detail{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.detail h2{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cols{display:grid;gap:18px 32px}
+@media (min-width:900px){.cols{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;vertical-align:top;padding:6px 14px 6px 0;border-bottom:1px solid var(--line)}
+thead th{font:600 12px/1.4 var(--mono);color:var(--quiet);white-space:nowrap}
+tbody th{font-weight:400;white-space:nowrap}
+td div+div{margin-top:3px}
+.takes{padding-left:10px;border-left:3px solid var(--hatch)}
+.cost{margin:0;padding:0 0 0 18px;font-size:13.5px}
+.cost li+li{margin-top:3px}
+.free-line{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:0 0 8px;font-size:13.5px}
+.checks{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 12px;font-size:13.5px}
+.checks label{display:flex;gap:5px;align-items:center;cursor:pointer}
+.checks input{accent-color:var(--teal);margin:0}
+.finder td{min-width:150px}
+@media (max-width:640px){
+  .detail tbody th{white-space:normal;width:34%}
+  #ours thead{display:none}
+  #ours tr{display:block;padding:8px 0;border-bottom:1px solid var(--line)}
+  #ours th,#ours td{display:block;border:0;padding:1px 0;white-space:normal}
+}
+.plain-list{max-width:78ch;margin:0;padding-left:18px;font-size:13.5px}
+.plain-list li+li{margin-top:4px}
+code{font:13px var(--mono);overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*{transition:none !important;scroll-behavior:auto !important}.key.flash{transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <h1><b>aphelion</b> keyboard map</h1>
+  <span>prototype · facts read on 26 Dec 2026</span>
+</header>
+<p class="lead">Every key aphelion uses, what it does in the pane that has the focus, and what the programs in and around the window do with the same key. Each key is marked as working today, decided but not built, or planned. Every fact names its source.</p>
+
+<section class="stage" id="stage" tabindex="0" aria-label="Keyboard map. While it has the focus, the keys you press are shown on the map and act on the drawn window. Tab moves on and out.">
+  <div class="board">
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Modifier keys held">
+        <span class="seg-l">Hold</span>
+        <button type="button" class="btn" id="pl-none" data-plane="">nothing</button>
+        <button type="button" class="btn" id="pl-shift" data-plane="shift">shift</button>
+        <button type="button" class="btn" id="pl-ctrl" data-plane="ctrl">ctrl</button>
+        <button type="button" class="btn" id="pl-alt" data-plane="alt">alt</button>
+        <button type="button" class="btn" id="pl-ctrl-alt" data-plane="ctrl+alt">ctrl + alt</button>
+        <button type="button" class="btn" id="pl-alt-shift" data-plane="alt+shift">alt + shift</button>
+      </div>
+      <div class="seg" role="group" aria-label="What the map shows">
+        <span class="seg-l">Show</span>
+        <button type="button" class="btn" id="view-focus" data-view="focus">the pane with the focus</button>
+        <button type="button" class="btn" id="view-all" data-view="all">every pane at once</button>
+      </div>
+    </div>
+    <div class="readout" id="readout" aria-live="polite"></div>
+    <div class="kbwrap"><div class="kb" id="kb" role="group" aria-label="Keyboard, ANSI US layout"></div></div>
+    <p class="listen" id="listen"></p>
+    <ul class="legend" id="legend">
+      <li><span class="key ap-today">j</span>aphelion, works today</li>
+      <li><span class="key ap-decided">a</span>decided, not built</li>
+      <li><span class="key ap-planned">d</span>planned</li>
+      <li><span class="key theirs">x</span>the program in the pane has it</li>
+      <li><span class="key ap-today clash">l</span>aphelion takes it from that program</li>
+      <li><span class="key around">1</span>a terminal or desktop may take it first</li>
+      <li id="lg-free" hidden><span class="key free">i</span>no use found anywhere</li>
+      <li><span class="tagdemo">alt-s</span>aphelion also uses the key in that combination (a dot on a small screen)</li>
+    </ul>
+    <p class="codes" id="codes"></p>
+    <ul class="notes" id="notes"></ul>
+  </div>
+
+  <div class="side">
+    <div class="side-h"><h2>The window</h2><span class="sim-tag">simulation: a drawing, not aphelion</span></div>
+    <div class="win" id="win" data-focus="list">
+      <button type="button" class="pane p-list" id="p-list" tabindex="-1" aria-label="The list. Click to put the focus here."></button>
+      <button type="button" class="pane p-code" id="p-code" tabindex="-1" aria-label="The code, in Neovim. Click to put the focus here."></button>
+      <button type="button" class="pane p-agent" id="p-agent" tabindex="-1" aria-label="The agent. Click to put the focus here."></button>
+      <div class="gone">aphelion has quit.</div>
+      <div class="keyline" id="keyline"></div>
+    </div>
+    <div class="seg" role="group" aria-label="Where the focus is">
+      <span class="seg-l">Focus</span>
+      <button type="button" class="btn" id="go-list" data-go="list">list</button>
+      <button type="button" class="btn" id="go-normal" data-go="code" data-mode="normal">code · normal</button>
+      <button type="button" class="btn" id="go-insert" data-go="code" data-mode="insert">code · insert</button>
+      <button type="button" class="btn" id="go-terminal" data-go="code" data-mode="terminal">code · shell in Neovim</button>
+      <button type="button" class="btn" id="go-agent" data-go="agent">agent · not built yet</button>
+    </div>
+    <ol class="log" id="log" aria-live="polite" aria-label="What the last keys did"></ol>
+    <div class="seg">
+      <button type="button" class="btn" id="tour-play">Play 13 keys</button>
+      <button type="button" class="btn" id="tour-step">Next key</button>
+      <button type="button" class="btn" id="sim-reset">Reset the window</button>
+    </div>
+  </div>
+</section>
+
+<section class="detail" id="detail" aria-live="polite"></section>
+
+<section class="block">
+  <h2>aphelion's keys</h2>
+  <p>All of them in one table. A key opens it on the map above.</p>
+  <div class="tw"><table id="ours"></table></div>
+</section>
+
+<section class="block">
+  <h2>Choosing the next key</h2>
+  <p>The table follows the modifier held on the map. It lists what every program checked does with each key, so a key that is free shows up, and so does what taking a used one would cost. Free means that nothing read for this page uses it; the last section says what was not read.</p>
+  <div class="checks" id="checks" role="group" aria-label="Programs that count"></div>
+  <div id="finder-sum"></div>
+  <div class="tw"><table class="finder" id="finder"></table></div>
+</section>
+
+<section class="block">
+  <h2>From this map to a demo</h2>
+  <ul class="plain-list">
+    <li><strong>What this prototype already does.</strong> "Play 13 keys" plays a script of keys on the keyboard, and the window beside it reacts. That window is drawn by this page from the specification. It is not the program.</li>
+    <li><strong>Step 1, the data comes from the program.</strong> aphelion would print its key table (<code>internal/window/keys.go</code>) in the shape of the JSON block in this page. A test that fails when a key is missing is one of the acceptance criteria of issue 112.</li>
+    <li><strong>Step 2, the window becomes a recording.</strong> The project's tests already run the real window on a tmux server of their own. Such a run would press the script of keys and save the screen after each key as text. The page then plays the keys on the keyboard and shows the saved screens beside them, so nothing is drawn by hand.</li>
+    <li><strong>Step 3, one page and no server.</strong> This file, the key data and the recorded screens are static files. They can be published from the repository, with a link in the README.</li>
+  </ul>
+</section>
+
+<section class="block">
+  <h2>Other keyboard layouts</h2>
+  <ul class="plain-list">
+    <li>The drawing is a US ANSI keyboard. The data names a key by the character it types, such as <code>?</code> or <code>]</code>, or by its name, such as <code>enter</code>. It never names a position.</li>
+    <li>A layout is one table: for each key its width, the character it types, and the character with shift. ISO, German or Dvorak each need one more table, and the same bindings then land on other keycaps.</li>
+    <li>Some layouts type a character with AltGr, for example <code>]</code> on a German keyboard. Such a layout needs a third legend on the keycap and a plane of its own. A sequence such as <code>]w</code> is harder to press there, which the map would then show.</li>
+    <li>When you hold ctrl or alt, this page reads which key you pressed by its position, because browsers report other characters for those combinations. Without them it reads the character.</li>
+  </ul>
+</section>
+
+<section class="block">
+  <h2>What was read, and what was not checked</h2>
+  <h3>Read or tried</h3>
+  <ul class="plain-list" id="sources"></ul>
+  <h3 style="margin-top:16px">Not checked</h3>
+  <ul class="plain-list" id="notchecked"></ul>
+</section>
+
+</div>
+
+<!--
+  THE KEY DATA. One JSON object, separate from the drawing code below.
+  bindings[]  one row per key and place:
+    by      who acts on the key: "aphelion" or the id of an entry in programs[]
+    keys    the strokes, pressed one after another: ["alt-s"], or ["]","w"] for a sequence
+    each    instead of keys: several keys that do the same thing, one binding each: ["j","down"]
+    in      where it holds: ids of contexts[], or "around" for a program that gets the key before aphelion
+    does    what it does, in plain words
+    status  aphelion only: "today", "decided" (not built), "planned", "question", "dropped"
+    label   aphelion only: the short text on the keycap
+    when    a temporary state in which alone it holds; such rows are listed and not painted
+    why     a remark on the status, shown beside it
+    fallback  true when the program only falls back to this, so the key does not count as used
+    app     for terminals and desktops, which one
+    src     ids of sources{}
+  A stroke is [ctrl-][alt-][shift-]key. key is a name (enter, esc, tab, space, backspace, up, down, left, right, f1 to f12)
+  or the character as typed: "G" and "?" imply shift on this layout. "*" stands for any key.
+  contexts[]  the places the focus can be. receiver gets every key aphelion does not take. rule.mods: aphelion may only take keys with one of these.
+  layouts{}   rows of [id, width in key units, character, character with shift].
+  notes[]     a sentence shown under the keyboard while these modifiers are held (and, with "in", in that context).
+-->
+<script type="application/json" id="key-data">
+{
+"about": "Key data of the aphelion keyboard map. Shape: see the comment above this block.",
+"checked": "2026-12-26",
+"layout": "ansi-us",
+"layouts": {"ansi-us": {"name": "ANSI, US", "rows": [
+  [["esc",1.154,"esc"],["f1",1.154,"F1"],["f2",1.154,"F2"],["f3",1.154,"F3"],["f4",1.154,"F4"],["f5",1.154,"F5"],["f6",1.154,"F6"],["f7",1.154,"F7"],["f8",1.154,"F8"],["f9",1.154,"F9"],["f10",1.154,"F10"],["f11",1.154,"F11"],["f12",1.154,"F12"]],
+  [["`",1,"`","~"],["1",1,"1","!"],["2",1,"2","@"],["3",1,"3","#"],["4",1,"4","$"],["5",1,"5","%"],["6",1,"6","^"],["7",1,"7","&"],["8",1,"8","*"],["9",1,"9","("],["0",1,"0",")"],["-",1,"-","_"],["=",1,"=","+"],["backspace",2,"backspace"]],
+  [["tab",1.5,"tab"],["q",1,"q","Q"],["w",1,"w","W"],["e",1,"e","E"],["r",1,"r","R"],["t",1,"t","T"],["y",1,"y","Y"],["u",1,"u","U"],["i",1,"i","I"],["o",1,"o","O"],["p",1,"p","P"],["[",1,"[","{"],["]",1,"]","}"],["\\",1.5,"\\","|"]],
+  [["caps",1.75,"caps"],["a",1,"a","A"],["s",1,"s","S"],["d",1,"d","D"],["f",1,"f","F"],["g",1,"g","G"],["h",1,"h","H"],["j",1,"j","J"],["k",1,"k","K"],["l",1,"l","L"],[";",1,";",":"],["'",1,"'","\""],["enter",2.25,"enter"]],
+  [["shift",2.25,"shift"],["z",1,"z","Z"],["x",1,"x","X"],["c",1,"c","C"],["v",1,"v","V"],["b",1,"b","B"],["n",1,"n","N"],["m",1,"m","M"],[",",1,",","<"],[".",1,".",">"],["/",1,"/","?"],["shift2",1.75,"shift"],["up",1,"↑"]],
+  [["ctrl",1.25,"ctrl"],["super",1.25,"super"],["alt",1.25,"alt"],["space",5.75,"space"],["alt2",1.25,"alt"],["ctrl2",1.25,"ctrl"],["left",1,"←"],["down",1,"↓"],["right",1,"→"]]
+]}},
+
+"contexts": [
+  {"id": "list", "name": "the list", "pane": "list", "receiver": "aphelion"},
+  {"id": "nvim-normal", "name": "Neovim, normal mode", "pane": "code", "receiver": "neovim"},
+  {"id": "nvim-insert", "name": "Neovim, insert mode", "pane": "code", "receiver": "neovim"},
+  {"id": "nvim-terminal", "name": "a shell in Neovim's terminal", "pane": "code", "receiver": "shell"},
+  {"id": "agent", "name": "an agent", "pane": "agent", "receiver": "agent", "status": "decided",
+   "rule": {"mods": ["alt"], "text": "by the owner's rule, every key but aphelion's alt keys is the agent's", "src": ["i10", "c10"]}}
+],
+
+"programs": [
+  {"id": "claude-code", "name": "Claude Code", "code": "cc", "group": "agent"},
+  {"id": "opencode", "name": "opencode", "code": "oc", "group": "agent"},
+  {"id": "agent", "name": "the agent", "group": "agent", "generic": true},
+  {"id": "neovim", "name": "Neovim", "code": "nv", "group": "neovim"},
+  {"id": "bash", "name": "bash", "code": "ba", "group": "shell"},
+  {"id": "zsh", "name": "zsh", "code": "zs", "group": "shell"},
+  {"id": "shell", "name": "the shell", "group": "shell", "generic": true},
+  {"id": "tmux", "name": "your own tmux", "code": "tm", "group": "around"},
+  {"id": "terminal", "name": "terminals", "code": "te", "group": "around"},
+  {"id": "desktop", "name": "desktops", "code": "de", "group": "around"}
+],
+
+"sources": {
+  "keys": {"short": "keys.go", "title": "aphelion, internal/window/keys.go on main", "how": "read"},
+  "tui": {"short": "docs/tui.md", "title": "aphelion, docs/tui.md, Keys and Key clashes", "how": "read"},
+  "spec": {"short": "tui spec", "title": "aphelion, openspec/specs/tui/spec.md, the requirements from Keys on", "how": "read"},
+  "adr22": {"short": "ADR 0022", "title": "aphelion, ADR 0022, Keys", "how": "read"},
+  "adr23": {"short": "ADR 0023", "title": "aphelion, ADR 0023, Server", "how": "read"},
+  "c10": {"short": "change 10", "title": "aphelion, change folder of issue 10 (design.md and its tui spec), on its branch and not merged", "how": "read"},
+  "i10": {"short": "issue 10", "title": "aphelion issue 10 with the owner's answers", "url": "https://github.com/aphelion-labs/aphelion/issues/10", "how": "read"},
+  "i80": {"short": "issue 80", "title": "aphelion issue 80", "url": "https://github.com/aphelion-labs/aphelion/issues/80", "how": "read"},
+  "i81": {"short": "issue 81", "title": "aphelion issue 81", "url": "https://github.com/aphelion-labs/aphelion/issues/81", "how": "read"},
+  "i82": {"short": "issue 82", "title": "aphelion issue 82, which lets people change every key", "url": "https://github.com/aphelion-labs/aphelion/issues/82", "how": "read"},
+  "i111": {"short": "issue 111", "title": "aphelion issue 111", "url": "https://github.com/aphelion-labs/aphelion/issues/111", "how": "read"},
+  "i112": {"short": "issue 112", "title": "aphelion issue 112, the review of all keys", "url": "https://github.com/aphelion-labs/aphelion/issues/112", "how": "read"},
+  "cc": {"short": "Claude Code keys", "title": "Claude Code, Customize keyboard shortcuts", "url": "https://code.claude.com/docs/en/keybindings", "how": "read"},
+  "ccim": {"short": "Claude Code interactive mode", "title": "Claude Code, Interactive mode", "url": "https://code.claude.com/docs/en/interactive-mode", "how": "read"},
+  "oc": {"short": "opencode keybinds", "title": "opencode, Keybinds", "url": "https://opencode.ai/docs/keybinds", "how": "read; a sample of the defaults was found again in the opencode 2.5.1 program"},
+  "nvi": {"short": ":help index", "title": "Neovim 0.11.6, :help index", "how": "read"},
+  "nvm": {"short": ":help i_META", "title": "Neovim 0.11.6, :help i_META", "how": "read"},
+  "nvt": {"short": ":help terminal-input", "title": "Neovim 0.11.6, :help terminal-input", "how": "read"},
+  "nvd": {"short": ":help default-mappings", "title": "Neovim 0.11.6, :help default-mappings and :help CTRL-L-default", "how": "read"},
+  "bash": {"short": "bash bind -p", "title": "bash 5.3.9, the output of bind -p with an empty inputrc", "how": "tried"},
+  "zsh": {"short": "zsh manual", "title": "zsh manual, chapter 18, Zsh Line Editor, the emacs keymap", "url": "https://zsh.sourceforge.io/Doc/Release/Zsh-Line-Editor.html", "how": "read, not tried in a zsh"},
+  "tmux": {"short": "tmux list-keys", "title": "tmux 3.6, list-keys on a server started without a configuration file", "how": "tried"},
+  "gt": {"short": "GNOME Terminal", "title": "GNOME Terminal, default shortcuts in org.gnome.Terminal.gschema.xml", "url": "https://github.com/GNOME/gnome-terminal/blob/master/src/org.gnome.Terminal.gschema.xml", "how": "read"},
+  "pty": {"short": "Ptyxis", "title": "Ptyxis 50.1, default shortcuts in org.gnome.Ptyxis.gschema.xml", "how": "read"},
+  "wt": {"short": "Windows Terminal", "title": "Windows Terminal, defaults.json", "url": "https://github.com/microsoft/terminal/blob/main/src/cascadia/TerminalSettingsModel/defaults.json", "how": "read"},
+  "wez": {"short": "WezTerm", "title": "WezTerm, default key assignments", "url": "https://github.com/wezterm/wezterm/blob/main/docs/config/default-keys.md", "how": "read"},
+  "kit": {"short": "kitty", "title": "kitty, kitty/options/definition.py", "url": "https://github.com/kovidgoyal/kitty/blob/master/kitty/options/definition.py", "how": "read; no default found on alt with a letter or digit"},
+  "ala": {"short": "Alacritty", "title": "Alacritty, alacritty-bindings", "url": "https://github.com/alacritty/alacritty/blob/master/extra/man/alacritty-bindings.5.scd", "how": "read; outside its vi mode only alt-enter, and that on Windows"},
+  "ctl": {"short": "XTerm control sequences", "title": "XTerm Control Sequences, C1 control characters", "url": "https://invisible-island.net/xterm/ctlseqs/ctlseqs.html", "how": "read"},
+  "gnome": {"short": "GNOME", "title": "GNOME, gsettings-desktop-schemas 50.0, org.gnome.desktop.wm.keybindings", "how": "read"}
+},
+
+"bindings": [
+  {"by": "aphelion", "each": ["j", "down"], "in": ["list"], "does": "select the next session", "label": "next", "status": "today", "src": ["keys", "tui"]},
+  {"by": "aphelion", "each": ["k", "up"], "in": ["list"], "does": "select the previous session", "label": "previous", "status": "today", "src": ["keys", "tui"]},
+  {"by": "aphelion", "keys": ["enter"], "in": ["list"], "does": "open the selected session's code in your own Neovim and move the focus there", "label": "open code", "status": "today", "src": ["keys", "spec"]},
+  {"by": "aphelion", "keys": ["ctrl-l"], "in": ["list"], "does": "move to the code beside the list; nothing when no code is open", "label": "to code", "status": "today", "src": ["keys", "spec"]},
+  {"by": "aphelion", "keys": ["ctrl-h"], "in": ["nvim-normal"], "does": "move to the split on the left; from the leftmost split, to the list", "label": "left, list", "status": "today", "src": ["keys", "spec"]},
+  {"by": "aphelion", "keys": ["ctrl-l"], "in": ["nvim-normal"], "does": "move to the split on the right; nothing in the rightmost split", "label": "right split", "status": "today", "src": ["keys", "spec"]},
+  {"by": "aphelion", "keys": ["alt-s"], "in": ["list", "nvim-normal", "nvim-insert", "nvim-terminal"], "does": "show the pane with the focus over the whole window, and back", "label": "full screen", "status": "today", "src": ["keys", "spec"]},
+  {"by": "aphelion", "keys": ["?"], "in": ["list"], "does": "show or hide the key help", "label": "key help", "status": "today", "src": ["keys", "tui"]},
+  {"by": "aphelion", "each": ["q", "ctrl-c"], "in": ["list"], "does": "quit; asks first when code is open", "label": "quit", "status": "today", "src": ["keys", "tui"]},
+  {"by": "aphelion", "keys": ["y"], "in": ["list"], "when": "while the quit question is shown", "does": "quit: every Neovim ends and the window closes; any other key keeps everything", "status": "today", "src": ["tui", "spec"]},
+
+  {"by": "aphelion", "keys": ["alt-w"], "in": ["nvim-normal", "nvim-insert", "nvim-terminal", "agent"], "does": "go to the list from anywhere, also from a Neovim that hangs; in the list it does nothing", "why": "Decided by the owner on 26 Dec 2026. Claude Code uses alt-w to dismiss or restore the word ultracode in a prompt; the owner accepts that loss, because backspace right after the word dismisses it too.", "label": "to list", "status": "today", "src": ["i111", "adr22"]},
+  {"by": "aphelion", "keys": ["a"], "in": ["list"], "does": "ask for the folder of a new agent, filled in with the selected session's folder", "label": "new agent", "status": "decided", "src": ["i10", "c10"]},
+  {"by": "aphelion", "keys": ["enter"], "in": ["list"], "when": "while the folder question is shown", "does": "start the agent in that folder, below a new Neovim, and move the focus to the agent", "status": "decided", "src": ["c10"]},
+  {"by": "aphelion", "each": ["esc", "ctrl-c"], "in": ["list"], "when": "while the folder question is shown", "does": "close the question and start nothing", "status": "decided", "src": ["c10"]},
+  {"by": "aphelion", "keys": ["alt-n"], "in": ["list", "nvim-normal", "nvim-insert", "nvim-terminal", "agent"], "does": "go to the agent of the next session that waits for you; when none waits, say so", "label": "next waiting", "status": "decided", "src": ["adr22", "c10"]},
+  {"by": "aphelion", "keys": ["alt-g"], "in": ["list", "nvim-normal", "nvim-insert", "nvim-terminal", "agent"], "does": "switch between the code and the agent below it; from the list, go to the agent", "label": "code ⇄ agent", "status": "decided", "src": ["i10", "c10"]},
+  {"by": "aphelion", "keys": ["alt-s"], "in": ["agent"], "does": "show the pane with the focus over the whole window, and back", "label": "full screen", "status": "decided", "src": ["c10"]},
+  {"by": "aphelion", "keys": ["alt-x"], "in": ["nvim-normal", "nvim-insert", "nvim-terminal", "agent"], "does": "hide the pane with the focus, an editor or the agent; it keeps running", "label": "hide pane", "status": "decided", "src": ["adr22", "i81"]},
+  {"by": "aphelion", "keys": ["alt-z"], "in": ["list", "nvim-normal", "nvim-insert", "nvim-terminal", "agent"], "does": "bring back what was hidden last", "why": "The sources do not say in which panes it works; it is shown for all.", "label": "bring back", "status": "decided", "src": ["adr22", "i81"]},
+  {"by": "aphelion", "keys": ["ctrl-v"], "in": ["list"], "does": "open the session beside the current one", "label": "open beside", "status": "decided", "src": ["adr22", "i81"]},
+  {"by": "aphelion", "keys": ["g", "g"], "in": ["list"], "does": "move as in vim, to the first row", "why": "ADR 0022 names the key; no spec says yet what it does in the list.", "label": "gg first", "status": "decided", "src": ["adr22"]},
+  {"by": "aphelion", "keys": ["G"], "in": ["list"], "does": "move as in vim, to the last row", "why": "ADR 0022 names the key; no spec says yet what it does in the list.", "label": "last", "status": "decided", "src": ["adr22"]},
+  {"by": "aphelion", "keys": ["/"], "in": ["list"], "does": "search the list, as in vim", "why": "ADR 0022 names the key; no spec yet.", "label": "search", "status": "decided", "src": ["adr22", "c10"]},
+  {"by": "aphelion", "keys": ["]", "w"], "in": ["list"], "does": "go to the next session that waits", "label": "]w next", "status": "decided", "src": ["adr22"]},
+  {"by": "aphelion", "keys": ["[", "w"], "in": ["list"], "does": "go to the previous session that waits", "label": "[w previous", "status": "decided", "src": ["adr22"]},
+
+  {"by": "aphelion", "keys": ["d"], "in": ["list"], "does": "show what the session changed since its branch began, in that session's Neovim", "label": "changes", "status": "planned", "src": ["i80"]},
+  {"by": "aphelion", "keys": ["]", "c"], "in": ["nvim-normal"], "when": "in the view of a session's changes", "does": "go to the next change, as in Neovim's own diff mode", "status": "planned", "src": ["i80"]},
+  {"by": "aphelion", "keys": ["[", "c"], "in": ["nvim-normal"], "when": "in the view of a session's changes", "does": "go to the previous change, as in Neovim's own diff mode", "status": "planned", "src": ["i80"]},
+  {"by": "aphelion", "keys": ["enter"], "in": ["nvim-normal"], "when": "in the view of a session's changes", "does": "open the file at that line, ready to edit", "status": "planned", "src": ["i80"]},
+
+  {"by": "aphelion", "keys": ["ctrl-j"], "in": ["nvim-normal", "agent"], "does": "move to the pane below", "why": "ADR 0022 named it. The owner dropped it on 26 Dec 2026, so that Claude Code keeps its new line.", "status": "dropped", "src": ["adr22", "c10"]},
+  {"by": "aphelion", "keys": ["ctrl-k"], "in": ["nvim-normal", "agent"], "does": "move to the pane above", "why": "ADR 0022 named it. The owner dropped it on 26 Dec 2026, so that Claude Code keeps deleting to the end of the line.", "status": "dropped", "src": ["adr22", "c10"]},
+
+  {"by": "agent", "keys": ["*"], "in": ["agent"], "does": "typed into the agent's prompt, or answers its question", "src": ["c10"]},
+  {"by": "neovim", "keys": ["*"], "in": ["nvim-normal"], "does": "a Neovim command, or the start of one", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["*"], "in": ["nvim-insert"], "does": "types the character, or edits as Neovim does in insert mode", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["alt-*"], "in": ["nvim-insert"], "fallback": true, "does": "with no mapping on it, acts like esc followed by the key", "src": ["nvm"]},
+  {"by": "shell", "keys": ["*"], "in": ["nvim-terminal"], "does": "sent on to the program in Neovim's terminal, as every key except ctrl-\\ is", "src": ["nvt"]},
+  {"by": "neovim", "keys": ["ctrl-\\"], "in": ["nvim-terminal"], "does": "kept by Neovim: ctrl-\\ ctrl-n goes back to normal mode", "src": ["nvt"]},
+
+  {"by": "claude-code", "keys": ["alt-p"], "in": ["agent"], "does": "open the model picker", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["alt-o"], "in": ["agent"], "does": "turn fast mode on or off", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["alt-t"], "in": ["agent"], "does": "turn extended thinking on or off", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["alt-w"], "in": ["agent"], "does": "dismiss or restore the word ultracode in the current prompt", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["alt-b"], "in": ["agent"], "does": "move the cursor back one word", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["alt-f"], "in": ["agent"], "does": "move the cursor forward one word", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["alt-d"], "in": ["agent"], "does": "delete to the end of the word", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["alt-y"], "in": ["agent"], "does": "after ctrl-y, cycle through text deleted earlier", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["alt-v"], "in": ["agent"], "does": "paste an image from the clipboard, on Windows and WSL only", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["alt-m"], "in": ["agent"], "does": "cycle permission modes, only on Windows without VT input mode", "src": ["cc"]},
+  {"by": "claude-code", "each": ["alt-up", "alt-down"], "in": ["agent"], "does": "scroll the file list of the diff panel", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["alt-enter"], "in": ["agent"], "does": "new line, documented as Option+Enter on macOS with Option as Meta", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["alt-backspace"], "in": ["agent"], "does": "delete the previous word, documented as Option+Delete on macOS", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["ctrl-a"], "in": ["agent"], "does": "cursor to the start of the line", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["ctrl-b"], "in": ["agent"], "does": "put the running task in the background", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-c"], "in": ["agent"], "does": "interrupt; with nothing running, clear the input, then exit", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["ctrl-d"], "in": ["agent"], "does": "exit; with text in the prompt, delete the character after the cursor", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["ctrl-e"], "in": ["agent"], "does": "cursor to the end of the line", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["ctrl-g"], "in": ["agent"], "does": "open the prompt in your text editor", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-h"], "in": ["agent"], "does": "arrives as the backspace byte", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-i"], "in": ["agent"], "does": "arrives as tab", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-j"], "in": ["agent"], "does": "new line without sending", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-k"], "in": ["agent"], "does": "delete to the end of the line", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["ctrl-l"], "in": ["agent"], "does": "redraw the screen", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-m"], "in": ["agent"], "does": "arrives as enter", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-n"], "in": ["agent"], "does": "next history item, or cursor down", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["ctrl-o"], "in": ["agent"], "does": "show or hide the transcript viewer", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-p"], "in": ["agent"], "does": "previous history item, or cursor up", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["ctrl-r"], "in": ["agent"], "does": "search the command history", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-s"], "in": ["agent"], "does": "stash or restore the prompt", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-t"], "in": ["agent"], "does": "show or hide the task checklist", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-u"], "in": ["agent"], "does": "delete from the cursor to the start of the line", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["ctrl-v"], "in": ["agent"], "does": "paste an image from the clipboard", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-w"], "in": ["agent"], "does": "delete back to the previous whitespace", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["ctrl-x"], "in": ["agent"], "does": "first key of two-key commands, such as ctrl-x ctrl-k to stop background subagents", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-y"], "in": ["agent"], "does": "paste the text deleted last", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["ctrl-z"], "in": ["agent"], "does": "suspend Claude Code, on Unix", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["ctrl-]"], "in": ["agent"], "does": "reopen the session's latest artifact", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-["], "in": ["agent"], "does": "arrives as esc", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-_"], "in": ["agent"], "does": "undo the last edit of the input", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["ctrl-enter"], "in": ["agent"], "does": "send queued messages now", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["esc"], "in": ["agent"], "does": "interrupt Claude, or close a dialog", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["enter"], "in": ["agent"], "does": "send the message", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["tab"], "in": ["agent"], "does": "accept a suggestion", "src": ["cc"]},
+  {"by": "claude-code", "keys": ["shift-tab"], "in": ["agent"], "does": "cycle permission modes", "src": ["cc"]},
+  {"by": "claude-code", "each": ["up", "down"], "in": ["agent"], "does": "move in the prompt, then through the history", "src": ["ccim"]},
+  {"by": "claude-code", "keys": ["?"], "in": ["agent"], "does": "on an empty prompt, show the shortcut help", "src": ["ccim"]},
+
+  {"by": "opencode", "keys": ["alt-a"], "in": ["agent"], "does": "cursor to the start of the visual line", "src": ["oc"]},
+  {"by": "opencode", "keys": ["alt-e"], "in": ["agent"], "does": "cursor to the end of the visual line", "src": ["oc"]},
+  {"by": "opencode", "keys": ["alt-f"], "in": ["agent"], "does": "cursor one word forward", "src": ["oc"]},
+  {"by": "opencode", "keys": ["alt-b"], "in": ["agent"], "does": "cursor one word back", "src": ["oc"]},
+  {"by": "opencode", "keys": ["alt-d"], "in": ["agent"], "does": "delete the word after the cursor", "src": ["oc"]},
+  {"by": "opencode", "keys": ["alt-up"], "in": ["agent"], "does": "previous session tab; in the diff viewer, the previous file", "src": ["oc"]},
+  {"by": "opencode", "keys": ["alt-down"], "in": ["agent"], "does": "next session tab; in the diff viewer, the next file", "src": ["oc"]},
+  {"by": "opencode", "keys": ["alt-left"], "in": ["agent"], "does": "cursor one word back", "src": ["oc"]},
+  {"by": "opencode", "keys": ["alt-right"], "in": ["agent"], "does": "cursor one word forward", "src": ["oc"]},
+  {"by": "opencode", "keys": ["alt-enter"], "in": ["agent"], "does": "new line", "src": ["oc"]},
+  {"by": "opencode", "keys": ["alt-backspace"], "in": ["agent"], "does": "delete the word before the cursor", "src": ["oc"]},
+  {"by": "opencode", "each": ["alt-shift-a", "alt-shift-e"], "in": ["agent"], "does": "select to the start or the end of the visual line", "src": ["oc"]},
+  {"by": "opencode", "each": ["alt-shift-f", "alt-shift-b", "alt-shift-right", "alt-shift-left"], "in": ["agent"], "does": "select one word forward or back", "src": ["oc"]},
+  {"by": "opencode", "each": ["alt-shift-up", "alt-shift-down"], "in": ["agent"], "does": "previous or next unread session tab", "src": ["oc"]},
+  {"by": "opencode", "each": ["ctrl-alt-b", "ctrl-alt-f"], "in": ["agent"], "does": "scroll the messages one page up or down", "src": ["oc"]},
+  {"by": "opencode", "each": ["ctrl-alt-y", "ctrl-alt-e"], "in": ["agent"], "does": "scroll the messages one line up or down", "src": ["oc"]},
+  {"by": "opencode", "each": ["ctrl-alt-u", "ctrl-alt-d"], "in": ["agent"], "does": "scroll the messages half a page up or down", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-alt-g"], "in": ["agent"], "does": "go to the last message", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-alt-k"], "in": ["agent"], "does": "show or hide the which-key panel", "src": ["oc"]},
+  {"by": "opencode", "each": ["ctrl-alt-p", "ctrl-alt-n"], "in": ["agent"], "does": "scroll the which-key panel up or down", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-x"], "in": ["agent"], "does": "the leader key: first key of two-key commands, such as ctrl-x n for a new session", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-c"], "in": ["agent"], "does": "clear the input; exit", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-d"], "in": ["agent"], "does": "exit; delete the character; delete an entry in a dialog", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-p"], "in": ["agent"], "does": "list the commands; previous item in a dialog", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-n"], "in": ["agent"], "does": "next item in a dialog", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-o"], "in": ["agent"], "does": "open recent sessions and projects", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-i"], "in": ["agent"], "does": "go forward in the session tab history", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-r"], "in": ["agent"], "does": "rename the session", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-b"], "in": ["agent"], "does": "put blocking tools in the background; cursor left", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-f"], "in": ["agent"], "does": "cursor right; pin the session in the session list", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-t"], "in": ["agent"], "does": "cycle model variants", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-g"], "in": ["agent"], "does": "go to the first message", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-a"], "in": ["agent"], "does": "cursor to the start of the line", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-e"], "in": ["agent"], "does": "cursor to the end of the line", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-k"], "in": ["agent"], "does": "delete to the end of the line", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-u"], "in": ["agent"], "does": "delete to the start of the line; undo a queued prompt", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-w"], "in": ["agent"], "does": "delete the word before the cursor", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-j"], "in": ["agent"], "does": "new line", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-v"], "in": ["agent"], "does": "paste from the clipboard", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-z"], "in": ["agent"], "does": "suspend", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl--"], "in": ["agent"], "does": "undo in the input", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-."], "in": ["agent"], "does": "redo in the input", "src": ["oc"]},
+  {"by": "opencode", "keys": ["ctrl-enter"], "in": ["agent"], "does": "new line", "src": ["oc"]},
+  {"by": "opencode", "each": ["ctrl-1", "ctrl-2", "ctrl-3", "ctrl-4", "ctrl-5", "ctrl-6", "ctrl-7", "ctrl-8", "ctrl-9", "ctrl-0"], "in": ["agent"], "does": "switch to session tab 1 to 10", "src": ["oc"]},
+  {"by": "opencode", "keys": ["esc"], "in": ["agent"], "does": "interrupt the session", "src": ["oc"]},
+  {"by": "opencode", "keys": ["enter"], "in": ["agent"], "does": "send the input", "src": ["oc"]},
+  {"by": "opencode", "keys": ["tab"], "in": ["agent"], "does": "complete a suggestion", "src": ["oc"]},
+  {"by": "opencode", "keys": ["shift-tab"], "in": ["agent"], "does": "next agent", "src": ["oc"]},
+  {"by": "opencode", "keys": ["f2"], "in": ["agent"], "does": "next recently used model", "src": ["oc"]},
+
+  {"by": "neovim", "keys": ["ctrl-a"], "in": ["nvim-normal"], "does": "add to the number at or after the cursor", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-b"], "in": ["nvim-normal"], "does": "scroll one screen back", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-c"], "in": ["nvim-normal"], "does": "interrupt the current command", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-d"], "in": ["nvim-normal"], "does": "scroll down, half a screen by default", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-e"], "in": ["nvim-normal"], "does": "scroll the text up by lines", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-f"], "in": ["nvim-normal"], "does": "scroll one screen forward", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-g"], "in": ["nvim-normal"], "does": "show the file name and the position", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-h"], "in": ["nvim-normal"], "does": "same as h: one character left", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-i"], "in": ["nvim-normal"], "does": "same as tab: to the newer entry in the jump list", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-j"], "in": ["nvim-normal"], "does": "same as j: one line down", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-l"], "in": ["nvim-normal"], "does": "redraw the screen; by default also clear the search highlighting and update diffs", "src": ["nvi", "nvd"]},
+  {"by": "neovim", "keys": ["ctrl-m"], "in": ["nvim-normal"], "does": "same as enter: to the first character of the next line", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-n"], "in": ["nvim-normal"], "does": "same as j: one line down", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-o"], "in": ["nvim-normal"], "does": "to the older entry in the jump list", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-p"], "in": ["nvim-normal"], "does": "same as k: one line up", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-r"], "in": ["nvim-normal"], "does": "redo", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-t"], "in": ["nvim-normal"], "does": "jump to the older tag in the tag list", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-u"], "in": ["nvim-normal"], "does": "scroll up, half a screen by default", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-v"], "in": ["nvim-normal"], "does": "start blockwise visual mode", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-w"], "in": ["nvim-normal"], "does": "first key of the window commands", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-x"], "in": ["nvim-normal"], "does": "subtract from the number at or after the cursor", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-y"], "in": ["nvim-normal"], "does": "scroll the text down by lines", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-z"], "in": ["nvim-normal"], "does": "suspend Neovim", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-]"], "in": ["nvim-normal"], "does": "jump to the tag under the cursor", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-^"], "in": ["nvim-normal"], "does": "edit the alternate file", "src": ["nvi"]},
+
+  {"by": "neovim", "keys": ["ctrl-a"], "in": ["nvim-insert"], "does": "insert the text inserted before", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-c"], "in": ["nvim-insert"], "does": "quit insert mode without checking for abbreviations", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-d"], "in": ["nvim-insert"], "does": "remove one indent step from the line", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-e"], "in": ["nvim-insert"], "does": "insert the character below the cursor", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-g"], "in": ["nvim-insert"], "does": "first key of ctrl-g j, k, u and U", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-h"], "in": ["nvim-insert"], "does": "same as backspace: delete the character before the cursor", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-i"], "in": ["nvim-insert"], "does": "same as tab", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-j"], "in": ["nvim-insert"], "does": "same as enter: begin a new line", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-k"], "in": ["nvim-insert"], "does": "enter a digraph: two more characters", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-m"], "in": ["nvim-insert"], "does": "same as enter: begin a new line", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-n"], "in": ["nvim-insert"], "does": "complete: next match for the keyword before the cursor", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-o"], "in": ["nvim-insert"], "does": "run one normal-mode command and come back", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-p"], "in": ["nvim-insert"], "does": "complete: previous match for the keyword before the cursor", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-q"], "in": ["nvim-insert"], "does": "same as ctrl-v, unless the terminal uses it for flow control", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-r"], "in": ["nvim-insert"], "does": "insert the contents of a register", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-s"], "in": ["nvim-insert"], "does": "a default mapping: show the signature help of the language server", "src": ["nvd"]},
+  {"by": "neovim", "keys": ["ctrl-t"], "in": ["nvim-insert"], "does": "add one indent step to the line", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-u"], "in": ["nvim-insert"], "does": "delete all entered characters in the line", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-v"], "in": ["nvim-insert"], "does": "insert the next character literally", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-w"], "in": ["nvim-insert"], "does": "delete the word before the cursor", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-x"], "in": ["nvim-insert"], "does": "first key of the completion commands", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-y"], "in": ["nvim-insert"], "does": "insert the character above the cursor", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-["], "in": ["nvim-insert"], "does": "same as esc: end insert mode", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-]"], "in": ["nvim-insert"], "does": "trigger an abbreviation", "src": ["nvi"]},
+  {"by": "neovim", "keys": ["ctrl-\\"], "in": ["nvim-insert"], "does": "ctrl-\\ ctrl-n goes to normal mode", "src": ["nvi"]},
+
+  {"by": "bash", "keys": ["alt-b"], "in": ["nvim-terminal"], "does": "backward-word", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-c"], "in": ["nvim-terminal"], "does": "capitalize-word", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-d"], "in": ["nvim-terminal"], "does": "kill-word: delete to the end of the word", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-f"], "in": ["nvim-terminal"], "does": "forward-word", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-g"], "in": ["nvim-terminal"], "does": "glob-complete-word: complete the word as a file pattern", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-l"], "in": ["nvim-terminal"], "does": "downcase-word", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-n"], "in": ["nvim-terminal"], "does": "non-incremental-forward-search-history", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-p"], "in": ["nvim-terminal"], "does": "non-incremental-reverse-search-history", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-r"], "in": ["nvim-terminal"], "does": "revert-line: undo every change to the line", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-t"], "in": ["nvim-terminal"], "does": "transpose-words", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-u"], "in": ["nvim-terminal"], "does": "upcase-word", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-x"], "in": ["nvim-terminal"], "does": "execute-named-command", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-y"], "in": ["nvim-terminal"], "does": "yank-pop", "src": ["bash"]},
+  {"by": "bash", "each": ["alt-.", "alt-_"], "in": ["nvim-terminal"], "does": "insert the last argument of the command before", "src": ["bash"]},
+  {"by": "bash", "each": ["alt-<", "alt->"], "in": ["nvim-terminal"], "does": "to the beginning or the end of the history", "src": ["bash"]},
+  {"by": "bash", "each": ["alt-?", "alt-="], "in": ["nvim-terminal"], "does": "possible-completions", "src": ["bash"]},
+  {"by": "bash", "each": ["alt-/", "alt-~", "alt-$", "alt-@", "alt-!"], "in": ["nvim-terminal"], "does": "complete a file name, user name, variable, host name or command", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-{"], "in": ["nvim-terminal"], "does": "complete-into-braces", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-#"], "in": ["nvim-terminal"], "does": "insert-comment", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-shift-8"], "in": ["nvim-terminal"], "does": "insert-completions", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-&"], "in": ["nvim-terminal"], "does": "tilde-expand", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-^"], "in": ["nvim-terminal"], "does": "history-expand-line", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-\\"], "in": ["nvim-terminal"], "does": "delete-horizontal-space", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-space"], "in": ["nvim-terminal"], "does": "set-mark", "src": ["bash"]},
+  {"by": "bash", "keys": ["alt-backspace"], "in": ["nvim-terminal"], "does": "backward-kill-word", "src": ["bash"]},
+  {"by": "bash", "each": ["alt-0", "alt-1", "alt-2", "alt-3", "alt-4", "alt-5", "alt-6", "alt-7", "alt-8", "alt-9", "alt--"], "in": ["nvim-terminal"], "does": "digit-argument: a count for the next command", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-a"], "in": ["nvim-terminal"], "does": "beginning-of-line", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-b"], "in": ["nvim-terminal"], "does": "backward-char", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-d"], "in": ["nvim-terminal"], "does": "delete-char", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-e"], "in": ["nvim-terminal"], "does": "end-of-line", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-f"], "in": ["nvim-terminal"], "does": "forward-char", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-g"], "in": ["nvim-terminal"], "does": "abort", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-h"], "in": ["nvim-terminal"], "does": "backward-delete-char", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-i"], "in": ["nvim-terminal"], "does": "complete", "src": ["bash"]},
+  {"by": "bash", "each": ["ctrl-j", "ctrl-m"], "in": ["nvim-terminal"], "does": "accept-line", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-k"], "in": ["nvim-terminal"], "does": "kill-line", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-l"], "in": ["nvim-terminal"], "does": "clear-screen", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-n"], "in": ["nvim-terminal"], "does": "next-history", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-o"], "in": ["nvim-terminal"], "does": "operate-and-get-next", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-p"], "in": ["nvim-terminal"], "does": "previous-history", "src": ["bash"]},
+  {"by": "bash", "each": ["ctrl-q", "ctrl-v"], "in": ["nvim-terminal"], "does": "quoted-insert", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-r"], "in": ["nvim-terminal"], "does": "reverse-search-history", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-s"], "in": ["nvim-terminal"], "does": "forward-search-history", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-t"], "in": ["nvim-terminal"], "does": "transpose-chars", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-u"], "in": ["nvim-terminal"], "does": "unix-line-discard", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-w"], "in": ["nvim-terminal"], "does": "unix-word-rubout", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-y"], "in": ["nvim-terminal"], "does": "yank", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-]"], "in": ["nvim-terminal"], "does": "character-search", "src": ["bash"]},
+  {"by": "bash", "keys": ["ctrl-_"], "in": ["nvim-terminal"], "does": "undo", "src": ["bash"]},
+
+  {"by": "zsh", "keys": ["ctrl-h"], "in": ["nvim-terminal"], "does": "backward-delete-char", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["ctrl-l"], "in": ["nvim-terminal"], "does": "clear-screen", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-a"], "in": ["nvim-terminal"], "does": "accept-and-hold", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-b"], "in": ["nvim-terminal"], "does": "backward-word", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-c"], "in": ["nvim-terminal"], "does": "capitalize-word", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-d"], "in": ["nvim-terminal"], "does": "kill-word", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-f"], "in": ["nvim-terminal"], "does": "forward-word", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-g"], "in": ["nvim-terminal"], "does": "get-line", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-h"], "in": ["nvim-terminal"], "does": "run-help", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-l"], "in": ["nvim-terminal"], "does": "down-case-word", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-n"], "in": ["nvim-terminal"], "does": "history-search-forward", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-p"], "in": ["nvim-terminal"], "does": "history-search-backward", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-q"], "in": ["nvim-terminal"], "does": "push-line", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-s"], "in": ["nvim-terminal"], "does": "spell-word", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-t"], "in": ["nvim-terminal"], "does": "transpose-words", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-u"], "in": ["nvim-terminal"], "does": "up-case-word", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-w"], "in": ["nvim-terminal"], "does": "copy-region-as-kill", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-x"], "in": ["nvim-terminal"], "does": "execute-named-cmd", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-y"], "in": ["nvim-terminal"], "does": "yank-pop", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-z"], "in": ["nvim-terminal"], "does": "execute-last-named-cmd", "src": ["zsh"]},
+  {"by": "zsh", "each": ["alt-.", "alt-_"], "in": ["nvim-terminal"], "does": "insert-last-word", "src": ["zsh"]},
+  {"by": "zsh", "each": ["alt-'", "alt-\""], "in": ["nvim-terminal"], "does": "quote the line or the region", "src": ["zsh"]},
+  {"by": "zsh", "each": ["alt-<", "alt->"], "in": ["nvim-terminal"], "does": "to the beginning or the end of the buffer or history", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt--"], "in": ["nvim-terminal"], "does": "neg-argument", "src": ["zsh"]},
+  {"by": "zsh", "each": ["alt-0", "alt-1", "alt-2", "alt-3", "alt-4", "alt-5", "alt-6", "alt-7", "alt-8", "alt-9"], "in": ["nvim-terminal"], "does": "digit-argument: a count for the next command", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-?"], "in": ["nvim-terminal"], "does": "which-command", "src": ["zsh"]},
+  {"by": "zsh", "each": ["alt-space", "alt-!"], "in": ["nvim-terminal"], "does": "expand-history", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-$"], "in": ["nvim-terminal"], "does": "spell-word", "src": ["zsh"]},
+  {"by": "zsh", "keys": ["alt-|"], "in": ["nvim-terminal"], "does": "vi-goto-column", "src": ["zsh"]},
+
+  {"by": "tmux", "keys": ["ctrl-b"], "in": ["around"], "does": "the default prefix key of your own tmux, when aphelion runs inside it: the next key goes to that tmux. Without the prefix, tmux binds no key by default", "src": ["tmux", "tui"]},
+
+  {"by": "terminal", "app": "GNOME Terminal", "each": ["alt-1", "alt-2", "alt-3", "alt-4", "alt-5", "alt-6", "alt-7", "alt-8", "alt-9", "alt-0"], "in": ["around"], "does": "switch to tab 1 to 10", "src": ["gt"]},
+  {"by": "terminal", "app": "GNOME Terminal", "keys": ["f11"], "in": ["around"], "does": "full screen", "src": ["gt"]},
+  {"by": "terminal", "app": "Ptyxis", "each": ["alt-1", "alt-2", "alt-3", "alt-4", "alt-5", "alt-6", "alt-7", "alt-8", "alt-9", "alt-0"], "in": ["around"], "does": "focus tab 1 to 10", "src": ["pty"]},
+  {"by": "terminal", "app": "Ptyxis", "keys": ["alt-,"], "in": ["around"], "does": "open the tab menu", "src": ["pty"]},
+  {"by": "terminal", "app": "Ptyxis", "keys": ["f10"], "in": ["around"], "does": "open the main menu", "src": ["pty"]},
+  {"by": "terminal", "app": "Ptyxis", "keys": ["f11"], "in": ["around"], "does": "full screen", "src": ["pty"]},
+  {"by": "terminal", "app": "Windows Terminal", "keys": ["alt-enter"], "in": ["around"], "does": "full screen", "src": ["wt"]},
+  {"by": "terminal", "app": "Windows Terminal", "keys": ["alt-f4"], "in": ["around"], "does": "close the window", "src": ["wt"]},
+  {"by": "terminal", "app": "Windows Terminal", "keys": ["alt-space"], "in": ["around"], "does": "open the system menu", "src": ["wt"]},
+  {"by": "terminal", "app": "Windows Terminal", "each": ["alt-up", "alt-down", "alt-left", "alt-right"], "in": ["around"], "does": "move the focus to another pane of the terminal", "src": ["wt"]},
+  {"by": "terminal", "app": "Windows Terminal", "each": ["alt-shift-up", "alt-shift-down", "alt-shift-left", "alt-shift-right"], "in": ["around"], "does": "resize a pane of the terminal", "src": ["wt"]},
+  {"by": "terminal", "app": "Windows Terminal", "each": ["alt-shift--", "alt-+"], "in": ["around"], "does": "split the pane of the terminal", "src": ["wt"]},
+  {"by": "terminal", "app": "Windows Terminal", "each": ["ctrl-alt-1", "ctrl-alt-2", "ctrl-alt-3", "ctrl-alt-4", "ctrl-alt-5", "ctrl-alt-6", "ctrl-alt-7", "ctrl-alt-8", "ctrl-alt-9"], "in": ["around"], "does": "switch to a tab", "src": ["wt"]},
+  {"by": "terminal", "app": "Windows Terminal", "keys": ["f11"], "in": ["around"], "does": "full screen", "src": ["wt"]},
+  {"by": "terminal", "app": "WezTerm", "keys": ["alt-enter"], "in": ["around"], "does": "full screen", "src": ["wez"]},
+  {"by": "terminal", "app": "Any terminal", "keys": ["alt-["], "in": ["around"], "does": "esc followed by [ is the Control Sequence Introducer, with which a terminal starts its control sequences, so alt-[ can be taken for the start of one", "src": ["ctl", "adr23"]},
+
+  {"by": "desktop", "app": "GNOME", "keys": ["alt-tab"], "in": ["around"], "does": "switch applications", "src": ["gnome"]},
+  {"by": "desktop", "app": "GNOME", "keys": ["alt-`"], "in": ["around"], "does": "switch between the windows of one application", "src": ["gnome"]},
+  {"by": "desktop", "app": "GNOME", "keys": ["alt-esc"], "in": ["around"], "does": "cycle through the windows", "src": ["gnome"]},
+  {"by": "desktop", "app": "GNOME", "keys": ["alt-space"], "in": ["around"], "does": "open the window menu", "src": ["gnome"]},
+  {"by": "desktop", "app": "GNOME", "keys": ["alt-f2"], "in": ["around"], "does": "open the run dialog", "src": ["gnome"]},
+  {"by": "desktop", "app": "GNOME", "keys": ["alt-f4"], "in": ["around"], "does": "close the window", "src": ["gnome"]},
+  {"by": "desktop", "app": "GNOME", "keys": ["alt-f5"], "in": ["around"], "does": "restore a maximised window", "src": ["gnome"]},
+  {"by": "desktop", "app": "GNOME", "keys": ["alt-f6"], "in": ["around"], "does": "cycle through the windows of one application", "src": ["gnome"]},
+  {"by": "desktop", "app": "GNOME", "keys": ["alt-f7"], "in": ["around"], "does": "move the window", "src": ["gnome"]},
+  {"by": "desktop", "app": "GNOME", "keys": ["alt-f8"], "in": ["around"], "does": "resize the window", "src": ["gnome"]},
+  {"by": "desktop", "app": "GNOME", "keys": ["alt-f10"], "in": ["around"], "does": "maximise the window, or restore it", "src": ["gnome"]},
+  {"by": "desktop", "app": "GNOME", "each": ["ctrl-alt-up", "ctrl-alt-down", "ctrl-alt-left", "ctrl-alt-right"], "in": ["around"], "does": "switch to another workspace", "src": ["gnome"]}
+],
+
+"noDefaultAbout": "Keys that aphelion takes from a program which has no default for them: program (by), key, the words no default, and a source. The test of issue 115 wants a row of the program or an entry here for every key aphelion takes from it.",
+"noDefault": [
+  {"by": "opencode", "each": ["ctrl-h", "ctrl-l", "alt-w", "alt-s"], "text": "no default", "src": ["oc"]},
+  {"by": "claude-code", "keys": ["alt-s"], "text": "no default", "src": ["cc"]},
+  {"by": "neovim", "each": ["alt-w", "alt-s"], "text": "no default", "src": ["nvi", "nvd"]},
+  {"by": "bash", "each": ["alt-w", "alt-s"], "text": "no default", "src": ["bash"]}
+],
+
+"notes": [
+  {"mods": [], "text": "Without ctrl or alt, every key in Neovim and in an agent is theirs: it types a character or is a command. Only the list is aphelion's own."},
+  {"mods": ["shift"], "text": "To a terminal program a shifted key is just another character: G is shift with g, and ? is shift with /."},
+  {"mods": ["ctrl"], "text": "Claude Code's documentation lists ctrl-i as arriving as tab, ctrl-m as enter and ctrl-[ as esc, and ctrl-h as the backspace byte.", "src": ["cc"]},
+  {"mods": ["alt"], "text": "A terminal sends alt-s as esc followed by s. aphelion's tmux waits 10 ms after esc for the rest of an alt key, so esc and then s typed by hand stay two keys.", "src": ["adr23"]},
+  {"mods": ["alt"], "text": "On macOS, Terminal and iTerm2 type a character for Option with a key until Option is set to send Meta or Esc+. Until then no alt key reaches aphelion.", "src": ["tui", "ccim"]},
+  {"mods": ["alt"], "in": ["nvim-insert"], "text": "In insert mode Neovim treats an alt key that has no mapping as esc followed by the key. A key aphelion takes loses that.", "src": ["nvm"]},
+  {"mods": ["alt"], "in": ["agent"], "text": "In an agent only alt keys are open to aphelion. A key that an agent uses needs the owner's agreement.", "src": ["i10", "i112"]}
+],
+
+"notChecked": [
+  "Shells other than bash and zsh. For zsh only the alt keys were read, in its manual, and nothing was tried in a zsh. The vi modes of both.",
+  "Neovim's visual, operator-pending and command-line modes, plugins, and mappings of your own.",
+  "Claude Code's vim editor mode, its dialogs and its agents view. opencode's dialogs and its diff viewer.",
+  "Konsole, xterm, Ghostty, foot and other terminals that are not in the list above, and the menu shortcuts of any terminal. For iTerm2 and Terminal.app only the Option key was read, in the documentation of aphelion and of Claude Code.",
+  "Desktops other than GNOME: Windows, macOS and KDE.",
+  "Keys that are not on this drawing: home, end, delete, page up and page down.",
+  "Which combinations a browser keeps from this page.",
+  "Keyboard layouts other than US ANSI.",
+  "The agent's pane follows the design of issue 10, which is not built. What the drawn window does there comes from that text and was not tried."
+]
+}
+</script>
+<!-- The keys of internal/window/keys.go, written by `make keymap`; do not edit by hand. A test compares them with the code. -->
+<script type="application/json" id="window-keys">
+[
+  {"names":["j","↓"],"tea":["j","down"],"help":"next session"},
+  {"names":["k","↑"],"tea":["k","up"],"help":"previous session"},
+  {"names":["enter"],"tea":["enter"],"help":"open the session's code","list":"open"},
+  {"names":["ctrl-h"],"vim":"<C-h>","split":"h","edge":["select-pane","-t","aphelion:0.0"],"code":"splits and list (normal mode)"},
+  {"names":["ctrl-l"],"tea":["ctrl+l"],"vim":"<C-l>","split":"l","help":"move to the code","list":"code","code":"splits and list (normal mode)"},
+  {"names":["alt-w"],"tmux":["M-w","select-pane","-t","aphelion:0.0"],"help":"move to the list from the code, whatever runs there","code":"list"},
+  {"names":["alt-s"],"tmux":["M-s","resize-pane","-Z"],"help":"show the pane with the focus over the whole window, and back","list":"full screen","code":"full screen"},
+  {"names":["?"],"tea":["?"],"help":"show or hide this help","list":"keys"},
+  {"names":["q","ctrl+c"],"tea":["q","ctrl+c"],"help":"quit","list":"quit"}
+]
+</script>
+
+<script>
+(() => {
+'use strict';
+const DATA = JSON.parse(document.getElementById('key-data').textContent);
+const $ = (s, r = document) => r.querySelector(s);
+const h = (tag, props, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid);
+  return e;
+};
+
+/* ---------- layout, strokes, bindings ---------- */
+const MODS = ['ctrl', 'alt', 'shift'];
+const NAMES = {up: '↑', down: '↓', left: '←', right: '→'};
+const STATUS = {today: 'works today', decided: 'decided, not built', planned: 'planned', question: 'in question', dropped: 'dropped'};
+const RANK = {today: 0, question: 1, decided: 2, planned: 3};
+const RECV = {aphelion: 'the list', neovim: 'Neovim', shell: 'the shell', agent: 'the agent'};
+const ROWS = DATA.layouts[DATA.layout].rows;
+const KEYS = new Map(), CHAR = new Map();
+for (const row of ROWS) for (const [id, w, cap, sh] of row) {
+  const mod = (/^(ctrl|alt|shift)\d?$/.exec(id) || [])[1] || null;
+  KEYS.set(id, {id, w, cap, shift: sh || null, mod, dead: id === 'caps' || id === 'super'});
+  if (sh) { CHAR.set(cap, {key: id, shift: false}); CHAR.set(sh, {key: id, shift: true}); }
+}
+const mk = (mods, key) => { const m = MODS.filter(x => mods.includes(x)); return {mods: m, key, id: [...m, key].join('+')}; };
+function parse(s) {
+  const mods = []; let rest = s, m;
+  while ((m = /^(ctrl|alt|shift)-(.+)$/.exec(rest))) { mods.push(m[1]); rest = m[2]; }
+  let key = rest;
+  if (key !== '*' && !KEYS.has(key)) { const c = CHAR.get(key); if (c) { key = c.key; if (c.shift) mods.push('shift'); } }
+  return mk(mods, key);
+}
+function parts(st) {                       // ["alt", "s"], ["?"], ["ctrl", "↑"]
+  const k = KEYS.get(st.key); let mods = st.mods, name = st.key;
+  if (st.key === '*') name = 'any key';
+  else if (k && k.shift && mods.includes('shift')) { name = k.shift; mods = mods.filter(m => m !== 'shift'); }
+  else if (NAMES[st.key]) name = NAMES[st.key];
+  return [...mods, name];
+}
+const show = st => parts(st).join('-');
+const chord = st => parts(st).flatMap((p, i) => [i ? ' + ' : null, h('span', {class: 'kbd', text: p})]);
+
+const B = [];
+for (const raw of DATA.bindings) for (const keys of (raw.each ? raw.each.map(k => [k]) : [raw.keys])) {
+  const strokes = keys.map(parse);
+  B.push({...raw, raw, keys, strokes, first: strokes[0], seq: strokes.map(show).join(' ')});
+}
+const byFirst = new Map(), WILD = [], AP = new Map();
+for (const b of B) {
+  if (b.first.key === '*') { WILD.push(b); continue; }
+  if (!byFirst.has(b.first.id)) byFirst.set(b.first.id, []);
+  byFirst.get(b.first.id).push(b);
+  if (b.by === 'aphelion' && !b.when && b.status !== 'dropped') { if (!AP.has(b.first.key)) AP.set(b.first.key, []); AP.get(b.first.key).push(b); }
+}
+const PROG = new Map(DATA.programs.map(p => [p.id, p]));
+const CTX = new Map(DATA.contexts.map(c => [c.id, c]));
+const who = b => b.app || PROG.get(b.by).name;
+const base = mods => mods.filter(m => m !== 'shift').join('+');
+function whereText(ids) {
+  if (DATA.contexts.every(c => ids.includes(c.id))) return 'every pane';
+  const nv = ['nvim-normal', 'nvim-insert', 'nvim-terminal'], allNv = nv.every(x => ids.includes(x));
+  return ids.filter(x => !allNv || !nv.includes(x) || x === nv[0]).map(x => allNv && x === nv[0] ? 'Neovim in every mode' : CTX.get(x).name).join(', ');
+}
+
+/* ---------- state ---------- */
+const held = new Set(), latched = new Set(), excluded = new Set();
+let selected = null, view = 'focus';
+const plane = () => MODS.filter(m => held.has(m) || latched.has(m));
+const START = {sel: 1, shown: 1, focus: 'list', mode: 'normal', full: false, help: false, ask: null, msg: '', quit: false, own: [1]};
+const sim = {}, log = [];
+const ctxId = () => sim.focus === 'list' ? 'list' : sim.focus === 'agent' ? 'agent' : 'nvim-' + sim.mode;
+
+/* ---------- who has a key ---------- */
+function look(st, ctx, useExcl) {          // ctx null: every pane at once
+  const r = {ours: [], cond: [], dropped: [], inside: [], around: [], blanket: [], fallback: []};
+  const cands = (byFirst.get(st.id) || []).concat(WILD.filter(b => base(b.first.mods) === base(st.mods)));
+  for (const b of cands) {
+    const around = b.in.includes('around');
+    if (ctx && !around && !b.in.includes(ctx)) continue;
+    if (b.by === 'aphelion') { (b.status === 'dropped' ? r.dropped : b.when ? r.cond : r.ours).push(b); continue; }
+    if (useExcl && excluded.has(b.by)) continue;
+    if (b.first.key === '*') (b.fallback ? r.fallback : r.blanket).push(b);
+    else (around ? r.around : r.inside).push(b);
+  }
+  return r;
+}
+function classify(st, ctx, useExcl) {
+  const r = look(st, ctx, useExcl), c = ctx && CTX.get(ctx);
+  const rule = !!(c && c.rule && !c.rule.mods.some(m => st.mods.includes(m)));
+  let kind = 'none';
+  if (r.ours.length) kind = 'ap';
+  else if (r.inside.length || r.blanket.length || rule || (!ctx && r.around.length)) kind = 'theirs';
+  else if (!ctx && (st.mods.includes('ctrl') || st.mods.includes('alt'))) kind = 'free';
+  const top = r.ours.slice().sort((a, b) => RANK[a.status] - RANK[b.status])[0] || null;
+  const clash = kind === 'ap' && (ctx ? r.inside.length > 0
+    : DATA.contexts.some(x => { const q = look(st, x.id, useExcl); return q.ours.length && q.inside.length; }));
+  return {kind, r, rule, top, clash};
+}
+function tell(st, cid) {                   // what happens to a stroke where the focus is
+  const c = classify(st, cid, false), ctx = CTX.get(cid), r = c.r, lines = [];
+  if (c.kind === 'ap') lines.push({who: 'aphelion', text: c.top.does, status: c.top.status});
+  else if (r.inside.length) r.inside.forEach(b => lines.push({who: who(b), text: b.does}));
+  else if (r.blanket.length) lines.push({who: who(r.blanket[0]), text: r.blanket[0].does});
+  else if (c.rule) lines.push({who: RECV[ctx.receiver], text: ctx.rule.text});
+  else if (r.fallback.length) lines.push({who: who(r.fallback[0]), text: r.fallback[0].does});
+  else if (ctx.receiver === 'aphelion') lines.push({who: 'nobody', text: 'the list ignores this key'});
+  else lines.push({who: RECV[ctx.receiver], text: 'gets the key and has no default for it'});
+  return {c, lines, plain: lines.map(l => l.who + ': ' + l.text + (l.status ? ' (' + STATUS[l.status] + ')' : '')).join('; ')};
+}
+const chip = s => h('span', {class: 'chip ' + s, text: STATUS[s] || s});
+function srcs(ids) {
+  if (!ids || !ids.length) return null;
+  const out = h('span', {class: 'src'}, ' [');
+  ids.forEach((id, i) => { const s = DATA.sources[id]; out.append(i ? '; ' : '', s.url ? h('a', {href: s.url, title: s.title, text: s.short}) : h('span', {title: s.title, text: s.short})); });
+  out.append(']'); return out;
+}
+const line = (name, b, extra) => h('div', null, h('strong', {text: name}), ': ', b.strokes.length > 1 ? 'as ' + b.seq + ', ' : '', b.does, ' ',
+  b.by === 'aphelion' ? chip(b.status) : null, b.why ? h('span', {class: 'quiet', text: ' ' + b.why}) : null, extra || null, srcs(b.src));
+
+/* ---------- the keyboard ---------- */
+const kb = $('#kb');
+for (const row of ROWS) {
+  const r = h('div', {class: 'krow'});
+  for (const [id] of row) {
+    const k = KEYS.get(id);
+    k.el = h('button', {type: 'button', class: 'key', tabindex: '-1', 'data-key': id},
+      k.leg = h('span', {class: 'leg'}), k.lab = h('span', {class: 'lab'}), k.tags = h('span', {class: 'tags'}));
+    k.el.style.setProperty('--w', k.w); k.wide = k.cap.length > 1 && !/^F\d/.test(k.cap) && !k.mod && !k.dead;
+    r.append(k.el);
+  }
+  kb.append(r);
+}
+const codes = r => { const c = [...new Set([...r.inside, ...r.around].map(b => PROG.get(b.by).code))]; return c.slice(0, 3).join(' ') + (c.length > 3 ? ' …' : ''); };
+function otherPlanes(key, p, ctx) {
+  const out = new Set();
+  for (const b of AP.get(key) || []) if ((!ctx || b.in.includes(ctx)) && b.first.mods.join('+') !== p.join('+')) out.add(b.first.mods.length ? show(b.first) : 'plain');
+  return [...out];
+}
+function paintKeys() {
+  const p = plane(), ctx = view === 'focus' ? ctxId() : null, shift = p.includes('shift');
+  for (const k of KEYS.values()) {
+    const b = k.el;
+    if (k.mod) { const on = p.includes(k.mod); b.className = 'key mod' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on); k.leg.textContent = k.cap; b.title = 'Hold ' + k.mod; continue; }
+    if (k.dead) { b.className = 'key dead'; b.disabled = true; k.leg.textContent = k.cap; continue; }
+    const st = mk(p, k.id), c = classify(st, ctx, true);
+    let cls = k.wide ? 'key wide' : 'key', lab = '';
+    if (c.kind === 'ap') { cls += ' ap-' + c.top.status + (c.clash ? ' clash' : ''); lab = c.top.label || ''; }
+    else if (c.kind === 'theirs') { cls += ' theirs'; lab = codes(c.r); }
+    else if (c.kind === 'free') { cls += ' free'; lab = 'free'; }
+    else if (c.r.around.length) { cls += ' around'; lab = codes(c.r); }
+    const tags = otherPlanes(k.id, p, ctx);
+    if (tags.length) cls += ' tagged';
+    if (selected && selected.id === st.id) cls += ' sel';
+    b.className = cls;
+    k.leg.replaceChildren(shift && k.shift ? k.shift : k.cap, !shift && k.shift && !/[a-z]/.test(k.cap) ? h('small', {text: k.shift}) : '');
+    k.lab.textContent = lab; k.tags.textContent = tags.join(' ');
+    const t = show(st) + ', ' + CTX.get(ctxId()).name + '. ' + tell(st, ctxId()).plain;
+    b.title = t; b.setAttribute('aria-label', t);
+  }
+}
+function flash(st) {
+  const k = KEYS.get(st.key); if (!k) return;
+  k.el.classList.add('flash'); setTimeout(() => k.el.classList.remove('flash'), 170);
+}
+
+/* ---------- the readout, the bars, the notes ---------- */
+function renderBars() {
+  const p = plane().join('+');
+  document.querySelectorAll('[data-plane]').forEach(b => b.setAttribute('aria-pressed', b.dataset.plane === p));
+  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === view));
+  document.querySelectorAll('[data-go]').forEach(b => b.setAttribute('aria-pressed', !sim.quit && b.dataset.go === sim.focus && (!b.dataset.mode || b.dataset.mode === sim.mode)));
+  $('#lg-free').hidden = view !== 'all';
+  const listening = $('#stage').contains(document.activeElement);
+  $('#listen').textContent = (listening
+    ? 'Listening: your keys go to the map and to the drawn window. Tab moves on and out.'
+    : 'Click the map, or tab to it, then press keys. Holding alt, ctrl or shift works from anywhere on the page.')
+    + ' A desktop or a browser keeps some combinations for itself, for example alt-tab on GNOME; those never arrive here, so tap them on the drawn keys.';
+  const cid = ctxId(), pm = plane();
+  $('#notes').replaceChildren(...DATA.notes.filter(n => base(n.mods) === base(pm) && (!n.mods.includes('shift') || pm.includes('shift')) && (!n.in || n.in.includes(cid))).map(n => h('li', null, n.text, srcs(n.src))));
+}
+function renderReadout() {
+  const box = $('#readout'), cid = ctxId(), where = h('div', {class: 'ro-where', text: 'Focus in ' + CTX.get(cid).name + (CTX.get(cid).status ? ', which is not built yet' : '')});
+  if (!selected) {
+    const p = plane();
+    box.replaceChildren(h('div', {class: 'ro-chord'}, ...(p.length ? chord(mk(p, '…')) : [h('span', {class: 'kbd', text: '…'})])),
+      h('div', {class: 'ro-text'}, where, h('div', {class: 'quiet', text: 'Press a key, or tap one on the drawing, to see who gets it. Hold alt, ctrl or shift to see the keys with it.'})));
+    return;
+  }
+  const t = tell(selected, cid), r = t.c.r, text = h('div', {class: 'ro-text'}, where);
+  t.lines.forEach(l => text.append(h('div', null, h('strong', {text: l.who}), ': ', l.text, ' ', l.status ? chip(l.status) : null)));
+  if (t.c.kind === 'ap' && t.c.top.why) text.append(h('div', {class: 'quiet', text: t.c.top.why}));
+  if (t.c.kind === 'ap' && r.inside.length) text.append(h('div', {class: 'takes'}, 'Takes it from ' + r.inside.map(b => who(b) + ' (' + b.does + ')').join(', and from ') + '.'));
+  r.cond.forEach(b => text.append(h('div', {class: 'quiet'}, 'Also aphelion, ' + b.when + ': ' + b.does + '.')));
+  if (r.around.length) text.append(h('div', {class: 'quiet'}, 'May not arrive. ' + r.around.map(b => who(b) + ': ' + b.does).join('; ') + '.'));
+  box.replaceChildren(h('div', {class: 'ro-chord'}, ...chord(selected)), text,
+    h('button', {type: 'button', class: 'btn', id: 'press-it', text: 'Press it in the window', onclick: () => press(selected, true)}));
+}
+
+/* ---------- what one combination does, everywhere ---------- */
+function renderDetail() {
+  const box = $('#detail');
+  if (!selected) { box.replaceChildren(h('h2', {text: 'One combination, everywhere'}), h('p', {class: 'quiet', text: 'Choose a key above. This part then lists what happens to it in every pane, which other programs use it, and what taking it would cost.'})); return; }
+  const st = selected, tb = h('tbody'), all = look(st, null, false);
+  for (const c of DATA.contexts) {
+    const r = look(st, c.id, false), cell = h('td'), rule = c.rule && !c.rule.mods.some(m => st.mods.includes(m));
+    r.ours.forEach(b => cell.append(line('aphelion', b)));
+    r.cond.forEach(b => cell.append(line('aphelion, ' + b.when, b)));
+    r.dropped.forEach(b => cell.append(line('aphelion does not use it', b)));
+    if (r.ours.length && r.inside.length) r.inside.forEach(b => cell.append(h('div', {class: 'takes'}, 'Takes it from ', h('strong', {text: who(b)}), ': ', b.does, srcs(b.src))));
+    else if (!r.ours.length) {
+      const theirs = r.inside.length ? r.inside : r.blanket.length ? r.blanket : r.fallback;
+      theirs.forEach(b => cell.append(line(who(b), b)));
+      if (rule) cell.append(h('div', null, 'Off limits for aphelion: ' + c.rule.text + '.', srcs(c.rule.src)));
+      if (!theirs.length && !rule) cell.append(h('div', {class: 'quiet', text: c.receiver === 'aphelion' ? 'Nothing. The list ignores this key.' : 'Goes to ' + RECV[c.receiver] + ', which has no default for it.'}));
+    }
+    if (r.ours.length && r.fallback.length) r.fallback.forEach(b => cell.append(h('div', {class: 'quiet'}, who(b) + ' would otherwise: ' + b.does + '.', srcs(b.src))));
+    tb.append(h('tr', null, h('th', {scope: 'row', text: c.name}), cell));
+  }
+  const cost = h('ul', {class: 'cost'}), mine = all.ours.length > 0;
+  const lost = all.inside.filter(b => !mine || all.ours.some(o => o.in.some(x => b.in.includes(x))));
+  lost.forEach(b => cost.append(h('li', null, h('strong', {text: who(b)}), ' (' + whereText(b.in) + '): ' + b.does, srcs(b.src))));
+  if (!mine || all.ours.some(o => o.in.includes('nvim-insert'))) all.fallback.forEach(b => cost.append(h('li', null, h('strong', {text: who(b)}), ', insert mode: ' + b.does, srcs(b.src))));
+  all.around.forEach(b => cost.append(h('li', null, h('strong', {text: who(b)}), ' may take it before aphelion sees it: ' + b.does, srcs(b.src))));
+  const agentRule = CTX.get('agent').rule, okInAgent = agentRule.mods.some(m => st.mods.includes(m));
+  if (!cost.children.length) cost.append(h('li', {text: 'Nothing found in what was read. See "Not checked" at the end.'}));
+  if (!mine) cost.append(h('li', {text: okInAgent ? 'The rule allows it in an agent, because it is an alt key.' : 'The rule forbids it in an agent, because it is not an alt key.'}));
+  box.replaceChildren(h('h2', null, 'What happens to ', ...chord(st)),
+    h('div', {class: 'cols'},
+      h('div', null, h('h3', {text: 'Where the focus is'}), h('div', {class: 'tw'}, h('table', null, tb))),
+      h('div', null, h('h3', {text: mine ? 'What aphelion takes away with it' : 'What taking it would cost'}), cost)));
+}
+
+/* ---------- aphelion's keys, the sources ---------- */
+function renderStatic() {
+  const tb = h('tbody');
+  for (const raw of DATA.bindings.filter(b => b.by === 'aphelion')) {
+    const same = B.filter(x => x.raw === raw), b = same[0];
+    tb.append(h('tr', null,
+      h('th', {scope: 'row'}, ...same.flatMap((x, i) => [i ? ' ' : '', h('button', {type: 'button', class: 'kbd', text: x.seq, 'aria-label': 'Show ' + x.seq + ' on the map', onclick: () => select(x.first, true)})])),
+      h('td', null, whereText(b.in) + (b.when ? ', ' + b.when : '')),
+      h('td', null, b.does, b.why ? h('span', {class: 'quiet', text: ' ' + b.why}) : null, srcs(b.src)), h('td', null, chip(b.status))));
+  }
+  $('#ours').replaceChildren(h('thead', null, h('tr', null, ...['Key', 'Where', 'What it does', 'State'].map(t => h('th', {scope: 'col', text: t})))), tb);
+  $('#sources').replaceChildren(...Object.values(DATA.sources).map(s => h('li', null, h('strong', {text: s.short}), ': ', s.url ? h('a', {href: s.url, text: s.title}) : s.title, ' (' + s.how + ')')));
+  $('#notchecked').replaceChildren(...DATA.notChecked.map(t => h('li', {text: t})));
+  $('#codes').replaceChildren('On hatched keys: ', ...DATA.programs.filter(p => p.code).flatMap((p, i) => [i ? ' · ' : '', h('b', {text: p.code}), ' ' + p.name]));
+  $('#checks').replaceChildren(h('span', {class: 'seg-l', text: 'Count'}), ...DATA.programs.filter(p => p.code).map(p =>
+    h('label', null, h('input', {type: 'checkbox', id: 'inc-' + p.id, checked: true, onchange: e => { e.target.checked ? excluded.delete(p.id) : excluded.add(p.id); render(); }}), p.name)));
+}
+
+/* ---------- choosing the next key ---------- */
+let finderSig = null;
+function renderFinder() {
+  const p = plane(), sig = p.join('+') + '|' + [...excluded].join(',');
+  if (sig === finderSig) return; finderSig = sig;
+  const sum = $('#finder-sum'), table = $('#finder');
+  if (!p.includes('ctrl') && !p.includes('alt')) {
+    sum.replaceChildren(h('p', {class: 'free-line'}, 'Without ctrl or alt nothing is free: Neovim reads every key as a command or types it, and an agent types it. ',
+      h('button', {type: 'button', class: 'btn', text: 'Show the keys with alt', onclick: () => setPlane(['alt'])})));
+    table.replaceChildren(); return;
+  }
+  const groups = ['agent', 'neovim', 'shell', 'around'], tb = h('tbody'), free = [], shellOnly = [];
+  const rank = k => /^[a-z]$/.test(k.id) ? 0 : /^\d$/.test(k.id) ? 1 : k.shift ? 2 : 3;
+  for (const k of [...KEYS.values()].sort((a, b) => rank(a) - rank(b) || (rank(a) < 2 ? a.id.localeCompare(b.id) : 0))) {
+    if (k.mod || k.dead) continue;
+    const st = mk(p, k.id), c = classify(st, null, true), others = [...c.r.inside, ...c.r.around], letter = /^[a-z0-9]$/.test(k.id);
+    if (c.kind === 'free' && letter) free.push(st);
+    if (c.kind === 'theirs' && letter && others.every(b => PROG.get(b.by).group === 'shell')) shellOnly.push(st);
+    if (!letter && c.kind === 'free') continue;
+    const cells = groups.map(g => { const td = h('td'); others.filter(b => PROG.get(b.by).group === g).forEach(b => td.append(h('div', null, h('strong', {text: g === 'neovim' ? b.in.map(x => CTX.get(x).name.replace('Neovim, ', '')).join(', ') : who(b)}), ': ' + b.does))); if (!td.children.length) td.append(h('span', {class: 'quiet', text: '–'})); return td; });
+    const ours = h('td'); c.r.ours.forEach(b => ours.append(h('div', null, b.label || b.does, ' ', chip(b.status))));
+    if (!c.r.ours.length) ours.append(c.kind === 'free' ? h('span', {class: 'chip free', text: 'free'}) : h('span', {class: 'quiet', text: '–'}));
+    tb.append(h('tr', null, h('th', {scope: 'row'}, h('button', {type: 'button', class: 'kbd', text: show(st), 'aria-label': 'Show ' + show(st) + ' on the map', onclick: () => select(st, true)})), ours, ...cells));
+  }
+  const keyBtns = list => list.length ? list.map(st => h('button', {type: 'button', class: 'kbd', text: show(st), onclick: () => select(st, true)})) : ['none'];
+  sum.replaceChildren(
+    h('p', {class: 'free-line'}, h('strong', {text: 'Letters and digits that nothing read here uses:'}), ...keyBtns(free)),
+    h('p', {class: 'free-line'}, h('strong', {text: 'Used only by a shell inside Neovim\'s terminal:'}), ...keyBtns(shellOnly)));
+  table.replaceChildren(h('thead', null, h('tr', null, ...['Key', 'aphelion', 'Agents', 'Neovim', 'Shells in Neovim\'s terminal', 'Around the window'].map(t => h('th', {scope: 'col', text: t})))), tb);
+}
+
+/* ---------- the drawn window: a simulation that follows the specification ---------- */
+const SESS = [
+  {name: '9-tui-list', st: 'permission', wait: true},
+  {name: 'review-53', st: 'question', wait: true},
+  {name: 'hub-docs', st: 'working'},
+  {name: 'squash-fix', st: '? compacting'},
+  {name: 'Nightly dependency audit', st: 'idle 60s+', quiet: true},
+  {name: 'old-port-test', st: 'exited', quiet: true}];
+const CODE = ['package hub', '', 'import (', '    "context"', '    "net/http"', ')', '', '// Serve answers the hub\'s clients.', 'func Serve(ctx context.Context) error {', '    srv := &http.Server{Handler: mux()}', '    return srv.ListenAndServe()', '}'];
+const LINE = {
+  list: 'enter open · ctrl-l code · alt-s full screen · ? keys · q quit',
+  code: 'ctrl-h ctrl-l move between splits and the list (normal mode) · alt-s full screen',
+  agent: 'alt-g code · alt-n next waiting · alt-s full screen · alt-w list'};
+const esc = s => s.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+const agentOn = () => sim.shown >= 0 && sim.own.includes(sim.shown);
+const go = pane => { sim.focus = pane; sim.full = false; };
+function simReset() { Object.assign(sim, JSON.parse(JSON.stringify(START))); log.length = 0; }
+function simPress(st) {
+  const id = st.id, t = tell(st, ctxId());
+  const ap = (text, status) => ({who: 'aphelion', text, status: status || (t.c.top && t.c.top.status) || 'today'});
+  const nothing = text => ({who: 'nothing', text});
+  const other = () => t.c.kind === 'ap' ? ap(t.c.top.does + ' (not drawn in this simulation)') : t.lines[0];
+  if (sim.quit) return nothing('aphelion has quit; reset the window to go on');
+  sim.msg = '';
+  if (id === 'alt+s') { sim.full = !sim.full; return ap(sim.full ? 'this pane fills the window' : 'the whole window is back'); }
+  if (id === 'alt+w') { if (sim.focus === 'list') return nothing('alt-w does nothing in the list'); go('list'); return ap('to the list', 'decided'); }
+  if (id === 'alt+g') {
+    if (!agentOn()) return nothing('no agent is on screen, so alt-g does nothing');
+    const to = sim.focus === 'agent' ? 'code' : 'agent'; go(to); return ap(to === 'agent' ? 'to the agent' : 'to the code above the agent', 'decided');
+  }
+  if (id === 'alt+n') {
+    let i = -1;
+    for (let d = 1; d <= SESS.length && i < 0; d++) { const j = (sim.sel + d) % SESS.length; if (SESS[j].wait) i = j; }
+    if (i < 0) { sim.msg = 'No session waits.'; return ap('says that no session waits', 'decided'); }
+    sim.sel = sim.shown = i; sim.help = false;
+    if (sim.own.includes(i)) { go('agent'); return ap('to the agent of ' + SESS[i].name + ', which waits', 'decided'); }
+    go('code'); sim.mode = 'normal'; sim.msg = SESS[i].name + ' is answered in its own terminal.';
+    return ap('shows the code of ' + SESS[i].name + ', which was started elsewhere, and says where it is answered', 'decided');
+  }
+  if (sim.focus === 'code') {
+    if (sim.mode === 'normal' && id === 'ctrl+h') { go('list'); return ap('from the leftmost split to the list'); }
+    if (sim.mode === 'normal' && id === 'ctrl+l') return ap('this is the rightmost split, so nothing happens');
+    if (sim.mode === 'normal' && id === 'i') { sim.mode = 'insert'; return {who: 'Neovim', text: 'insert mode; ctrl-h and ctrl-l are Neovim\'s now'}; }
+    if (sim.mode === 'insert' && id === 'esc') { sim.mode = 'normal'; return {who: 'Neovim', text: 'normal mode'}; }
+    return other();
+  }
+  if (sim.focus === 'agent') return other();
+  if (sim.ask === 'quit') {
+    sim.ask = null;
+    if (id === 'y') { sim.quit = true; return ap('every Neovim ends and the window closes', 'today'); }
+    if (id !== 'ctrl+l') return ap('the quit question closes and everything is kept', 'today');
+  }
+  if (sim.ask === 'folder') {
+    if (id === 'enter') { sim.ask = null; sim.shown = sim.sel; if (!sim.own.includes(sim.sel)) sim.own.push(sim.sel); go('agent'); return ap('an agent starts in that folder, below a new Neovim', 'decided'); }
+    if (id === 'esc' || id === 'ctrl+c') { sim.ask = null; return ap('the folder question closes and nothing starts', 'decided'); }
+    if (id !== 'ctrl+l' && !st.mods.includes('ctrl') && !st.mods.includes('alt')) return ap('typed into the folder line, which this drawing does not edit', 'decided');
+  }
+  if (sim.help && !['shift+/', 'q', 'ctrl+c', 'ctrl+l'].includes(id)) return nothing('while the help is shown only ?, q, ctrl+c, ctrl-l and alt-s do something');
+  switch (id) {
+    case 'j': case 'down': sim.sel = Math.min(SESS.length - 1, sim.sel + 1); return ap(SESS[sim.sel].name + ' is selected');
+    case 'k': case 'up': sim.sel = Math.max(0, sim.sel - 1); return ap(SESS[sim.sel].name + ' is selected');
+    case 'enter': sim.shown = sim.sel; sim.mode = 'normal'; go('code'); return ap('the code of ' + SESS[sim.sel].name + ' opens and gets the focus');
+    case 'ctrl+l': if (sim.shown < 0) return nothing('no code is open, so ctrl-l does nothing'); go('code'); return ap('to the code');
+    case 'shift+/': sim.help = !sim.help; return ap(sim.help ? 'the key help is shown' : 'the key help is hidden');
+    case 'q': case 'ctrl+c': if (sim.shown < 0) { sim.quit = true; return ap('no code is open, so the window closes at once'); } sim.ask = 'quit'; return ap('asks first, because code is open');
+    case 'a': sim.ask = 'folder'; return ap('asks for the folder of a new agent', 'decided');
+  }
+  return other();
+}
+function setFocus(pane, mode) {
+  if (sim.quit) simReset();
+  if (pane === 'code') { if (sim.shown < 0) sim.shown = sim.sel; if (mode) sim.mode = mode; }
+  if (pane === 'agent' && !agentOn()) sim.sel = sim.shown = sim.own[0];
+  go(pane); render();
+}
+function renderWin() {
+  const w = $('#win'), s = sim, sel = SESS[s.sel], sess = SESS[Math.max(0, s.shown)];
+  w.dataset.focus = s.focus;
+  w.className = 'win' + (s.full ? ' full' : '') + (s.shown < 0 ? ' nocode' : '') + (agentOn() ? '' : ' noagent') + (s.quit ? ' quit' : '');
+  const waiting = SESS.filter(x => x.wait).length;
+  let body;
+  if (s.help) body = B.filter(b => b.by === 'aphelion' && b.status === 'today' && b.in.includes('list') && !b.when).map(b => `<span class="srow"><span class="helpk">${esc(b.seq.padEnd(7))}</span><span class="nm">${esc(b.does)}</span></span>`).join('');
+  else {
+    body = SESS.map((x, i) => `<span class="srow${i === s.sel ? ' sel' : ''}${x.quiet ? ' quiet' : ''}${x.wait ? ' wait' : ''}"><span class="mk">${i === s.sel ? '▸' : ' '}${x.wait ? '!' : ' '}</span><span class="nm">${esc(x.name)}</span><span class="st">${esc(x.st)}</span></span>`).join('');
+    const open = s.shown >= 0 ? esc(sess.name) : '';
+    body += '<span class="below">' + (s.ask === 'quit' ? `<span class="ttl">Quit?</span><span class="dim">Code is open: ${open}</span><span>y quits · any other key keeps everything</span>`
+      : s.ask === 'folder' ? `<span class="ttl">Start an agent in</span><span>  ~/src/${esc(sel.name)}▏</span><span class="dim">enter start · esc cancel</span>`
+      : `<span class="ttl">${esc(sel.name)}</span><span>${sel.st === 'permission' ? 'Waiting for your permission' : sel.st === 'question' ? 'Waiting for your answer' : esc(sel.st)}</span>`) + '</span>';
+  }
+  const mark = pane => s.focus === pane ? '■ ' : '─ ';
+  $('#p-list').innerHTML = `<span class="ptitle">${mark('list')}<b>aphelion</b> ${SESS.length} sessions · <span class="amber">${waiting} waiting</span></span>` + body;
+  $('#p-code').innerHTML = `<span class="ptitle">${mark('code')}${esc(sess.name)}</span>` + (s.mode === 'terminal'
+    ? '<span class="ag">$ ▏</span><span class="mode">-- TERMINAL --</span>'
+    : '<span class="code">' + CODE.slice(0, s.full || !agentOn() ? 12 : 6).map((l, i) => `<span><i>${i + 1}</i>${esc(l)}</span>`).join('') + '</span>' + (s.mode === 'insert' ? '<span class="mode">-- INSERT --</span>' : ''));
+  $('#p-agent').innerHTML = `<span class="ptitle">${mark('agent')}${esc(sess.name)} · agent<em>not built</em></span><span class="ag">Keep the 10 MB limit for hook bodies?\n\n❯ 1. Yes\n  2. No, lower it\n  3. Type something</span>`;
+  const kl = $('#keyline'); kl.textContent = s.quit ? '' : s.msg || LINE[s.focus]; kl.className = 'keyline' + (s.msg ? ' msg' : '');
+  $('#log').replaceChildren(...log.slice(0, 4).map(e => h('li', null, h('span', {class: 'kbd', text: e.key}), ' ', h('strong', {text: e.who}), ': ' + e.text + ' ', e.status && e.status !== 'today' ? chip(e.status) : null)));
+  if (!log.length) $('#log').append(h('li', {class: 'quiet', text: 'What each key does appears here.'}));
+}
+
+/* ---------- acting ---------- */
+function render() { paintKeys(); renderBars(); renderReadout(); renderDetail(); renderFinder(); renderWin(); }
+function setPlane(mods) { latched.clear(); mods.forEach(m => latched.add(m)); held.clear(); selected = null; render(); }
+function select(st, showPlane) {
+  if (showPlane) { latched.clear(); st.mods.forEach(m => latched.add(m)); held.clear(); $('#stage').scrollIntoView({block: 'nearest'}); }
+  selected = st; render();
+}
+function press(st, act) {
+  selected = st;
+  if (act) { const res = simPress(st); log.unshift({key: show(st), who: res.who, text: res.text, status: res.status}); }
+  render(); flash(st);
+}
+kb.addEventListener('click', e => {
+  const b = e.target.closest('.key'); if (!b) return;
+  const k = KEYS.get(b.dataset.key);
+  if (k.dead) return;
+  if (k.mod) { latched.has(k.mod) || held.has(k.mod) ? latched.delete(k.mod) : latched.add(k.mod); held.delete(k.mod); selected = null; render(); return; }
+  select(mk(plane(), k.id));
+});
+document.querySelectorAll('[data-plane]').forEach(b => b.addEventListener('click', () => setPlane(b.dataset.plane ? b.dataset.plane.split('+') : [])));
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { view = b.dataset.view; if (view === 'all' && !plane().includes('ctrl') && !plane().includes('alt')) { latched.clear(); latched.add('alt'); } render(); }));
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => setFocus(b.dataset.go, b.dataset.mode)));
+$('#p-list').addEventListener('click', () => setFocus('list'));
+$('#p-code').addEventListener('click', () => setFocus('code'));
+$('#p-agent').addEventListener('click', () => setFocus('agent'));
+$('#sim-reset').addEventListener('click', () => { tourStop(); simReset(); selected = null; latched.clear(); render(); });
+
+/* the real keyboard */
+const NAMED = {Enter: 'enter', Escape: 'esc', Backspace: 'backspace', ' ': 'space', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right'};
+const CODES = {Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backquote: '`', Space: 'space'};
+function keyOf(e) {
+  if (NAMED[e.key]) return {id: NAMED[e.key], shift: e.shiftKey};
+  if (/^F\d{1,2}$/.test(e.key)) return {id: e.key.toLowerCase(), shift: e.shiftKey};
+  if ((e.ctrlKey || e.altKey) && !(e.getModifierState && e.getModifierState('AltGraph'))) {   // with ctrl or alt, browsers report other characters: read the position
+    const m = /^Key([A-Z])$/.exec(e.code) || /^Digit(\d)$/.exec(e.code), id = m ? m[1].toLowerCase() : CODES[e.code];
+    if (id) return {id, shift: e.shiftKey};
+  }
+  const c = CHAR.get(e.key);
+  return c ? {id: c.key, shift: c.shift} : null;
+}
+function syncMods(e) {
+  let changed = false;
+  const altgr = e.getModifierState && e.getModifierState('AltGraph');   // AltGr types a character; it is neither ctrl nor alt
+  for (const [m, on] of [['ctrl', e.ctrlKey && !altgr], ['alt', e.altKey && !altgr], ['shift', e.shiftKey]]) if (on !== held.has(m)) { on ? held.add(m) : held.delete(m); changed = true; }
+  if (changed) { paintKeys(); renderBars(); renderReadout(); renderFinder(); }
+}
+document.addEventListener('keydown', syncMods, true);
+document.addEventListener('keyup', syncMods, true);
+window.addEventListener('blur', () => { if (held.size) { held.clear(); render(); } });
+const stage = $('#stage');
+stage.addEventListener('focusin', renderBars);
+stage.addEventListener('focusout', () => setTimeout(renderBars));
+function leftAlone(e) {                    // tab leaves; the desktop's key stays the desktop's; the page's own buttons keep working
+  if (e.key === 'Tab' || e.metaKey || e.key === 'Meta' || e.key === 'OS') return true;
+  const control = e.target.closest('.btn, .kbd, a, input, label');
+  return !!control && (e.key === 'Enter' || e.key === ' ') && !e.ctrlKey && !e.altKey;
+}
+stage.addEventListener('keyup', e => { if (!leftAlone(e)) e.preventDefault(); });
+stage.addEventListener('keydown', e => {
+  if (leftAlone(e)) return;
+  if (['Control', 'Alt', 'Shift', 'AltGraph'].includes(e.key)) { e.preventDefault(); return; }
+  const k = keyOf(e); if (!k) return;
+  e.preventDefault(); if (e.repeat) return;
+  const mods = MODS.filter(m => (m !== 'shift' && held.has(m)) || (m === 'shift' && k.shift) || latched.has(m));
+  press(mk(mods, k.id), true);
+});
+
+/* a script of keys, played on the keyboard and in the window */
+const TOUR = ['j', 'k', 'enter', 'i', 'ctrl-h', 'alt-s', 'alt-s', 'esc', 'ctrl-h', 'alt-n', 'alt-n', 'alt-g', 'alt-w'].map(parse);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let tourAt = -1, tourTimer = null;
+function tourStop() { clearInterval(tourTimer); tourTimer = null; $('#tour-play').textContent = 'Play ' + TOUR.length + ' keys'; }
+function tourStep() {
+  if (tourAt < 0 || tourAt >= TOUR.length) { simReset(); tourAt = 0; }
+  const st = TOUR[tourAt++];
+  latched.clear(); st.mods.forEach(m => latched.add(m)); held.clear();
+  press(st, true);
+  $('#tour-step').textContent = tourAt >= TOUR.length ? 'Start again' : 'Next key (' + (tourAt + 1) + ' of ' + TOUR.length + ')';
+  if (tourAt >= TOUR.length) tourStop();
+}
+$('#tour-step').addEventListener('click', () => { tourStop(); tourStep(); });
+$('#tour-play').addEventListener('click', () => {
+  if (tourTimer) return tourStop();
+  tourAt = -1; tourStep(); tourTimer = setInterval(tourStep, 1300); $('#tour-play').textContent = 'Stop';
+});
+if (calm) $('#tour-play').hidden = true;   // no automatic playing; the keys are stepped through by hand
+
+/* start; a new version of the page keeps where you were */
+function start(saved) {
+  simReset();
+  try {
+    if (saved && saved.sim) Object.assign(sim, saved.sim);
+    if (saved && saved.view) view = saved.view;
+    (saved && saved.latched || []).forEach(m => latched.add(m));
+    (saved && saved.excluded || []).forEach(p => { excluded.add(p); const c = document.getElementById('inc-' + p); if (c) c.checked = false; });
+    if (saved && saved.selected) selected = mk(saved.selected.mods, saved.selected.key);
+  } catch (err) { simReset(); }
+  render();
+}
+renderStatic();
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({sim: {...sim}, view, latched: [...latched], excluded: [...excluded], selected}));
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>

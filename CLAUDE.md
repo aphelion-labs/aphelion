@@ -34,6 +34,7 @@ Before you design or write anything, read in this order:
 10. When blocked, add the label `status:blocked` to the issue with a comment that says what is missing, then stop. Never guess.
 11. Write file content with the Edit and Write tools, not shell heredocs: the Bash guard reads the whole command text and denies text that looks like a hook bypass.
 12. The product is general purpose (ADR 0033). It works in any folder without git, a git host, tickets, specs or branch names; those only add to it. How this project is built (specs, ADRs, tickets, branch names, the reviewer bot) is never a reason for what the software does or requires.
+13. The keyboard map, `docs/keyboard-map/index.html`, shows every key. A change to `internal/window/keys.go` runs `make keymap`, and a test fails until it did. A change folder that plans, changes or drops a key (decided or planned, so not yet in the code) updates the map's hand-written rows in the same pull request, because no test can see those keys. The reviewer bot checks this rule like the others.
 
 ## Commands
 

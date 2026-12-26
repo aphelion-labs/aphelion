@@ -18,13 +18,17 @@ GOLANGCI_LINT = $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 # OpenSpec sends telemetry by default; OPENSPEC_TELEMETRY=0 turns it off (ADR 0004).
 OPENSPEC = OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@$(OPENSPEC_VERSION)
 
-.PHONY: all build test test-scripts lint fmt fmt-check vet check-file-length check-sqlite-libc check-specs validate-specs check clean
+.PHONY: all build keymap test test-scripts lint fmt fmt-check vet check-file-length check-sqlite-libc check-specs validate-specs check clean
 
 all: build
 
 # Static binary with cgo off (ADR 0002).
 build:
 	CGO_ENABLED=0 $(GO) build -ldflags "-X main.version=$(VERSION)" -o bin/aphelion ./cmd/aphelion
+
+# Writes the keys of internal/window/keys.go into the keyboard map (issue 115).
+keymap:
+	$(GO) run ./cmd/keymap
 
 # The race detector needs cgo, so tests do not set CGO_ENABLED=0.
 test:
