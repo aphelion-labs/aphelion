@@ -22,11 +22,11 @@ ADR 0022 makes starting an agent from inside aphelion the normal way, with the a
 
 ### New Capabilities
 
-None.
+- `agents`: starting an agent in the window with the start key and the folder question, its pane below the code, `alt-n` and `alt-g`, its hooks and settings, its row, and how it ends. Its requirements are a capability of their own, because the spec of `tui` would otherwise pass the limit of 1,500 lines (ADR 0012).
 
 ### Modified Capabilities
 
-- `tui`: the start key and the folder question, the agent's pane below the code, `alt-n`, `alt-g`, what `ctrl-l` does with an agent on screen, the key line and key help, rows for started agents, ended agents, closing the terminal and quitting with agents, and what the TUI may write.
+- `tui`: what the keys, the key line and the key help say with an agent, what `ctrl-l` and `alt-s` do with an agent on screen, rows without a session, closing the terminal and quitting with agents, and what the TUI may write.
 - `daemon`: hooks also arrive over a Unix socket in the hub's folder, through the `aphelion hook` command, which forwards each hook and decides nothing; the `Host` check applies to the TCP listener only.
 
 ## Impact
