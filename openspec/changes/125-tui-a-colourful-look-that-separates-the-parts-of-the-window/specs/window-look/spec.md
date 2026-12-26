@@ -40,12 +40,12 @@ The scheme SHALL be Moonfly when the terminal's background is dark and GitHub Li
 
 ### Requirement: Until the background is known the window is drawn in Moonfly
 
-Until the terminal's background is known, and always with tmux 3.2a to 3.3a, which do not report it (draft ADR 0025), aphelion's own parts SHALL be drawn in Moonfly, and the agent's pane SHALL keep the terminal's background (design.md OD 2).
+Until the terminal's background is known, and always with tmux 3.2a to 3.3a, which do not report it (draft ADR 0025), the whole window SHALL be drawn in Moonfly, the agent's pane too, as the requirement "The agent's pane takes the scheme's background" says (owner decision, issue #125, 2026-12-26; design.md OD 2). `docs/tui.md` SHALL say that an agent with a light theme of its own can be hard to read there, and that tmux 3.4 or newer, which reports the background, solves it.
 
 #### Scenario: Background not reported
 
-- **WHEN** the terminal does not report its background
-- **THEN** the list, the title bars and the bottom line are drawn in Moonfly, and the agent's pane has no background of aphelion's
+- **WHEN** the terminal does not report its background and an agent is shown
+- **THEN** the list, the title bars and the bottom line are drawn in Moonfly, and the cells of the agent's pane that the agent gives no colour have Moonfly's pane surface `#080808` and normal text `#C6C6C6`
 
 ### Requirement: A scheme is a table with its source and licence
 
@@ -69,6 +69,20 @@ The list, the details, the title bars, the bottom line and a question SHALL each
 
 - **WHEN** an agent has the focus and the window is drawn in a scheme
 - **THEN** the window's last line is on the scheme's bar surface, and the agent's own key hints above it are on the agent's pane surface
+
+### Requirement: The details line up with the list
+
+The details SHALL keep a margin at their left and at their right as wide as the list's own margin, the column at the start of each of the list's rows that holds the selection mark `▌`, at every width, so that the details and the list line up (owner decision, issue #125, 2026-12-26; design.md OD 8). The margin SHALL have no width and no threshold of its own: it follows that column.
+
+#### Scenario: Details below the list
+
+- **WHEN** the terminal is 43 by 36 and the details stand below the list
+- **THEN** the details' state icon stands in the same column as the state icons of the list's rows
+
+#### Scenario: Details beside the list
+
+- **WHEN** the terminal is 80 by 24, no code is open, and the selected session has a folder and facts longer than the details are wide
+- **THEN** no text of the details stands in the margin at their left or their right, and the details' surface shows in it
 
 ### Requirement: Each area has a title bar
 
@@ -152,17 +166,21 @@ In what aphelion draws, yellow SHALL mark only what waits for the user; green on
 
 ### Requirement: Labels, times and sources step back
 
-aphelion's text SHALL have levels of loudness from the scheme: strong for the name and phrase of a session that waits and the title of the details; normal for names and values; soft for the names of resting sessions and the words of the key line; quiet for labels, times, the states of resting sessions and what the details say of a fact besides its text (critique problem 2; design.md OD 5). Bold SHALL be the only text attribute besides colour; faint and reverse video SHALL NOT be used.
-
-#### Scenario: A fact with a time
-
-- **WHEN** the selected session has the fact `Asked a question (hook)` at 14:06 local time
-- **THEN** `14:06` is drawn in quiet text and the fact's text in soft text
+aphelion's text SHALL have levels of loudness from the scheme: strong for the name and phrase of a session that waits and the title of the details; normal for names and values; soft for the names of resting sessions, the words of the key line and the whole text of a fact; quiet for labels, times and the states of resting sessions (critique problem 2). Bold SHALL be the only text attribute besides colour; faint and reverse video SHALL NOT be used.
 
 #### Scenario: No faint text
 
 - **WHEN** the window is drawn in any state, with or without colour
 - **THEN** the list holds no faint attribute and no reverse video
+
+### Requirement: A fact's source steps back with its fact
+
+The text of a fact, its source in brackets with it, SHALL be drawn whole in soft text as the hub serves it, and its time in quiet text. The list SHALL NOT split the source off, because it does not parse a fact's text (owner decision, issue #125, 2026-12-26; design.md OD 5).
+
+#### Scenario: A fact with a time
+
+- **WHEN** the selected session has the fact `Asked a question (hook)` at 14:06 local time
+- **THEN** `14:06` is drawn in quiet text and `Asked a question (hook)` whole in soft text, `(hook)` included
 
 ### Requirement: Text and icons can be read on their surface
 
@@ -217,12 +235,26 @@ The folder and the branch in the details and in the title bars, the latest actio
 
 ### Requirement: The window needs a Nerd Font
 
-The window SHALL draw its icons from the Nerd Fonts, with no version with plain characters, no setting and no key for it, and SHALL NOT guess whether such a font is installed (owner decision, issue #125, 2026-12-26; draft ADR 0052). Each icon SHALL be one cell wide in a Nerd Font's "Mono" variant and in its normal variant. `aphelion daemon` and every command other than `tui` SHALL need no such font.
+The window SHALL draw its icons from the Nerd Fonts, with no version with plain characters, no setting and no key for it, and SHALL NOT guess whether such a font is installed (owner decision, issue #125, 2026-12-26; draft ADR 0052). `aphelion daemon` and every command other than `tui` SHALL need no such font.
+
+#### Scenario: Only the window needs it
+
+- **WHEN** `aphelion daemon` runs in a terminal without a Nerd Font
+- **THEN** it writes no icon of the Nerd Fonts
+
+### Requirement: Each icon takes one cell and a space
+
+Each icon SHALL have an advance of one cell in a Nerd Font's "Mono" variant and in its normal variant, and a space SHALL follow every icon, so that an icon the normal variant draws wider overlaps only its own space (owner decision, issue #125, 2026-12-26; design.md OD 7).
 
 #### Scenario: Icons are one cell
 
 - **WHEN** a test reads each icon of the window from a "Mono" and from a normal variant of a Nerd Font
-- **THEN** each icon is in the font, and its glyph is no wider than one cell in both
+- **THEN** each icon is in the font, and its advance is one cell in both
+
+#### Scenario: A space after each icon
+
+- **WHEN** the window is drawn with a waiting session selected and its folder and branch shown
+- **THEN** every icon in the window is followed by a space
 
 ### Requirement: The docs name the Nerd Font
 
@@ -249,17 +281,22 @@ Where the list has rows to spare, it SHALL leave one empty row between the sessi
 
 ### Requirement: The agent's pane takes the scheme's background
 
-While a scheme is drawn and the terminal's background is known, the agent's pane SHALL get the scheme's pane surface as its background and the scheme's normal text as its default text colour, so that the whole window matches (owner decision, issue #125, 2026-12-26). A dark scheme SHALL never be put behind an agent on a light terminal, nor a light one on a dark terminal: while the terminal's background is not known, the agent's pane SHALL keep the terminal's background.
+While a scheme is drawn, the agent's pane SHALL get the scheme's pane surface as its background and the scheme's normal text as its default text colour, so that the whole window matches and text without a colour of its own stays readable (owner decisions, issue #125, 2026-12-26). That is the scheme that fits the terminal's background where it is known, and Moonfly while it is not (requirement "Until the background is known the window is drawn in Moonfly").
 
 #### Scenario: A dark terminal
 
 - **WHEN** the terminal's background is `#1E1E2E` and an agent is shown
 - **THEN** the cells of the agent's pane that the agent gives no background have Moonfly's `#080808`
 
+#### Scenario: A light terminal
+
+- **WHEN** the terminal's background is `#FFFFFF`, tmux reports it, and an agent is shown
+- **THEN** the cells of the agent's pane that the agent gives no background have GitHub Light's `#FFFFFF`, and its text without a colour of its own has GitHub Light's normal text `#25292E`
+
 #### Scenario: Background not known
 
-- **WHEN** the window runs with tmux 3.3a and an agent is shown
-- **THEN** the agent's pane has the terminal's background and text colour
+- **WHEN** the window runs with tmux 3.3a in a terminal with a light background and an agent is shown
+- **THEN** the cells of the agent's pane that the agent gives no colour have Moonfly's `#080808` and `#C6C6C6`, and the agent's own colours reach the terminal unchanged
 
 ### Requirement: The insides of Neovim and the agent stay as they are
 
@@ -296,7 +333,7 @@ On a terminal with 256 colours, and in a tmux that rounds aphelion's colours to 
 
 ### Requirement: With fewer than 256 colours the window draws no colour
 
-While a terminal that shows the window has fewer than 256 colours, as tmux reports it (draft ADR 0050), the window SHALL be drawn as without colour (requirement "Without colour the icons and words carry everything"), because the terminal's own 16 colours have no contrast that aphelion can know (design.md OD 3). When such a terminal leaves, the scheme SHALL come back without a key press.
+While a terminal that shows the window has fewer than 256 colours, as tmux reports it (draft ADR 0050), the window SHALL be drawn as without colour (requirement "Without colour the icons and words carry everything"), because the terminal's own 16 colours have no contrast that aphelion can know (owner decision, issue #125, 2026-12-26; design.md OD 3). When such a terminal leaves, the scheme SHALL come back without a key press.
 
 #### Scenario: Sixteen colours
 

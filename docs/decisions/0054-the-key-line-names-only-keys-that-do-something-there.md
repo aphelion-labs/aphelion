@@ -12,7 +12,7 @@ consulted: Claude, propose run for issue #125, 2026-12-26
 
 The window's last line names aphelion's keys in the pane with the focus (ADR 0022: "The keys that are special to aphelion are always visible on screen"). On 2026-12-26 the owner chose one short text for every width, with every key named and the `alt` keys together after `alt:`, 80 columns each (issue #10, OD 9; draft ADR 0037). The critique found the line cannot be parsed: keys and words look the same and read as a sentence, and while a question is shown the line offers keys that the question does not take (critique problems 4 and 7). Issue #125 asks that the key line tell keys and words apart and offer only keys that do something there. The draft "Colourful" shows longer words, a chip with the area's kind, and leaves out what does not fit. The owner asked that this not be decided silently, but with options and pictures at 180, 100 and 80 columns (comment on #125, 2026-12-26).
 
-Open decision: OD 1 of change 125's design.md. This record holds the recommendation until the owner answers; the owner's answer replaces it.
+This was OD 1 of change 125's design.md. The owner chose option B on 2026-12-26; ADR 0022 stays as it is.
 
 ## Decision drivers
 
@@ -32,7 +32,7 @@ Option D, a long text where it fits and a short one below, the owner already tur
 
 ## Decision outcome
 
-Recommended: option B, because it is what issue #125 asks for and keeps every key that works visible at every width down to 80 columns (ADR 0022), with the words the owner chose on #10.
+Chosen option: B, because the owner chose it (comment on #125, 2026-12-26). It is what issue #125 asks for and keeps every key that works visible at every width down to 80 columns (ADR 0022), with the words the owner chose on #10.
 
 - The line draws each key's name bold in blue and its words soft, with ` · ` between items in quiet text, on the bar surface (draft ADR 0053).
 - It names the keys that do something in the pane with the focus, in #10's short words and order, `alt` keys after `alt:`. A key that does nothing there is left out; every other key stays at every width.
@@ -51,7 +51,7 @@ Recommended: option B, because it is what issue #125 asks for and keeps every ke
 | quit question | `y quit · any other key stay` |
 | folder question | `enter start · esc cancel` |
 
-This amends draft ADR 0037 (OD 9: "every key named") and draft ADR 0024 ("Keys": grey). Option C would leave keys that work off the line at 80 and 100 columns, which accepted ADR 0022 forbids; choosing it needs a new ADR that amends ADR 0022, which only the owner can accept.
+This amends draft ADR 0037 (OD 9: "every key named") and draft ADR 0024 ("Keys": grey). Option C would have left keys that work off the line at 80 and 100 columns, which accepted ADR 0022 forbids; it was not chosen, so ADR 0022 is not amended.
 
 ### Consequences
 
@@ -72,7 +72,7 @@ This amends draft ADR 0037 (OD 9: "every key named") and draft ADR 0024 ("Keys":
 - Good, because it changes nothing but the look, and every key is always named.
 - Bad, because the list offers `ctrl-l code` and `alt: g agent` when there is no code and no agent, which the issue asks to stop.
 
-### B, only keys that do something there (recommended)
+### B, only keys that do something there (chosen)
 
 - Good, because it is what the issue asks, within ADR 0022 and #10's words.
 - Bad, because the line's content depends on what is shown.

@@ -36,7 +36,7 @@ Chosen option: 1, because the owner chose it on 2026-12-26.
 
 - The list, the details, the title bars, the bottom line and a question each lie on a surface of their own (draft ADR 0051, "The schemes"); no two neighbours share one. aphelion draws no line between parts while a scheme is drawn, except the edge that marks the focus.
 - The list, the code and the agent each have a title bar of one line: the area's icon and kind (`Sessions`, `Code`, `Agent`) as a chip, then what the area shows. The list's bar replaces the header line and the line under it of draft ADR 0020. It holds the number of sessions and the number waiting as a yellow badge, or the trouble as a red badge (red text on Moonfly's bar has only 4.43:1 after rounding); when it is narrow, the number goes first, then `Sessions`, the waiting count last, and nothing is cut inside an item (critique problem 7). The code's and the agent's bars name the session and, where room is left, the folder; the agent's also shows the session's state, waiting as a yellow badge.
-- The details have a margin at their left. Open decision: OD 8 of change 125's design.md, one cell (recommended) or the draft's two cells and one below 40 columns.
+- The details have a margin at their left and their right as wide as the list's own margin, the column at the start of each list row that holds the selection mark `▌`, at every width, so that the details and the list line up. It has no number and no threshold of its own (owner, OD 8 of change 125's design.md, 2026-12-26). This replaces the draft's two cells, one below 40 columns.
 - Between the groups of the list (waiting; working and busy; resting) stands an empty row when every session and every such row fit; otherwise none.
 
 ### Focus and selection
@@ -60,12 +60,12 @@ This replaces the colour roles of draft ADR 0020. Yellow keeps one look in both 
 
 ### Loudness
 
-- Four kinds of text: strong (the name and phrase of a waiting session, the title of the details), normal (names, values), soft (names of resting sessions, the words of the key line, the text of a fact), quiet (labels, times, states of resting sessions). Bold is the only attribute besides colour; faint and reverse video are not used.
+- Four kinds of text: strong (the name and phrase of a waiting session, the title of the details), normal (names, values), soft (names of resting sessions, the words of the key line, the whole text of a fact, its source in brackets with it), quiet (labels, times, states of resting sessions). A fact's source is not split off its text, because the list does not parse a fact (owner, OD 5 of change 125's design.md, 2026-12-26). Bold is the only attribute besides colour; faint and reverse video are not used.
 - Text keeps 4.5:1 with its surface and an icon 3:1 (WCAG 2.1, 1.4.11, for graphical objects), exactly and after tmux's rounding to 256 colours. Where a kind of text falls short on a surface, the next louder kind of the same scheme is drawn there instead (quiet, soft, normal, strong). Where a meaning's colour falls short for a word, the word is strong and its icon keeps the colour only where it has 3:1, as the draft does; on Moonfly's focus surface, bay, this makes a selected row's name and state strong. No colour of a scheme is changed. The 3:1 is WCAG's own number for what is not text; the meaning of an icon is also in its word.
 
 ### Icons
 
-Nerd Font icons of the Material Design set (draft ADR 0052). Each is followed by a space.
+Nerd Font icons of the Material Design set (draft ADR 0052). Each has an advance of one cell in a Nerd Font's "Mono" and normal variant and is followed by a space, so that an icon the normal variant draws wider overlaps only its own space (owner, OD 7 of change 125's design.md, 2026-12-26).
 
 | Icon | Code point |
 |---|---|
@@ -92,7 +92,7 @@ The draft gave the latest action one icon for each of Claude Code's tools. Here 
 
 ### The details and the questions
 
-- The details show the state's icon and the name, the status (written out for `waiting: permission` and `waiting: question`), the latest action with its time and `latest action` or `no result yet` in quiet text, for a waiting session how to answer it with the key, then folder and branch, then the facts (issue #125: what an agent asks for comes first). Labels go; icons say what a line is. Open decisions: OD 4 (folder and branch before the facts) and OD 5 (how a fact's source steps back) of change 125's design.md.
+- The details show the state's icon and the name, the status (written out for `waiting: permission` and `waiting: question`), the latest action with its time and `latest action` or `no result yet` in quiet text, for a waiting session how to answer it with the key, then folder and branch, then the facts, each fact whole in soft text and its time quiet (issue #125: what an agent asks for comes first). Labels go; icons say what a line is. The owner chose folder and branch before the facts, and the whole fact soft (OD 4 and OD 5 of change 125's design.md, 2026-12-26).
 - The folder question and the quit question lie on the question surface under a heading in blue that asks a sentence: `Start an agent in which folder?`, `Quit aphelion?`. The folder's line lies on the pane surface, so it looks like a field. The quit question names first what would be lost, in red. While a question is shown, the key line names only its keys (critique problem 4).
 
 ### The key line
@@ -142,7 +142,7 @@ With `NO_COLOR` and with fewer than 256 colours: no colour and no background, th
 
 ## More information
 
-- Issue #125 and the owner's comments of 2026-12-26.
+- Issue #125 and the owner's comments of 2026-12-26, among them the answers to OD 4, OD 5, OD 7 and OD 8.
 - Drafts: `~/DEV/aphelion-poc/13-window-drafts/` (README, `drafts.html`, `pictures/2/`, `src/internal/tui/look.go`, `layout.go`, `dress.go`) and `~/DEV/aphelion-poc/15-colour-schemes/`, read 2026-12-26.
 - The critique: `openspec/changes/125-tui-a-colourful-look-that-separates-the-parts-of-the-window/critique.md`.
 - Draft ADRs 0020, 0024, 0051, 0052 and 0054; ADR 0009.

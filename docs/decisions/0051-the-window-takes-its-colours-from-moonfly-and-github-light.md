@@ -68,17 +68,17 @@ A scheme is one table: surfaces, kinds of text, six meanings, its source and its
 
 - The terminal's background decides: dark gives Moonfly, light gives GitHub Light, by the rule the list uses today (`IsDark` of the terminal's answer, draft ADR 0020).
 - The list learns the background as draft ADR 0050 says: it asks the terminal through tmux, asks again when a terminal attaches or detaches, and when tmux 3.6 reports that it learned the colours, and on a key press while the background is missing. Two terminals that show the window at once get one scheme, by the background tmux reports for the first.
-- **Background not known** (no answer yet, and always with tmux 3.2a to 3.3a): aphelion's own parts are drawn in Moonfly, as the background counted as dark before (draft ADR 0020), and the agent's pane keeps the terminal's background, so that a dark scheme is never put behind an agent on a light terminal. Open decision: OD 2 of change 125's design.md; this is its recommendation.
+- **Background not known** (no answer yet, and always with tmux 3.2a to 3.3a): the whole window is drawn in Moonfly, as the background counted as dark before (draft ADR 0020), the agent's pane too (owner, OD 2 of change 125's design.md, 2026-12-26). For this one case, that replaces the rule that a dark scheme is never put behind an agent on a light terminal. `docs/tui.md` says that an agent with a light theme of its own can be hard to read there, and that tmux 3.4 or newer, which reports the background, solves it.
 
 ### The agent's pane
 
-While the background is known, tmux gives the agent's pane the scheme's pane surface as background and its normal text as default text colour, so that the window matches (owner, 2026-12-26). The agent's own colours pass unchanged. Neovim gets nothing: it draws its whole pane itself.
+While a scheme is drawn, tmux gives the agent's pane the scheme's pane surface as background and its normal text as default text colour, so that the window matches and text without a colour of its own stays readable (owner, 2026-12-26). Where the background is known, that is the scheme that fits it; while it is not known, Moonfly. The agent's own colours pass unchanged. Neovim gets nothing: it draws its whole pane itself.
 
 ### Colour depth
 
 - **24-bit colour:** each colour reaches the terminal as written.
-- **256 colours:** the list and tmux send each colour as 24-bit colour, and tmux rounds it to the nearest of the 256-colour palette by its own rule (`colour_find_rgb`), whether aphelion's tmux or the user's own does so. That rule is known, so the contrast after rounding is computed and tested for every pair. Moonfly keeps at least 4.76:1 for text and 3.43:1 for icons after rounding. With the draft's selection surfaces of GitHub Light, its yellow falls to 3.81:1 and 4.10:1 after rounding, and its magenta and blue would too (computed 2026-12-26 from the pairs the draft drew, `pictures/<scheme>/contrast.tsv`, and for the other meanings). The lighter surfaces in the table keep every colour of GitHub Light at 5.25:1 or more, exactly and after rounding. Open decision: OD 6 of change 125's design.md; the table holds its recommendation.
-- **Fewer than 256 colours** (tmux reports no feature `256` for a terminal that shows the window, as draft ADR 0050 detects): no colour at all, as with `NO_COLOR`, because the contrast of a terminal's own 16 colours cannot be known. Open decision: OD 3 of change 125's design.md; this is its recommendation.
+- **256 colours:** the list and tmux send each colour as 24-bit colour, and tmux rounds it to the nearest of the 256-colour palette by its own rule (`colour_find_rgb`), whether aphelion's tmux or the user's own does so. That rule is known, so the contrast after rounding is computed and tested for every pair. Moonfly keeps at least 4.76:1 for text and 3.43:1 for icons after rounding. With the draft's selection surfaces of GitHub Light, its yellow falls to 3.81:1 and 4.10:1 after rounding, and its magenta and blue would too (computed 2026-12-26 from the pairs the draft drew, `pictures/<scheme>/contrast.tsv`, and for the other meanings). The lighter surfaces in the table keep every colour of GitHub Light at 5.25:1 or more, exactly and after rounding. The owner chose them (OD 6 of change 125's design.md, 2026-12-26).
+- **Fewer than 256 colours** (tmux reports no feature `256` for a terminal that shows the window, as draft ADR 0050 detects): no colour at all, as with `NO_COLOR`, because the contrast of a terminal's own 16 colours cannot be known. The owner chose this (OD 3 of change 125's design.md, 2026-12-26).
 - **`NO_COLOR`:** no colour and no background; icons, words and bold stay, and tmux's lines stand between the areas.
 
 ### What this changes in other records
@@ -93,7 +93,7 @@ While the background is known, tmux gives the agent's pane the scheme's pane sur
 - Good, because the whole window, the agent's pane included, matches, and the parts can have surfaces.
 - Good, because two established projects chose colours that work together; aphelion picks none of its own.
 - Bad, because the window no longer follows the user's terminal theme; on a terminal with another dark theme, the window is Moonfly beside a Neovim in the user's colours.
-- Bad, because with tmux 3.2a to 3.3a, a light terminal gets Moonfly's dark parts beside an agent on the terminal's light background.
+- Bad, because with tmux 3.2a to 3.3a, and with a newer tmux until it has the answer, a light terminal gets Moonfly everywhere, behind the agent too; an agent with a light theme of its own can be hard to read there. A newer tmux solves it.
 - Bad, because a terminal with 16 colours gets no colour at all.
 - Bad, because two notices of other projects must be kept.
 
@@ -126,7 +126,7 @@ While the background is known, tmux gives the agent's pane the scheme's pane sur
 
 ## More information
 
-- Issue #125 and the owner's comments of 2026-12-26.
+- Issue #125 and the owner's comments of 2026-12-26, among them the answers to OD 2, OD 3 and OD 6.
 - Draft: `~/DEV/aphelion-poc/15-colour-schemes/` (README, `schemes.html`, `pictures/moonfly/`, `pictures/github-light/`, `src/internal/tui/schemes.json`), read 2026-12-26.
 - tmux `colour.c`, `colour_find_rgb` (the rounding to 256 colours), as read for draft ADR 0050.
 - WCAG 2.2, success criteria 1.4.3 (4.5:1 for text) and 1.4.11 (3:1 for graphical objects).

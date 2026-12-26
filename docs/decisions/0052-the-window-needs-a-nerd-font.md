@@ -33,7 +33,7 @@ Chosen option: 1, because the owner decided it (comment on #125, 2026-12-26).
 - The window draws icons of the Nerd Fonts and has no version with plain characters, no guess whether such a font is installed, and no setting and no key for it.
 - Because a program cannot find out which font a terminal uses, `aphelion tui` gives no message about it, unlike for tmux and Neovim. `README.md` and `docs/tui.md` name the requirement where they name tmux and Neovim, say what the window looks like without the font (boxes or empty cells in place of the icons, the words unchanged) and link to the fonts.
 - Each state keeps its word beside its icon, so the window is still readable without the font.
-- Each icon is one cell wide both in the fonts' "Mono" variant and in their normal variant, so a row never runs into its neighbour. Which icons meet this is checked against the font files (draft ADR 0053, "Confirmation").
+- Each icon has an advance of one cell both in the fonts' "Mono" variant and in their normal variant, and a space follows it, so a row never shifts and an icon drawn wider overlaps only its own space (owner, OD 7 of change 125's design.md, 2026-12-26). Which icons meet this is checked against the font files (draft ADR 0053, "Confirmation").
 - `aphelion daemon` and every command other than `tui` need no Nerd Font.
 
 ### Consequences
@@ -47,7 +47,7 @@ Chosen option: 1, because the owner decided it (comment on #125, 2026-12-26).
 ### Confirmation
 
 - `README.md` and `docs/tui.md` name the Nerd Font beside tmux and Neovim, with a link and what the window looks like without it; review checks this.
-- A test reads every icon the window draws from one table and fails when an icon is not in the Nerd Fonts' range of code points or is not one cell wide in a "Mono" and in a normal variant of a Nerd Font (design.md of change 125, D 4).
+- A test reads every icon the window draws from one table and fails when an icon is not in the Nerd Fonts' range of code points or has no advance of one cell in a "Mono" and in a normal variant of a Nerd Font (design.md of change 125, D 4).
 
 ## Pros and cons of the options
 
