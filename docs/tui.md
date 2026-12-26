@@ -57,7 +57,7 @@ Closing the terminal closes nothing: the window, every Neovim in it and the list
 
 ## Quitting
 
-`q` or `ctrl+c` in the list quits. With no Neovim open, the window closes at once. Otherwise the list asks first, in place of the details: it names the sessions whose code is open, each file with unsaved edits and its session, and each Neovim that has not answered yet. It asks every Neovim at once and waits for none: the answers fill in as they come. `y` quits; any other key keeps everything.
+`q` or `ctrl+c` in the list quits. With no Neovim open, the window closes at once. Otherwise the list asks first, in place of the details: it names each file with unsaved edits and its session, each Neovim that has not answered yet, and the sessions whose code is open. It asks every Neovim at once and waits for none: the answers fill in as they come. `y` quits; any other key keeps everything. A question too long for the place of the details takes the list's whole pane, and what does not fit even there is counted (`… and 12 more`), so `y` never throws away something that the question did not name or count. In a pane too small even for that, the list says so and `y` keeps everything.
 
 Quitting throws unsaved edits away, ends every Neovim, also one that waits in a prompt or does not answer, and ends aphelion's tmux server. `aphelion tui` then removes its sockets. Nothing of the window runs afterwards.
 

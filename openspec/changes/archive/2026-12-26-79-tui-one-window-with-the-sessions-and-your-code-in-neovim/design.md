@@ -136,7 +136,7 @@ Branch                                    │~
 - **No code open.** The list's pane takes the whole window above the key line and looks exactly as in #72: side by side from 80 columns, stacked below. tmux draws no line above a window with one pane.
 - **Colours.** As in #72 inside the list. The lines between panes and the key line are grey, the list's grey; the line around the pane with the focus is teal (D5). With `NO_COLOR` there is no colour, and the key line shows where the focus is, because it differs between the list and the code.
 - **The header's key hint** stays as #72 drew it, cut where the column is narrow. The key line below now always shows the keys, so #82 may drop the hint; this change does not.
-- **The quit question** takes the place of the details in the list's pane: the sessions whose code is open, then each unsaved file with its session, then each Neovim that has not answered yet, then `y quit · any other key keeps everything`.
+- **The quit question** takes the place of the details in the list's pane: each unsaved file with its session, then each Neovim that has not answered yet, then the sessions whose code is open, then `y quit · any other key keeps everything`. When it does not fit there it takes the whole pane, and names that do not fit even there are counted, so that `y` never throws away something the question neither named nor counted; a pane too small for the numbers does not ask.
 - **A message** such as "the folder of hub-docs is gone: ~/work/aphelion/.worktrees/hub-docs" also takes the place of the details, until the next key.
 
 ## How it works

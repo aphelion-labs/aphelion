@@ -1,12 +1,14 @@
 package tui
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -48,9 +50,9 @@ func TestQuitAsks(t *testing.T) {
 	m, f := asked(t)
 	screen := plain(m)
 	for _, want := range []string{
-		labelOpen + "\n  session-a\n  session-b",
-		labelUnsaved + "\n  internal/hub/hub.go in session-a",
-		labelNoAnswer + "\n  session-b",
+		labelUnsaved + "\n  internal/hub/hub.go in session-a\n\n" +
+			labelNoAnswer + "\n  session-b\n\n" +
+			labelOpen + "\n  session-a\n  session-b",
 		questionPrompt,
 	} {
 		if !strings.Contains(stripRight(screen), want) {
@@ -113,14 +115,116 @@ func TestQuitAsksWithoutList(t *testing.T) {
 	}
 }
 
-// The quit question has the room it is given, and its keys stay.
-func TestQuitQuestionCut(t *testing.T) {
-	m, _ := asked(t)
-	for room := 1; room < len(m.questionLines(smallW, smallH)); room++ {
-		got := m.questionLines(smallW, room)
-		if len(got) != room || got[len(got)-1] != questionPrompt {
-			t.Errorf("room %d: %q", room, got)
+// manyAsked is the list in a pane w by h beside code, after q, with twelve
+// sessions open: nine hold three unsaved files each, two do not answer and
+// one has nothing unsaved. It returns the names that each part of the
+// question must give, or count.
+func manyAsked(t *testing.T, w, h int) (Model, map[string][]string) {
+	t.Helper()
+	const open, withFiles, held, files = 12, 9, 2, 3
+	f := &fakeWindow{width: smallW, code: true, unsaved: map[string][]string{}}
+	want := map[string][]string{}
+	for i := range open {
+		e := window.Editor{Name: fmt.Sprintf("s%02d", i), Socket: fmt.Sprintf("/run/nvim-%d.sock", i)}
+		f.editors = append(f.editors, e)
+		want[labelOpen] = append(want[labelOpen], e.Name)
+		switch {
+		case i < withFiles:
+			for n := range files {
+				name := fmt.Sprintf("f%d.go", n)
+				f.unsaved[e.Socket] = append(f.unsaved[e.Socket], name)
+				want[labelUnsaved] = append(want[labelUnsaved], name+" in "+e.Name)
+			}
+		case i < withFiles+held:
+			want[labelNoAnswer] = append(want[labelNoAnswer], e.Name)
+		default:
+			f.unsaved[e.Socket] = nil
 		}
+	}
+	m := press(inWindow(f, w, h, drawn()...), "q")
+	t.Cleanup(m.asking.stop)
+	for range open - held {
+		m = update(m, m.asking.next())
+	}
+	return m, want
+}
+
+// partOf reads the part label of the quit question on screen: the names it
+// gives and how many more it counts.
+func partOf(screen, label string) (names []string, more int) {
+	lines := strings.Split(stripRight(screen), "\n")
+	i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, label) })
+	if i < 0 {
+		return nil, 0
+	}
+	if n, ok := strings.CutPrefix(lines[i], label+": "); ok {
+		more, _ = strconv.Atoi(n)
+		return nil, more
+	}
+	for _, l := range lines[i+1:] {
+		item, ok := strings.CutPrefix(l, itemIndent)
+		if !ok {
+			break
+		}
+		if n, ok := strings.CutPrefix(item, "… and "); ok {
+			more, _ = strconv.Atoi(strings.TrimSuffix(n, " more"))
+			break
+		}
+		names = append(names, item)
+	}
+	return names, more
+}
+
+// However small the list's pane is, y quits only where the question names or
+// counts every unsaved file, every Neovim that has not answered and every
+// open session, the unsaved files first; where it cannot, it does not ask,
+// and y keeps everything. In a terminal of 80 by 24, whose list beside code
+// is at most 26 by 22, it asks (requirement "Quitting asks and closes
+// everything"; issue #79, "names the file").
+func TestQuitNamesOrCountsAll(t *testing.T) {
+	const w, h80x24, tall = smallW / thirds, 22, 60
+	for h := 1; h <= tall; h++ {
+		m, want := manyAsked(t, w, h)
+		screen := plain(m)
+		_, cmd := m.Update(keyPress(yes))
+		quits := cmd != nil
+		if h >= h80x24 && !quits {
+			t.Errorf("%d lines: y does not quit:\n%s", h, screen)
+		}
+		if !quits {
+			continue
+		}
+		if !strings.Contains(strings.Join(strings.Fields(screen), " "), questionPrompt) {
+			t.Errorf("%d lines: y quits, but the question's keys are not shown:\n%s", h, screen)
+		}
+		for label, all := range want {
+			names, more := partOf(screen, label)
+			if len(names)+more != len(all) {
+				t.Errorf("%d lines: %q names %d and counts %d of %d:\n%s", h, label, len(names), more, len(all), screen)
+			}
+			if !slices.Equal(names, all[:min(len(names), len(all))]) {
+				t.Errorf("%d lines: %q names %q, want the first of %q", h, label, names, all)
+			}
+		}
+		if u, n, o := strings.Index(screen, labelUnsaved), strings.Index(screen, labelNoAnswer), strings.Index(screen, labelOpen); u > n || n > o {
+			t.Errorf("%d lines: unsaved at %d, not answered at %d, open at %d, want this order", h, u, n, o)
+		}
+		if names, more := partOf(screen, labelUnsaved); h >= h80x24 && more > 0 && len(names) == 0 {
+			t.Errorf("%d lines: no unsaved file is named:\n%s", h, screen)
+		}
+	}
+}
+
+// A question that fits stays in the place of the details, below the list;
+// one that does not takes the list's whole pane.
+func TestQuitQuestionPlace(t *testing.T) {
+	small, _ := asked(t)
+	if screen := plain(small); !strings.Contains(screen, title) || !strings.Contains(screen, "squash-fix") {
+		t.Errorf("a short question hides the list:\n%s", screen)
+	}
+	many, _ := manyAsked(t, smallW/thirds, smallH)
+	if screen := plain(many); strings.Contains(screen, title) || !strings.HasPrefix(screen, labelUnsaved) {
+		t.Errorf("a long question does not take the whole pane:\n%s", screen)
 	}
 }
 

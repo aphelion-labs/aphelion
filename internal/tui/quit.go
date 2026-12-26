@@ -2,6 +2,8 @@ package tui
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
@@ -16,6 +18,7 @@ const (
 	labelUnsaved   = "Unsaved"
 	labelNoAnswer  = "Not answered yet"
 	questionPrompt = "y quit · any other key keeps everything"
+	questionSmall  = "Too small to ask before quitting. Make the window larger."
 )
 
 // yes is the key that answers the quit question with quitting (requirement
@@ -111,9 +114,9 @@ func (m Model) quitKey() (Model, tea.Cmd) {
 
 // answerKey answers the shown question with key k: y quits and the list then
 // closes the window (Run); any other key closes the question and keeps
-// everything.
+// everything, and so does y in a pane too small to ask.
 func (m Model) answerKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
-	if k.String() == yes {
+	if _, asks := m.paneQuestion(); asks && k.String() == yes {
 		m.closing = true
 		return m, tea.Quit
 	}
@@ -122,40 +125,109 @@ func (m Model) answerKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// questionLines draws the quit question w cells wide in at most room lines,
-// in place of the details: the sessions whose code is open, each unsaved
-// file with its session, each Neovim that has not answered yet, and the
-// question's keys last (design.md of change 79, "Rules the drawings
-// follow").
-func (m Model) questionLines(w, room int) []string {
-	var open, unsaved, waiting []string
+// part is one part of the quit question: what it lists, and each item
+// wrapped into lines.
+type part struct {
+	label string
+	items [][]string
+}
+
+// questionParts are the parts of the quit question, w cells wide, those that
+// list nothing left out: first what y throws away, each unsaved file with
+// its session, then each Neovim that has not answered and so may hold more,
+// then the sessions whose code is open.
+func (m Model) questionParts(w int) []part {
+	unsaved, waiting, open := part{label: labelUnsaved}, part{label: labelNoAnswer}, part{label: labelOpen}
 	for _, e := range m.asking.editors {
 		name := Clean(e.Name)
-		open = append(open, wrap(name, w, itemIndent, itemIndent)...)
+		item := wrap(name, w, itemIndent, itemIndent)
+		open.items = append(open.items, item)
 		files, ok := m.asking.answers[e.Socket]
 		if !ok {
-			waiting = append(waiting, wrap(name, w, itemIndent, itemIndent)...)
+			waiting.items = append(waiting.items, item)
 		}
 		for _, f := range files {
-			unsaved = append(unsaved, wrap(Clean(f)+" in "+name, w, itemIndent, itemIndent)...)
+			unsaved.items = append(unsaved.items, wrap(Clean(f)+" in "+name, w, itemIndent, itemIndent))
 		}
 	}
+	return slices.DeleteFunc([]part{unsaved, waiting, open}, func(p part) bool { return len(p.items) == 0 })
+}
+
+// labelled is text, the first line of a part, in the grey of the labels.
+func (m Model) labelled(text string, w int) []string {
+	lines := wrap(text, w, "", "")
+	for i, l := range lines {
+		lines[i] = m.grey().Render(l)
+	}
+	return lines
+}
+
+// count is p in short: its label and how many items it has.
+func (m Model) count(p part, w int) []string {
+	return m.labelled(fmt.Sprintf("%s: %d", p.label, len(p.items)), w)
+}
+
+// draw is p in at most room lines: every item, or those that fit and how
+// many more there are, or in short when not even one fits.
+func (m Model) draw(p part, w, room int) []string {
+	label := m.labelled(p.label, w)
+	if all := append(slices.Clone(label), slices.Concat(p.items...)...); len(all) <= room {
+		return all
+	}
+	best, lines := m.count(p, w), label
+	for i, item := range p.items[:len(p.items)-1] {
+		lines = append(lines, item...)
+		more := wrap(fmt.Sprintf("%s and %d more", tail, len(p.items)-i-1), w, itemIndent, itemIndent)
+		if len(lines)+len(more) > room {
+			break
+		}
+		best = slices.Concat(lines, more)
+	}
+	return best
+}
+
+// wholeQuestion is the quit question w cells wide with every name, and its
+// keys last (design.md of change 79, "Rules the drawings follow").
+func (m Model) wholeQuestion(w int) []string {
 	var lines []string
-	for _, g := range []struct {
-		label string
-		items []string
-	}{{labelOpen, open}, {labelUnsaved, unsaved}, {labelNoAnswer, waiting}} {
-		if len(g.items) > 0 {
-			lines = append(append(lines, m.grey().Render(g.label)), g.items...)
-			lines = append(lines, "")
-		}
+	for _, p := range m.questionParts(w) {
+		lines = append(append(append(lines, m.labelled(p.label, w)...), slices.Concat(p.items...)...), "")
 	}
-	prompt := wrap(questionPrompt, w, "", "")
-	if keep := max(room-len(prompt), 0); len(lines) > keep { // the keys stay; the rest ends in a line …
-		lines = lines[:keep]
-		if keep > 0 {
-			lines[keep-1] = tail
-		}
+	return append(lines, wrap(questionPrompt, w, "", "")...)
+}
+
+// paneQuestion is the quit question over the list's whole pane, and whether
+// it asks. Names that do not fit are counted, so that y never throws away
+// something that the question neither named nor counted; a pane too small
+// even for the numbers says so instead of asking.
+func (m Model) paneQuestion() (lines []string, asks bool) {
+	if all := m.wholeQuestion(m.width); len(all) <= m.height {
+		return all, true
 	}
-	return append(lines, prompt[:min(len(prompt), room)]...)
+	parts, prompt := m.questionParts(m.width), wrap(questionPrompt, m.width, "", "")
+	room, least := m.height-len(prompt), 0 // least: the lines the parts still to draw take in short
+	for _, p := range parts {
+		least += len(m.count(p, m.width))
+	}
+	if least > room {
+		return wrap(questionSmall, m.width, "", ""), false
+	}
+	for _, p := range parts {
+		least -= len(m.count(p, m.width))
+		drawn := m.draw(p, m.width, room-least)
+		room -= len(drawn)
+		lines = append(lines, drawn...)
+	}
+	return append(lines, prompt...), true
+}
+
+// questionOver is the quit question over the whole pane when it does not
+// fit in the place of the details, w cells wide and room lines high; nil
+// when it fits there or is not shown.
+func (m Model) questionOver(w, room int) []string {
+	if m.asking == nil || len(m.wholeQuestion(w)) <= room {
+		return nil
+	}
+	lines, _ := m.paneQuestion()
+	return lines
 }

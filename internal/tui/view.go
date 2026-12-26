@@ -139,8 +139,10 @@ func (m Model) screen() string {
 	case m.hasList():
 		lines = m.listLines()
 	case m.asking != nil: // no list, so the question takes the body's place
-		lines = m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
-		lines = append(lines, m.questionLines(m.width, m.height-len(lines))...)
+		head := m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
+		if lines = m.questionOver(m.width, m.height-len(head)); lines == nil {
+			lines = append(head, m.wholeQuestion(m.width)...)
+		}
 	default:
 		lines = m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
 		for _, l := range bodies[m.state] {
@@ -204,13 +206,17 @@ func (m Model) header(state, hint string, split int) []string {
 // session: side by side from splitWidth columns without code beside the
 // list, else the details below the list (requirements "The list and the
 // selected session sit side by side" and "On a narrow terminal the details
-// go below the list").
+// go below the list"), or the quit question alone when it does not fit in
+// the place of the details.
 func (m Model) listLines() []string {
 	hint := keys.help.Keys()[0] + " keys" + titleSep + keys.quit.Keys()[0] + " quit"
 	room := m.height - len(m.header("", "", 0)) // the rows below the header
 	if m.width < splitWidth || m.code {
 		n := max(min(len(m.rows), room/halves), 1)
 		list, nameW, statusW := m.visible(n)
+		if q := m.questionOver(m.width, room-len(list)-1); q != nil {
+			return q
+		}
 		nameW = max(min(nameW, m.width-ansi.StringWidth(markNone+markNone+markGap+colGap)-statusW), 0)
 		lines := m.header(m.stateText(), hint, 0)
 		for _, r := range list {
@@ -223,7 +229,11 @@ func (m Model) listLines() []string {
 	fixed := ansi.StringWidth(markNone+markNone+markGap+colGap+sidePad) + statusW
 	listW := min(fixed+nameW, m.width/halves)
 	nameW = max(min(nameW, listW-fixed), 0)
-	details := m.details(m.width-listW-ansi.StringWidth(lineV+sidePad), room)
+	detailsW := m.width - listW - ansi.StringWidth(lineV+sidePad)
+	if q := m.questionOver(detailsW, room); q != nil {
+		return q
+	}
+	details := m.details(detailsW, room)
 	lines := m.header(m.stateText(), hint, listW)
 	for i := range room {
 		left := ""
@@ -341,8 +351,8 @@ func (m Model) details(w, room int) []string {
 	if room <= 0 {
 		return nil
 	}
-	if m.asking != nil { // so does the quit question
-		return m.questionLines(w, room)
+	if m.asking != nil { // it fits, or it has the whole pane (questionOver)
+		return m.wholeQuestion(w)
 	}
 	if m.note != "" { // a note stands in place of the details
 		return wrap(m.note, w, "", "")
