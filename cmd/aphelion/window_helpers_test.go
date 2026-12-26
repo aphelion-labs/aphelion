@@ -22,6 +22,7 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/hub"
 	"github.com/aphelion-labs/aphelion/internal/session"
+	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
 
 // pollEvery is how often a test looks again at a condition it waits for.
@@ -276,7 +277,7 @@ func serveHub(t *testing.T, e *windowEnv, evs ...feed.Event) *hub.Hub {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := hub.New()
+	h := hub.New(tickets.New(tickets.Options{}))
 	publish(t, h, evs...)
 	srv := &http.Server{Handler: h.Handler()}
 	go func() { _ = srv.Serve(ln) }()
