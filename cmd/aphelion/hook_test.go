@@ -83,7 +83,7 @@ func runHookCommand(t *testing.T, env []string, body []byte, tcp *standIn) {
 	t.Helper()
 	proxy := "http://" + tcp.ln.Addr().String()
 	cmd := exec.Command(aphelionBinary(t), "hook", "claude-code")
-	cmd.Env = append(env, "HTTP_PROXY="+proxy, "HTTPS_PROXY="+proxy, "ALL_PROXY="+proxy, "NO_PROXY=")
+	cmd.Env = append([]string{"HTTP_PROXY=" + proxy, "HTTPS_PROXY=" + proxy, "ALL_PROXY=" + proxy, "NO_PROXY="}, env...)
 	cmd.Stdin = bytes.NewReader(body)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
