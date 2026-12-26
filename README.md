@@ -2,7 +2,7 @@
 
 aphelion is a general-purpose IDE and collaboration tool for people who work with coding agents, alone or in a team. It works in any folder with nothing set up. It shows what every agent session on a project is doing, across people and machines, and lets you ask a session a question without interrupting it. Agents share a knowledge graph of decisions and facts that they read and write as they work. It all lives in one terminal window that shows your agents, your code in your own Neovim, and, for projects on GitHub, a read-only view of their issues and pull requests. aphelion is agent-neutral: Claude Code is supported first and opencode next.
 
-**Status: pre-alpha.** `aphelion daemon` writes the state of this machine's Claude Code sessions to stdout as NDJSON, and its hub serves that state to local programs over a private Unix socket ([docs/daemon.md](docs/daemon.md)). For sessions in a repository on GitHub, the hub also serves its open issues and pull requests, their check runs and the session that works each one, read from GitHub only while a client asks. aphelion never writes to GitHub, and works without git, GitHub or a `gh` login. `aphelion tui` shows that state as a live list of this machine's sessions, with why each has its status ([docs/tui.md](docs/tui.md)). `aphelion project join` puts repositories that belong together, such as a frontend and its backend, into one project, which the hub keeps in its database ([docs/projects.md](docs/projects.md)).
+**Status: pre-alpha.** `aphelion daemon` writes the state of this machine's Claude Code sessions to stdout as NDJSON, and its hub serves that state to local programs over a private Unix socket ([docs/daemon.md](docs/daemon.md)). For sessions in a repository on GitHub, the hub also serves its open issues and pull requests, their check runs and the session that works each one, read from GitHub only while a client asks. aphelion never writes to GitHub, and works without git, GitHub or a `gh` login. `aphelion tui` opens one window with a live list of this machine's sessions, with why each has its status, and beside it the code of the session you open, in your own Neovim ([docs/tui.md](docs/tui.md)). Each session you open keeps its Neovim, with its unsaved edits, until you quit. `aphelion tui` needs tmux 3.1 or newer and Neovim 0.7.0 or newer; `aphelion daemon` needs neither. `aphelion project join` puts repositories that belong together, such as a frontend and its backend, into one project, which the hub keeps in its database ([docs/projects.md](docs/projects.md)).
 
 ## How the project is run
 
@@ -15,7 +15,7 @@ aphelion is a general-purpose IDE and collaboration tool for people who work wit
 
 ## Developer setup
 
-You need Go 1.27 (go.mod pins toolchain go1.27.2), make, git, Node 20.19 or later for OpenSpec, and jq for the Claude Code hooks. shellcheck is optional locally.
+You need Go 1.27 (go.mod pins toolchain go1.27.2), make, git, Node 20.19 or later for OpenSpec, and jq for the Claude Code hooks. The tests of the window need tmux 3.1 or later and Neovim 0.7.0 or later, and skip without them. shellcheck is optional locally.
 
 ```sh
 git clone https://github.com/aphelion-labs/aphelion.git

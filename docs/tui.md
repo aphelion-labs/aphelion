@@ -1,12 +1,14 @@
 # aphelion tui
 
-`aphelion tui` opens a full-screen, keyboard-only list of the agent sessions on this machine (ADR 0007). It takes them from the [hub](daemon.md#the-hub) of `aphelion daemon` and follows every change without a key press. It reads nothing else: no transcript, no agent file and nothing from GitHub. It writes nothing except to the terminal.
+`aphelion tui` opens one window with a keyboard-only list of the agent sessions on this machine and, beside it, the code of a session in your own Neovim (ADR 0007, ADR 0022). The list takes the sessions from the [hub](daemon.md#the-hub) of `aphelion daemon` and follows every change without a key press. It reads nothing else: no transcript, no agent file and nothing from GitHub. It writes nothing except to the terminal and its sockets.
 
 ```sh
 make build
 ./bin/aphelion daemon >/dev/null &
 ./bin/aphelion tui
 ```
+
+The window needs tmux and Neovim ([What it needs](#what-it-needs)).
 
 The daemon's stdout goes to `/dev/null` because the daemon stops updating the hub when nobody reads its stdout ([docs/daemon.md](daemon.md#the-hub)).
 
@@ -35,7 +37,53 @@ The daemon's stdout goes to `/dev/null` because the daemon stops updating the hu
 
 The look follows the TUI style guide, [ADR 0020](decisions/0020-tui-style-guide.md).
 
+## What it needs
+
+The window needs tmux 3.1 or newer and Neovim 0.7.0 or newer on `PATH`. These are the oldest versions that have every feature the window uses ([ADR 0025](decisions/0025-oldest-tmux-and-neovim-come-from-the-features-the-window-uses.md)). `aphelion tui` checks both before anything starts, and when one is missing or older it names each with the version it needs, and starts nothing. `aphelion daemon` needs neither.
+
+The window also needs `XDG_RUNTIME_DIR`: it keeps its sockets in the hub's folder, `$XDG_RUNTIME_DIR/aphelion/`. `aphelion tui` creates the folder with mode 0700 when it is missing, and refuses it when other accounts can use it.
+
+## The window
+
+The window is a tmux window on a tmux server of aphelion's own, with the socket `$XDG_RUNTIME_DIR/aphelion/tmux.sock` ([ADR 0023](decisions/0023-the-window-runs-its-own-tmux-server-and-drives-neovim-over-its-socket.md)). That server reads no tmux configuration file of yours and has no prefix key and none of tmux's default keys, so every key goes to the program in the pane. aphelion never contacts your own tmux server.
+- **The list** is on the left. While no code is open, it takes the whole window and looks as described below.
+- **The code.** `enter` opens the selected session's code beside the list, in your own Neovim, started in the session's folder with no file, as `nvim` alone would start there. Your Neovim configuration loads as usual. The line above the code names its session. Each session gets a Neovim of its own. Opening another session puts the shown Neovim out of sight, where it keeps running with its unsaved edits, cursor and undo, and opening its session again shows it as it was. When you end the shown Neovim, for example with `:qa`, its pane closes, and the list takes the whole window again.
+- **The width.** Beside code, the list is as wide as its rows need, but at most a third of the window; the code takes the rest. Past a third, names give way, each only in its own row. Beside code, the details are always below the list.
+- **The key line**, the window's last line, names aphelion's keys for the pane with the focus. It is grey, and stays in full screen.
+- **The focus.** The line around the pane with the focus is teal; the others are grey. Without colour, the key line shows where the focus is, because it differs between the list and the code.
+- **A session that cannot be opened.** `enter` on a session of another machine says on which machine it runs and opens nothing. `enter` on a session whose folder is gone says so. The message takes the place of the details until the next key.
+
+Closing the terminal closes nothing: the window, every Neovim in it and the list keep running, and the next `aphelion tui` shows the same window again. Two terminals can show the window at once; it takes the size of the terminal used last.
+
+## Quitting
+
+`q` or `ctrl+c` in the list quits. With no Neovim open, the window closes at once. Otherwise the list asks first, in place of the details: it names the sessions whose code is open, each file with unsaved edits and its session, and each Neovim that has not answered yet. It asks every Neovim at once and waits for none: the answers fill in as they come. `y` quits; any other key keeps everything.
+
+Quitting throws unsaved edits away, ends every Neovim, also one that waits in a prompt or does not answer, and ends aphelion's tmux server. `aphelion tui` then removes its sockets. Nothing of the window runs afterwards.
+
+A window that is left running, for example after the terminal closed or after a crash, ends with:
+
+```sh
+tmux -S "$XDG_RUNTIME_DIR/aphelion/tmux.sock" kill-server
+```
+
+This ends every Neovim in it without asking, with their unsaved edits; Neovim's swap files recover them as usual.
+
+## Inside your own tmux
+
+`aphelion tui` also runs inside your own tmux. aphelion's server then runs inside a pane of yours and never contacts your server. aphelion has no prefix key, so your prefix and its keys still go to your tmux.
+
+Copying from Neovim to the system clipboard: a Neovim without a clipboard tool such as `wl-copy` or `xclip` copies with OSC 52, a terminal escape sequence. aphelion's tmux server passes such copies on to the terminal (`set-clipboard on`). Inside your own tmux, a copy reaches the terminal only when your tmux passes it on too, so add this to your tmux configuration:
+
+```
+set -g set-clipboard on
+```
+
+tmux's default, `external`, drops copies from programs inside it. aphelion does not change your tmux. A Neovim with `wl-copy` or `xclip` copies without tmux either way.
+
 ## The screen
+
+The list's pane is the list's terminal: what this page says about the terminal and its size holds for the pane.
 
 Every screen starts with a header line, ` aphelion` and what the screen shows on the left and the key hint on the right, and a line under it.
 
@@ -99,19 +147,40 @@ With `NO_COLOR` set to any value that is not empty (https://no-color.org), the s
 
 ## Keys
 
+In the list:
+
 | Key | Does |
 |---|---|
 | `j`, `↓` | select the next session |
 | `k`, `↑` | select the previous session |
+| `enter` | open the session's code |
+| `ctrl-l` | move to the code |
+| `alt-s` | show the pane with the focus over the whole window, and back |
 | `?` | show or hide the key help, which lists these keys and the marks |
-| `q`, `ctrl+c` | quit and give the terminal back as it was |
+| `q`, `ctrl+c` | quit, asking first when code is open ([Quitting](#quitting)) |
 
-No other key does anything. On the screens without a list, only `?`, `q` and `ctrl+c` do.
+No other key does anything in the list. On the screens without a list, only `?`, `q`, `ctrl+c` and `alt-s` do.
+
+In the code, every key is Neovim's, except:
+
+| Key | Does |
+|---|---|
+| `ctrl-h`, `ctrl-l` | in normal mode, move to the split on the left or right; from the leftmost split, `ctrl-h` moves to the list, and in the rightmost split `ctrl-l` does nothing |
+| `alt-s` | show the pane with the focus over the whole window, and back |
+
+Moving the focus to the other pane also ends full screen. In insert mode and in a terminal inside Neovim, `ctrl-h` and `ctrl-l` are Neovim's, as usual.
+
+These keys are defined once, in `internal/window/keys.go`, and the key help, the key line, tmux and Neovim all take them from there.
+
+### Key clashes
+
+- **Your Neovim maps `ctrl-h` or `ctrl-l` itself**, for example with vim-tmux-navigator. In the Neovims that aphelion starts, aphelion's normal-mode mappings are made after your configuration has loaded, so they replace yours there; your mappings in other modes stay. A later version lets you change aphelion's keys (#82).
+- **Your terminal takes `alt-s`** for itself, or sends another character for it, as macOS terminals do with Option. Set the terminal to send Alt as Meta: in macOS Terminal "Use Option as Meta key", in iTerm2 the Option key as "Esc+". A later version lets you change the key (#82).
 
 ## Without a daemon
 
 - **No daemon.** The screen says that no aphelion daemon is running and shows how to start one. Once a daemon starts, its sessions appear with no key pressed. A socket file left by a daemon that was killed counts as no daemon.
 - **The daemon stopped.** The list is gone at once and the screen says so; nothing on screen looks live. When a daemon starts again, its sessions appear by themselves.
-- **Hub off.** Without `XDG_RUNTIME_DIR` the daemon opens no hub, and the screen says so. This screen cannot recover by itself: log in through a session that sets the variable, such as a systemd login, and start `aphelion tui` again.
+- **Hub off.** Without `XDG_RUNTIME_DIR` the daemon opens no hub, and the window has no place for its sockets, so `aphelion tui` says so and does not start. Log in through a session that sets the variable, such as a systemd login, and start `aphelion tui` again.
 
 The list notices a daemon by watching the hub's socket path, `$XDG_RUNTIME_DIR/aphelion/hub.sock`, and tries to connect on each change to it, never on a timer (ADR 0019). A daemon that hangs but keeps its socket open still looks live, because the hub sends nothing while nothing changes.
