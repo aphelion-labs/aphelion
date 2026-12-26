@@ -40,7 +40,7 @@ Which sessions are shown:
 
 ## Decision outcome
 
-Chosen by the owner on issue #7, 2026-12-26, as recommended: each adapter says how its calls name their session; for Claude Code 1, then 2; for opencode, when its adapter exists, 2. Sessions 2. The folder is option 1: the owner approved a version that took option 2 when a session is found, and the review of the same day changed it, for the owner to confirm, because the model may be able to move that `cwd`.
+Chosen by the owner on issue #7, 2026-12-26, as recommended: each adapter says how its calls name their session; for Claude Code 1, then 2; for opencode, when its adapter exists, 2. Sessions 2. The folder is option 1, because the model may be able to move the `cwd` of its session.
 
 - For the `pid`, only a session of this machine that has not ended counts: after `/clear` the hub lists the old session as `exited` with the same `pid`.
 - The session found gives `agent` and `session`; `source` is `agent`.

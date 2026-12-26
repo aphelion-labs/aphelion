@@ -281,9 +281,9 @@ A text that does not fit on its own SHALL be cut between two characters, never i
 - **WHEN** an agent calls `get` with a `body_start` inside a character
 - **THEN** the tool answers with an error that says so, and returns no broken character
 
-### Requirement: Text written by others cannot hide or leave its field
+### Requirement: Text in an answer is tidy
 
-Every text in an answer SHALL stay inside its JSON string, and every character that the hub's `notice` escapes because a reader cannot see it SHALL appear as its JSON escape, so that the value stays the stored one (knowledge requirement "A coming replacement comes with a statement at the top"; Open decision, design.md, D5; draft ADR 0048). The tools SHALL NOT act on what a text says.
+Every text in an answer SHALL stay inside its JSON string, and every character that the hub's `notice` escapes because a reader cannot see it SHALL appear as its JSON escape, so that the value stays the stored one (owner decision, issue #7, 2026-12-26; draft ADR 0048). This keeps text legible and is no protection against an order in it. The tools SHALL NOT act on what a text says.
 
 #### Scenario: Body that tries to end its field
 
@@ -299,6 +299,20 @@ Every text in an answer SHALL stay inside its JSON string, and every character t
 
 - **WHEN** a body is written in Korean, Arabic or Hindi, or holds an emoji
 - **THEN** the answer holds it as it is
+
+### Requirement: An answer says who wrote each note
+
+An answer that holds the text of a decision or note SHALL say which agent and session wrote it and when: `search` with `written_by` (knowledge requirement "A search result says who wrote it") and `get` with `provenance` and `recorded_at` (owner decision, issue #7, 2026-12-26; draft ADR 0048). An answer that was cut SHALL keep this for every note that is still in it.
+
+#### Scenario: Search
+
+- **WHEN** an agent searches and gets a note that another session wrote
+- **THEN** the result holds that session's agent, its id and the time of the write
+
+#### Scenario: Part of a long body
+
+- **WHEN** an agent gets a note with a body of 30,000 bytes, part by part
+- **THEN** each answer holds the note's `provenance` and `recorded_at`
 
 ### Requirement: A tool says what to do when the daemon does not run
 
@@ -352,19 +366,19 @@ A Claude Code session that aphelion starts SHALL get the server on its command l
 - **WHEN** a user starts Claude Code outside aphelion and has not registered the server
 - **THEN** the session has no aphelion tools, and aphelion changes no setting of the user
 
-### Requirement: Reading runs without asking and writing asks the user
+### Requirement: The tools run without a question in sessions that aphelion starts
 
-The `--settings` of a Claude Code session that aphelion starts SHALL allow exactly `sessions`, `search`, `get` and `neighbors` of the server `aphelion`, each by its full name, and SHALL let `write`, `link`, `tag`, `supersede` and `retract` ask, whatever the permission mode (owner decision, issue #7, 2026-12-26; draft ADR 0046). The command SHALL hold no other permission, no wildcard and no permission mode.
+The `--settings` of a Claude Code session that aphelion starts SHALL allow the nine tools of the server `aphelion`, those that write too, each by its full name (owner decision, issue #7, 2026-12-26; draft ADR 0046). The command SHALL hold no other permission, no wildcard and no permission mode.
 
 #### Scenario: Rules in the start command
 
 - **WHEN** aphelion builds the command that starts a Claude Code session
-- **THEN** `permissions.allow` holds `mcp__aphelion__sessions`, `mcp__aphelion__search`, `mcp__aphelion__get` and `mcp__aphelion__neighbors`, `permissions.ask` holds the full names of the other five, and `permissions` holds nothing else
+- **THEN** `permissions.allow` holds the nine names from `mcp__aphelion__sessions` to `mcp__aphelion__retract`, and `permissions` holds nothing else
 
-#### Scenario: Every tool has its rule
+#### Scenario: Every tool is named
 
 - **WHEN** a test compares the rules with the tools that the server lists
-- **THEN** each tool with `readOnlyHint` true is in `allow`, and each other tool is in `ask`
+- **THEN** each tool of the server is in `allow`, and `allow` names nothing else
 
 ### Requirement: A rule that denies a tool wins
 

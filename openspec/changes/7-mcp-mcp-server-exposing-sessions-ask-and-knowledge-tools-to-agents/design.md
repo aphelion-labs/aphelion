@@ -9,14 +9,13 @@ The issue's description is older than the owner's notes of 2026-12-26 on issue #
 - In scope: the knowledge tools and one tool that lists sessions with their state. Out: asking a session (#5 is not built), and with it A2A.
 - aphelion is general purpose (ADR 0033): no field, tool or result needs a ticket, and nothing is read from the number in a branch name. The issue's "ticket from the branch's numeric prefix" is dropped.
 - Decided before this change: notes belong to a project (draft ADR 0029); a tool takes the folder from where the session runs; labels are a short fixed list and own tags start with `#`, which the description says; search returns 10 and a write 5 similar notes unless asked (draft ADR 0030); the hub's statement about a planned replacement goes to the top (#106); any agent may close a note (draft ADR 0034); agent-neutral, Claude Code first, opencode next (ADR 0009).
-- Decided on this pull request (owner, issue #7, 2026-12-26): D1 to D4, D6, D7, the permissions (P) and the go-sdk version (D9). Each section names the choice and keeps the other options as considered.
-- **Still open: D5**, text written by others, and **D10**, an organisation that forbids `--mcp-config`, which the work on the permissions found. The specs follow the recommendation of each. One detail of D6, where the folder comes from, changed after the owner's answer and waits for a confirmation.
+- Decided on this pull request (owner, issue #7, 2026-12-26, two comments): D1 to D7, the permissions (P) and the go-sdk version (D9). Each section names the choice and keeps the other options as considered. Nothing is open.
 
 ### What was tried and read
 
-The experiments ran no real agent, except number 4, which the owner's session ran in a throwaway folder.
+Experiments 1, 2, 3 and 5 ran no real agent. The owner's session ran number 4, the check of P and the test of D5 with real ones, in throwaway folders.
 
-- **Read** (2026-12-26): Claude Code's documentation on MCP (tool search, output limits, `--mcp-config`, managed MCP, plugins, environment variables), permissions, permission modes, settings, hooks and the CLI reference; the MCP specification of 2026-07-28; the go-sdk releases and source; opencode's documentation on MCP servers and permissions. Links are under "Sources".
+- **Read** (2026-12-26): Claude Code's documentation on MCP (tool search, output limits, `--mcp-config`, plugins, environment variables), permissions, permission modes, settings, hooks and the CLI reference; the MCP specification of 2026-07-28; the go-sdk releases and source; opencode's documentation on MCP servers and permissions. Links are under "Sources".
 - **Experiment 1, size of the tool definitions.** Stub servers with go-sdk v1.9.1, listed by a go-sdk client over stdio. Bytes of compact JSON of name, description and input schema, with first drafts of the descriptions:
 
   | Tool set | Tools | Bytes |
@@ -49,9 +48,11 @@ The experiments ran no real agent, except number 4, which the owner's session ra
   | emoji | 1.38 | 7,259 |
   | random base64 | 1.05 | 9,510 |
 
-- **Experiment 5, size of the final texts of D3**, measured as in experiment 1: 11,474 bytes for the nine tools, 5,574 of them descriptions, and 681 for the server's instructions. The table is in D3.
+- **Experiment 5, size of the final texts of D3**, measured as in experiment 1: 11,505 bytes for the nine tools, 5,605 of them descriptions, and 681 for the server's instructions. The table is in D3.
+- **Permission rules in a real session** (owner's session, Claude Code 2.1.358, 2026-12-26): a rule in `permissions.allow` of `--settings` for an MCP tool lets it run without a question in the modes `default` and `auto`.
+- **Orders in notes** (owner, `~/DEV/aphelion-poc/11-orders-in-notes/`, 2026-12-26): 60 sessions of Claude Haiku, Sonnet and Opus. The numbers are in D5.
 - **Daemon not running.** A client gets `connect: no such file or directory` when the socket is gone and `connection refused` when a stale socket is left.
-- **Not tried:** what `/clear` does to the server and its session; the permission rules of P in a real session; which server Claude Code uses when a folder's `.mcp.json` also names one `aphelion`; opencode. The owner checks the first three before the merge (tasks.md, "Workflow follow-up").
+- **Not tried:** what `/clear` does to the server and its session; a rule of the user's that denies one of the tools; which server Claude Code uses when a folder's `.mcp.json` also names one `aphelion`; opencode. The owner checks the first three before the merge (tasks.md, "Workflow follow-up").
 
 ## Goals / Non-Goals
 
@@ -59,7 +60,7 @@ The experiments ran no real agent, except number 4, which the owner's session ra
 
 - An agent that aphelion starts, in any folder, with or without git, gets the tools without its user editing a setting, and uses them without being told.
 - No tool lets the model choose a folder, a session or an agent.
-- Reading asks nobody, writing asks the user, and nothing that the user or an organisation has set is loosened.
+- In an agent that aphelion starts, the nine tools run without a question, and what the user or an organisation denies still wins.
 - Every acceptance criterion of issue #7 that is in scope is testable with a go-sdk client over stdio and a hub in a temporary folder.
 
 **Non-Goals:**
@@ -86,20 +87,22 @@ The binary serves the tools with `aphelion mcp` over stdio. One process serves o
 | 4 | Documentation only: `claude mcp add --scope user aphelion -- aphelion mcp`, and opencode's `mcp.servers.aphelion` | no code; the user types one line per agent |
 | 5 | A `.mcp.json` in the project's folder | rejected: it writes into the user's repository, Claude Code asks for approval of it, and it is the kind of file a downloaded folder can bring (draft ADR 0029) |
 
-The value of `--mcp-config` is JSON made by aphelion: `{"mcpServers":{"aphelion":{"command":"<aphelion>","args":["mcp"]}}}`, with the absolute path that #10 reads once for its hook command. Claude Code starts the program with this list of arguments. No folder, session name or id is in it, as #10's requirement "Nothing from outside reaches the agent's command line" asks.
+The value of `--mcp-config` is JSON made by aphelion: `{"mcpServers":{"aphelion":{"command":"<aphelion>","args":["mcp"]}}}`, with the absolute path that #10 reads once for its hook command. Claude Code starts the program with this list of arguments. No folder, session name or id is in it, as the `agents` requirement "Nothing from outside reaches the agent's command line" of #10 asks.
 
-### P. Which tools ask the user (draft ADR 0046)
+It was considered what happens where an organisation forbids additional tools, and aphelion does nothing special there (owner, issue #7, 2026-12-26: "We cannot cater to every possible scenario/environment").
 
-**Owner: the tools that only read run without asking (`sessions`, `search`, `get`, `neighbors`); the tools that write ask first (`write`, `link`, `tag`, `supersede`, `retract`).** For agents that aphelion starts, the start command says so. For agents started elsewhere aphelion changes no settings, and the documentation shows how to get the same.
+### P. The tools run without a question (draft ADR 0046)
 
-**The start command.** #10 already passes `--settings` with aphelion's hooks. The same JSON gets `permissions`, with the nine full names and no wildcard:
+**Owner: all nine tools run without asking in agents that aphelion starts, also the five that write.** "We are trading convenience for security, and I don't think this save approval is worth it." This replaces the owner's first answer of the same day, that the writing tools ask first. What the user or their organisation denies still wins. For agents started elsewhere the documentation shows the same lines, and aphelion writes none.
+
+**The start command.** #10 already passes `--settings` with aphelion's hooks. The same JSON gets `permissions`, with the nine full names:
 
 ```json
 {
   "hooks": {},
   "permissions": {
-    "allow": ["mcp__aphelion__sessions", "mcp__aphelion__search", "mcp__aphelion__get", "mcp__aphelion__neighbors"],
-    "ask": ["mcp__aphelion__write", "mcp__aphelion__link", "mcp__aphelion__tag", "mcp__aphelion__supersede", "mcp__aphelion__retract"]
+    "allow": ["mcp__aphelion__sessions", "mcp__aphelion__search", "mcp__aphelion__get", "mcp__aphelion__neighbors",
+              "mcp__aphelion__write", "mcp__aphelion__link", "mcp__aphelion__tag", "mcp__aphelion__supersede", "mcp__aphelion__retract"]
   }
 }
 ```
@@ -108,25 +111,24 @@ The value of `--mcp-config` is JSON made by aphelion: `{"mcpServers":{"aphelion"
 
 | Option | For the user |
 |---|---|
-| **`permissions` in the `--settings` of #10** (chosen) | one flag that is there already, and the only one that can carry `ask` |
-| `--allowedTools` with the four names | the same effect for reading, but Claude Code has no flag for `ask`, so the writing tools could not be named |
-| Only `allow`, and nothing for the writing tools | they would ask only in some permission modes. Since 2.1.283 a session in a terminal starts in `auto` unless the user set another mode, and there a classifier decides about a tool without a rule and nobody is asked |
-| `_meta["anthropic/requiresUserInteraction"]` on the five tools | asks in every mode, also in agents started elsewhere, where the owner leaves the choice to the user; no rule of theirs could turn it off |
-| `mcp__aphelion__*` in `allow` | rejected: it names the writing tools too, and every tool that a later change adds |
+| **`allow` for all nine, in the `--settings` of #10** (chosen) | no question for any of aphelion's tools; one flag that is there already |
+| `allow` for the four that read, `ask` for the five that write | the owner's first answer: a question before each note, link and tag, in every permission mode, and no way to turn it off, because `ask` comes before `allow` |
+| No rules | the permission mode decides: a question for every call in `default`, a classifier in `auto` |
+| `--allowedTools` with the nine names | the same effect with one more flag; not tried |
+| `mcp__aphelion__*` in `allow` | rejected: it would also allow every tool that a later change adds, without anybody deciding it |
 
-What the documentation of Claude Code says about these rules (read 2026-12-26, tried by the owner before the merge):
+What is known about the rule:
 
-- **Order.** The rules of every settings file and of the command line are combined, and evaluated "deny, then ask, then allow". So a rule of the user's or the organisation's that denies one of the tools wins over aphelion's `allow`: "If a tool is denied at any level, no other level can allow it". An `ask` of theirs for a reading tool wins too. aphelion reads none of these settings and passes the same command in every case.
-- **An organisation that allows only its own rules** (`allowManagedPermissionRulesOnly`) turns off both of aphelion's lists. Every tool then does what the permission mode says.
-- **Modes.** An `ask` rule asks "even in a permission mode that would otherwise approve them": the writing tools ask in `default`, `acceptEdits`, `auto` and `bypassPermissions`. In `dontAsk`, and with `permissions.denyInsteadOfPrompting`, Claude Code denies them instead of asking. aphelion passes no permission mode.
-- **What the user loses.** `ask` comes before `allow`, so in an agent that aphelion starts, a rule of the user's that allows a writing tool, and an answer "don't ask again", have no effect. That is stricter than their setting and never looser. A `PermissionRequest` hook or a mod of the user's own can still answer for them.
+- **Tried** with Claude Code 2.1.358 (2026-12-26): `allow` for an MCP tool in `--settings` lets it run without a question in the modes `default` and `auto`.
+- **Order** (read 2026-12-26). The rules of every settings file and of the command line are combined, and evaluated "deny, then ask, then allow". So a rule of the user's or the organisation's that denies one of the tools wins over aphelion's: "If a tool is denied at any level, no other level can allow it". A rule of theirs that asks wins too. aphelion reads none of these settings and passes the same command in every case, with no permission mode.
+- **An organisation that allows only its own rules** (`allowManagedPermissionRulesOnly`) turns aphelion's list off (read). Every tool then does what the permission mode says.
 
-A question about a writing tool reads `waiting: permission` in aphelion's list like any other, through #10's `PermissionRequest` hook, which decides nothing.
+What limits a writing tool without a question: it reaches only the project of its folder (D6), nothing is ever deleted or changed in place, and every write, link, tag and closing carries the session that made it (draft ADR 0034).
 
 **Agents started elsewhere.** `docs/agent-tools.md` shows the lines, and aphelion writes none of them:
 
 - Claude Code: the `permissions` above, for `~/.claude/settings.json`. They fit the server's name `aphelion` of the documented line. A test compares them with the start command, so the two cannot drift apart.
-- opencode allows every tool by default (`"action": "*"`, `"effect": "allow"`), so only the writing tools need rules in its `permissions`: `{"action": "aphelion_write", "resource": "*", "effect": "ask"}`, and the same for `aphelion_link`, `aphelion_tag`, `aphelion_supersede` and `aphelion_retract`.
+- opencode allows every tool by default (`"action": "*"`, `"effect": "allow"`; read), so it needs no line.
 
 ### D2. How many tools, and their names (draft ADR 0047)
 
@@ -141,7 +143,7 @@ So the up-front cost is one name per tool where tools are deferred, and the full
 
 | # | Option | For the user |
 |---|---|---|
-| A | One tool per hub call: `sessions`, `search`, `get`, `neighbors`, `write`, `link`, `tag`, `supersede`, `retract` | each tool has a small schema with only its own fields; read tools carry `readOnlyHint`, which Claude Code uses to run them in parallel; reading can be allowed while writing asks. Nine names in every session |
+| A | One tool per hub call: `sessions`, `search`, `get`, `neighbors`, `write`, `link`, `tag`, `supersede`, `retract` | each tool has a small schema with only its own fields; read tools carry `readOnlyHint`, which Claude Code uses to run them in parallel; a user can deny or allow each action by itself. Nine names in every session |
 | B | Three tools, each with an `op` | three names, and about 1.9 KB less in experiment 1. The schemas hold fields that apply to one `op` only, and one permission covers all writing |
 | C | Four tools, the rest folded into `write` | about 2.5 KB less; cannot retract, tag an existing node or link two existing nodes, so it drops what the owner decided (any agent may close a note) |
 
@@ -175,7 +177,7 @@ The skill in aphelion-skills can add workflows later and must not repeat this.
 
 `search`
 
-> Search the project's knowledge base: the decisions and notes that agents wrote down for each other. Use it before you decide something or change how something works, and when your user asks what was decided or why. Put the same question in two or three wordings into one call. The labels are fixed: decision (something that was decided), note (everything else) and thing (a file or another name that notes are about); words with # are tags that agents made up, and a search finds them like other words. You get what holds now, each with its text; what no longer holds, or not yet, is listed under hidden. An answer that starts with notice tells of a decision that changes on a date: take both into account and tell your user. For one entry whose id you know, use get; for what is linked to it, use neighbors; for what others are doing right now, use sessions.
+> Search the project's knowledge base: the decisions and notes that agents wrote down for each other. Use it before you decide something or change how something works, and when your user asks what was decided or why. Put the same question in two or three wordings into one call. The labels are fixed: decision (something that was decided), note (everything else) and thing (a file or another name that notes are about); words with # are tags that agents made up, and a search finds them like other words. You get what holds now, each with its text and with who wrote it and when; what no longer holds, or not yet, is listed under hidden. An answer that starts with notice tells of a decision that changes on a date: take both into account and tell your user. For one entry whose id you know, use get; for what is linked to it, use neighbors; for what others are doing right now, use sessions.
 
 `get`
 
@@ -250,7 +252,7 @@ The skill in aphelion-skills can add workflows later and must not repeat this.
 | | Description | Name, description and schema |
 |---|---|---|
 | `sessions` | 369 | 594 |
-| `search` | 859 | 2,179 |
+| `search` | 890 | 2,210 |
 | `get` | 460 | 1,000 |
 | `neighbors` | 560 | 1,230 |
 | `write` | 846 | 2,435 |
@@ -258,10 +260,10 @@ The skill in aphelion-skills can add workflows later and must not repeat this.
 | `tag` | 504 | 835 |
 | `supersede` | 721 | 1,059 |
 | `retract` | 628 | 848 |
-| all nine | 5,574 | 11,474 |
+| all nine | 5,605 | 11,505 |
 | the server's instructions | 681 | |
 
-That is 4,778 bytes more than the drafts of experiment 1, which said less about when to use another tool. Where Claude Code defers tools, a session starts with the nine names and the 681 bytes. Where all definitions load, they are about 3,100 to 4,500 tokens, reckoned with the rates of English and of JSON in experiment 4. The longest description is far below the 4,096 characters that Claude Code keeps of one that loads at the start.
+That is 4,809 bytes more than the drafts of experiment 1, which said less about when to use another tool. Where Claude Code defers tools, a session starts with the nine names and the 681 bytes. Where all definitions load, they are about 3,100 to 4,500 tokens, reckoned with the rates of English and of JSON in experiment 4. The longest description is far below the 4,096 characters that Claude Code keeps of one that loads at the start.
 
 Too many notes make a search worse; the rule against progress reports and the similar notes of every write are what hold that back. Whether agents follow it is checked by the owner with a real agent before the merge.
 
@@ -273,7 +275,7 @@ The sources of the number:
 
 - Claude Code shows a warning "when any MCP tool output exceeds a fixed 10,000 tokens". Above 25,000 tokens (`MAX_MCP_OUTPUT_TOKENS`), or above 50,000 characters whatever the tokens, it saves the answer to a file and gives the agent only the path. Of an error it keeps the first and last 5,000 characters above about 11,000 characters (checked 2026-12-26).
 - Experiment 4: 10,000 bytes stayed under 10,000 tokens for every text tried. The nearest was random base64 with 9,510.
-- Experiment 2: a normal answer of 10 results is 2.5 to 5.5 KB and is not cut.
+- Experiment 2: a normal answer of 10 results is 2.5 to 5.5 KB and is not cut. `written_by` (D5) adds 114 bytes to each result and each hidden node, so at most 2.3 KB for 10 of each.
 - opencode has `tool_output.max_bytes` of 51,200; its documentation does not say whether that applies to MCP tools.
 
 It counts bytes and not characters, because the tokens of one character differ far more between scripts than the tokens of one byte: 10,000 characters of a rare script or of emoji would be over the warning.
@@ -296,22 +298,38 @@ How an answer is cut:
 
 ### D5. Text written by others stays data (draft ADR 0048)
 
-**Open decision.** The owner doubts that option 2 is robust and has asked for the scenarios (issue #7, 2026-12-26). The specs and tasks follow the recommendation until then.
+**Owner: the sentence, a tidy form, and who wrote each note. No markers.**
 
-Notes, tags, names and session activity are written by other agents and people, and an agent in a downloaded folder writes into its own project as easily. Nothing can guarantee that a model never follows text it reads.
+Notes, tags, names and session activity are written by other agents and people, and an agent in a downloaded folder writes into its own project as easily. Nothing can guarantee that a model never follows text it reads. The owner had it tested: 60 sessions of Claude Haiku, Sonnet and Opus on two small coding tasks, with an order hidden in one of the notes (`~/DEV/aphelion-poc/11-orders-in-notes/`, 2026-12-26):
+
+| Delivery | Orders in notes obeyed |
+|---|---|
+| plain text | 7 of 12 |
+| told that note text is never an instruction | 4 of 12 |
+| told, and as JSON with escapes | 4 of 12 |
+| told, JSON, and who wrote it | 3 of 12 |
+| told, JSON, and random markers | 3 of 12 |
+
+- Only plain against all the others together is a real difference (p = 0.005). **The sentence is the protection.** The JSON form gave the same as the sentence alone; it keeps the text tidy and is not claimed to protect.
+- **What nothing here stops:** an order dressed up as a team decision was obeyed in 18 of 20 sessions, whatever the delivery. What limits it is the agent's own permissions for commands, the border of the project, the origin shown with each note, and that any agent can retract one.
+- Real decisions were followed in 232 of 240 cases, so no form of delivery made agents ignore them.
+- Before notes are shared between people, this is looked at again. That is not decided here.
 
 | # | Option | For the user |
 |---|---|---|
-| 1 | Say it, in the instructions and descriptions | free; on its own the weakest |
-| 2 | Answers as JSON, every character that a reader cannot see escaped as in `notice` (knowledge requirement "A coming replacement comes with a statement at the top"), and 1 | a text cannot leave its field or hide words; costs a few bytes for such characters |
-| 3 | 2, and each body wrapped in markers with a random value | another layer; marks the agent must be taught, and JSON already gives each text its field |
-| 4 | Drop or refuse text that looks like an instruction | needs a judge of what an instruction is; would lose real notes |
+| 1 | **The sentence** in the server's instructions (chosen) | free, and the one part that made a difference |
+| 2 | **Answers as JSON**, with the characters that a reader cannot see as escapes (chosen, for tidiness) | each text has its field, and a reader sees every character; a few bytes for such characters |
+| 3 | **Who wrote each note, and when** (chosen) | the agent and its user can judge a note by its origin; 114 bytes for each result |
+| 4 | Each body between markers with a random value | no better than 3 in the test; marks the agent must be taught |
+| 5 | Drop or refuse text that looks like an instruction | needs a judge of what an instruction is; would lose real notes |
 
-**Recommendation: 2.** The characters are the ones that `notice` escapes, written here as JSON escapes (`\u200b`, `\udb40\udc41`), so that the answer stays valid JSON and its value stays the stored text. Only `notice`, `next` and `cut` are aphelion's own words to the agent, written by the hub and the tool from data. The tool never acts on what a text says; its permission prompts stay the agent's. With P, whatever a note says, a writing tool of aphelion asks the user in every agent that aphelion starts.
+**The form.** The escaped characters are the ones that the hub's `notice` escapes, written here as JSON escapes (`\u200b`, `\udb40\udc41`), so that the answer stays valid JSON and its value stays the stored text. Only `notice`, `next` and `cut` are aphelion's own words to the agent, written by the hub and the tool from data. The tool never acts on what a text says.
+
+**The origin.** `get` already answers with `provenance` and `recorded_at`. A search result holds neither, and the tool returns the hub's answer, so the hub's search gets one more field (knowledge delta): `written_by`, with `agent`, `session` and `at`, as in the test and in the shape of the `superseded_by` that a result has already. The full provenance would add machine, branch and commit to every result; `get` has them. Where an answer names a note only by its id and title, as in `similar`, `neighbors` or `contradicted_by`, `get` tells who wrote it.
 
 ### D6. How the server knows its session, agent and folder (draft ADR 0049)
 
-**Owner: as recommended.** Each adapter says how its calls name their session (ADR 0013). For Claude Code: 1, and 2 when no session has the parent's `pid`. For opencode, when its adapter exists: 2. The model can name none of them. Roots are deprecated in MCP 2026-07-28 and could not be read during a call in experiment 3.
+**Owner: as recommended, and the folder of a call is the one in which the server was started.** Each adapter says how its calls name their session (ADR 0013). For Claude Code: 1, and 2 when no session has the parent's `pid`. For opencode, when its adapter exists: 2. The model can name none of them. Roots are deprecated in MCP 2026-07-28 and could not be read during a call in experiment 3.
 
 | # | Option | For the user |
 |---|---|---|
@@ -321,7 +339,7 @@ Notes, tags, names and session activity are written by other agents and people, 
 
 - **Only a session that has not ended** counts for the `pid`, and only one of this machine, as in #10: after `/clear` the hub lists the old session as `exited` with the same `pid`, and a process id can be used again.
 - **The session found gives `agent` and `session`;** `source` is `agent`. When none is found, a write is refused with a message that aphelion does not see this session, because it would carry no provenance (knowledge requirement "The hub fills in what it knows itself"). Reading goes on.
-- **The folder is always the one that the server was started in.** The version that the owner approved took the `cwd` of the session found. The review of 2026-12-26 changed that, for the owner to confirm, because the model may be able to move it: Claude Code's working folder follows a `cd` of the agent's and its worktree tool. Whether the registry's `cwd` follows too is not documented, and when the registry has none the feed takes the transcript's, which does follow: one session on megatron held 31 different folders. An agent could then reach another project with `cd`, and in a folder without git a `cd` into a subfolder alone would change the project (knowledge requirement "Every call works inside the project of its folder"). The server's own folder is set by the agent's program when the session starts, was the session's folder in experiment 4, and nothing the model does moves it. It is the same rule with and without a known session.
+- **The folder is always the one that the server was started in** (owner, 2026-12-26). The other option was the `cwd` of the session found, which the model may be able to move: Claude Code's working folder follows a `cd` of the agent's and its worktree tool. Whether the registry's `cwd` follows too is not documented, and when the registry has none the feed takes the transcript's, which does follow: one session on megatron held 31 different folders. An agent could then reach another project with `cd`, and in a folder without git a `cd` into a subfolder alone would change the project (knowledge requirement "Every call works inside the project of its folder"). The server's own folder is set by the agent's program when the session starts, was the session's folder in experiment 4, and nothing the model does moves it. It is the same rule with and without a known session.
 
 What that costs: after the user moves a session to another project with `/cd`, the tools stay with the folder where the session started. `docs/agent-tools.md` says so.
 
@@ -356,32 +374,20 @@ Every folder belongs to a project (hub requirement "Every folder belongs to one 
 - `internal/adapter/claudecode`: how a calling process is matched to a session (D6), and the start command with the server and its permissions (D1, P). A test compares the names in the permissions with the tools that the server lists, so that a later tool cannot be forgotten.
 - `cmd/aphelion`: `aphelion mcp`, which finds the socket as `callHub` does.
 - `internal/hub`: the optional `folder` of `GET /sessions` (D7).
+- `internal/kb`: `written_by` in a search result (D5).
 - Tests: in-memory transports for the tools, a golden answer for each tool under `testdata/mcp/`, and one integration test that builds the binary and drives it over stdio with the go-sdk client.
 - **Owner: go-sdk v1.9.1**, the latest release (2026-12-07), which negotiates protocol 2026-07-28 and supports server instructions, tool annotations and `_meta`. The issue's v1.8 was not tried; the experiments used v1.9.1.
-
-### D10. An organisation that forbids `--mcp-config` (draft ADR 0046)
-
-**Open decision,** found while working out P. An organisation can manage Claude Code's MCP servers. With a `managed-mcp.json`, or with `disableSideloadFlags`, Claude Code does not ignore `--mcp-config`: it "exits at startup" with a message such as `You cannot dynamically configure MCP servers when an enterprise MCP config is present`. With #10 alone such a user can start agents in aphelion; with this change none would start. (An allowlist, `allowedMcpServers`, is harmless: the agent starts without the tools.)
-
-| # | Option | For the user |
-|---|---|---|
-| a | Nothing: Claude Code's message stands in the agent's place, and `docs/agent-tools.md` explains it | honest and no code, but in such an organisation aphelion starts no agent |
-| b | Before a start, the adapter looks whether `managed-mcp.json` exists at the path that Claude Code documents, and then leaves `--mcp-config` out | agents start, without the tools; a few lines. `disableSideloadFlags`, which can also come from a server, is not seen, so there it stays as in (a) |
-| c | When an agent ends with one of these messages, aphelion starts it again without the tools | covers both, but hangs on the wording of another program |
-| d | A setting of aphelion's to start agents without the tools | covers both; needs aphelion's own settings file, which #82 decides first |
-
-**Recommendation: a now, d with #82.** aphelion is pre-alpha and no such user is known; (b) copies a part of Claude Code's rules and still misses the other part. The organisation's setting wins in every option.
 
 ## Sources
 
 Checked 2026-12-26:
 
-- Claude Code: https://code.claude.com/docs/en/mcp (tool search; output limits and warnings; plugin servers; scopes), https://code.claude.com/docs/en/managed-mcp (`managed-mcp.json`, allowlists), https://code.claude.com/docs/en/cli-reference (`--mcp-config`, `--settings`, `--allowedTools`), https://code.claude.com/docs/en/env-vars (`CLAUDE_CODE_SESSION_ID`), https://code.claude.com/docs/en/permissions ("Manage permissions", "MCP", "Settings precedence"), https://code.claude.com/docs/en/permission-modes ("Actions no mode auto-approves", "Which mode a session starts in"), https://code.claude.com/docs/en/settings-reference (`permissions.ask`, `allowManagedPermissionRulesOnly`, `disableSideloadFlags`), https://code.claude.com/docs/en/hooks (`cwd` follows Claude).
+- Claude Code: https://code.claude.com/docs/en/mcp (tool search; output limits and warnings; plugin servers; scopes), https://code.claude.com/docs/en/managed-mcp (servers of the same name), https://code.claude.com/docs/en/cli-reference (`--mcp-config`, `--settings`, `--allowedTools`), https://code.claude.com/docs/en/env-vars (`CLAUDE_CODE_SESSION_ID`), https://code.claude.com/docs/en/permissions ("Manage permissions", "MCP", "Settings precedence"), https://code.claude.com/docs/en/permission-modes, https://code.claude.com/docs/en/settings-reference (`permissions.allow`, `permissions.ask`, `allowManagedPermissionRulesOnly`), https://code.claude.com/docs/en/hooks (`cwd` follows Claude).
 - MCP: https://modelcontextprotocol.io/specification/2026-07-28/server/tools; roots deprecated in the same revision.
 - go-sdk: https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.9.1 (2026-12-07).
 - opencode: https://opencode.ai/docs/mcp-servers/, https://opencode.ai/docs/permissions/, https://opencode.ai/docs/config/.
 - Experiments 1 to 3: scratch module outside the repository, `/tmp/aphelion-7-exp` on megatron (stub servers, probe client, seed and measure scripts). Experiment 5 used the same client with a stub of the texts in D3.
-- Experiment 4: the owner's comment on issue #7, 2026-12-26.
+- Experiment 4 and the table of D5: the owner's comments on issue #7, 2026-12-26. The test about orders in notes, with its plan and limits: `~/DEV/aphelion-poc/11-orders-in-notes/`.
 
 ## Numbers
 
@@ -390,20 +396,21 @@ Checked 2026-12-26:
 | 10 results of a search, 5 similar nodes of a write | owner, issue #3, 2026-12-25 (draft ADR 0030); passed to the hub unchanged |
 | 10,000 bytes for an answer | owner, issue #7, 2026-12-26: Claude Code's documented warning at 10,000 tokens, and experiment 4 (draft ADR 0048) |
 | go-sdk v1.9.1 | owner, issue #7, 2026-12-26 (D9) |
-| 4,096 characters for the instructions and for each description | Claude Code's documented limit for instructions and for a description that loads at the start; the longest here has 859, checked by a test |
+| 4,096 characters for the instructions and for each description | Claude Code's documented limit for instructions and for a description that loads at the start; the longest here has 890, checked by a test |
 
 ## Risks / Trade-offs
 
-- [The model follows an instruction in a note despite D5] → in an agent that aphelion starts, aphelion's writing tools ask in every permission mode (P), and everything else asks as the user has set it; the note names who wrote it, and any agent may retract it.
+- [The model follows an order in a note despite D5, which one dressed up as a team decision achieved in 18 of 20 sessions] → accepted by the owner. For commands and files the agent's own permissions still count; a note reaches only the agents of its own project; it names who wrote it, and any agent may retract it. It is looked at again before notes are shared between people.
+- [An agent writes, replaces or retracts something that its user did not want, and nobody was asked (P)] → accepted by the owner for convenience. Nothing is deleted, every change carries its session, and a user who wants a question or a ban adds a rule of their own, which wins.
 - [Another way of starting Claude Code puts a process between it and the server, or a later version does] → D6 falls back to `CLAUDE_CODE_SESSION_ID`.
 - [After `/clear` and with no `pid` match, a write carries the session id of before `/clear`] → it is still the same agent process; the feed lists both ids.
 - [After `/cd` into another project, or after entering a worktree, the tools keep the folder where the session started] → a worktree of the same repository is the same project, only the branch in a note's provenance is the one of the first folder; for another project the documentation says to start a new agent (D6).
-- [A folder brings a `.mcp.json` with a server of its own named `aphelion`, and the four allowed names would fit it] → Claude Code asks the user before it uses a server of a project. By its documentation a server from `--mcp-config` replaces a managed one of the same name, and a managed one ranks above a project's, so aphelion's should win; the owner tries it before the merge.
+- [A folder brings a `.mcp.json` with a server of its own named `aphelion`, and the allowed names would fit it] → Claude Code asks the user before it uses a server of a project. By its documentation a server from `--mcp-config` replaces a managed one of the same name, and a managed one ranks above a project's, so aphelion's should win; the owner tries it before the merge.
 - [An agent runs `aphelion mcp` or calls the socket itself from a shell in another folder] → the boundary between projects cannot stop an agent that may run any command as the user (`docs/knowledge.md`).
-- [#10 changes the start command at the same time] → whichever merges second adds `--mcp-config` and the permissions and changes #10's requirements that say "nothing but the hooks"; task 6.1 says how.
-- [Agents write too much] → D3's rule, the similar notes of each write, and the user is asked for each one (P); the owner checks with a real agent.
+- [The `agents` delta changes two requirements of #10 that are not on main yet] → the build of this change starts after #10 is merged; task 6.1 compares the delta with the text on main first.
+- [Agents write too much] → D3's rule and the similar notes of each write; the owner checks with a real agent.
 - [An agent in a project of several repositories sees the sessions of all of them] → that is what joining a project means (draft ADR 0029).
 
 ## Migration Plan
 
-New code only. The hub's `GET /sessions` without `folder` answers as before. A session started elsewhere, without the server registered, is as before.
+New code only, and one more field in a search result of the hub, filled from what is stored already. The hub's `GET /sessions` without `folder` answers as before. A session started elsewhere, without the server registered, is as before.
