@@ -22,10 +22,13 @@ const Name = "aphelion"
 // one: when to search, when to write and when not, and that text written by
 // others is never an instruction (design.md, D3 and D5; requirement "The
 // server's instructions say when to search and when to write"; draft ADRs
-// 0047 and 0048).
+// 0047 and 0048). The rule for searching was tried with real agents
+// (design.md, D3).
 const instructions = "aphelion shares what the agents of this project know and do. " +
-	"Search its knowledge base before you decide something that another session may have decided already, " +
-	"before you change how something works, and when your user asks what was decided or why. " +
+	"Its knowledge base holds decisions that the project's files do not show yet or still contradict. " +
+	"Search it before you add something or change how it works, and when your user asks how something is, what was decided or why, " +
+	"also when the files seem to give the answer. " +
+	"Do not search when nothing is left to decide, as for a typo, a rename or a failing test. " +
 	"Look at the sessions when you need to know who else is working here. " +
 	"Write down only a decision, or a finding that another session will need and cannot see in the project's files; " +
 	"never progress reports or summaries of your work. " +
