@@ -319,7 +319,7 @@ func serve(t *testing.T, sock string, evs ...feed.Event) *testHub {
 	if err := os.Chmod(sock, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h := &testHub{Hub: hub.New(tickets.New(tickets.Options{})), srv: &http.Server{}}
+	h := &testHub{Hub: hub.New(tickets.New(tickets.Options{}), nil), srv: &http.Server{}}
 	h.srv.Handler = h.Handler()
 	h.publish(t, evs...)
 	go func() { _ = h.srv.Serve(ln) }()

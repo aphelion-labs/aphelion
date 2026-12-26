@@ -7,6 +7,8 @@ import (
 	"sync"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
+	"github.com/aphelion-labs/aphelion/internal/hubdb"
+	"github.com/aphelion-labs/aphelion/internal/project"
 	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
 
@@ -24,15 +26,18 @@ type List struct {
 // ADR 0017). Create it with New; it is safe for concurrent use.
 type Hub struct {
 	tickets *tickets.Service
+	db      *hubdb.DB // serves the project calls
 
 	mu      sync.Mutex
 	line    []byte        // the newest list as one JSON line; nil before the first Publish
 	changed chan struct{} // closed, and replaced, by each Publish
 }
 
-// New returns a hub that has no list yet and serves the tickets of tk;
-// requests wait for the first Publish.
-func New(tk *tickets.Service) *Hub { return &Hub{tickets: tk, changed: make(chan struct{})} }
+// New returns a hub that has no list yet, serves the tickets of tk and the
+// project calls from db; requests for the list wait for the first Publish.
+func New(tk *tickets.Service, db *hubdb.DB) *Hub {
+	return &Hub{tickets: tk, db: db, changed: make(chan struct{})}
+}
 
 // Publish replaces the list with evs, passes it on to the tickets and wakes
 // every waiting request. It never waits for a client, and sends nothing to
@@ -79,14 +84,17 @@ func (h *Hub) next(ctx context.Context, changed <-chan struct{}) (line []byte, n
 	}
 }
 
-// Handler serves GET /sessions, GET /sessions/watch, GET /tickets and GET
-// /tickets/watch. It does not know what it listens on.
+// Handler serves GET /sessions, GET /sessions/watch, GET /tickets, GET
+// /tickets/watch, and POST /projects/join and POST /projects/leave
+// (design.md of change 98, D3). It does not know what it listens on.
 func (h *Hub) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /sessions", h.fetch)
 	mux.HandleFunc("GET /sessions/watch", h.watch)
 	mux.HandleFunc("GET /tickets", h.fetchTickets)
 	mux.HandleFunc("GET /tickets/watch", h.watchTickets)
+	mux.Handle("POST /projects/join", project.HandleJoin(h.db))
+	mux.Handle("POST /projects/leave", project.HandleLeave(h.db))
 	return mux
 }
 

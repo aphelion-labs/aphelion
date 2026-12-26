@@ -82,7 +82,7 @@ func Run(ctx context.Context, c Config) error {
 		}
 		// The tickets look for nothing until a client asks (requirement
 		// "Tickets are an extra").
-		hb = hub.New(tickets.New(c.Tickets))
+		hb = hub.New(tickets.New(c.Tickets), db)
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
