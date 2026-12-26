@@ -66,23 +66,20 @@ func need(status string) int {
 }
 
 // keyMap holds every key the TUI answers to; the help is drawn from it.
-type keyMap struct{ next, prev, open, agent, code, list, full, help, quit key.Binding }
+type keyMap struct{ next, prev, open, agent, code, list, swap, waiting, full, help, quit key.Binding }
 
 // keys are the keys of requirement "Keys", and no others (owner decision 8,
 // issue #9, 2026-12-25), from the window's table of keys; enter, ctrl-l and
-// alt-s only in the window (issue #79), alt-w (issue #111), and a in the
-// window (issue #10). tmux takes alt-w and alt-s before the list sees them,
-// so their bindings match no key.
+// alt-s only in the window (issue #79), alt-w (issue #111), and a, alt-g and
+// alt-n in the window (issue #10). tmux takes alt-w, alt-g and alt-s before
+// the list sees them, so their bindings match no key; alt-n it hands to the
+// list from every pane (design.md of change 10, D4).
 var keys = keyMap{
 	next: binding(window.KeyNext), prev: binding(window.KeyPrev), open: binding(window.KeyOpen),
 	agent: binding(window.KeyAgent), code: binding(window.KeyRight), list: binding(window.KeyList),
+	swap: binding(window.KeySwitch), waiting: binding(window.KeyWaiting),
 	full: binding(window.KeyFull), help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
 }
-
-// waitingKey is alt-n, which tmux hands to the list from every pane (issue
-// #10, design.md D4). It is not in keys, from which the key help is drawn,
-// until the key help names it (task 4.5 of change 10).
-var waitingKey = binding(window.KeyWaiting)
 
 // binding is the list's binding of k, with its names in the help.
 func binding(k window.Key) key.Binding {
@@ -265,7 +262,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case m.asking != nil:
 			return m.answerKey(msg)
-		case m.win != nil && key.Matches(msg, waitingKey): // the folder question waits
+		case m.win != nil && key.Matches(msg, keys.waiting): // the folder question waits
 			m = m.nextWaiting()
 		case m.folder != nil:
 			return m.folderKey(msg)
@@ -323,13 +320,15 @@ func (m Model) hasList() bool { return len(m.rows) > 0 }
 // the help.
 func (m Model) active() []key.Binding {
 	if m.hasList() && m.win != nil {
-		return []key.Binding{keys.next, keys.prev, keys.open, keys.agent, keys.code, keys.list, keys.full, keys.help, keys.quit}
+		return []key.Binding{
+			keys.next, keys.prev, keys.open, keys.agent, keys.code, keys.list, keys.swap, keys.waiting, keys.full, keys.help, keys.quit,
+		}
 	}
 	if m.hasList() {
 		return []key.Binding{keys.next, keys.prev, keys.help, keys.quit}
 	}
-	if m.win != nil {
-		return []key.Binding{keys.agent, keys.help, keys.quit}
+	if m.win != nil { // alt-n says that nobody waits
+		return []key.Binding{keys.agent, keys.waiting, keys.help, keys.quit}
 	}
 	return []key.Binding{keys.help, keys.quit}
 }

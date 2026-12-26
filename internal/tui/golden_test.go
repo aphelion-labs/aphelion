@@ -46,6 +46,9 @@ func TestScreens(t *testing.T) {
 		{name: "H-80x24", w: smallW, h: smallH, sock: true, then: "empty", want: "0 sessions"},
 		// The details' name starts a line only below the list.
 		{name: "beside-code-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, want: "\n9-tui-list", code: true},
+		// The key help in the window names every key with its full words
+		// (task 4.5 of change 10).
+		{name: "G-window-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, then: "?", want: "Marks", code: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

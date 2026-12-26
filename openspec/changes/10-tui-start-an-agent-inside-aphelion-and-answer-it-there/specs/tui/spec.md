@@ -457,7 +457,7 @@ The key help SHALL list every key the TUI answers to on the screen it was opened
 #### Scenario: Help with an empty list
 
 - **WHEN** the hub lists no session and the user presses `?`
-- **THEN** the help lists `a`
+- **THEN** the help lists `a` and `alt-n`, which says that no session waits
 
 ### Requirement: The row of open code makes up no status
 
@@ -552,22 +552,27 @@ In the list, `ctrl-l` SHALL move the focus to the code when code is beside the l
 
 ### Requirement: The key line names the keys of the pane with the focus
 
-With the focus in the list, the key line SHALL name `enter`, `a`, `ctrl-l`, `alt-g`, `alt-n`, `alt-s`, `?` and `q`. With the focus in the code, it SHALL name `ctrl-h`, `ctrl-l`, `alt-w`, `alt-g`, `alt-n` and `alt-s`, and say that `ctrl-h` and `ctrl-l` work in normal mode. With the focus in an agent, it SHALL name `alt-w`, `alt-g`, `alt-n` and `alt-s`.
+The key line SHALL name every key of the pane with the focus in one short text for every width of the terminal, aphelion's `alt` keys together at the end after `alt:`, each as its letter and one word; the key help keeps the full words (owner decision, issue #10, 2026-12-26; ADR 0022, ADR 0044). In the list it SHALL read `enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full`, and in the code and in an agent as the scenarios say.
 
 #### Scenario: Focus in the list
 
 - **WHEN** the list has the focus
-- **THEN** the last line of the window names `enter`, `a`, `ctrl-l`, `alt-g`, `alt-n`, `alt-s`, `?` and `q`, and not `alt-w`
+- **THEN** the last line of the window reads `enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full`
 
 #### Scenario: Focus in the code
 
 - **WHEN** the code has the focus
-- **THEN** the last line names `ctrl-h`, `ctrl-l`, `alt-w`, `alt-g`, `alt-n` and `alt-s`, says normal mode, and does not name `enter`
+- **THEN** the last line reads `ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full`
 
 #### Scenario: Focus in an agent
 
 - **WHEN** an agent has the focus
-- **THEN** the last line names `alt-w`, `alt-g`, `alt-n` and `alt-s`, and names no `ctrl` key and no `enter`
+- **THEN** the last line reads `alt: w list g code n next s full`
+
+#### Scenario: 80 columns
+
+- **WHEN** the terminal is 80 columns wide
+- **THEN** each of the three lines is shown whole, with tmux's space before it
 
 ### Requirement: Closing the terminal closes nothing
 

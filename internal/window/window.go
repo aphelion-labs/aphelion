@@ -182,9 +182,10 @@ func settings() [][]string {
 		[]string{"set-option", "-g", "pane-border-format", cutList(titleFormat)},
 		[]string{"set-option", "-g", optKeysList, keyLine(func(k Key) string { return k.List })},
 		[]string{"set-option", "-g", optKeysCode, keyLine(func(k Key) string { return k.Code })},
+		[]string{"set-option", "-g", optKeysAgent, keyLine(func(k Key) string { return k.Agent })},
 		[]string{
 			"set-option", "-g", "status-format[0]",
-			cutList(" #{?" + optSession + ",#{" + optKeysCode + "},#{" + optKeysList + "}}"),
+			cutList(" #{?" + optAgent + ",#{" + optKeysAgent + "},#{?" + optSession + ",#{" + optKeysCode + "},#{" + optKeysList + "}}}"),
 		},
 		[]string{"set-option", "-g", "status-style", "default"},
 		[]string{"set-option", "-g", "pane-border-style", "default"},
@@ -203,8 +204,9 @@ const titleFormat = "#{?" + optSession + ", #{" + optTitle + "} ," +
 // (requirement "The key line names the keys of the pane with the focus";
 // draft ADR 0024).
 const (
-	optKeysList = "@aphelion_keys_list"
-	optKeysCode = "@aphelion_keys_code"
+	optKeysList  = "@aphelion_keys_list"
+	optKeysCode  = "@aphelion_keys_code"
+	optKeysAgent = "@aphelion_keys_agent"
 )
 
 // cutList is the tmux format f drawn as a list, which tmux cuts at the right

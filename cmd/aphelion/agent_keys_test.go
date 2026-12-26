@@ -38,7 +38,9 @@ func readIs(t *testing.T, s fakeAgent, pid string, want ...string) {
 // a loop it goes to the agent (requirements "alt-g switches between the
 // code and the agent", scenarios "There and back", "From the list", "A
 // Neovim that hangs" and "No code", and "In an agent every other key is
-// the agent's"; task 4.3).
+// the agent's"; task 4.3); in the agent the key line names its keys
+// (requirement "The key line names the keys of the pane with the focus",
+// scenario "Focus in an agent"; task 4.5).
 func TestAltG(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -72,6 +74,7 @@ func TestAltG(t *testing.T) {
 	focusIs(t, priv, "0")
 	typeKeys(user, "M-g")
 	focusIs(t, priv, "2")
+	keyLineIs(t, user, agentKeys)
 	if got := a.read(t, pid); got != nil {
 		t.Errorf("the agent read %q, want no key", got)
 	}

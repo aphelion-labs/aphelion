@@ -191,6 +191,9 @@ func keyPress(n string) tea.KeyPressMsg {
 	if c, ok := strings.CutPrefix(n, "ctrl+"); ok {
 		return tea.KeyPressMsg{Code: []rune(c)[0], Mod: tea.ModCtrl}
 	}
+	if c, ok := strings.CutPrefix(n, "alt+"); ok {
+		return tea.KeyPressMsg{Code: []rune(c)[0], Mod: tea.ModAlt}
+	}
 	r := []rune(n)[0]
 	return tea.KeyPressMsg{Code: r, Text: n}
 }

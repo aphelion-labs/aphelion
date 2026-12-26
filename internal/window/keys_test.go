@@ -9,18 +9,18 @@ import (
 	"unicode/utf8"
 )
 
-// The key line names, for the list, enter, ctrl-l, alt-s, ? and q, and for
-// the code ctrl-h, ctrl-l and alt-s with normal mode, as the last lines of
-// drawings A and B, and alt-w in the code only (requirement "The key line
-// names the keys of the pane with the focus"; task 4.1 of change 79, task
-// 1.2 of change 111).
+// The key line names every key of the pane with the focus, the alt keys
+// together at the end, in the owner's words of issue #10 (requirement "The
+// key line names the keys of the pane with the focus"; task 4.1 of change
+// 79, task 1.2 of change 111, task 4.5 of change 10).
 func TestKeyLine(t *testing.T) {
 	for _, c := range []struct {
 		text func(Key) string
 		want string
 	}{
-		{func(k Key) string { return k.List }, "enter open · ctrl-l code · alt-s full screen · ? keys · q quit"},
-		{func(k Key) string { return k.Code }, "ctrl-h ctrl-l splits and list (normal mode) · alt-w list · alt-s full screen"},
+		{func(k Key) string { return k.List }, "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
+		{func(k Key) string { return k.Code }, "ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"},
+		{func(k Key) string { return k.Agent }, "alt: w list g code n next s full"},
 	} {
 		if got := keyLine(c.text); got != c.want {
 			t.Errorf("key line %q, want %q", got, c.want)

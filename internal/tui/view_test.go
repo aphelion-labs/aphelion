@@ -304,10 +304,10 @@ func TestKeyHelp(t *testing.T) {
 		{"list", list, []string{"j  ↓", "k  ↑", "?", "q  ctrl+c"}},
 		{
 			"in the window", inWindow(&fakeWindow{width: smallW, code: true}, smallW, smallH, drawn()...),
-			[]string{"j  ↓", "k  ↑", "enter", "a", "ctrl-l", "alt-w", "alt-s", "?", "q  ctrl+c"},
+			[]string{"j  ↓", "k  ↑", "enter", "a", "ctrl-l", "alt-w", "alt-g", "alt-n", "alt-s", "?", "q  ctrl+c"},
 		},
 		{"no list", noList, []string{"?", "q  ctrl+c"}},
-		{"empty list in the window", inWindow(&fakeWindow{width: smallW}, smallW, smallH), []string{"a", "?", "q  ctrl+c"}},
+		{"empty list in the window", inWindow(&fakeWindow{width: smallW}, smallW, smallH), []string{"a", "alt-n", "?", "q  ctrl+c"}},
 	} {
 		got := helpLabels(press(c.m, "?"))
 		if !slices.Equal(got, c.labels) {
@@ -323,23 +323,25 @@ func TestKeyHelp(t *testing.T) {
 		if c.name != "no list" {
 			base = press(base, "j")
 		}
-		// tmux takes alt-s and alt-w before the list (TestFullScreen and
-		// TestHangingNeovimAltWAndQuit of cmd/aphelion), alt-w doing
-		// nothing in the list, and ctrl-l moves the focus out of the list.
+		// tmux takes alt-s, alt-w and alt-g before the list
+		// (TestFullScreen, TestHangingNeovimAltWAndQuit and TestAltG of
+		// cmd/aphelion), alt-w doing nothing in the list, ctrl-l moves the
+		// focus out of the list, and alt-n says something in place of the
+		// key line.
 		for _, label := range got {
 			for _, name := range strings.Split(label, colGap) {
-				name = cmp.Or(map[string]string{"↓": "down", "↑": "up", "ctrl-l": "ctrl+l"}[name], name)
-				if name == "alt-s" || name == "alt-w" {
+				name = cmp.Or(map[string]string{"↓": "down", "↑": "up", "ctrl-l": "ctrl+l", "alt-n": "alt+n"}[name], name)
+				if name == "alt-s" || name == "alt-w" || name == "alt-g" {
 					continue
 				}
 				f, _ := base.win.(*fakeWindow)
-				focused := 0
+				focused, said := 0, 0
 				if f != nil {
-					focused = f.focused
+					focused, said = f.focused, len(f.said)
 				}
 				next, cmd := base.Update(keyPress(name))
 				quits := cmd != nil && reflect.DeepEqual(cmd(), tea.Quit())
-				moved := f != nil && f.focused > focused
+				moved := f != nil && (f.focused > focused || len(f.said) > said)
 				if !quits && !moved && next.(Model).screen() == base.screen() {
 					t.Errorf("%s: key %q is in the help but does nothing", c.name, name)
 				}

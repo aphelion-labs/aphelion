@@ -204,7 +204,8 @@ func Sync(page []byte, keys []window.Key) ([]byte, error) {
 }
 
 // encode writes the rows of keys, one line each so that a change shows in a
-// diff, and the key lines of the list and the code as the program makes them.
+// diff, and the key lines of the list, the code and an agent as the program
+// makes them.
 func encode(keys []window.Key, panes []string) ([]byte, error) {
 	var lines [][]byte
 	for _, r := range allRows(keys, panes) {
@@ -215,8 +216,9 @@ func encode(keys []window.Key, panes []string) ([]byte, error) {
 		lines = append(lines, append([]byte("  "), line...))
 	}
 	keyLines, err := marshal(map[string]string{
-		"list": window.KeyLine(keys, func(k window.Key) string { return k.List }),
-		"code": window.KeyLine(keys, func(k window.Key) string { return k.Code }),
+		"list":  window.KeyLine(keys, func(k window.Key) string { return k.List }),
+		"code":  window.KeyLine(keys, func(k window.Key) string { return k.Code }),
+		"agent": window.KeyLine(keys, func(k window.Key) string { return k.Agent }),
 	})
 	if err != nil {
 		return nil, err
@@ -257,7 +259,7 @@ func Check(page []byte, keys []window.Key) []string {
 }
 
 // elsewhere names the other places of the page that tell of a key by hand.
-const elsewhere = `what it says of the key elsewhere ("bindings", "line" of the agent, "notes") and does with it in the drawn window (simPress and TOUR)`
+const elsewhere = `what it says of the key elsewhere ("bindings", "notes") and does with it in the drawn window (simPress and TOUR)`
 
 // checkWords looks at the hand-written words: each row of keys has them, a
 // person read them after the key last changed, and no others are left.

@@ -82,7 +82,7 @@ Folder                                  │
                                         │
                                         │
                                         │
- alt-g code · alt-n next waiting · alt-s full screen · alt-w list
+ alt: w list g code n next s full
 ```
 
 B is the list's pane of the same window after `a`, with the folder question in place of the details:
@@ -190,7 +190,7 @@ The question's own last line names its keys. The window's key line stays as it i
 
 ## The owner's answers
 
-The owner answered all eight on 2026-12-26 (issue #10, comments), and no decision of this change is open. The options that were considered stay here with what they mean for the user.
+The owner answered all nine on 2026-12-26 (issue #10, comments; OD 9 came up while building), and no decision of this change is open. The options that were considered stay here with what they mean for the user.
 
 ### OD 1. How aphelion checks that the listener is its own daemon, and what happens when it is not
 
@@ -298,6 +298,28 @@ ADR 0044, which the owner accepted on 2026-12-26 and which amends ADR 0022, deci
 |---|---|
 | (a) A new agent, in the ended agent's place when the folder is kept | One rule for every start; the old conversation stays in Claude Code's history (`claude --resume`) |
 | (b) Resume the ended conversation (`claude --resume <id>`) | The agent goes on where it stopped, but a second adapter-specific start, and resuming can surprise when the user wanted a fresh start |
+
+### OD 9. Key lines that fit 80 columns
+
+**Owner: one short text for every width of the terminal** (issue #10, comment of 2026-12-26 17:24; draft ADR 0037). No second, longer version, no cut line, no second line, and the smallest supported terminal stays 80 columns. With the new keys and #79's words, the list's line needed 108 columns and the code's 112.
+
+| Focus in | Key line | Columns, with tmux's space |
+|---|---|---|
+| the list | `enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full` | 80 |
+| the code | `ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full` | 80 |
+| an agent | `alt: w list g code n next s full` | 33 |
+
+aphelion's `alt` keys stand together at the end, after `alt:`, each as its letter and one word, which also shows the rule of ADR 0044. Every key of the pane is named, as ADR 0022 asks, and the key help (`?`) keeps the full words. The lines still come from the one key table through `KeyLine`, so the keyboard map shows the same, and the test for 80 columns holds for all three.
+
+| Option | What it means for the user |
+|---|---|
+| (a) Name every key and let tmux cut the line with `…` | Below about 110 columns the last keys are hidden, against ADR 0022 |
+| (b) Leave `alt-g` and `alt-n` out of the list's and the code's lines | Every line fits, but two keys are visible only in the key help or the agent's line |
+| (c) Two lines while the focus is in the list or the code | Every key named, one line less for the panes |
+| (d) A full text where it fits and a short one below | Two texts to keep right, and the line changes with the width |
+| (e) One short text for every width (chosen) | Every key named in 80 columns; the words are shorter than before |
+
+Both long lines are now full at 80 columns. The keys that #80 and #81 add (`d`, `alt-x`, `alt-z`, `ctrl-v`) find no room in them, so each needs a decision of its own then, which belongs to the review of all keys (#112).
 
 ## Risks / Trade-offs
 
