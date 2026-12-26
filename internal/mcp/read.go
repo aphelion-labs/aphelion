@@ -34,10 +34,12 @@ type nodeIn struct {
 	Name string `json:"name,omitempty" jsonschema:"A thing by its other name, such as Stripe, instead of an id."`
 }
 
-// getIn is nodeIn with the place in a long body from which to read on.
+// getIn is nodeIn with the place in a long body from which to read on, and
+// the one in the tags, which the tool pages itself.
 type getIn struct {
 	nodeIn
 	BodyStart int `json:"body_start,omitempty" jsonschema:"Where to read on in a long text, as cut in the answer before said."`
+	Start     int `json:"start,omitempty" jsonschema:"Where to go on in the tags, as cut in the answer before said."`
 }
 
 // neighborsIn is nodeIn with the label of the links to keep, and the place
@@ -47,12 +49,6 @@ type neighborsIn struct {
 	Label string `json:"label,omitempty" jsonschema:"Only links with this label."`
 	Start int    `json:"start,omitempty" jsonschema:"Where to go on, as cut or next in the answer before said."`
 }
-
-// tagged is the list of who added each tag of a node that get answers. No
-// call answers it in parts, so cut names none; the node's tags hold them
-// all.
-var tagged = rest("tagged", "record of who added a tag to %[1]s was", "records of who added a tag to %[1]s were",
-	"The tags of %[1]s are all in its tags.")
 
 // set puts value into q as name, if it was given; the hub takes its default
 // for every field that the agent left out (requirement "Knowledge answers
@@ -112,17 +108,18 @@ func (s *server) addReads(srv *sdk.Server) {
 			"or to read on in a long text that was cut. A thing is a file or another name that notes are about. " +
 			"To find something by words, use search; to see what is linked to it, use neighbors.",
 	}, theKnowledge, func(p map[string]*jsonschema.Schema) {
-		p["body_start"].Minimum = atLeastOne
+		p["body_start"].Minimum, p["start"].Minimum = atLeastOne, atLeastOne
 	}, func(ctx context.Context, in getIn) ([]byte, error) {
 		v, err := s.fetch(ctx, "/kb/node", s.query(in.nodeIn))
 		if err != nil {
 			return nil, err
 		}
-		gap, err := bodyFrom(v.get("node"), in.BodyStart)
-		if err != nil {
+		if err := bodyFrom(v.get("node"), in.BodyStart); err != nil {
 			return nil, err
 		}
-		return fit(v, []list{tagged}, nil, gap)
+		v.get("node").get("tags").from(in.Start, "tag of %[1]s", "tags of %[1]s")
+		v.get("tagged").from(in.Start, "record of who added a tag to %[1]s", "records of who added a tag to %[1]s")
+		return fit(v, nodeID(v))
 	})
 
 	add(srv, &sdk.Tool{
@@ -142,62 +139,42 @@ func (s *server) addReads(srv *sdk.Server) {
 		if err != nil {
 			return nil, err
 		}
-		v.get("links").from(in.Start)
-		return fit(v, []list{paged("links", "link was", "links were", in.Start)}, nil, 0)
+		v.get("links").from(in.Start, "link", "links")
+		return fit(v, "")
 	})
 }
 
 // search asks the hub for the search q, whose results begin at the place
-// start. When the answer is too large, it asks once more for as many
-// results as fit, so that notice, next_start and next are the hub's own for
-// what the answer holds; count limits the hidden nodes too (design.md, D4,
-// "A search is asked again"; requirement "The statement about a coming
-// replacement stays at the top").
+// start. When not all results fit, it asks again for those that do, so that
+// notice, next_start and next are the hub's own for what the answer holds
+// (design.md, D4, "A search is asked again"; requirement "The statement about
+// a coming replacement stays at the top"). The hub's count limits the hidden
+// nodes too, so cut counts from the first answer on what it left out of both.
 func (s *server) search(ctx context.Context, q url.Values, start int) ([]byte, error) {
-	v, err := s.fetch(ctx, "/kb/search", q)
-	if err != nil {
-		return nil, err
-	}
-	results, hidden := v.get("results"), v.get("hidden").get("results")
-	asked, askedHidden := len(results.items), len(hidden.items)
-	cut := func(n, h int) []string {
-		var out []string
-		if n < asked {
-			out = append(out, paged("results", "result was", "results were", start).rest(nil, asked-n, n))
-		}
-		if h < askedHidden {
-			s, them := leftOut(askedHidden-h, "hidden result was", "hidden results were")
-			out = append(out, fmt.Sprintf("%s Search with the view %s to get %s as results.", s, kb.ViewHistory, them))
-		}
-		return out
-	}
-	n := asked
-	for n > 1 && len(v.encode(cut(n, hidden.shown))) > maxAnswer {
-		n--
-		results.shown, hidden.shown = n, min(n, len(hidden.items))
-	}
-	for n < asked {
-		q.Set("count", strconv.Itoa(n))
-		if v, err = s.fetch(ctx, "/kb/search", q); err != nil {
+	asked, askedHidden := 0, 0
+	for {
+		v, err := s.fetch(ctx, "/kb/search", q)
+		if err != nil {
 			return nil, err
 		}
-		hidden = v.get("hidden").get("results")
-		// What the answer holds can differ from the first answer's;
-		// then it asks with one fewer.
-		if n == 1 || len(v.encode(cut(n, len(hidden.items)))) <= maxAnswer {
-			return fit(v, nil, cut(n, len(hidden.items)), 0)
+		results, hidden := v.get("results"), v.get("hidden").get("results")
+		results.goesOn(start, "result", "results")
+		asked, askedHidden = max(asked, len(results.items)), max(askedHidden, len(hidden.items))
+		results.more, hidden.more = asked-len(results.items), askedHidden-len(hidden.items)
+		b, err := fit(v, "")
+		if err != nil || results.shown == len(results.items) {
+			return b, err
 		}
-		n--
+		q.Set("count", strconv.Itoa(results.shown))
 	}
-	return fit(v, nil, nil, 0)
 }
 
 // bodyFrom leaves out of the body of node the bytes before start, a place
-// counted from 1, and returns how many it left out (requirement "A long text
-// comes in parts", scenario "Wrong place").
-func bodyFrom(node *value, start int) (int, error) {
+// counted from 1 (requirement "A long text comes in parts", scenario "Wrong
+// place").
+func bodyFrom(node *value, start int) error {
 	if start == 0 {
-		return 0, nil
+		return nil
 	}
 	body := node.get("body")
 	if body == nil {
@@ -206,12 +183,12 @@ func bodyFrom(node *value, start int) (int, error) {
 	}
 	switch from := start - 1; {
 	case from >= len(body.text):
-		return 0, told(fmt.Sprintf("body_start %d is past the end of the body of %s, which has %d bytes.", start, nodeID(node), len(body.text)))
+		return told(fmt.Sprintf("body_start %d is past the end of the body of %s, which has %d bytes.", start, nodeID(node), len(body.text)))
 	case !utf8.RuneStart(body.text[from]):
-		return 0, told(fmt.Sprintf("body_start %d is inside a character of the body of %s. Use the body_start that cut named.", start, nodeID(node)))
+		return told(fmt.Sprintf("body_start %d is inside a character of the body of %s. Use the body_start that cut named.", start, nodeID(node)))
 	default:
 		body.text = body.text[from:]
-		body.keep = len(body.text)
-		return from, nil
+		body.keep, body.before = len(body.text), from
+		return nil
 	}
 }

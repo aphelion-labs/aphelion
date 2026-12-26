@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // value is a JSON value of the hub's answer as a tool returns it. An object
@@ -24,6 +25,17 @@ type value struct {
 	text  string   // a text
 	keep  int      // how many bytes of text the answer holds, from the first
 	raw   string   // a number, true, false or null, as the hub wrote it
+	gone  bool     // the answer leaves this field out
+
+	// Where the answer stands in a list or a text that comes in parts.
+	before int   // the items or bytes before the first one here
+	more   int   // the items after the last one here that the tool did not ask for again
+	page   *rest // names the items of a list that the tool goes on in with start; nil for another list
+
+	// How many bytes it takes, for budget.go.
+	says       int  // of a list or a text, the sentence of cut about it
+	own, whole int  // as JSON, without and with the items of the lists in it
+	long       bool // a text that does not fit beside the least of everything else
 }
 
 // errMoreThanOne is the hub's answer holding more than one JSON value.
@@ -105,41 +117,66 @@ func (v *value) drop(key string) {
 }
 
 // from leaves out the items of a list before start, a place counted from 1
-// as the hub counts it (kb.ParsePlace); 0 is the first.
-func (v *value) from(start int) {
+// as the hub counts it (kb.ParsePlace); 0 is the first. cut then says to go
+// on in the list with start, and names what was left out with one and many
+// (design.md, D4, "Where the rest is").
+func (v *value) from(start int, one, many string) {
 	v.items = v.items[min(max(start, 1)-1, len(v.items)):]
 	v.shown = len(v.items)
+	v.goesOn(start, one, many)
 }
 
-// encode writes v as the answer shows it, followed by the field cut when
-// cut holds sentences (design.md, D4).
-func (v *value) encode(cut []string) []byte {
+// goesOn is from for a list whose items before start the hub left out.
+func (v *value) goesOn(start int, one, many string) {
+	v.before, v.page = max(start, 1)-1, &rest{one: one, many: many}
+}
+
+// measure sets how many bytes v and everything in it take as JSON, with the
+// comma after them.
+func (v *value) measure() {
+	n := len(v.raw)
+	switch v.kind {
+	case '{':
+		n = len("{}")
+	case '[':
+		n = len("[]")
+	case '"':
+		n = len(`""`) + escapedLen(v.text[:v.keep])
+	}
+	v.own, v.whole = n+len(","), n+len(",")
+	for i, k := range v.keys {
+		e := v.vals[i]
+		e.measure()
+		name := len(`"":`) + escapedLen(k)
+		v.own, v.whole = v.own+name+e.own, v.whole+name+e.whole
+	}
+	for _, e := range v.items {
+		e.measure()
+		v.whole += e.whole
+	}
+}
+
+// encode writes v as the answer shows it. Nothing larger than maxAnswer is
+// ever sent, so soon after that many bytes it stops.
+func (v *value) encode() []byte {
 	var b bytes.Buffer
 	v.write(&b)
-	if len(cut) > 0 && v.kind == '{' {
-		b.Truncate(b.Len() - 1)
-		if len(v.keys) > 0 {
-			b.WriteByte(',')
-		}
-		writeText(&b, "cut")
-		b.WriteString(":[")
-		for i, s := range cut {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			writeText(&b, s)
-		}
-		b.WriteString("]}")
-	}
 	return b.Bytes()
 }
 
 func (v *value) write(b *bytes.Buffer) {
+	if b.Len() > maxAnswer {
+		return
+	}
 	switch v.kind {
 	case '{':
 		b.WriteByte('{')
+		n := 0
 		for i, k := range v.keys {
-			if i > 0 {
+			if v.vals[i].gone {
+				continue
+			}
+			if n++; n > 1 {
 				b.WriteByte(',')
 			}
 			writeText(b, k)
@@ -168,7 +205,9 @@ func (v *value) write(b *bytes.Buffer) {
 func writeText(b *bytes.Buffer, s string) {
 	b.WriteByte('"')
 	for _, r := range s {
-		writeRune(b, r)
+		if writeRune(b, r); b.Len() > maxAnswer {
+			break
+		}
 	}
 	b.WriteByte('"')
 }
@@ -198,7 +237,7 @@ func writeRune(b *bytes.Buffer, r rune) {
 // Default_Ignorable_Code_Point (kb's quoted; design.md, D5; requirement
 // "Text in an answer is tidy").
 func unseen(r rune) bool {
-	return !strconv.IsPrint(r) || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+	return !strconv.IsPrint(r) || r > unicode.MaxASCII && unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }
 
 // tidyError is the error s with each character that a reader cannot see
@@ -215,18 +254,27 @@ func tidyError(s string) string {
 	return b.String()
 }
 
-// escapedRuneLen is how many bytes writeRune writes for r.
+// escapedRuneLen is how many bytes writeRune writes for r. It is counted for
+// every character of a large answer, many times, so it writes nothing.
 func escapedRuneLen(r rune) int {
-	var b bytes.Buffer
-	writeRune(&b, r)
-	return b.Len()
+	switch {
+	case r == '"' || r == '\\' || r == '\n' || r == '\r' || r == '\t':
+		return len(`\n`)
+	case r < ' ' || unseen(r):
+		return len(`\u0000`) * utf16.RuneLen(r)
+	default:
+		return utf8.RuneLen(r)
+	}
 }
 
-// escapedLen is how many bytes writeText writes for s, without the quotes.
+// escapedLen is how many bytes writeText writes for s, without the quotes,
+// or more than maxAnswer when it is longer than that.
 func escapedLen(s string) int {
 	n := 0
 	for _, r := range s {
-		n += escapedRuneLen(r)
+		if n += escapedRuneLen(r); n > maxAnswer {
+			break
+		}
 	}
 	return n
 }

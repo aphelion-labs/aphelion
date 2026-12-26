@@ -307,7 +307,8 @@ func TestLongTexts(t *testing.T) {
 	v, _ = within(t, cs, "write", map[string]any{"title": "Refunds", "tags": []string{"#" + strings.Repeat("refunds", 20_000/len("refunds"))}})
 	tags, _ := provenanceOf(v, "node")["tags"].([]any)
 	shown, _ := tags[0].(string)
-	want := fmt.Sprintf("An entry in tags of %s goes on for %d more bytes.", idOf(v), 1+20_000/len("refunds")*len("refunds")-len(shown))
+	want := fmt.Sprintf("An entry in tags of %[1]s goes on for %[2]d more bytes. Use get with id %[1]s to see as much of it as fits.",
+		idOf(v), 1+20_000/len("refunds")*len("refunds")-len(shown))
 	if !slices.Contains(cutOf(v), want) {
 		t.Errorf("write with a tag of 20,000 bytes: cut %q, want %q", cutOf(v), want)
 	}
@@ -351,6 +352,201 @@ func TestLongErrorKeepsEscapesWhole(t *testing.T) {
 		if m := partial.FindString(body); m != "" || strings.HasSuffix(body, `\`) {
 			t.Errorf("%s: the error is cut inside an escape: …%s", c.tool, body[max(0, len(body)-20):])
 		}
+	}
+}
+
+// Requirement "Answers stay within 10,000 bytes", scenario "Long lists in a
+// result", and requirement "An answer that was cut says how to get the rest",
+// scenarios "Things of a folder" and "Many tags": a note about 300 files
+// with 300 tags, all that is left out reached the way cut says.
+func TestLongListsAndTheirRest(t *testing.T) {
+	const n = 300 // test data: the files of a folder, some 13,000 bytes
+	folder := realDir(t, t.TempDir())
+	h := newHub(t, session("s-1", folder))
+	var files, tags []string
+	for i := range n {
+		files = append(files, fmt.Sprintf("src/payments/provider-%d.ts", i+1))
+		tags = append(tags, fmt.Sprintf("#retries-provider-%d", i+1))
+	}
+	id := h.seed(t, folder, map[string]any{"title": "Every provider retries twice", "files": files, "tags": tags})
+	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
+	f := &follower{t: t, cs: cs, name: "real hub"}
+
+	v, _ := within(t, cs, "search", map[string]any{"q": []string{"provider retries"}, "file": "src"})
+	r := results(v)
+	if len(r) != 1 || r[0]["id"] != id {
+		t.Fatalf("search about src: results %v, want %s", r, id)
+	}
+	for _, c := range []struct {
+		field string
+		list  any
+		said  string
+	}{
+		{"things", v["things"], "%d more things that match file or name were left out to keep the answer small. " +
+			"Give more of the path or name to match fewer, or search for it with only the label thing."},
+		{"about", r[0]["about"], "%d more things that " + id + " is about were left out to keep the answer small. " +
+			"Use neighbors with id " + id + " and the label about to see them."},
+		{"tags", r[0]["tags"], "%d more tags of " + id + " were left out to keep the answer small. Use get with id " + id + " to see them."},
+	} {
+		list, _ := c.list.([]any)
+		if len(list) < 2 || len(list) >= n {
+			t.Errorf("search about src: %d of %d in %s, want the first that fit", len(list), n, c.field)
+		}
+		if want := fmt.Sprintf(c.said, n-len(list)); !slices.Contains(cutOf(v), want) {
+			t.Errorf("search about src: cut %q, want %q", cutOf(v), want)
+		}
+	}
+	names := func(items []*value, name func(*value) string) []string {
+		var out []string
+		for _, e := range items {
+			out = append(out, name(e))
+		}
+		return out
+	}
+	other := func(e *value) string { return e.get("other").get("name").text }
+	if got := names(f.pages("neighbors", "links", map[string]any{"id": id, "label": "about"}, "link"), other); !slices.Equal(got, files) {
+		t.Errorf("neighbors with the label about: %d files, want the note's %d", len(got), n)
+	}
+	things := f.pages("search", "results", map[string]any{"q": []string{"src"}, "label": []string{"thing"}}, "result")
+	got := names(things, func(e *value) string { return e.get("name").text })
+	slices.Sort(got)
+	if want := slices.Sorted(slices.Values(files)); !slices.Equal(got, want) {
+		t.Errorf("search for src with the label thing: %d things, want the %d files, each once", len(got), n)
+	}
+	get := map[string]any{"id": id}
+	if got := names(f.pages("get", "node.tags", get, "tag"), func(e *value) string { return e.text }); !slices.Equal(got, tags) {
+		t.Errorf("get in parts: %d tags, want %d", len(got), n)
+	}
+	if got := names(f.pages("get", "tagged", get, "record"), func(e *value) string { return e.get("tag").text }); !slices.Equal(got, tags) {
+		t.Errorf("get in parts: %d records of who added a tag, want %d", len(got), n)
+	}
+	if v, _ := within(t, cs, "search", map[string]any{"q": []string{"provider retries"}, "file": files[0]}); len(cutOf(v)) == 0 {
+		t.Errorf("search about one file: %v, want the note's lists cut", v)
+	} else if things, _ := v["things"].([]any); len(things) != 1 {
+		t.Errorf("search about one file: things %v, want the one", things)
+	}
+}
+
+// Requirement "Answers stay within 10,000 bytes", scenario "Hidden results":
+// beside the one result, the decisions that it replaced one after the other
+// are left out whole, and the history view has them.
+func TestHiddenResultsAreLeftOutWhole(t *testing.T) {
+	const n = 8 // test data: more bodies than fit, each well below an answer
+	body := strings.Repeat("The bank needs five working days for it. ", 50)
+	folder := realDir(t, t.TempDir())
+	h := newHub(t, session("s-1", folder))
+	var last string
+	for i := range n {
+		req := map[string]any{"label": "decision", "title": fmt.Sprintf("Refunds take %d days", i+1), "body": body}
+		if last != "" {
+			req["links"] = []map[string]any{{"label": "replaces", "to": last}}
+		}
+		last = h.seed(t, folder, req)
+	}
+	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
+	v, _ := within(t, cs, "search", map[string]any{"q": []string{"refunds"}})
+	r := results(v)
+	if len(r) != 1 || r[0]["id"] != last || r[0]["body"] != body {
+		t.Errorf("search: results %v, want %s with its whole body", r, last)
+	}
+	hidden, _ := v["hidden"].(map[string]any)
+	old := results(hidden)
+	if len(old) == 0 || len(old) >= n-1 {
+		t.Fatalf("search: %d hidden results of %d, want the first that fit", len(old), n-1)
+	}
+	for _, o := range old {
+		if o["body"] != body {
+			t.Errorf("search: the hidden %v has %d bytes of its body, want all %d", o["id"], len(fmt.Sprint(o["body"])), len(body))
+		}
+	}
+	want := fmt.Sprintf("%d more hidden results were left out to keep the answer small. "+
+		"Search with the view history, without at, to get them as results.", n-1-len(old))
+	if !slices.Equal(cutOf(v), []string{want}) {
+		t.Errorf("search: cut %q, want %q", cutOf(v), want)
+	}
+	f := &follower{t: t, cs: cs, name: "real hub"}
+	all := f.pages("search", "results", map[string]any{"q": []string{"refunds"}, "view": "history"}, "result")
+	if ids := nodesIn(&value{items: all}, map[string]bool{}); len(all) != n || len(ids) < n {
+		t.Errorf("search with the view history: %d results, want %d", len(all), n)
+	}
+}
+
+// Requirement "Answers stay within 10,000 bytes", scenario "Saved all the
+// same": a note that shares some 1,500 words with an older one is answered
+// and not an error, after which an agent would write it again.
+func TestWriteThatSharesManyWords(t *testing.T) {
+	var words strings.Builder
+	for i := range 1500 { // test data: some 17,000 bytes of shared words
+		fmt.Fprintf(&words, "provider%d ", i)
+	}
+	folder := realDir(t, t.TempDir())
+	h := newHub(t, session("s-1", folder))
+	first := h.seed(t, folder, map[string]any{"title": "Providers", "body": words.String()})
+	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
+	v, _ := within(t, cs, "write", map[string]any{"title": "Providers again", "body": words.String()})
+	if idOf(v) == "" || !strings.Contains(strings.Join(cutOf(v), " "), "Use get with id "+first+" to read its text.") {
+		t.Errorf("write: node %q and cut %q, want the new id and how to read %s", idOf(v), cutOf(v), first)
+	}
+}
+
+// Requirement "Answers stay within 10,000 bytes", scenario "What stays":
+// the words of a search stay while anything else can be shortened, and give
+// way when they alone are too much.
+func TestManyWordsInASearch(t *testing.T) {
+	folder := realDir(t, t.TempDir())
+	h := newHub(t, session("s-1", folder))
+	h.seed(t, folder, map[string]any{"title": "Refunds take five days", "body": body30k})
+	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
+	for _, c := range []struct {
+		words int // test data: some 5,000 bytes of the answer, and 25,000
+		whole bool
+	}{{150, true}, {700, false}} {
+		q := "refunds"
+		for i := 1; i < c.words; i++ {
+			q += fmt.Sprintf(" absent%d", i)
+		}
+		v, _ := within(t, cs, "search", map[string]any{"q": []string{q}})
+		phrasings, _ := v["words"].([]any)
+		p, _ := phrasings[0].(map[string]any)
+		words, _ := p["words"].([]any)
+		if len(words) == 0 || (len(words) == c.words) != c.whole || len(results(v)) != 1 {
+			t.Errorf("search for %d words: %d of them and %d results, want all: %v, and the one", c.words, len(words), len(results(v)), c.whole)
+		}
+	}
+}
+
+// Requirement "The statement about a coming replacement stays at the top",
+// scenario "Many replaced at once": get of a plan that replaces 60 decisions
+// has the hub's line for each that is still in the answer.
+func TestNoticeOfAPlanForMany(t *testing.T) {
+	const n = 60 // test data: some 15,000 bytes of notice
+	folder := realDir(t, t.TempDir())
+	h := newHub(t, session("s-1", folder))
+	var links []map[string]any
+	for i := range n {
+		links = append(links, map[string]any{"label": "replaces", "to": h.seed(t, folder, map[string]any{"title": fmt.Sprintf("Provider %d", i+1)})})
+	}
+	plan := h.seed(t, folder, map[string]any{
+		"title": "One provider for all", "links": links,
+		"valid_from": time.Now().Add(30 * 24 * time.Hour).UTC().Format(time.RFC3339),
+	})
+	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
+	v, text := within(t, cs, "get", map[string]any{"id": plan})
+	notice, _ := v["notice"].(string)
+	lines := strings.Split(notice, "\n")
+	replaces, _ := v["replaces"].([]any)
+	if !strings.HasPrefix(text, `{"notice":`) || len(lines) != len(replaces) || len(lines) < 2 || len(lines) == n {
+		t.Fatalf("get: %d lines of notice for %d of %d replaced nodes, want one for each in the answer", len(lines), len(replaces), n)
+	}
+	for i, x := range replaces {
+		node, _ := x.(map[string]any)
+		if id := provenanceOf(node, "node")["id"]; !strings.HasPrefix(lines[i], fmt.Sprint(id, " ")) || !strings.HasSuffix(lines[i], ".") {
+			t.Errorf("line %d of notice is %q, want the hub's line about %v", i+1, lines[i], id)
+		}
+	}
+	f := &follower{t: t, cs: cs, name: "real hub"}
+	if all := f.pages("neighbors", "links", map[string]any{"id": plan, "label": "replaces"}, "link"); len(all) != n {
+		t.Errorf("neighbors with the label replaces: %d links, want %d", len(all), n)
 	}
 }
 

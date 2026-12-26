@@ -23,6 +23,11 @@
       "name": {
         "description": "A thing by its other name, such as Stripe, instead of an id.",
         "type": "string"
+      },
+      "start": {
+        "description": "Where to go on in the tags, as cut in the answer before said.",
+        "minimum": 1,
+        "type": "integer"
       }
     },
     "type": "object"

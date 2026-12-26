@@ -35,7 +35,7 @@ func (s *server) addSessions(srv *sdk.Server) {
 		for _, ev := range evs.items {
 			ev.drop("raw")
 		}
-		evs.from(in.Start)
-		return fit(v, []list{paged("sessions", "session was", "sessions were", in.Start)}, nil, 0)
+		evs.from(in.Start, "session", "sessions")
+		return fit(v, "")
 	})
 }

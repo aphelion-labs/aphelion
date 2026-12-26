@@ -1,11 +1,9 @@
 package mcp
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -21,9 +19,10 @@ import (
 const maxAnswer = 10_000
 
 // errTooLarge is an answer that stays too large with every list at one item
-// and every text cut to nothing, such as a search with hundreds of words.
-const errTooLarge = told("aphelion cannot make this answer small enough to show. " +
-	"Ask for less, for example with fewer words or a smaller count.")
+// and every text cut to nothing. The hub has none: one has so few fields that
+// they fit, which TestGeneratedAnswers checks with every field of every
+// answer.
+const errTooLarge = told("aphelion cannot make this answer small enough to show.")
 
 // fitErrors makes the text of each error of a tool tidy and cuts it to at
 // most maxAnswer bytes, those of the SDK about invalid arguments too, which
@@ -76,263 +75,386 @@ func fitError(s string) string {
 	return out + fmt.Sprintf(more, len(s)-kept)
 }
 
-// list is a list of an answer from whose end whole items may be left out
-// (design.md, D4, "Whole items first").
-type list struct {
-	path string // the fields from the answer to the list, with * for each item of a list on the way
-	// rest is the sentence of cut when left items of the list in owner, the
-	// object that holds it, were left out and shown items are in the answer.
-	rest func(owner *value, left, shown int) string
+// part is a list or a text of an answer, which can be shown in part.
+type part struct {
+	*value
+	owner *value // the object that holds it
+	of    string // the field that holds owner, "" for the answer itself
+	key   string // the field of owner that holds it
+	entry bool   // a text that is an entry of the list in key
+	kept  bool   // whole while anything else can be shortened
 }
 
-// leftOut says that n items were left out, with one or many, which end in
-// "was" or "were", and returns the pronoun for them.
-func leftOut(n int, one, many string) (sentence, pronoun string) {
-	if n == 1 {
-		return "1 more " + one + " left out to keep the answer small.", "it"
-	}
-	return fmt.Sprintf("%d more %s left out to keep the answer small.", n, many), "them"
+// kept are the fields that stay whole while anything else can be shortened:
+// what the hub says to the agent, which node or session something is, and
+// who wrote it when (design.md, D4, "What stays"; requirements "The
+// statement about a coming replacement stays at the top" and "An answer says
+// who wrote each note").
+var kept = map[string]bool{
+	"notice": true, "words": true, "next": true, "id": true, "session_id": true,
+	"written_by": true, "provenance": true, "recorded_at": true,
 }
 
-// paged is a list that the tool pages itself with start, the place of its
-// first item, counted from 1 (design.md, D4, "Where the rest is").
-func paged(path, one, many string, start int) list {
-	return list{path: path, rest: func(_ *value, left, shown int) string {
-		s, them := leftOut(left, one, many)
-		return fmt.Sprintf("%s Ask again with start %d to get %s.", s, max(start, 1)+shown, them)
-	}}
-}
-
-// rest is a list of an answer that cannot be asked again, whose rest how
-// gets. one and many may name the node of the owner with %[1]s, and how
-// names it with %[1]s and the pronoun with %[2]s.
-func rest(path, one, many, how string) list {
-	return list{path: path, rest: func(owner *value, left, _ int) string {
-		id := nodeID(owner)
-		s, them := leftOut(left, fmt.Sprintf(one, id), fmt.Sprintf(many, id))
-		return s + " " + fmt.Sprintf(how, id, them)
-	}}
-}
-
-// afterWrite is the lists of the answers of write, link, tag, supersede and
-// retract. These calls cannot be asked again, so cut names get, neighbors or
-// search (design.md, D4, "Where the rest is").
-var afterWrite = []list{
-	rest("links", "link of %[1]s was", "links of %[1]s were", "Use neighbors with id %[1]s to see %[2]s."),
-	rest("tags", "tag of %[1]s was", "tags of %[1]s were", "Use get with id %[1]s to see %[2]s."),
-	rest("closed", "node that %[1]s closed was", "nodes that %[1]s closed were", "Use neighbors with id %[1]s to see %[2]s."),
-	dependents("closed.*.dependents"), dependents("closed.dependents"), dependents("dependents"),
-	reopened("closed.*.reopened"), reopened("closed.reopened"), reopened("reopened"),
-	rest("similar.nodes", "similar decision or note was", "similar decisions and notes were", "Use search to find %[2]s."),
-	rest("similar.names", "similar name was", "similar names were", "Use search with the label thing to find %[2]s."),
-	rest("similar.tags", "similar tag was", "similar tags were", "Use search to find %[2]s."),
-}
-
-func dependents(path string) list {
-	return rest(path, "node that depends on %[1]s was", "nodes that depend on %[1]s were", "Use neighbors with id %[1]s to see %[2]s.")
-}
-
-func reopened(path string) list {
-	return rest(path, "node that is in force again was", "nodes that are in force again were", "Use neighbors with id %[1]s to see %[2]s.")
-}
-
-// nodeID is the id of the node of owner: its field node, or its own id.
-func nodeID(owner *value) string {
-	if n := owner.get("node"); n != nil {
-		owner = n
-		if n.kind == '"' {
-			return n.text
-		}
-	}
-	if id := owner.get("id"); id != nil {
-		return id.text
-	}
-	return ""
-}
-
-// fitting is an answer while it is fitted into maxAnswer.
-type fitting struct {
-	root    *value
-	lists   []list
-	cut     []string // what the tool left out before
-	bodyGap int      // the bytes of the stored body before the body in the answer
-}
-
-// fit returns v as the answer of at most maxAnswer bytes, with cut, the
-// sentences of what the tool left out before, and a sentence for each list
-// and text that fit left out in part (design.md, D4). bodyGap is the bytes
-// of the stored body before each body in v, which get leaves out for
-// body_start.
-func fit(v *value, lists []list, cut []string, bodyGap int) ([]byte, error) {
-	f := &fitting{root: v, lists: lists, cut: cut, bodyGap: bodyGap}
-	if f.size() <= maxAnswer {
-		return f.encode(), nil
-	}
-	// Whole items first, from the end of the longest list, never the last
-	// item of one, so that no item is cut in half to save another. A text
-	// that does not fit alone counts as empty here, because it is cut below
-	// in any case.
-	texts := f.texts()
-	var long []*value
-	for _, t := range texts {
-		if escapedLen(t.text) > maxAnswer {
-			t.keep, long = 0, append(long, t)
-		}
-	}
-	for _, l := range f.found() {
-		if len(l.items) > 1 && f.size() > maxAnswer {
-			// The most items that fit, and at least one.
-			l.shown = max(1, sort.Search(len(l.items)+1, func(n int) bool {
-				l.shown = n
-				return f.size() > maxAnswer
-			})-1)
-		}
-	}
-	for _, t := range long {
-		t.keep = len(t.text)
-	}
-	// Then texts, the longest first: each to at most n bytes of JSON, the
-	// most that fits.
-	if f.size() > maxAnswer {
-		n := sort.Search(maxAnswer+1, func(n int) bool {
-			capTexts(texts, n)
-			return f.size() > maxAnswer
-		}) - 1
-		// The numbers in cut can make one more byte of text take one byte
-		// less of the answer; go down until it fits.
-		for ; n >= 0; n-- {
-			if capTexts(texts, n); f.size() <= maxAnswer {
-				break
-			}
-		}
-		if n < 0 {
-			return nil, errTooLarge
-		}
-	}
-	return f.encode(), nil
-}
-
-// size is how many bytes the answer has now.
-func (f *fitting) size() int { return len(f.encode()) }
-
-func (f *fitting) encode() []byte {
-	cut := slices.Clone(f.cut)
-	f.say(f.root, nil, f.root, "", &cut)
-	return f.root.encode(cut)
-}
-
-// say adds to cut a sentence for each list and text of v that is shown in
-// part, in their order in the answer. path is the fields to v, owner the
-// object that holds it, and key its field there.
-func (f *fitting) say(v *value, path []string, owner *value, key string, cut *[]string) {
+// each calls do for every list and text in v, in the order of the answer, a
+// list before what is in it; of a list only for the items shown, if shown is
+// set. p is what holds v.
+func each(v *value, p part, shown bool, do func(part)) {
+	p.value = v
 	switch v.kind {
 	case '{':
 		for i, k := range v.keys {
-			f.say(v.vals[i], append(path, k), v, k, cut)
+			each(v.vals[i], part{owner: v, of: p.key, key: k, kept: p.kept || kept[k]}, shown, do)
 		}
 	case '[':
-		if v.shown < len(v.items) {
-			p := strings.Join(path, ".")
-			if i := slices.IndexFunc(f.lists, func(l list) bool { return l.path == p }); i >= 0 {
-				*cut = append(*cut, f.lists[i].rest(owner, len(v.items)-v.shown, v.shown))
-			}
+		do(p)
+		items := v.items
+		if shown {
+			items = items[:v.shown]
 		}
-		for _, e := range v.items[:v.shown] {
-			f.say(e, append(path, "*"), owner, key, cut)
+		p.entry = true
+		for _, e := range items {
+			each(e, p, shown, do)
 		}
 	case '"':
-		if v.keep < len(v.text) {
-			inList := len(path) > 0 && path[len(path)-1] == "*"
-			*cut = append(*cut, f.textCut(owner, key, inList, v))
-		}
+		do(p)
 	}
 }
 
-// textCut is the sentence for the text v, field key of owner or, if inList,
-// an entry in that field's list, that the answer holds in part (requirement
-// "A long text comes in parts").
-func (f *fitting) textCut(owner *value, key string, inList bool, v *value) string {
-	id := nodeID(owner)
-	if id == "" {
-		if s := owner.get("session_id"); s != nil {
-			id = s.text
+// fitting is an answer while it is made to fit into maxAnswer.
+type fitting struct {
+	root *value
+	self string // the node that the answer shows with everything, "" for none
+
+	notice *value          // the hub's notice, nil when there is none
+	lines  []string        // its lines
+	nodes  map[string]bool // the ids in the answer before anything was left out
+}
+
+// fit returns v as an answer of at most maxAnswer bytes, with a sentence in
+// cut for each list and text that it holds in part. One rule fits every
+// answer, whatever fields it has (design.md, D4; requirement "Answers stay
+// within 10,000 bytes"): whole items first, from the end of the longest
+// list, then texts, and what stays whole only if nothing else is enough.
+// self is the node that the answer shows with everything, as get does.
+func fit(v *value, self string) ([]byte, error) {
+	f := &fitting{root: v, self: self}
+	if b := f.encode(); len(b) <= maxAnswer {
+		return b, nil
+	}
+	if f.notice = v.get("notice"); f.notice != nil {
+		f.lines = strings.Split(f.notice.text, "\n")
+		f.nodes = f.ids(false)
+	}
+	each(v, part{}, false, func(p part) {
+		s, how := f.say(p)
+		p.says = escapedLen(s+" "+how) + len(`"",`)
+	})
+	for _, all := range []bool{false, true} {
+		if f.shorten(all) {
+			return f.encode(), nil
 		}
 	}
-	what := "The " + key
-	if inList {
-		what = "An entry in " + key
+	return nil, errTooLarge
+}
+
+// shorten shortens the lists and texts of the answer until it fits, and
+// reports whether it does. What stays whole it touches only if all is set.
+func (f *fitting) shorten(all bool) bool {
+	var lists, texts []part
+	each(f.root, part{}, false, func(p part) {
+		switch {
+		case p.kept && !all:
+		case p.kind == '[':
+			lists = append(lists, p)
+		default:
+			texts = append(texts, p)
+		}
+	})
+	// A text that does not fit even beside the least of everything else is
+	// cut in any case. So its start is all that counts for the lists, and it
+	// pushes no other item out.
+	showStart(texts)
+	f.root.measure()
+	f.showItems(lists, 0)
+	showStart(texts)
+	least := len(f.encode())
+	var long []part
+	for _, t := range texts {
+		if t.long = t.keep < len(t.text) && least-t.says+escapedLen(t.text[t.keep:]) > maxAnswer; t.long {
+			long = append(long, t)
+		} else {
+			t.keep = len(t.text)
+		}
+	}
+	f.root.measure()
+	items := most(func(n int) bool {
+		f.showItems(lists, n)
+		showStart(long)
+		return len(f.encode()) <= maxAnswer
+	})
+	// If one item of each list is too much, every text gives, else only the
+	// long ones.
+	f.showItems(lists, items)
+	var give []part
+	each(f.root, part{}, true, func(p part) {
+		if p.kind == '"' && (all || !p.kept) && (items < 0 || p.long) {
+			give = append(give, p)
+		}
+	})
+	n := most(func(n int) bool {
+		showBytes(give, n)
+		return len(f.encode()) <= maxAnswer
+	})
+	if n < 0 {
+		showStart(give)
+		return items >= 0
+	}
+	showBytes(give, n)
+	return true
+}
+
+// most is the largest n up to maxAnswer for which fits holds, or -1. fits
+// holds for every n below one for which it holds, but for the few bytes by
+// which the numbers in cut differ in length; it held for the n returned.
+func most(fits func(n int) bool) int {
+	return sort.Search(maxAnswer+1, func(n int) bool { return !fits(n) }) - 1
+}
+
+// showItems shows of each list the first items that take at most n bytes
+// together, so the longest list loses the most, but always one, so that the
+// agent gets on. The items of a list in an item count for that list alone. A
+// list stays whole when saying what is left out would take more.
+func (f *fitting) showItems(lists []part, n int) {
+	for _, l := range lists {
+		size, left := 0, 0
+		l.shown = 0
+		for l.shown < len(l.items) && (l.shown == 0 || size+l.items[l.shown].own <= n) {
+			size += l.items[l.shown].own
+			l.shown++
+		}
+		for i := l.shown; i < len(l.items) && left <= l.says; i++ {
+			left += l.items[i].whole
+		}
+		if left <= l.says {
+			l.shown = len(l.items)
+		}
+	}
+	f.follow()
+}
+
+// showStart shows of each text as much as saying that it goes on takes.
+func showStart(texts []part) {
+	for _, t := range texts {
+		t.showText(t.says)
+	}
+}
+
+// showBytes shows of each text at most n bytes of JSON.
+func showBytes(texts []part, n int) {
+	for _, t := range texts {
+		t.showText(n)
+	}
+}
+
+// showText shows of a text at most n bytes of JSON, cut between two
+// characters (requirement "A long text comes in parts"), and all of it when
+// saying what is left out would take more.
+func (v *value) showText(n int) {
+	size, left := 0, 0
+	v.keep = 0
+	for i, r := range v.text {
+		if size += escapedRuneLen(r); size > n {
+			break
+		}
+		v.keep = i + utf8.RuneLen(r)
+	}
+	for _, r := range v.text[v.keep:] {
+		if left += escapedRuneLen(r); left > v.says {
+			return
+		}
+	}
+	v.keep = len(v.text)
+}
+
+// follow keeps of notice the lines about nodes that are still in the answer.
+// The hub writes one line for each replacement, which begins with the id of
+// the node that is replaced (requirement "The statement about a coming
+// replacement stays at the top").
+func (f *fitting) follow() {
+	if f.notice == nil {
+		return
+	}
+	shown := f.ids(true)
+	var lines []string
+	for _, l := range f.lines {
+		if id, _, _ := strings.Cut(l, " "); shown[id] || !f.nodes[id] {
+			lines = append(lines, l)
+		}
+	}
+	f.notice.text = strings.Join(lines, "\n")
+	f.notice.keep, f.notice.gone = len(f.notice.text), len(lines) == 0
+}
+
+// ids is the ids of the nodes in the answer, only of those shown if shown is
+// set.
+func (f *fitting) ids(shown bool) map[string]bool {
+	out := map[string]bool{}
+	each(f.root, part{}, shown, func(p part) {
+		if p.key == "id" {
+			out[p.text] = true
+		}
+	})
+	return out
+}
+
+// noCall is the last sentence of cut when one before it names no call.
+const noCall = "Where no call is named here, none shows the rest."
+
+// encode is the answer as it is shown now, followed by the field cut when
+// something was left out (design.md, D4), or more than maxAnswer bytes when
+// it is larger.
+func (f *fitting) encode() []byte {
+	b := f.root.encode()
+	if len(b) > maxAnswer {
+		return b
+	}
+	cut := &value{kind: '['}
+	say := func(s string) {
+		cut.items = append(cut.items, &value{kind: '"', text: s, keep: len(s)})
+		cut.shown++
+	}
+	unnamed := false
+	each(f.root, part{}, true, func(p part) {
+		if p.shown+p.keep == len(p.items)+len(p.text) && p.more == 0 {
+			return
+		}
+		s, how := f.say(p)
+		if how == "" {
+			unnamed = true
+		} else {
+			s += " " + how
+		}
+		say(s)
+	})
+	if unnamed {
+		say(noCall)
+	}
+	if cut.shown == 0 {
+		return b
+	}
+	return fmt.Appendf(b[:len(b)-len("}")], `,"cut":%s}`, cut.encode())
+}
+
+// rest is what cut says about a list from which items were left out: one or
+// many of them, and which call gets them or what else to do. Each may hold
+// the id of the owner's node as %[1]s, and how the pronoun as %[2]s.
+type rest struct{ one, many, how string }
+
+// rests is what cut says about each list of the hub's answers that the tool
+// does not go on in itself (value.page), by its field, and with the field of
+// its owner before it where that makes a difference (design.md, D4, "Where
+// the rest is"). A list that is not here is cut like every other, and cut
+// then says that no call shows the rest.
+var rests = map[string]rest{
+	"hidden.results": {"hidden result", "hidden results", "Search with the view history, without at, to get %[2]s as results."},
+	"things": {
+		"thing that matches file or name", "things that match file or name",
+		"Give more of the path or name to match fewer, or search for it with only the label thing.",
+	},
+	"about":           {"thing that %[1]s is about", "things that %[1]s is about", "Use neighbors with id %[1]s and the label about to see %[2]s."},
+	"contradicted_by": {"node that contradicts %[1]s", "nodes that contradict %[1]s", "Use neighbors with id %[1]s and the label contradicts to see %[2]s."},
+	"replaces":        {"node that %[1]s replaces", "nodes that %[1]s replaces", "Use neighbors with id %[1]s and the label replaces to see %[2]s."},
+	"missing":         {"word that %[1]s does not hold", "words that %[1]s does not hold", "Search with fewer words to see %[2]s."},
+	"words":           {"word of the search", "words of the search", "Search with fewer words to see how each was found."},
+	"as":              {"word found in place of one of yours", "words found in place of one of yours", "Search with a longer word to find fewer."},
+	"tags":            {"tag of %[1]s", "tags of %[1]s", "Use get with id %[1]s to see %[2]s."},
+	"links":           {"link of %[1]s", "links of %[1]s", "Use neighbors with id %[1]s to see %[2]s."},
+	"closed":          {"node that %[1]s closed", "nodes that %[1]s closed", "Use neighbors with id %[1]s and the label replaces to see %[2]s."},
+	"dependents":      {"node that depends on %[1]s", "nodes that depend on %[1]s", "Use neighbors with id %[1]s and the label depends on to see %[2]s."},
+	"reopened":        {"node that is in force again", "nodes that are in force again", "Use neighbors with id %[1]s and the label replaces to see %[2]s."},
+	"similar.nodes":   {"similar decision or note", "similar decisions and notes", "Use search with words of the title to find %[2]s."},
+	"similar.names":   {"similar name", "similar names", "Use search with words of the name and the label thing to find %[2]s."},
+	"similar.tags":    {"similar tag", "similar tags", "Use search with words of the tag to find what has %[2]s."},
+	"shared":          {"word that %[1]s shares", "words that %[1]s shares", "Use get with id %[1]s to read its text."},
+}
+
+// say is the sentence of cut for p, which the answer holds in part, and how
+// to get the rest, or "" (requirements "An answer that was cut says how to
+// get the rest" and "A long text comes in parts").
+func (f *fitting) say(p part) (s, how string) {
+	id := nodeID(p.owner)
+	if p.kind == '"' {
+		return f.sayText(p, id)
+	}
+	r, ok := rests[p.of+"."+p.key]
+	if !ok {
+		r, ok = rests[p.key]
+	}
+	switch {
+	case p.page != nil:
+		r = *p.page
+	case !ok || id == "" && strings.Contains(r.how, "%[1]s"):
+		r = rest{one: "entry of " + p.key, many: "entries of " + p.key}
+	}
+	left := len(p.items) - p.shown + p.more
+	what, were, them := r.many, "were", "them"
+	if left == 1 {
+		what, were, them = r.one, "was", "it"
+	}
+	s = fmt.Sprintf("%d more %s %s left out to keep the answer small.", left, named(what, id), were)
+	if p.page != nil {
+		return s, fmt.Sprintf("Ask again with start %d to get %s.", p.before+p.shown+1, them)
+	}
+	return s, named(r.how, id, them)
+}
+
+// named fills args into s, which may name some of them, or none.
+func named(s string, args ...any) string {
+	if !strings.Contains(s, "%[") {
+		return s
+	}
+	return fmt.Sprintf(s, args...)
+}
+
+// shownByGet are the other long texts of a node that get shows, which has
+// more room for them than an answer about many nodes.
+var shownByGet = map[string]bool{"title": true, "name": true, "repository": true, "tags": true}
+
+// sayText is say for a text of the node or session id.
+func (f *fitting) sayText(p part, id string) (s, how string) {
+	what := "The " + p.key
+	if p.entry {
+		what = "An entry in " + p.key
 	}
 	if id != "" {
 		what += " of " + id
 	}
-	s := fmt.Sprintf("%s goes on for %d more bytes.", what, len(v.text)-v.keep)
-	if key == "body" && !inList && id != "" {
-		s += fmt.Sprintf(" Use get with id %s and body_start %d to read on.", id, f.bodyGap+v.keep+1)
+	s = fmt.Sprintf("%s goes on for %d more bytes.", what, len(p.text)-p.keep)
+	switch {
+	case p.owner.get("id") == nil || id == "":
+	case p.key == "body":
+		how = fmt.Sprintf("Use get with id %s and body_start %d to read on.", id, p.before+p.keep+1)
+	case shownByGet[p.key] && id != f.self:
+		how = fmt.Sprintf("Use get with id %s to see as much of it as fits.", id)
 	}
-	return s
+	return s, how
 }
 
-// found returns the lists of f that the answer holds, the longest first.
-func (f *fitting) found() []*value {
-	var out []*value
-	var walk func(v *value, path []string)
-	walk = func(v *value, path []string) {
-		switch v.kind {
-		case '{':
-			for i, k := range v.keys {
-				walk(v.vals[i], append(path, k))
-			}
-		case '[':
-			p := strings.Join(path, ".")
-			if slices.ContainsFunc(f.lists, func(l list) bool { return l.path == p }) {
-				out = append(out, v)
-			}
-			for _, e := range v.items {
-				walk(e, append(path, "*"))
-			}
+// nodeID is the id of the node or session that the fields of owner are
+// about, its own or that of its field node, or "" if it has none or the
+// answer does not hold it whole.
+func nodeID(owner *value) string {
+	id := owner.get("node")
+	if id == nil {
+		id = owner
+	}
+	if id.kind == '{' {
+		if id = id.get("id"); id == nil {
+			id = owner.get("session_id")
 		}
 	}
-	walk(f.root, nil)
-	slices.SortStableFunc(out, func(a, b *value) int { return cmp.Compare(len(b.encode(nil)), len(a.encode(nil))) })
-	return out
-}
-
-// texts returns the texts of the answer that may be cut: all but ids and
-// who wrote something and when, which every note keeps (requirement "An
-// answer says who wrote each note").
-func (f *fitting) texts() []*value {
-	var out []*value
-	var walk func(v *value, key string)
-	walk = func(v *value, key string) {
-		switch {
-		case key == "written_by" || key == "provenance" || key == "recorded_at" || key == "id" || key == "session_id":
-		case v.kind == '{':
-			for i, k := range v.keys {
-				walk(v.vals[i], k)
-			}
-		case v.kind == '[':
-			for _, e := range v.items {
-				walk(e, key)
-			}
-		case v.kind == '"':
-			out = append(out, v)
-		}
+	if id == nil || id.keep < len(id.text) {
+		return ""
 	}
-	walk(f.root, "")
-	return out
-}
-
-// capTexts shows of each text at most n bytes of JSON, cut between two
-// characters (requirement "A long text comes in parts").
-func capTexts(texts []*value, n int) {
-	for _, t := range texts {
-		t.keep = 0
-		size := 0
-		for i, r := range t.text {
-			if size += escapedRuneLen(r); size > n {
-				break
-			}
-			t.keep = i + len(string(r))
-		}
-	}
+	return id.text
 }
