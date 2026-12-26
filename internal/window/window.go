@@ -66,7 +66,9 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // key and none of tmux's default keys, in any of its key tables, every key
 // reaches the program in the pane, and the user's own prefix reaches the
 // user's tmux when the window runs inside it (ADR 0022). `focus-events on`
-// lets Neovim notice files that change on disk.
+// lets Neovim notice files that change on disk. The line above each pane
+// shows the title of its pane option optTitle, which only the code has
+// (requirement "The code's title names its session").
 func settings() [][]string {
 	return [][]string{
 		{"set-option", "-g", "prefix", "None"},
@@ -75,6 +77,8 @@ func settings() [][]string {
 		{"unbind-key", "-a", "-T", "copy-mode"},
 		{"unbind-key", "-a", "-T", "copy-mode-vi"},
 		{"set-option", "-g", "focus-events", "on"},
+		{"set-option", "-g", "pane-border-status", "top"},
+		{"set-option", "-g", "pane-border-format", "#{?" + optTitle + ", #{" + optTitle + "} ,}"},
 	}
 }
 

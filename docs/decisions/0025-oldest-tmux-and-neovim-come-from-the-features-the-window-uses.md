@@ -53,6 +53,8 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 | tmux | `pane-border-status top` and one global `pane-border-format` that reads a pane option (the code's title) | 2.3 | `CHANGES` "FROM 2.2 TO 2.3"; `options-table.c` has `pane-border-format` at tag 2.3 |
 | tmux | A colour such as `#26CEB4` in a style | 1.5 | `CHANGES` "FROM 1.4 TO 1.5" (mapped to the nearest of 256 colours); drawn as 24-bit colour from 2.2 where tmux knows the outer terminal has it, "FROM 2.1 TO 2.2" |
 | tmux | `new-window -d -P -F '#{pane_id}' -c <folder>` (a hidden window for each Neovim) | 1.9 | `-P` and pane ids: `CHANGES` "FROM 1.4 TO 1.5"; `-c`: "FROM 1.8 TO 1.9"; `-F` is not named in `CHANGES` for `new-window`, and `cmd-new-window.c` takes it at tag 1.7 |
+| tmux | `respawn-pane -k -c` (Neovim replaces the program a new pane starts with, once the pane's number is known) | 2.6 | `respawn-pane` with `-k`: `CHANGES` "FROM 1.4 TO 1.5"; `cmd-respawn-pane.c` takes `-k` at tag 1.5; `-c`: `CHANGES` "FROM 2.5 TO 2.6" |
+| tmux | `kill-pane -t` | 1.0 or earlier | `CHANGES` "FROM 0.8 TO 0.9", dated entries |
 | tmux | `join-pane -h -s -t` (the first code beside the list) | 1.2 | `CHANGES` "FROM 1.1 TO 1.2"; `cmd-join-pane.c` takes `-h`, `-s`, `-t` at tag 1.2 |
 | tmux | `swap-pane -d -s -t` (show another session's code) | 1.5 or earlier | Not dated in `CHANGES`; `cmd-swap-pane.c` takes `-d`, `-s`, `-t` at tag 1.5 |
 | tmux | `break-pane -d -s` | 2.1 | `-d`: `cmd-break-pane.c` at tag 1.5; `-s`: not in `CHANGES`, `cmd-break-pane.c` takes it at tag 2.1 and not at 2.0 |

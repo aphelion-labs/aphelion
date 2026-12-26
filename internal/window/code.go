@@ -1,0 +1,142 @@
+package window
+
+import (
+	_ "embed" // editorLua
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// editorLua is aphelion's part of each Neovim of the window, given on its
+// command line (design.md D3).
+//
+//go:embed editor.lua
+var editorLua string
+
+// The window's tmux targets: the first window of aphelion's session shows
+// the list in its first pane and the code beside it; each Neovim out of
+// sight has a window of its own (design.md D2).
+const (
+	shownWindow = sessionName + ":0"
+	listPane    = shownWindow + ".0"
+)
+
+// Pane options of each Neovim's pane: the session it belongs to, written in
+// hex so that no character of a session's id means anything to tmux, and
+// the title the line above the code shows (requirement "The code's title
+// names its session").
+const (
+	optSession = "@aphelion_session"
+	optTitle   = "@aphelion_title"
+)
+
+// literal doubles each # in s, which tmux draws and expands as one #, so
+// that tmux takes text from a session as text, never as a format, a style
+// or a command (design.md D4, requirement "Text from sessions is only text
+// to tmux").
+func literal(s string) string { return strings.ReplaceAll(s, "#", "##") }
+
+// Layout reports the width of the window and whether code is shown beside
+// the list.
+func (s Server) Layout() (width int, code bool, err error) {
+	out, err := s.Command("display-message", "-p", "-t", shownWindow, "#{window_width} #{window_panes}").Output()
+	if err != nil {
+		return 0, false, fmt.Errorf("ask tmux for the window's size: %w", err)
+	}
+	w, panes, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	width, err = strconv.Atoi(w)
+	if err != nil {
+		return 0, false, fmt.Errorf("tmux reports the window's width as %q", w)
+	}
+	return width, panes != "1", nil
+}
+
+// FitList sets the list's pane to listW columns; the code takes the rest
+// (requirement "The list stands beside the code").
+func (s Server) FitList(listW int) error {
+	return s.run("resize-pane", "-t", listPane, "-x", strconv.Itoa(listW))
+}
+
+// ShowCode shows the Neovim of session id beside the list, with the list's
+// pane listW columns wide, and moves the focus to it. When the session has
+// no Neovim yet, it starts one in cwd, the session's folder, with name as
+// its title. The Neovim shown before goes to a window of its own and keeps
+// running (requirements "Enter opens the session's code in its own Neovim"
+// and "Each opened session keeps its Neovim").
+func (s Server) ShowCode(id, name, cwd string, listW int) error {
+	out, err := s.Command("list-panes", "-s", "-t", sessionName,
+		"-F", "#{window_index}.#{pane_index} #{pane_id} #{"+optSession+"}").Output()
+	if err != nil {
+		return fmt.Errorf("ask tmux for the panes: %w", err)
+	}
+	var pane, shown string // the session's Neovim, and the code beside the list
+	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
+		f := strings.Fields(line)
+		if f[0] != "0.0" && strings.HasPrefix(f[0], "0.") {
+			shown = f[1]
+		}
+		if len(f) == 3 && f[2] == hex.EncodeToString([]byte(id)) {
+			pane = f[1]
+		}
+	}
+	if pane == "" {
+		if pane, err = s.startEditor(id, name, cwd); err != nil {
+			return err
+		}
+	}
+	var place []string
+	switch shown {
+	case pane:
+	case "":
+		place = []string{"join-pane", "-d", "-h", "-s", pane, "-t", listPane, ";"}
+	default:
+		place = []string{"swap-pane", "-d", "-s", pane, "-t", shown, ";"}
+	}
+	return s.run(append(place, "resize-pane", "-t", listPane, "-x", strconv.Itoa(listW), ";",
+		"select-pane", "-t", pane)...)
+}
+
+// startEditor starts the Neovim of session id in a window of its own, out
+// of sight, and returns its pane. Its socket is named after the pane's
+// number, which tmux chooses, so that no socket name comes from a session
+// (requirement "Socket names never come from sessions"). The pane starts
+// with cat, which waits without reading or writing a file, because the
+// number is known only once the pane exists; Neovim then replaces it.
+func (s Server) startEditor(id, name, cwd string) (string, error) {
+	out, err := s.Command("new-window", "-d", "-P", "-F", "#{pane_id}", "--", "cat").Output()
+	if err != nil {
+		return "", fmt.Errorf("start a window for the code of %s: %w", name, err)
+	}
+	pane := strings.TrimSpace(string(out))
+	sock := filepath.Join(filepath.Dir(s.Socket), "nvim-"+strings.TrimPrefix(pane, "%")+".sock")
+	// Pane numbers start again with a new tmux server, so a socket of this
+	// name is one that a Neovim of an earlier server left behind; Neovim
+	// would refuse to start on it.
+	if err := os.Remove(sock); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	err = s.run("respawn-pane", "-k", "-t", pane, "-c", literal(cwd),
+		"--", "nvim", "--listen", sock, "--cmd", "lua "+editorLua, ";",
+		"set-option", "-p", "-t", pane, optSession, hex.EncodeToString([]byte(id)), ";",
+		"set-option", "-p", "-t", pane, optTitle, literal(name))
+	if err != nil {
+		_ = s.run("kill-pane", "-t", pane)
+		return "", fmt.Errorf("start Neovim for %s: %w", name, err)
+	}
+	return pane, nil
+}
+
+// run runs tmux with args on this server and returns what tmux says when it
+// fails.
+func (s Server) run(args ...string) error {
+	out, err := s.Command(args...).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
