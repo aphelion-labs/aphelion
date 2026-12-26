@@ -54,6 +54,13 @@ func placeOff(path string, err error) *OffError {
 		"Make sure that your account can create and write "+filepath.Dir(path), "")
 }
 
+// noPlaceOff: the file has no place, because neither HOME nor XDG_DATA_HOME
+// is an absolute path (Path; design.md of change 3, D7).
+func noPlaceOff(path string) *OffError {
+	return newOff(path, "has no place, because neither HOME nor XDG_DATA_HOME is set to an absolute path",
+		"Set HOME or XDG_DATA_HOME to an absolute path", "")
+}
+
 // notDatabaseOff: the file is not an SQLite database.
 func notDatabaseOff(path string, err error) *OffError {
 	return newOff(path, fmt.Sprintf("is not an SQLite database (%v)", err), todoCopy, unchanged)

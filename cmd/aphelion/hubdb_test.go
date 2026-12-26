@@ -70,6 +70,82 @@ func TestDaemonHubDatabaseOff(t *testing.T) {
 	}
 }
 
+// unsetEnv removes the variable k until the test ends.
+func unsetEnv(t *testing.T, k string) {
+	t.Helper()
+	t.Setenv(k, "") // restores it after the test
+	if err := os.Unsetenv(k); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Without HOME the daemon starts when CLAUDE_CONFIG_DIR is set. With an
+// absolute XDG_DATA_HOME a project can be joined; without one the sessions
+// are served, and what needs the database is off with a message that says to
+// set HOME or XDG_DATA_HOME (requirement "A database that cannot be used
+// turns off only what needs it"; design.md of change 3, D7).
+func TestDaemonWithoutHome(t *testing.T) {
+	for _, withData := range []bool{true, false} {
+		t.Run("XDG_DATA_HOME set "+strconv.FormatBool(withData), func(t *testing.T) {
+			var logs syncBuffer
+			log.SetOutput(&logs)
+			t.Cleanup(func() { log.SetOutput(os.Stderr) })
+			claudeDir, _ := copyRecorded(t)
+			runtimeDir := t.TempDir()
+			copyHooks(t, filepath.Join(runtimeDir, "aphelion", "hooks", "claude-code"))
+			t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
+			t.Setenv("CLAUDE_CONFIG_DIR", claudeDir)
+			unsetEnv(t, "XDG_DATA_HOME")
+			if withData {
+				t.Setenv("XDG_DATA_HOME", t.TempDir())
+			}
+			unsetEnv(t, "HOME")
+			work := t.TempDir()
+			t.Chdir(work)
+
+			env, err := defaultDaemonEnv()
+			if err != nil {
+				t.Fatalf("defaultDaemonEnv without HOME: %v", err)
+			}
+			env.proc, env.machine, env.hookAddr = os.DirFS(filepath.Join(recorded, "proc")), "test", "127.0.0.1:0"
+			var out syncBuffer
+			done := startEnv(env, &out)
+			waitLines(t, &out, recordedSessions, done)
+			got := fetchHub(t, env.hubSocket)
+			folder := t.TempDir()
+			if withData {
+				if joined := projectOK(t, folder, "join", "shop"); !strings.HasPrefix(joined, "Created project shop.") {
+					t.Errorf("join printed %q, want the project created", joined)
+				}
+			} else {
+				projectFails(t, folder, []string{"join", "shop"}, "KNOWLEDGE AND PROJECTS ARE OFF.",
+					"Set HOME or XDG_DATA_HOME to an absolute path", "Nothing was read or saved. Tell your user.")
+			}
+			interrupt(t, done)
+
+			if len(got) != recordedSessions {
+				t.Errorf("hub serves %d sessions, want %d", len(got), recordedSessions)
+			}
+			if said := strings.Contains(logs.String(), "Set HOME or XDG_DATA_HOME"); said == withData {
+				t.Errorf("standard error %q, want it to say to set HOME or XDG_DATA_HOME only without XDG_DATA_HOME", logs.String())
+			}
+			if entries, err := os.ReadDir(work); err != nil || len(entries) != 0 {
+				t.Errorf("working directory holds %v (%v), want nothing", entries, err)
+			}
+		})
+	}
+}
+
+// Where the Claude Code directory needs HOME, because CLAUDE_CONFIG_DIR is
+// not set, the daemon still refuses to start (design.md of change 3, D7).
+func TestDaemonNeedsHomeForClaudeDir(t *testing.T) {
+	unsetEnv(t, "CLAUDE_CONFIG_DIR")
+	unsetEnv(t, "HOME")
+	if env, err := defaultDaemonEnv(); err == nil {
+		t.Errorf("defaultDaemonEnv without HOME and CLAUDE_CONFIG_DIR = %+v, want an error", env)
+	}
+}
+
 // A failed migration leaves the file at the schema it had, with its rows.
 func TestDaemonHubFailedMigrationKeepsFile(t *testing.T) {
 	dataDir := t.TempDir()

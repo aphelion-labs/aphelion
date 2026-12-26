@@ -477,15 +477,19 @@ func TestPlaceNotWritable(t *testing.T) {
 	}
 }
 
-// A relative path, as from a relative HOME, turns the database off and
-// leaves the working directory alone.
+// A relative path, as from a relative or missing HOME, turns the database
+// off with a message that says to set HOME or XDG_DATA_HOME, and leaves the
+// working directory alone (design.md of change 3, D7).
 func TestRelativePath(t *testing.T) {
 	t.Chdir(t.TempDir())
-	path := Path("", "home")
-	d := open(path, migrations)
-	wantOff(t, d, path, "cannot be opened or created (not an absolute path)", "Make sure that your account")
-	if entries, err := os.ReadDir("."); err != nil || len(entries) != 0 {
-		t.Errorf("working directory holds %v (%v), want nothing", entries, err)
+	for _, home := range []string{"home", ""} {
+		path := Path("", home)
+		d := open(path, migrations)
+		wantOff(t, d, path, "has no place, because neither HOME nor XDG_DATA_HOME is set to an absolute path",
+			"Set HOME or XDG_DATA_HOME to an absolute path, then restart the daemon.")
+		if entries, err := os.ReadDir("."); err != nil || len(entries) != 0 {
+			t.Errorf("working directory holds %v (%v), want nothing", entries, err)
+		}
 	}
 }
 

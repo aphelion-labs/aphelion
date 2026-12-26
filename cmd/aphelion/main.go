@@ -103,16 +103,16 @@ type daemonEnv struct {
 // defaultDaemonEnv is this machine: the Claude Code directory, /proc, the
 // hook log directory, the host name and the clock, with the recorded owner
 // decisions for the hook address, the hub's socket and database, and the
-// snapshot timing.
+// snapshot timing. Without HOME it fails only when the Claude Code directory
+// needs it: the database then has no place unless XDG_DATA_HOME is absolute,
+// and only what needs the database is off (requirement "A database that
+// cannot be used turns off only what needs it"; design.md of change 3, D7).
 func defaultDaemonEnv() (daemonEnv, error) {
 	dir, err := claudecode.DefaultDir()
 	if err != nil {
 		return daemonEnv{}, err
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return daemonEnv{}, err
-	}
+	home, _ := os.UserHomeDir() // "" without HOME; hubdb says to set it
 	host, err := os.Hostname()
 	if err != nil {
 		return daemonEnv{}, err
