@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 )
 
 // Editor is one Neovim of the window.
@@ -87,29 +86,34 @@ func (s Server) Unsaved(ctx context.Context, sock string) ([]string, error) {
 // (`:help CTRL-\_CTRL-N`).
 const quitKeys = `<C-\><C-N>:qa!<CR>`
 
-// Close ends every Neovim of the window with :qa! over its socket, and then
-// the window's tmux session, so that the server, which then has none, ends
-// too (requirement "Nothing of the window runs after quitting"). Each of
-// answered, which answered the quit question, runs :qa! as an expression,
-// which returns once it has ended. Each of others may wait in a prompt and
-// not answer, so it is sent the keys quitKeys, which it reads even there;
-// one busy in a loop reads nothing. Then each Neovim whose pane is still
-// there is killed by the process id it recorded (Aphelion.record of
-// editor.lua): ending the session alone is not enough, because from Neovim
-// 0.10 on, the process with the buffers, which the TUI in the pane starts,
-// can outlive its pane: told by its TUI to end, it may wait for a key that
-// no one can send any more. The list runs in the session, so Close returns
-// only when it fails, and kills before it ends the session.
-func (s Server) Close(answered, others []Editor) error {
+// End ends the Neovim e by itself, with :qa! over its socket, so that it
+// writes its ShaDa file and removes its swap files (requirement "Quitting
+// lets each Neovim end by itself"). It runs :qa! as an expression, which
+// returns once Neovim has run it and so ended. A Neovim that waits, because
+// it did not answer the quit question and may wait in a prompt, is first
+// sent the keys quitKeys, which it reads even there. One busy in a loop reads
+// neither, and End then returns only once Close has killed it: no clock
+// decides that it hangs, the user does (requirement "The quit question waits
+// for no clock").
+func (s Server) End(e Editor, waits bool) {
 	ctx := context.Background()
-	var qa, keys sync.WaitGroup
-	for _, e := range answered {
-		qa.Go(func() { _ = nvimClient(ctx, "--server", e.Socket, "--remote-expr", "execute('qa!')").Run() })
+	if waits {
+		_ = nvimClient(ctx, "--server", e.Socket, "--remote-send", quitKeys).Run()
 	}
-	for _, e := range others {
-		keys.Go(func() { _ = nvimClient(ctx, "--server", e.Socket, "--remote-send", quitKeys).Run() })
-	}
-	qa.Wait()
+	_ = nvimClient(ctx, "--server", e.Socket, "--remote-expr", "execute('qa!')").Run()
+}
+
+// Close ends what is left of the window: it kills each Neovim whose pane is
+// still there, such as one that End could not end, by the process id it
+// recorded (Aphelion.record of editor.lua), and then ends the window's tmux
+// session, so that the server, which then has none, ends too (requirement
+// "Nothing of the window runs after quitting"). Ending the session alone is
+// not enough, because from Neovim 0.10 on, the process with the buffers,
+// which the TUI in the pane starts, can outlive its pane: told by its TUI to
+// end, it may wait for a key that no one can send any more. The list runs
+// in the session, so Close returns only when it fails, and kills before it
+// ends the session.
+func (s Server) Close() error {
 	left, _ := s.Editors() // read now, so no id is of a Neovim that ended long ago
 	for _, e := range left {
 		if e.Pid == 0 {
@@ -119,7 +123,6 @@ func (s Server) Close(answered, others []Editor) error {
 			_ = p.Kill()
 		}
 	}
-	keys.Wait() // each ends once its Neovim has read the keys or was killed
 	return s.run("kill-session", "-t", sessionName)
 }
 

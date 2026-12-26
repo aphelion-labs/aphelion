@@ -37,8 +37,15 @@ type fakeWindow struct {
 	// unsaved is each Neovim's answer by socket; one without an answer is
 	// held in a prompt and answers only when the question closes.
 	unsaved map[string][]string
-	closed  [][]window.Editor // the Neovims that answered and the others, of a call of Close
-	hidden  int               // calls of HideTitle
+	ends    []endCall // each call of End
+	closed  int       // calls of Close
+	hidden  int       // calls of HideTitle
+}
+
+// endCall is one call of End.
+type endCall struct {
+	window.Editor
+	waits bool
 }
 
 func (f *fakeWindow) Editors() ([]window.Editor, error) { return slices.Clone(f.editors), nil }
@@ -62,8 +69,10 @@ func (f *fakeWindow) Unsaved(ctx context.Context, sock string) ([]string, error)
 	return nil, ctx.Err()
 }
 
-func (f *fakeWindow) Close(answered, others []window.Editor) error {
-	f.closed = append(f.closed, answered, others)
+func (f *fakeWindow) End(e window.Editor, waits bool) { f.ends = append(f.ends, endCall{e, waits}) }
+
+func (f *fakeWindow) Close() error {
+	f.closed++
 	return nil
 }
 

@@ -67,3 +67,38 @@ func TestSocketsStayUnlessWindowGone(t *testing.T) {
 		})
 	}
 }
+
+// TMUX of a terminal inside the window names the window's socket, also
+// spelt another way; TMUX of another server, garbage or nothing does not
+// (requirement "The window does not open inside itself").
+func TestSurrounds(t *testing.T) {
+	dir := t.TempDir()
+	s := New(dir)
+	other := filepath.Join(dir, "other.sock")
+	for _, p := range []string{s.Socket, other} {
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone := filepath.Join(dir, "gone.sock")
+	for tmux, want := range map[string]bool{
+		s.Socket + ",1234,0":              true,
+		dir + "/./" + socketName + ",1,2": true,
+		s.Socket:                          true,
+		other + ",1234,0":                 false,
+		gone + ",1234,0":                  false,
+		"garbage":                         false,
+		",1234,0":                         false,
+		"":                                false,
+	} {
+		if got := s.surrounds(tmux); got != want {
+			t.Errorf("surrounds(%q) is %v, want %v", tmux, got, want)
+		}
+	}
+	if err := os.Remove(s.Socket); err != nil {
+		t.Fatal(err)
+	}
+	if s.surrounds(s.Socket + ",1234,0") {
+		t.Error("TMUX names the window's socket path, but no socket is there, and surrounds says it is the window")
+	}
+}

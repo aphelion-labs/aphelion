@@ -22,6 +22,14 @@ const (
 	questionSmall  = "Too small to ask before quitting. Make the window larger."
 )
 
+// The part of the list's pane while the Neovims end after y, and its last
+// line (requirement "Quitting lets each Neovim end by itself"; draft ADR
+// 0024).
+const (
+	labelNotEnded = "Not ended yet"
+	closingPrompt = "y ends them now"
+)
+
 // yes is the key that answers the quit question with quitting (requirement
 // "Quitting asks and closes everything"; draft ADR 0024).
 const yes = "y"
@@ -37,6 +45,7 @@ type question struct {
 	ctx     context.Context     // ends the asks still waiting
 	cancel  context.CancelFunc
 	asks    sync.WaitGroup
+	ending  map[string]bool // by socket: each Neovim not ended yet, once y answered
 }
 
 // answerMsg is one Neovim's answer to question q.
@@ -81,16 +90,43 @@ func (q *question) stop() {
 	q.asks.Wait()
 }
 
-// split returns the Neovims that answered and those that did not.
-func (q *question) split() (answered, others []window.Editor) {
+// endedMsg says that the end of the Neovim on socket, of question q, has
+// returned.
+type endedMsg struct {
+	q      *question
+	socket string
+}
+
+// end answers the question with y: it ends the asks still waiting and each
+// of the question's Neovims by itself, all at once, each one that has not
+// answered as one that may wait in a prompt. Each end comes back as an
+// endedMsg, and no clock limits the wait (requirements "Quitting lets each
+// Neovim end by itself" and "The quit question waits for no clock").
+func (m Model) end() (Model, tea.Cmd) {
+	q := m.asking
+	q.cancel()
+	m.closing = true
+	q.ending = map[string]bool{}
+	cmds := make([]tea.Cmd, 0, len(q.editors))
 	for _, e := range q.editors {
-		if _, ok := q.answers[e.Socket]; ok {
-			answered = append(answered, e)
-		} else {
-			others = append(others, e)
-		}
+		_, answered := q.answers[e.Socket]
+		q.ending[e.Socket] = true
+		cmds = append(cmds, func() tea.Msg {
+			m.win.End(e, !answered)
+			return endedMsg{q: q, socket: e.Socket}
+		})
 	}
-	return answered, others
+	return m, tea.Batch(cmds...)
+}
+
+// ended notes that one Neovim's end has returned; once every one has, the
+// list quits and Run closes the window.
+func (m Model) ended(msg endedMsg) (Model, tea.Cmd) {
+	delete(msg.q.ending, msg.socket)
+	if len(msg.q.ending) == 0 {
+		return m, tea.Quit
+	}
+	return m, nil
 }
 
 // quitKey answers q or ctrl+c: with no Neovim in the window, or outside the
@@ -113,14 +149,21 @@ func (m Model) quitKey() (Model, tea.Cmd) {
 	return m, cmd
 }
 
-// answerKey answers the shown question with key k: y quits and the list then
-// closes the window (Run); any other key closes the question and keeps
-// everything, and so does y in a pane too small to ask. ctrl-l then goes to
-// the code, where the edits that the question named can be saved.
+// answerKey answers the shown question with key k: y ends each Neovim (end);
+// any other key closes the question and keeps everything, and so does y in a
+// pane too small to ask. ctrl-l then goes to the code, where the edits that
+// the question named can be saved. While the Neovims end, y quits at once and
+// the list then closes the window (Run), which kills those not ended yet;
+// any other key changes nothing, because their edits are being thrown away
+// already (requirement "Quitting lets each Neovim end by itself").
 func (m Model) answerKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
-	if _, asks := m.paneQuestion(); asks && k.String() == yes {
-		m.closing = true
+	switch _, asks := m.paneQuestion(); {
+	case m.closing && k.String() == yes:
 		return m, tea.Quit
+	case m.closing:
+		return m, nil
+	case asks && k.String() == yes:
+		return m.end()
 	}
 	m.asking.cancel()
 	m.asking = nil
@@ -140,8 +183,18 @@ type part struct {
 // questionParts are the parts of the quit question, w cells wide, those that
 // list nothing left out: first what y throws away, each unsaved file with
 // its session, then each Neovim that has not answered and so may hold more,
-// then the sessions whose code is open.
+// then the sessions whose code is open. While the Neovims end after y, the
+// one part is the sessions whose Neovim has not ended yet.
 func (m Model) questionParts(w int) []part {
+	if m.closing {
+		left := part{label: labelNotEnded}
+		for _, e := range m.asking.editors {
+			if m.asking.ending[e.Socket] {
+				left.items = append(left.items, wrap(Clean(e.Name), w, itemIndent, itemIndent))
+			}
+		}
+		return []part{left}
+	}
 	unsaved, waiting, open := part{label: labelUnsaved}, part{label: labelNoAnswer}, part{label: labelOpen}
 	for _, e := range m.asking.editors {
 		name := Clean(e.Name)
@@ -198,7 +251,17 @@ func (m Model) wholeQuestion(w int) []string {
 	for _, p := range m.questionParts(w) {
 		lines = append(append(append(lines, m.labelled(p.label, w)...), slices.Concat(p.items...)...), "")
 	}
-	return append(lines, wrap(questionPrompt, w, "", "")...)
+	last, _ := m.prompt()
+	return append(lines, wrap(last, w, "", "")...)
+}
+
+// prompt is the question's last line, and what a pane too small for the
+// question shows instead: while the Neovims end, y works in any pane.
+func (m Model) prompt() (last, small string) {
+	if m.closing {
+		return closingPrompt, closingPrompt
+	}
+	return questionPrompt, questionSmall
 }
 
 // paneQuestion is the quit question over the list's whole pane, and whether
@@ -210,13 +273,14 @@ func (m Model) paneQuestion() (lines []string, asks bool) {
 	if all := m.wholeQuestion(m.width); len(all) <= m.height {
 		return all, true
 	}
-	parts, prompt := m.questionParts(m.width), wrap(questionPrompt, m.width, "", "")
+	last, small := m.prompt()
+	parts, prompt := m.questionParts(m.width), wrap(last, m.width, "", "")
 	room, least := m.height-len(prompt), 0 // least: the lines the parts still to draw take in short
 	for _, p := range parts {
 		least += len(m.count(p, m.width))
 	}
 	if least > room {
-		return wrap(questionSmall, m.width, "", ""), false
+		return wrap(small, m.width, "", ""), false
 	}
 	for _, p := range parts {
 		least -= len(m.count(p, m.width))

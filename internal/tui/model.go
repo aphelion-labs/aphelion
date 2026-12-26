@@ -145,8 +145,9 @@ type Model struct {
 	// of change 79, "Rules the drawings follow").
 	note string
 	// asking is the quit question while it is shown, in place of the
-	// details; closing: the user answered it with y (requirement "Quitting
-	// asks and closes everything").
+	// details; closing: the user answered it with y, and the window's
+	// Neovims are ending (requirements "Quitting asks and closes
+	// everything" and "Quitting lets each Neovim end by itself").
 	asking  *question
 	closing bool
 }
@@ -181,11 +182,19 @@ func Run(sock, home string, win Window) error {
 		return err
 	}
 	m, _ = final.(Model)
+	return m.finish()
+}
+
+// finish is what Run does once the list has quit: it ends the asks still
+// waiting and, after y, closes the window, which kills each Neovim not ended
+// yet (requirements "Quitting lets each Neovim end by itself" and "Nothing
+// of the window runs after quitting").
+func (m Model) finish() error {
 	if m.asking != nil {
 		m.asking.stop()
 	}
 	if m.closing {
-		return win.Close(m.asking.split())
+		return m.win.Close()
 	}
 	return m.err
 }
@@ -257,6 +266,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.q == m.asking && msg.err == nil {
 			m.asking.answers[msg.socket] = msg.files
 		}
+	case endedMsg:
+		return m.ended(msg)
 	case errMsg:
 		m.err = msg.err
 		return m, tea.Quit

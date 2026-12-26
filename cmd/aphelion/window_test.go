@@ -186,6 +186,32 @@ func TestSecondTUIAttaches(t *testing.T) {
 	}
 }
 
+// `aphelion tui` in a terminal inside the window, whose TMUX names the
+// window's own server, as in a :terminal of its Neovim, says so and exits
+// with a status other than 0; the window keeps its sessions, panes and
+// clients, and gets no new one (requirement "The window does not open
+// inside itself"). TMUX of the user's tmux still opens the window
+// (TestTUIStartsItsOwnServer).
+func TestTUIRefusesInsideItsWindow(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	_, priv := openWindow(t, e, tmux, termWidth, termHeight, listShown)
+	before := userState(priv)
+
+	cmd := exec.Command(aphelionBinary(t), "tui")
+	cmd.Env = append(e.environ(), "TMUX="+priv.sock+",1,0")
+	out, err := cmd.CombinedOutput()
+	if ee := (*exec.ExitError)(nil); !errors.As(err, &ee) || ee.ExitCode() == 0 {
+		t.Errorf("aphelion tui ended with %v, want a status other than 0; printed:\n%s", err, out)
+	}
+	if want := "this terminal is inside its window"; !strings.Contains(string(out), want) {
+		t.Errorf("aphelion tui printed %q, want it to say %q", out, want)
+	}
+	if after := userState(priv); after != before {
+		t.Errorf("the window changed from\n%s\nto\n%s", before, after)
+	}
+}
+
 // userState is what the user's tmux holds that aphelion must not change:
 // its sessions, windows, panes, options and buffers, and its clients.
 func userState(user tmuxServer) string {
