@@ -100,7 +100,7 @@ The hub serves these calls on its socket, `$XDG_RUNTIME_DIR/aphelion/hub.sock` (
 | `POST /kb/retract` | `node` | the closed node, the retraction, the nodes that depend on it, and the nodes it reopened |
 | `GET /kb/node` | one of `id`, `file` and `name` | the node with every field, who added each tag, how it was closed, and a replacement that has not started |
 | `GET /kb/neighbors` | as `/kb/node`, and `label` | every link at the node, each with the node at its other end |
-| `GET /kb/search` | `q` (one for each phrasing), `view` (`current`, the default, `as_of` with `at`, or `history`), `label` (several; else `decision` and `note`), `repository`, `file` or `name`, `count`, `start` | the results, how each word was found, what the view hid, and what to try next |
+| `GET /kb/search` | `q` (one for each phrasing), `view` (`current`, the default, `as_of` with `at`, or `history`), `label` (several; else `decision` and `note`), `repository`, `file` or `name`, `count`, `start` | the results, each with who wrote it, how each word was found, what the view hid, and what to try next |
 
 Every call takes `folder`, the absolute path of the folder it is made for: it works inside that folder's project. The calls that store something also take `agent`, the agent's name, `session`, its session, and `source`, one of `agent`, `hook` and `import`; only `import` may leave out `session`. The `GET` calls take their parameters in the URL. Ids are a short prefix for the label and a number, such as `dec-1`, `note-4` and `thing-2`.
 
@@ -283,10 +283,12 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/search 
   "results": [
     {"id": "dec-1", "label": "decision", "tags": ["#payments", "#checkout"], "repository": "shop-api",
      "title": "Card payments go through Stripe Checkout", "body": "We send the customer to Stripe Checkout and never see card numbers.",
+     "written_by": {"agent": "claude-code", "session": "s-41", "at": "2026-12-26T09:14:02Z"},
      "about": [{"id": "thing-2", "name": "src/payments/stripe.ts"}, {"id": "thing-3", "name": "Stripe"}],
      "missing": [], "contradicted_by": []},
     {"id": "note-4", "label": "note", "tags": ["#checkout", "#payment"], "repository": "shop-web",
      "title": "The checkout page redirects to Stripe", "body": "After paying, the customer comes back to /checkout/done.",
+     "written_by": {"agent": "codex", "session": "s-7", "at": "2026-12-26T09:15:40Z"},
      "about": [{"id": "thing-5", "name": "src/pages/checkout.tsx"}, {"id": "thing-6", "name": "Stripe"}],
      "missing": [], "contradicted_by": []}
   ],
@@ -299,7 +301,7 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/search 
 }
 ```
 
-A word that no note holds is `"found": "none"`, and a common word `"found": "common"`. When there are more results than the answer holds, it also has `next_start`, the place to ask for with `start`. When a filter left out matches, `next` says how many and in which repositories. `things` names the things that `file` or `name` stood for. A node whose replacement has not started carries `replacement`, that replacement carries `replaces`, and the answer then starts with `notice` ([Supersede](#supersede)).
+Each result, and each node listed under `hidden`, says who wrote it in `written_by`: the `agent`, its `session` and `at`, when the hub recorded it. A node stored without a session, as an `import` may be, has no `session` there. `GET /kb/node` has the whole provenance. A word that no note holds is `"found": "none"`, and a common word `"found": "common"`. When there are more results than the answer holds, it also has `next_start`, the place to ask for with `start`. When a filter left out matches, `next` says how many and in which repositories. `things` names the things that `file` or `name` stood for. A node whose replacement has not started carries `replacement`, that replacement carries `replaces`, and the answer then starts with `notice` ([Supersede](#supersede)).
 
 ### Supersede
 
@@ -359,12 +361,14 @@ curl --unix-socket "$XDG_RUNTIME_DIR/aphelion/hub.sock" -G http://hub/kb/search 
   "results": [
     {"id": "dec-1", "label": "decision", "tags": ["#payments", "#checkout"], "repository": "shop-api",
      "title": "Card payments go through Stripe Checkout", "body": "We send the customer to Stripe Checkout and never see card numbers.",
+     "written_by": {"agent": "claude-code", "session": "s-41", "at": "2026-12-26T09:14:02Z"},
      "about": [{"id": "thing-2", "name": "src/payments/stripe.ts"}, {"id": "thing-3", "name": "Stripe"}],
      "missing": [], "contradicted_by": [],
      "superseded_by": {"node": {"id": "dec-7", "label": "decision", "title": "Card payments go through Adyen", "repository": "shop-api", "status": "active"},
                        "at": "2026-12-26T09:20:31Z"}},
     {"id": "dec-7", "label": "decision", "tags": ["#payments"], "repository": "shop-api",
      "title": "Card payments go through Adyen", "body": "Adyen takes over from Stripe on 1 March.",
+     "written_by": {"agent": "claude-code", "session": "s-43", "at": "2026-12-26T09:19:48Z"},
      "about": [], "missing": [], "contradicted_by": []}
   ],
   "words": [

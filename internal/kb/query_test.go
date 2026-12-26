@@ -487,7 +487,8 @@ func TestResultFields(t *testing.T) {
 	want := Result{
 		ID: w.Node.ID, Label: Decision, Tags: []string{"#auth"}, Repository: "shop-web",
 		Title: "sessions expire after an hour", Body: "getUserById reads them",
-		About: []NodeRef{{ID: thing.ID, Name: "src/routes/session.ts"}}, Missing: []string{}, ContradictedBy: []NodeRef{},
+		WrittenBy: WrittenBy{Agent: claude.Agent, Session: claude.Session, At: w.Node.RecordedAt},
+		About:     []NodeRef{{ID: thing.ID, Name: "src/routes/session.ts"}}, Missing: []string{}, ContradictedBy: []NodeRef{},
 		key: r.key,
 	}
 	if !reflect.DeepEqual(r, want) {
