@@ -11,8 +11,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/cli/go-gh/v2/pkg/auth"
 )
 
 // followInterval is the time from the end of one check to the next while a
@@ -49,7 +47,7 @@ type Options struct {
 	// GET; nil means http.DefaultTransport.
 	Transport http.RoundTripper
 	// Token returns gh's token for github.com, or "" when there is none. It
-	// is called at each check; nil means go-gh's auth.TokenForHost.
+	// is called at each check; nil means looking where gh does.
 	Token func() string
 	// Origin returns the address of the git remote origin of a folder, ""
 	// when it has none, and an error when that could not be found out; nil
@@ -128,10 +126,7 @@ func New(opts Options) *Service {
 		followers: map[*follower]bool{},
 	}
 	if s.token == nil {
-		s.token = func() string {
-			t, _ := auth.TokenForHost(githubHost)
-			return t
-		}
+		s.token = ghToken
 	}
 	if s.origin == nil {
 		s.origin = gitOrigin

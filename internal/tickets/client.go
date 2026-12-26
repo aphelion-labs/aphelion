@@ -1,17 +1,22 @@
 package tickets
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/cli/go-gh/v2/pkg/api"
+	"github.com/cli/go-gh/v2/pkg/config"
 )
 
 const (
@@ -59,16 +64,40 @@ func (t readOnly) RoundTrip(req *http.Request) (*http.Response, error) {
 	return t.next.RoundTrip(req)
 }
 
+// ghToken returns the token that gh uses for github.com now, or "": from the
+// environment, from hosts.yml, or from the keyring, which only the gh command
+// can read. go-gh's auth.TokenForHost looks in the same places in the same
+// order, but keeps its first reading of hosts.yml, or the error of it, for
+// the life of the process (requirement "The credential is the one gh uses",
+// scenario "Signing in while the daemon runs").
+func ghToken() string {
+	if t := cmp.Or(os.Getenv("GH_TOKEN"), os.Getenv("GITHUB_TOKEN")); t != "" {
+		return t
+	}
+	if b, err := os.ReadFile(filepath.Join(config.ConfigDir(), "hosts.yml")); err == nil {
+		if t, err := config.ReadFromString(string(b)).Get([]string{githubHost, "oauth_token"}); err == nil && t != "" {
+			return t
+		}
+	}
+	out, err := exec.Command(cmp.Or(os.Getenv("GH_PATH"), "gh"), "auth", "token", "--secure-storage", "--hostname", githubHost).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // clientOptions are the go-gh options of a client that sends token only to
 // github.com and its subdomains, writes no cache to disk (EnableCache stays
 // false) and ignores GH_DEBUG, so nothing reaches the daemon's log (design.md
-// D1, requirement "Tickets are never written to disk").
+// D1, requirement "Tickets are never written to disk"). APIHost is set so that
+// go-gh does not read gh's api_host, another host that would get the token.
 func clientOptions(token string, transport http.RoundTripper) api.ClientOptions {
 	if transport == nil {
 		transport = http.DefaultTransport
 	}
 	return api.ClientOptions{
 		Host:         githubHost,
+		APIHost:      "api." + githubHost,
 		AuthToken:    token,
 		Transport:    readOnly{next: transport},
 		LogIgnoreEnv: true,
