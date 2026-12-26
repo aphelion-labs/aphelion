@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -83,18 +84,23 @@ func Open(dir string, list []string) error {
 	return errors.Join(err, listErr, s.removeSockets())
 }
 
-// runs says whether the window runs, as tmux answers; the error says that
-// tmux could not answer, for example because it could not start.
+// noWindow are tmux's words for a window that does not run: without its
+// session, its server or its socket, or with a server that is ending
+// (cmd-find.c and client.c of tmux).
+var noWindow = []string{"can't find session", "no server running", "No such file or directory", "server exited"}
+
+// runs says whether the window runs, as tmux answers. The error says that
+// tmux could not tell: it did not start, or the server runs but does not
+// talk to it, as after an upgrade of tmux.
 func (s Server) runs() (bool, error) {
-	err := s.Command("has-session", "-t", sessionName).Run()
-	var no *exec.ExitError
-	if errors.As(err, &no) && no.Exited() {
+	err := s.run("has-session", "-t", sessionName)
+	switch {
+	case err == nil:
+		return true, nil
+	case slices.ContainsFunc(noWindow, func(words string) bool { return strings.Contains(err.Error(), words) }):
 		return false, nil
 	}
-	if err != nil {
-		return false, fmt.Errorf("ask tmux whether the window runs: %w", err)
-	}
-	return true, nil
+	return false, fmt.Errorf("ask tmux whether the window runs: %w", err)
 }
 
 // Command is tmux with args on this server: `-S` names its socket, and TMUX
