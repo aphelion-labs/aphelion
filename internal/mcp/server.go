@@ -64,6 +64,7 @@ type server struct {
 func New(c Config) *sdk.Server {
 	s := &server{hub: hub{c.Socket}, folder: c.Folder, caller: c.Caller}
 	srv := sdk.NewServer(&sdk.Implementation{Name: Name, Version: c.Version}, &sdk.ServerOptions{Instructions: instructions})
+	srv.AddReceivingMiddleware(fitErrors)
 	s.addSessions(srv)
 	s.addReads(srv)
 	s.addWrites(srv)

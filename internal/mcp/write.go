@@ -61,7 +61,15 @@ func addWrite[In any](s *server, srv *sdk.Server, t *sdk.Tool, path string, edit
 		if err != nil {
 			return nil, err
 		}
-		return relay(s.hub.post(ctx, path, build(in, c)))
+		b, err := s.hub.post(ctx, path, build(in, c))
+		if err != nil {
+			return nil, err
+		}
+		v, err := parse(b)
+		if err != nil {
+			return nil, err
+		}
+		return fit(v, afterWrite, nil, 0)
 	})
 }
 

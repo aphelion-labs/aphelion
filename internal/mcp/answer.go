@@ -82,18 +82,6 @@ func parseValue(d *json.Decoder) (*value, error) {
 	}
 }
 
-// relay returns the hub's answer b, or its error, as a tool answers it.
-func relay(b []byte, err error) ([]byte, error) {
-	if err != nil {
-		return nil, err
-	}
-	v, err := parse(b)
-	if err != nil {
-		return nil, err
-	}
-	return v.encode(nil), nil
-}
-
 // get returns the field key of an object, or nil.
 func (v *value) get(key string) *value {
 	for i, k := range v.keys {
@@ -179,23 +167,44 @@ func (v *value) write(b *bytes.Buffer) {
 func writeText(b *bytes.Buffer, s string) {
 	b.WriteByte('"')
 	for _, r := range s {
-		switch {
-		case r == '"' || r == '\\':
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case r == '\n':
-			b.WriteString(`\n`)
-		case r == '\r':
-			b.WriteString(`\r`)
-		case r == '\t':
-			b.WriteString(`\t`)
-		case r < ' ':
-			writeEscape(b, r)
-		default:
-			b.WriteRune(r)
-		}
+		writeRune(b, r)
 	}
 	b.WriteByte('"')
+}
+
+// writeRune writes r as a JSON string holds it.
+func writeRune(b *bytes.Buffer, r rune) {
+	switch {
+	case r == '"' || r == '\\':
+		b.WriteByte('\\')
+		b.WriteRune(r)
+	case r == '\n':
+		b.WriteString(`\n`)
+	case r == '\r':
+		b.WriteString(`\r`)
+	case r == '\t':
+		b.WriteString(`\t`)
+	case r < ' ':
+		writeEscape(b, r)
+	default:
+		b.WriteRune(r)
+	}
+}
+
+// escapedRuneLen is how many bytes writeRune writes for r.
+func escapedRuneLen(r rune) int {
+	var b bytes.Buffer
+	writeRune(&b, r)
+	return b.Len()
+}
+
+// escapedLen is how many bytes writeText writes for s, without the quotes.
+func escapedLen(s string) int {
+	n := 0
+	for _, r := range s {
+		n += escapedRuneLen(r)
+	}
+	return n
 }
 
 // writeEscape writes r as a JSON escape: \uXXXX, or two of them, a UTF-16

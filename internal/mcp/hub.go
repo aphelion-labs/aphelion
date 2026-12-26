@@ -40,6 +40,12 @@ var (
 	errNoSession    = errors.New("no session listed is the caller")
 )
 
+// told is an error of the tool itself, in whole sentences that the agent
+// reads as they are (design.md, D8).
+type told string
+
+func (t told) Error() string { return string(t) }
+
 // refusal is an answer of the hub other than 200, with its message.
 type refusal struct {
 	status int
@@ -61,6 +67,15 @@ func (h hub) get(ctx context.Context, path string, q url.Values) ([]byte, error)
 		path += "?" + q.Encode()
 	}
 	return h.do(ctx, http.MethodGet, path, nil)
+}
+
+// fetch sends GET path with q and reads the hub's answer.
+func (s *server) fetch(ctx context.Context, path string, q url.Values) (*value, error) {
+	b, err := s.hub.get(ctx, path, q)
+	if err != nil {
+		return nil, err
+	}
+	return parse(b)
 }
 
 // post sends req as JSON to path and returns the hub's answer.
