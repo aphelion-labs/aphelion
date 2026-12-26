@@ -54,11 +54,38 @@ func repo(folder string) (string, error) {
 	if folder == "" {
 		return "", invalid("folder is missing: give the absolute path of the folder")
 	}
-	r, err := Recognise(folder)
+	r, _, err := Recognise(folder)
 	if err != nil {
 		return "", invalid("folder cannot be used: %v", err)
 	}
 	return r, nil
+}
+
+// Of returns the project of the repository for which the folder stands
+// stands (Recognise), and the id of its row in repositories. A repository
+// without a row is a project of its own, named by its folder as after leave,
+// and has the id 0. Reading adds no row (design.md of change 3, D3).
+func Of(ctx context.Context, tx *sql.Tx, stands string) (project string, id int64, err error) {
+	err = tx.QueryRowContext(ctx, "SELECT project, id FROM repositories WHERE folder = ?", stands).Scan(&project, &id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return stands, 0, nil
+	}
+	return project, id, err
+}
+
+// AddRepository returns the id of the row in repositories of the repository
+// for which the folder stands stands, and first adds the row if there is
+// none, with the values that leave gives it: the project is the folder's
+// path and the name the folder's name. The first write from a repository
+// calls it; join and leave keep the id (design.md of change 3, D3).
+func AddRepository(ctx context.Context, tx *sql.Tx, stands string) (int64, error) {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO repositories (folder, project, name) VALUES (?, ?, ?) ON CONFLICT (folder) DO NOTHING",
+		stands, stands, filepath.Base(stands)); err != nil {
+		return 0, err
+	}
+	var id int64
+	err := tx.QueryRowContext(ctx, "SELECT id FROM repositories WHERE folder = ?", stands).Scan(&id)
+	return id, err
 }
 
 // CheckName refuses a value that is not the name of a project, because it is

@@ -237,6 +237,85 @@ func TestLeave(t *testing.T) {
 	}
 }
 
+// inTx runs f in a transaction of db, and commits it when keep is true.
+func inTx(t *testing.T, db *sql.DB, keep bool, f func(tx *sql.Tx)) {
+	t.Helper()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	f(tx)
+	if keep {
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// wantOf checks the project and row id that Of gives for stands.
+func wantOf(t *testing.T, db *sql.DB, stands, project string, id int64) {
+	t.Helper()
+	inTx(t, db, false, func(tx *sql.Tx) {
+		p, got, err := Of(context.Background(), tx, stands)
+		if err != nil || p != project || got != id {
+			t.Errorf("Of(%s) = %q, %d, %v, want %q, %d", stands, p, got, err, project, id)
+		}
+	})
+}
+
+// A repository is a project of its own until it joins one, and reading adds
+// no row. The first write adds the row with the values that leave gives it,
+// later writes find the same row, and join and leave keep its id, so its
+// notes come along (design.md of change 3, D3; requirement "Notes come along
+// when their repository joins or leaves a project").
+func TestOfAndAddRepository(t *testing.T) {
+	hermetic(t)
+	s := newShop(t)
+	web := newRepo(t, filepath.Join(s.root, "web"))
+	gitIn(t, web, "worktree", "add", "-q", filepath.Join(s.root, "web-fix"))
+	ctx := context.Background()
+
+	wantOf(t, s.db, web, web, 0)
+	if got := rows(t, s.db); got != nil {
+		t.Errorf("rows %q after reading, want none", got)
+	}
+	inTx(t, s.db, false, func(tx *sql.Tx) { // a write that fails adds nothing
+		if _, err := AddRepository(ctx, tx, web); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if got := rows(t, s.db); got != nil {
+		t.Errorf("rows %q after a write that was undone, want none", got)
+	}
+
+	var id int64
+	inTx(t, s.db, true, func(tx *sql.Tx) {
+		var err error
+		if id, err = AddRepository(ctx, tx, web); err != nil || id == 0 {
+			t.Fatalf("AddRepository(%s) = %d, %v", web, id, err)
+		}
+		if again, err := AddRepository(ctx, tx, web); err != nil || again != id {
+			t.Errorf("AddRepository(%s) again = %d, %v, want %d", web, again, err, id)
+		}
+	})
+	if want := []string{web + " " + web + " web"}; !reflect.DeepEqual(rows(t, s.db), want) {
+		t.Errorf("rows %q, want %q", rows(t, s.db), want)
+	}
+	wantOf(t, s.db, web, web, id)
+
+	// A worktree stands for the main folder, and so finds its project.
+	s.join(t, filepath.Join(s.root, "web-fix"), "shop", "")
+	if stands := recognise(t, filepath.Join(s.root, "web-fix")); stands != web {
+		t.Fatalf("worktree stands for %s, want %s", stands, web)
+	}
+	wantOf(t, s.db, web, "shop", id)
+	s.leave(t, web)
+	wantOf(t, s.db, web, web, id)
+	s.join(t, web, "shop", "frontend")
+	wantOf(t, s.db, web, "shop", id)
+}
+
 // Invalid input is refused with 400.
 func TestInvalidInput(t *testing.T) {
 	s := newShop(t)

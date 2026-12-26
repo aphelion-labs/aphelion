@@ -135,7 +135,7 @@ func TestRecogniseRefusesBadNames(t *testing.T) {
 	symlink(t, bad, link)
 	symlink(t, mkdir(t, filepath.Join(root, "shop-api")), filepath.Join(root, "caf\uFFFD"))
 	for _, folder := range []string{bad, link, filepath.Join(root, "caf\uFFFD")} {
-		if got, err := Recognise(folder); err == nil || !strings.Contains(err.Error(), "not valid UTF-8") {
+		if got, _, err := Recognise(folder); err == nil || !strings.Contains(err.Error(), "not valid UTF-8") {
 			t.Errorf("Recognise(%q) = %q, %v, want an error that it is not valid UTF-8", folder, got, err)
 		}
 	}
@@ -409,8 +409,8 @@ func TestDownloadStandsForItself(t *testing.T) {
 				if tc.want == "" {
 					want = from
 				}
-				if got := recognise(t, from); got != want {
-					t.Errorf("Recognise(%q) = %q, want %q", from, got, want)
+				if got, stop := recogniseStop(t, from); got != want || !within(stop, x) {
+					t.Errorf("Recognise(%q) = %q, %q, want %q and a stop in the download", from, got, stop, want)
 				}
 				others := func() []string {
 					return slices.DeleteFunc(rows(t, w.db), func(row string) bool { return strings.HasPrefix(row, x) })

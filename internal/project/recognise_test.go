@@ -77,13 +77,21 @@ func realPath(t *testing.T, path string) string {
 	return p
 }
 
+// recognise returns what folder stands for.
 func recognise(t *testing.T, folder string) string {
 	t.Helper()
-	got, err := Recognise(folder)
+	got, _ := recogniseStop(t, folder)
+	return got
+}
+
+// recogniseStop returns what folder stands for and where the search stopped.
+func recogniseStop(t *testing.T, folder string) (stands, stop string) {
+	t.Helper()
+	stands, stop, err := Recognise(folder)
 	if err != nil {
 		t.Fatalf("Recognise(%s): %v", folder, err)
 	}
-	return got
+	return stands, stop
 }
 
 // Each folder stands for the main working folder of its repository, or for
@@ -147,42 +155,100 @@ func TestRecognise(t *testing.T) {
 	notes := mkdir(t, filepath.Join(root, "notes"))
 	below := mkdir(t, filepath.Join(notes, "2026"))
 
+	// stop is where the search for a .git stopped, from which the names of
+	// files are counted (design.md of change 3, D3).
 	for _, tc := range []struct {
-		name, folder, want string
+		name, folder, want, stop string
 	}{
-		{"repository without a remote", web, web},
-		{"subfolder", src, web},
-		{"worktree", wt, web},
-		{"subfolder of a worktree", wtSub, web},
-		{"symbolic link", link, web},
-		{"second clone", clone, clone},
-		{"other repository", api, api},
-		{"submodule", sub, sub},
-		{"subfolder of a submodule", subDir, sub},
-		{"folder without git", notes, notes},
-		{"below a folder without git", below, below},
-		{"worktree of a submodule", subWt, sub},
-		{"worktree below its repository", inside, web},
-		{"worktree with a newline in its name", lines, web},
-		{"worktree with relative links", relative, web},
-		{"worktree moved by hand", moved, moved}, // the repository lists the old place
-		{"in the git directory", filepath.Join(web, ".git", "hooks"), web},
+		{"repository without a remote", web, web, web},
+		{"subfolder", src, web, web},
+		{"worktree", wt, web, wt},
+		{"subfolder of a worktree", wtSub, web, wt},
+		{"symbolic link", link, web, web},
+		{"second clone", clone, clone, clone},
+		{"other repository", api, api, api},
+		{"submodule", sub, sub, sub},
+		{"subfolder of a submodule", subDir, sub, sub},
+		{"folder without git", notes, notes, notes},
+		{"below a folder without git", below, below, below},
+		{"worktree of a submodule", subWt, sub, subWt},
+		{"worktree below its repository", inside, web, inside},
+		{"worktree with a newline in its name", lines, web, lines},
+		{"worktree with relative links", relative, web, relative},
+		{"worktree moved by hand", moved, moved, moved}, // the repository lists the old place
+		{"in the git directory", filepath.Join(web, ".git", "hooks"), web, filepath.Join(web, ".git")},
 		// The entry of a worktree looks like a git directory without objects.
-		{"in the entry of a worktree", filepath.Join(web, ".git", "worktrees", "relative"), filepath.Join(web, ".git", "worktrees", "relative")},
-		{"in the git directory of a submodule", filepath.Join(web, ".git", "modules", "lib", "hooks"), sub},
-		{"in a bare repository", filepath.Join(root, "bare.git", "hooks"), filepath.Join(root, "bare.git")},
-		{"separate git directory", sep, sep},
+		{"in the entry of a worktree", filepath.Join(web, ".git", "worktrees", "relative"), filepath.Join(web, ".git", "worktrees", "relative"), filepath.Join(web, ".git", "worktrees", "relative")},
+		{"in the git directory of a submodule", filepath.Join(web, ".git", "modules", "lib", "hooks"), sub, filepath.Join(web, ".git", "modules", "lib")},
+		{"in a bare repository", filepath.Join(root, "bare.git", "hooks"), filepath.Join(root, "bare.git"), filepath.Join(root, "bare.git")},
+		{"separate git directory", sep, sep, sep},
 		// git records nowhere which folder has a separate git directory.
-		{"worktree of a separate git directory", filepath.Join(root, "sep-fix"), filepath.Join(root, "sep.git")},
-		{"worktree of a bare repository", filepath.Join(root, "bare-fix"), filepath.Join(root, "bare.git")},
-		{"git directory in the folder under another name", hidden, hidden},
-		{"worktree of such a folder", filepath.Join(hidden, "fix"), hidden},
+		{"worktree of a separate git directory", filepath.Join(root, "sep-fix"), filepath.Join(root, "sep.git"), filepath.Join(root, "sep-fix")},
+		{"worktree of a bare repository", filepath.Join(root, "bare-fix"), filepath.Join(root, "bare.git"), filepath.Join(root, "bare-fix")},
+		{"git directory in the folder under another name", hidden, hidden, hidden},
+		{"worktree of such a folder", filepath.Join(hidden, "fix"), hidden, filepath.Join(hidden, "fix")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := recognise(t, tc.folder); got != tc.want {
-				t.Errorf("Recognise(%s) = %s, want %s", tc.folder, got, tc.want)
+			if got, stop := recogniseStop(t, tc.folder); got != tc.want || stop != tc.stop {
+				t.Errorf("Recognise(%s) = %s, %s, want %s, %s", tc.folder, got, stop, tc.want, tc.stop)
 			}
 		})
+	}
+}
+
+// A file's repository is found from the nearest folder of its path that
+// exists, with the links of that folder followed; the file does not have to
+// exist (requirement "A file's repository is found like a folder's";
+// design.md of change 3, D3).
+func TestRecogniseFile(t *testing.T) {
+	hermetic(t)
+	root := realPath(t, t.TempDir())
+	web := newRepo(t, filepath.Join(root, "shop-web"))
+	api := newRepo(t, filepath.Join(root, "shop-api"))
+	mkdir(t, filepath.Join(web, "src"))
+	mkdir(t, filepath.Join(api, "src"))
+	gitIn(t, web, "worktree", "add", "-q", filepath.Join(root, "shop-web-fix"))
+	fix := realPath(t, filepath.Join(root, "shop-web-fix"))
+	if err := os.Symlink(api, filepath.Join(web, "api")); err != nil {
+		t.Fatal(err)
+	}
+	lib := newRepo(t, filepath.Join(web, "vendor", "lib"))
+	notes := mkdir(t, filepath.Join(root, "notes"))
+	write(t, filepath.Join(notes, "plan.txt"), "")
+
+	for _, tc := range []struct {
+		name, path, file, stands, stop string
+	}{
+		{"file that exists", filepath.Join(web, "README.md"), filepath.Join(web, "README.md"), web, web},
+		{"file that does not exist", filepath.Join(web, "src", "login.ts"), filepath.Join(web, "src", "login.ts"), web, web},
+		{"folders that do not exist", filepath.Join(web, "src", "a", "b", "c.ts"), filepath.Join(web, "src", "a", "b", "c.ts"), web, web},
+		{"not cleaned", web + "/./src//x/../login.ts", filepath.Join(web, "src", "login.ts"), web, web},
+		{"in a worktree", filepath.Join(fix, "src", "login.ts"), filepath.Join(fix, "src", "login.ts"), web, fix},
+		{"through a link into another repository", filepath.Join(web, "api", "src", "main.ts"), filepath.Join(api, "src", "main.ts"), api, api},
+		{"in a repository inside another one", filepath.Join(lib, "main.ts"), filepath.Join(lib, "main.ts"), lib, lib},
+		{"below a folder without git", filepath.Join(notes, "plan.txt", "x"), filepath.Join(notes, "plan.txt", "x"), notes, notes},
+		{"outside every repository", "/etc/nginx/nginx.conf", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file, stands, stop, err := RecogniseFile(tc.path)
+			if err != nil {
+				t.Fatalf("RecogniseFile(%s): %v", tc.path, err)
+			}
+			if tc.file == "" { // what it is depends on the machine; it is no repository of the test
+				if within(file, root) || within(stands, root) || within(stop, root) {
+					t.Errorf("RecogniseFile(%s) = %s, %s, %s, want nothing of %s", tc.path, file, stands, stop, root)
+				}
+				return
+			}
+			if file != tc.file || stands != tc.stands || stop != tc.stop {
+				t.Errorf("RecogniseFile(%s) = %s, %s, %s, want %s, %s, %s", tc.path, file, stands, stop, tc.file, tc.stands, tc.stop)
+			}
+		})
+	}
+	for _, path := range []string{"src/login.ts", "", filepath.Join(web, "caf\xe9.ts"), filepath.Join(web, "caf\uFFFD.ts")} {
+		if file, _, _, err := RecogniseFile(path); err == nil {
+			t.Errorf("RecogniseFile(%q) = %s, want an error", path, file)
+		}
 	}
 }
 
@@ -259,7 +325,7 @@ func TestRecogniseRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, folder := range []string{"shop-web", filepath.Join(t.TempDir(), "missing"), file} {
-		if got, err := Recognise(folder); err == nil {
+		if got, _, err := Recognise(folder); err == nil {
 			t.Errorf("Recognise(%q) = %s, want an error", folder, got)
 		}
 	}
