@@ -12,30 +12,30 @@ import (
 )
 
 // searchIn is the input of search: the fields of the hub's search but the
-// folder (design.md, D3, "The fields").
+// folder, each described as design.md, D3, "The fields", says.
 type searchIn struct {
-	Q          []string `json:"q"`
-	Label      []string `json:"label,omitempty"`
-	View       string   `json:"view,omitempty"`
-	At         string   `json:"at,omitempty"`
-	Repository string   `json:"repository,omitempty"`
-	File       string   `json:"file,omitempty"`
-	Name       string   `json:"name,omitempty"`
-	Count      int      `json:"count,omitempty"`
-	Start      int      `json:"start,omitempty"`
+	Q          []string `json:"q" jsonschema:"What to look for, one entry for each wording. A few words that name it work best."`
+	Label      []string `json:"label,omitempty" jsonschema:"Only these labels; without it, decisions and notes."`
+	View       string   `json:"view,omitempty" jsonschema:"current (the default): what holds now. as_of: what held at the time in at. history: everything, also what was replaced or retracted."`
+	At         string   `json:"at,omitempty" jsonschema:"The time for the view as_of, such as 2026-10-01T00:00:00Z."`
+	Repository string   `json:"repository,omitempty" jsonschema:"Only what was written in this repository of the project, by the name that results show."`
+	File       string   `json:"file,omitempty" jsonschema:"Only what is about this file. A relative path starts at the folder of your session."`
+	Name       string   `json:"name,omitempty" jsonschema:"Only what is about this other name, such as Stripe. Not together with file."`
+	Count      int      `json:"count,omitempty" jsonschema:"How many results. Without it, up to 10."`
+	Start      int      `json:"start,omitempty" jsonschema:"Where to go on, as cut or next in the answer before said."`
 }
 
 // nodeIn names one node: by its id, or a thing by its file or its name.
 type nodeIn struct {
-	ID   string `json:"id,omitempty"`
-	File string `json:"file,omitempty"`
-	Name string `json:"name,omitempty"`
+	ID   string `json:"id,omitempty" jsonschema:"An id, such as dec-1, note-4 or thing-2. Give exactly one of id, file and name."`
+	File string `json:"file,omitempty" jsonschema:"A thing by its file path, instead of an id."`
+	Name string `json:"name,omitempty" jsonschema:"A thing by its other name, such as Stripe, instead of an id."`
 }
 
 // neighborsIn is nodeIn with the label of the links to keep.
 type neighborsIn struct {
 	nodeIn
-	Label string `json:"label,omitempty"`
+	Label string `json:"label,omitempty" jsonschema:"Only links with this label."`
 }
 
 // set puts value into q as name, if it was given; the hub takes its default
