@@ -34,6 +34,14 @@ type Window interface {
 	Agents() ([]window.Agent, error)
 	// AssignAgent gives the agent a to the session ses.
 	AssignAgent(a window.Agent, ses window.Session) error
+	// ShowAgent shows the agent of the session id below its code beside
+	// the list, with its pane listW columns wide, and moves the focus to
+	// the agent.
+	ShowAgent(id string, listW int) error
+	// Whole brings back the whole window when one pane fills it.
+	Whole() error
+	// Say shows text in place of the key line until the next key.
+	Say(text string) error
 	// EvenAgent shares the height of the code and the agent beside the
 	// list evenly.
 	EvenAgent() error

@@ -79,6 +79,11 @@ var keys = keyMap{
 	full: binding(window.KeyFull), help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
 }
 
+// waitingKey is alt-n, which tmux hands to the list from every pane (issue
+// #10, design.md D4). It is not in keys, from which the key help is drawn,
+// until the key help names it (task 4.5 of change 10).
+var waitingKey = binding(window.KeyWaiting)
+
 // binding is the list's binding of k, with its names in the help.
 func binding(k window.Key) key.Binding {
 	return key.NewBinding(key.WithKeys(k.Tea...), key.WithHelp(strings.Join(k.Names, colGap), k.Help))
@@ -257,6 +262,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case m.asking != nil:
 			return m.answerKey(msg)
+		case m.win != nil && key.Matches(msg, waitingKey): // the folder question waits
+			m = m.nextWaiting()
 		case m.folder != nil:
 			return m.folderKey(msg)
 		case key.Matches(msg, keys.quit):

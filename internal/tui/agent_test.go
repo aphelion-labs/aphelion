@@ -161,6 +161,52 @@ func TestEndedAgentKeepsRow(t *testing.T) {
 	}
 }
 
+// altN is alt-n as tmux hands it to the list.
+var altN = tea.KeyPressMsg{Code: 'n', Mod: tea.ModAlt}
+
+// alt-n goes through the waiting sessions after the selected one and wraps
+// round: to the agent of the window, which it shows after full screen
+// ends, to a session of another machine, which it says is answered in its
+// own terminal, and back; with nobody waiting it says so and shows nothing;
+// the folder question waits behind it (requirements "alt-n goes to the next
+// agent that waits" and "alt-n on a session started elsewhere says where it
+// is answered"; task 4.4).
+func TestAltNOrder(t *testing.T) {
+	m, f := withAgent(t, "/src/app")
+	a := agentOf("s-a", "review", fakeAgentPid, "/src/app")
+	a.Status, a.StartedAt = session.StatusWaitingPrefix+"question", at("2026-12-26T09:00:00Z")
+	c := agentOf("s-c", "far", 0, "/src/far")
+	c.Status, c.StartedAt, c.Machine = statusWaiting, at("2026-12-26T09:01:00Z"), "laptop-b"
+	w := agentOf("s-w", "busy", 0, "/src/busy")
+	m = update(m, listMsg(hub.List{Sessions: []feed.Event{w, c, a}}))
+	m.sel, m.selID = len(m.rows)-1, "s-w"
+	f.zoomed = true
+
+	m = update(m, altN)
+	if m.selID != "s-a" || !slices.Equal(f.agentAt, []string{"s-a"}) || f.wholes != 1 || f.said != nil {
+		t.Fatalf("after alt-n: selected %q, agents shown %q, %d ends of full screen, said %q", m.selID, f.agentAt, f.wholes, f.said)
+	}
+	m = update(m, altN)
+	if want := []string{"far is answered in its own terminal."}; m.selID != "s-c" || !slices.Equal(f.said, want) || len(f.shown) != 0 {
+		t.Fatalf("after alt-n: selected %q, said %q, code shown %v; want s-c, %q, none", m.selID, f.said, f.shown, want)
+	}
+	m = update(m, altN)
+	if m.selID != "s-a" || len(f.agentAt) != 2 {
+		t.Fatalf("after alt-n: selected %q, agents shown %q, want s-a again", m.selID, f.agentAt)
+	}
+
+	a.Status, c.Status = session.StatusWorking, session.StatusWorking
+	m = update(m, listMsg(hub.List{Sessions: []feed.Event{w, c, a}}))
+	m = press(m, "a")
+	m = update(m, altN)
+	if want := noneWaits; len(f.said) != 2 || f.said[1] != want || len(f.agentAt) != 2 || f.wholes != 3 || m.selID != "s-a" {
+		t.Errorf("with nobody waiting: said %q, agents shown %q, %d ends of full screen, selected %q", f.said, f.agentAt, f.wholes, m.selID)
+	}
+	if m.folder == nil {
+		t.Error("alt-n closed the folder question")
+	}
+}
+
 // enter in the folder question starts the adapter's program with its
 // arguments, in the folder, below new code, and the list then has the
 // agent's row (requirement "One key asks for a folder and starts an agent

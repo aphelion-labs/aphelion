@@ -46,6 +46,26 @@ type fakeWindow struct {
 	agents  []window.Agent
 	starts  []startCall // each call of StartAgent
 	evened  int         // calls of EvenAgent
+	agentAt []string    // the session of each call of ShowAgent
+	wholes  int         // calls of Whole
+	said    []string    // each text of Say
+}
+
+func (f *fakeWindow) ShowAgent(id string, _ int) error {
+	f.agentAt = append(f.agentAt, id)
+	f.code = true
+	return nil
+}
+
+func (f *fakeWindow) Whole() error {
+	f.wholes++
+	f.zoomed = false
+	return nil
+}
+
+func (f *fakeWindow) Say(text string) error {
+	f.said = append(f.said, text)
+	return nil
 }
 
 // startCall is one call of StartAgent.

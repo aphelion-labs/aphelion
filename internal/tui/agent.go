@@ -39,6 +39,67 @@ func (m Model) start(s startMsg) Model {
 	return m
 }
 
+// What alt-n says in place of the key line (requirement "alt-n on a session
+// started elsewhere says where it is answered").
+const (
+	noneWaits         = "No session waits."
+	answeredElsewhere = "%s is answered in its own terminal."
+)
+
+// nextWaiting answers alt-n: it selects the next session whose status
+// begins with waiting, in the list's order after the selected one, wrapping
+// round, closes the key help, as the keyboard map draws it, brings back the
+// whole window, and shows that session's agent with
+// its code and the focus on the agent, or, for a session without an agent
+// of the window, its code as enter would, and says that it is answered in
+// its own terminal. With no session waiting it says so and changes nothing
+// else (requirements "alt-n goes to the next agent that waits" and "alt-n on
+// a session started elsewhere says where it is answered"; design.md of
+// change 10, D4).
+func (m Model) nextWaiting() Model {
+	n := len(m.rows)
+	for d := 1; d <= n; d++ {
+		i := (m.sel + d) % n
+		r := m.rows[i]
+		if r.need != needWaiting {
+			continue
+		}
+		m.sel, m.selID, m.help = i, r.id, false
+		if err := m.win.Whole(); err != nil {
+			m.note = err.Error()
+			return m
+		}
+		agents, err := m.win.Agents()
+		if err != nil {
+			m.note = err.Error()
+			return m
+		}
+		for _, a := range agents {
+			if a.ID != r.id {
+				continue
+			}
+			if err := m.win.ShowAgent(r.id, m.listWidth()); err != nil {
+				m.note = err.Error()
+				return m
+			}
+			m.code = true
+			return m
+		}
+		m = m.open()
+		m.say(fmt.Sprintf(answeredElsewhere, r.name))
+		return m
+	}
+	m.say(noneWaits)
+	return m
+}
+
+// say shows text in place of the key line until the next key.
+func (m *Model) say(text string) {
+	if err := m.win.Say(text); err != nil {
+		m.note = err.Error()
+	}
+}
+
 // evenAgent shares the height of the code and the agent beside the list
 // evenly, as the window's size changes (requirement "The agent stands below
 // its code").

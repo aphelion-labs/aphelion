@@ -148,6 +148,43 @@ func agentStart(pane string, ses Session, argv []string) []string {
 	return cmds
 }
 
+// ShowAgent shows the agent of the session id beside the list, below its
+// code when its Neovim runs, with the list's pane listW columns wide, and
+// moves the focus to the agent (requirement "alt-n goes to the next agent
+// that waits"). It starts no Neovim.
+func (s Server) ShowAgent(id string, listW int) error {
+	ps, err := s.panes()
+	if err != nil {
+		return err
+	}
+	code, agent := ps.of(id)
+	if agent == "" {
+		return errors.New("the window has no agent of this session")
+	}
+	return s.show(code, agent, agent, listW, nil)
+}
+
+// Whole brings back the whole window when one pane fills it (requirement
+// "alt-n goes to the next agent that waits").
+func (s Server) Whole() error {
+	return s.run("if-shell", "-F", "-t", shownWindow, "#{window_zoomed_flag}", "resize-pane -Z -t "+shownWindow)
+}
+
+// optMessage is the server option through which Say gives display-message
+// its text: display-message expands the text it is given, but not the
+// value of an option that the text names (design.md of change 10, "What was
+// tried and what was read", item 6).
+const optMessage = "@aphelion_message"
+
+// Say shows text, which may hold a session's name, in place of the key line
+// of the terminal used last until its next key: display-message -d 0 sets
+// no time (requirement "alt-n on a session started elsewhere says where it
+// is answered"; ADR 0001; design.md of change 10, D4).
+func (s Server) Say(text string) error {
+	return s.run("set-option", "-s", optMessage, drawn(text), ";",
+		"display-message", "-d", "0", "#{"+optMessage+"}")
+}
+
 // halves: the code and the agent share the height above the key line
 // evenly, the agent taking the odd line (owner decision, issue #10,
 // 2026-12-26, OD 7; draft ADR 0037).

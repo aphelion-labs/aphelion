@@ -53,6 +53,13 @@ var (
 		Names: []string{"alt-g"}, Tmux: []string{"M-g", "if-shell", "-F", bothShown, toCodeOrAgent, toLoneAgent},
 		Help: "switch between the code and the agent below it; from the list, go to the agent",
 	}
+	// KeyWaiting is tmux's in every pane, which hands it to the list: only
+	// the list knows the order of the sessions and arranges the panes
+	// (design.md of change 10, D4; draft ADR 0037).
+	KeyWaiting = Key{
+		Names: []string{"alt-n"}, Tea: []string{"alt+n"}, Tmux: []string{"M-n", "send-keys", "-t", listPane, "M-n"},
+		Help: "go to the agent of the next session that waits; when none waits, say so",
+	}
 	KeyFull = Key{
 		Names: []string{"alt-s"}, Tmux: []string{"M-s", "resize-pane", "-Z"},
 		Help: "show the pane with the focus over the whole window, and back", List: "full screen", Code: "full screen",
@@ -63,7 +70,7 @@ var (
 
 // Keys is every key of the window, in the order of the help and the key
 // line.
-var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyLeft, KeyRight, KeyList, KeySwitch, KeyFull, KeyHelp, KeyQuit}
+var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyLeft, KeyRight, KeyList, KeySwitch, KeyWaiting, KeyFull, KeyHelp, KeyQuit}
 
 // alt-g is tmux's, before the pane in front, so it works in every mode of
 // Neovim and from a Neovim that does not answer, and no ctrl key moves to

@@ -130,7 +130,7 @@ func TestTUIRefusesOpenFolder(t *testing.T) {
 
 // `aphelion tui` creates the hub's folder with mode 0700 and starts its own
 // tmux server there with the list in the first pane, no prefix key and no
-// key bound but alt-w, alt-g and alt-s, not one that the test's ~/.tmux.conf binds
+// key bound but alt-w, alt-g, alt-n and alt-s, not one that the test's ~/.tmux.conf binds
 // (requirements "The window runs on a tmux server of aphelion's own",
 // scenario "No prefix key", and "The user's tmux and Neovim configuration
 // stays as it is", scenario "The user's tmux keys are not read"; tasks 2.3,
@@ -166,8 +166,8 @@ func TestTUIStartsItsOwnServer(t *testing.T) {
 		}
 		keys = append(keys, f[3])
 	}
-	if want := []string{"M-g", "M-s", "M-w"}; !slices.Equal(keys, want) {
-		t.Errorf("aphelion's tmux binds %q, want only alt-g, alt-s and alt-w, the window's tmux keys", keys)
+	if want := []string{"M-g", "M-n", "M-s", "M-w"}; !slices.Equal(keys, want) {
+		t.Errorf("aphelion's tmux binds %q, want only alt-g, alt-n, alt-s and alt-w, the window's tmux keys", keys)
 	}
 }
 

@@ -35,10 +35,10 @@ func TestKeyLine(t *testing.T) {
 }
 
 // tmux binds exactly the keys of the table that tmux handles, alt-w to the
-// list's pane, alt-g between the code and the agent and alt-s to full
-// screen, and Neovim's mappings are those of the table's keys that Neovim
-// takes (task 4.1 of change 79, task 1.1 of change 111, task 4.3 of change
-// 10).
+// list's pane, alt-g between the code and the agent, alt-n to the list
+// and alt-s to full screen, and Neovim's mappings are those of the table's
+// keys that Neovim takes (task 4.1 of change 79, task 1.1 of change 111,
+// tasks 4.3 and 4.4 of change 10).
 func TestKeysFromTable(t *testing.T) {
 	var binds [][]string
 	for _, c := range settings() {
@@ -53,6 +53,7 @@ func TestKeysFromTable(t *testing.T) {
 			"if-shell -F '#{==:#{pane_index},2}' 'select-pane -t aphelion:0.1' 'select-pane -t aphelion:0.2'",
 			`if-shell -F '#{==:#{pane_index},0}' "if-shell -F -t aphelion:0.1 '#{?@aphelion_agent,1,0}' 'select-pane -t aphelion:0.1'"`,
 		},
+		{"bind-key", "-n", "M-n", "send-keys", "-t", "aphelion:0.0", "M-n"},
 		{"bind-key", "-n", "M-s", "resize-pane", "-Z"},
 	}; !slices.EqualFunc(binds, want, slices.Equal) {
 		t.Errorf("tmux binds %q, want %q", binds, want)
