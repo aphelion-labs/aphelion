@@ -13,29 +13,25 @@ The window needs tmux, Neovim and a Nerd Font ([What it needs](#what-it-needs)).
 The daemon's stdout goes to `/dev/null` because the daemon stops updating the hub when nobody reads its stdout ([docs/daemon.md](daemon.md#the-hub)).
 
 ```
- aphelion  6 sessions · 2 waiting                                ? keys · q quit
-────────────────────────────────────────┬───────────────────────────────────────
-▸! 9-tui-list              permission   │ 9-tui-list
- ! review-53               question     │ Waiting for your permission
-   hub-docs                working      │
-   squash-fix              ? compacting │ Latest action, no result yet
-   Nightly dependency au…  idle 60s+    │   14:02  Bash go test
-   old-port-test           exited       │          ./internal/tui/... -run
-                                        │          TestScreens -count=1
-                                        │
-                                        │ Why
-                                        │   14:02  Asked to use Bash (hook)
-                                        │   14:02  Waiting for permission prompt
-                                        │          (registry)
-                                        │
-                                        │ Folder
-                                        │   …work/aphelion/.worktrees/9-tui-list
-                                        │
-                                        │ Branch
-                                        │   9-tui-live-list-of-the-sessions-on-…
+ 󰕲 Sessions  6  2 waiting
+▌󰌾 9-tui-list                permission  󰌾 9-tui-list
+ 󰆆 review-53                   question    Waiting for your permission
+
+ 󰒓 hub-docs                     working  󰣪 Bash go test ./internal/tui/... -run
+ 󰔟 squash-fix                compacting    TestScreens -count=1
+                                           14:02  no result yet
+ 󰤄 Nightly dependency audit   idle 60s+
+ 󰅖 old-port-test                 exited  Answer it in the terminal it runs in.
+
+                                         󰉋 …work/aphelion/.worktrees/9-tui-list
+                                         󰘬 9-tui-live-list-of-the-sessions-on-…
+
+                                         󰋽 14:02  Asked to use Bash (hook)
+                                         󰋽 14:02  Waiting for permission prompt
+                                                  (registry)
 ```
 
-The look follows the TUI style guide, [ADR 0020](decisions/0020-tui-style-guide.md).
+This is the list alone at 80 columns, without its colours. The icons need a Nerd Font here too; without one they show as boxes, and the columns may not line up. [The look](#the-look) says how the window is drawn.
 
 ## What it needs
 
@@ -49,17 +45,17 @@ The window also needs `XDG_RUNTIME_DIR`: it keeps its sockets in the hub's folde
 
 The window is a tmux window on a tmux server of aphelion's own, with the socket `$XDG_RUNTIME_DIR/aphelion/tmux.sock` ([ADR 0023](decisions/0023-the-window-runs-its-own-tmux-server-and-drives-neovim-over-its-socket.md)). That server reads no tmux configuration file of yours and has no prefix key and none of tmux's default keys, so every key goes to the program in the pane. aphelion never contacts your own tmux server.
 - **The list** is on the left. While no code is open, it takes the whole window and looks as described below.
-- **The code.** `enter` opens the selected session's code beside the list, in your own Neovim, started in the session's folder with no file, as `nvim` alone would start there. Your Neovim configuration loads as usual. The line above the code names its session. Each session gets a Neovim of its own. Opening another session puts the shown Neovim out of sight, where it keeps running with its unsaved edits, cursor and undo, and opening its session again shows it as it was. When you end the shown Neovim, for example with `:qa`, its pane closes, and the list takes the whole window again; when the session's agent still runs, the agent takes the code's place, and `enter` starts a new Neovim above it.
-- **The agent.** An agent you start in the window ([Starting an agent](#starting-an-agent)) stands below its session's code, as wide as the code; the two share the height evenly, the agent taking the odd line. The line above it names its session and `agent`, or the last part of its folder until the hub lists its session. The agent goes out of sight and comes back together with its code, and keeps running meanwhile; aphelion never types into it. A session started in another terminal has no agent pane: its code takes the whole height.
+- **The code.** `enter` opens the selected session's code beside the list, in your own Neovim, started in the session's folder with no file, as `nvim` alone would start there. Your Neovim configuration loads as usual. The code's title bar names its session and, where there is room, its folder. Each session gets a Neovim of its own. Opening another session puts the shown Neovim out of sight, where it keeps running with its unsaved edits, cursor and undo, and opening its session again shows it as it was. When you end the shown Neovim, for example with `:qa`, its pane closes, and the list takes the whole window again; when the session's agent still runs, the agent takes the code's place, and `enter` starts a new Neovim above it.
+- **The agent.** An agent you start in the window ([Starting an agent](#starting-an-agent)) stands below its session's code, as wide as the code; the two share the height evenly, the agent taking the odd line. Its title bar names its session and the session's status, and, where there is room, its folder; until the hub lists its session, it shows the last part of its folder. The agent goes out of sight and comes back together with its code, and keeps running meanwhile; aphelion never types into it. A session started in another terminal has no agent pane: its code takes the whole height.
 - **The width.** Beside code, the list is as wide as its rows need, but at most a third of the window; the code takes the rest. Past a third, names give way, each only in its own row. Beside code, the details are always below the list.
-- **The key line**, the window's last line, names every key of aphelion's for the pane with the focus, in one short text that fits 80 columns, with the `alt` keys together at the end ([Keys](#keys)). It is grey, and stays in full screen. The key help (`?`) says the same in full words.
-- **The focus.** The line around the pane with the focus is teal; the others are grey. Without colour, the key line shows where the focus is, because it differs between the list, the code and an agent.
+- **The key line**, the window's last line, names the keys of aphelion's that do something in the pane with the focus, in one short text that fits 80 columns, with the `alt` keys together at the end ([Keys](#keys)). It stays in full screen. The key help (`?`) says the same in full words.
+- **The focus.** The area with the focus has its title bar on the focus surface, its kind in blue, and its edge in blue over its whole height ([The look](#the-look)). Without colour, the kind in its title bar is bold.
 - **A session that cannot be opened.** `enter` on a session of another machine says on which machine it runs and opens nothing. `enter` on a session whose folder is gone says so. The message takes the place of the details until the next key. When an agent of the window belongs to the session, `enter` then shows that agent alone and moves the focus to it.
-- **Open code stays reachable**, whatever happens to its session ([ADR 0024](decisions/0024-the-windows-layout-key-line-focus-and-quitting.md)). While the daemon does not list its session, or no daemon runs, the code has a grey row at the end of the list, with the name the session had and `code open` in place of a status. `enter` shows it, also when its folder is gone. The row goes when you end that Neovim.
+- **Open code stays reachable**, whatever happens to its session ([ADR 0024](decisions/0024-the-windows-layout-key-line-focus-and-quitting.md)). While the daemon does not list its session, or no daemon runs, the code has a quiet row at the end of the list, with the name the session had and `code open` in place of a status. `enter` shows it, also when its folder is gone. The row goes when you end that Neovim.
 - **After `/clear`** in Claude Code, the process has a new session. The open code goes with it: `enter` on the new session shows the same files. aphelion knows the new session by its process and folder. When there is any doubt, for example because the new session already has code open, both keep a row of their own. An agent started in the window has no doubt: its session is the one whose `pid` is the agent's process, so after `/clear` its code and agent go to the new session.
-- **An agent's row** is its session's row, with the name and status as the hub writes them ([ADR 0037](decisions/0037-the-agents-place-keys-and-end.md)). While the hub does not list the session, also without a daemon or before the agent's first listing, the agent and its code keep one grey row at the end of the list, which reads `agent open` while the agent runs and `agent ended` as soon as it has ended, without a key press. The row goes when the agent's pane closes.
+- **An agent's row** is its session's row, with the name and status as the hub writes them ([ADR 0037](decisions/0037-the-agents-place-keys-and-end.md)). While the hub does not list the session, also without a daemon or before the agent's first listing, the agent and its code keep one quiet row at the end of the list, which reads `agent open` while the agent runs and `agent ended` as soon as it has ended, without a key press. The row goes when the agent's pane closes.
 - **A session that runs somewhere else now.** When you resume the session of an agent of the window in another terminal while the agent still runs, the session's row shows the one in the other terminal, and the agent and its code get a row `agent open` of their own. When the agent had ended, its last screen and its code stay with the session. When you resume a conversation in an agent of the window and that session already had code open, the session's row shows the agent with the code above it, and the other code gets a row `code open`.
-- **An agent that ended** keeps its last screen, and the line above it says `ended`, so you can read why. Its row shows what the hub says, `exited`, and later `agent ended`. The pane stays until a new agent takes its place, you end the Neovim above it, or you quit. When that Neovim had ended before the agent, the last screen stays too, and `enter` starts a new Neovim above it. Nothing starts again by itself.
+- **An agent that ended** keeps its last screen, and its title bar says `ended`, so you can read why. Its row shows what the hub says, `exited`, and later `agent ended`. The pane stays until a new agent takes its place, you end the Neovim above it, or you quit. When that Neovim had ended before the agent, the last screen stays too, and `enter` starts a new Neovim above it. Nothing starts again by itself.
 
 Closing the terminal closes nothing: the window, every Neovim and every agent in it, and the list keep running, and the next `aphelion tui` shows the same window again. An agent that waits on a question or a permission still waits, and you answer it there. Two terminals can show the window at once; it takes the size of the terminal used last.
 
@@ -118,72 +114,108 @@ tmux's default, `external`, drops copies from programs inside it. aphelion does 
 
 The list's pane is the list's terminal: what this page says about the terminal and its size holds for the pane.
 
-Every screen starts with a header line, ` aphelion` and what the screen shows on the left and the key hint on the right, and a line under it.
+tmux draws the list's title bar above it: the list's icon and `Sessions`, the number of sessions and, as a yellow badge, how many of them wait for you. When something is wrong, a red badge says `no daemon`, `daemon stopped` or `hub off` instead. In a narrow pane the number goes first, then `Sessions`, and the badge last; nothing is cut inside an item. While the key help is shown, the bar reads `Keys`.
 
-The list has one line per session: its marks, its name and its status. A waiting status drops its `waiting: ` prefix there, because `!` already says it, so `waiting: question` reads `! question`. The details of the selected session stand beside the list, after a vertical line, and follow the selection.
+The list has one line per session: the icon of its state, its name and its status. A waiting status drops its `waiting: ` prefix there, because its icon already says it, so `waiting: question` reads `question` after the icon of a question. The selected session's row starts with `▌`. The details of the selected session stand beside the list, on a surface of their own, and follow the selection.
 
-On a terminal of 80 columns or more, the list side is as wide as its rows need, but at most half the screen; the details take the rest. Narrower than 80 columns, for example in a column beside your editor, the details go below the list, after a line. The list then takes the rows it needs, but at most half of the rows below the header, and the details take the rest. Changing the terminal's size switches between the two at once. There is no smallest terminal size.
+On a terminal of 80 columns or more, the list side is as wide as its rows need, but at most half the screen; the details take the rest. Narrower than 80 columns, for example in a column beside your editor, the details go below the list. The list then takes the rows it needs, but at most half of the pane's rows, and the details take the rest. Changing the terminal's size switches between the two at once. There is no smallest terminal size.
 
-The rows are ordered by need: sessions waiting for you, then `working`, then statuses aphelion does not know, then `idle 60s+`, `idle` and `exited`, and last open code or an agent of the window without its session (`code open`, `agent open`, `agent ended`). Within each group the session that started first comes first, so a new session joins the end of its group. When the rows move, the selection stays on its session.
+The rows are ordered by need: sessions waiting for you, then `working`, then statuses aphelion does not know, then `idle 60s+`, `idle` and `exited`, and last open code or an agent of the window without its session (`code open`, `agent open`, `agent ended`). Within each group the session that started first comes first, so a new session joins the end of its group. When the rows move, the selection stays on its session. Where every session and the empty rows fit, an empty row sets apart the sessions that wait, those that work or are busy, and those that rest; where they do not, the list leaves none, so that an empty row never hides a session.
 
-When a row does not fit, the name gives way first, so the marks and the status stay whole. A long name is cut only in its own row and shortens no other row.
+When a row does not fit, the name gives way first, so the icon and the status stay whole. A long name is cut only in its own row and shortens no other row.
 
 ## The details
 
-The details show, from top to bottom:
+The details show, from top to bottom, with no labels:
 
-- the session's name;
+- the icon of the session's state and its name;
 - its status. Two statuses that aphelion itself defines are written out: `waiting: permission` reads `Waiting for your permission` and `waiting: question` reads `Waiting for your answer`. Every other status is shown as the hub serves it;
-- `Latest action`: the tool and its target. While the action has no result yet, the label reads `Latest action, no result yet`. It does not say that this is the action a permission is for, because no source reports that;
-- `Why`: the session's facts (`status_facts`), which say why it has its status, each ending with where it was observed in brackets, for example `Busy (registry)`;
-- `Folder`, with `~` for your home folder;
-- `Branch`.
+- the latest action: the tool and its target, and below them, in quiet text, its time and `latest action`, or `no result yet` while the action has no result. While the session waits, the latest action stands on a surface of its own, so that what the agent asks for is found first. It does not say that this is the action a permission is for, because no source reports that;
+- for a session that waits, how to answer it: `alt-g answer it below the code` when its agent of the window is shown, `enter show it, then alt-g answer it` when it has an agent of the window that is not shown, and `Answer it in the terminal it runs in.` for a session started elsewhere;
+- the folder, with `~` for your home folder;
+- the branch;
+- the session's facts (`status_facts`), which say why it has its status, each ending with where it was observed in brackets, for example `Busy (registry)`. Each fact is shown whole, as the hub serves it.
 
-A group with nothing to show, such as a session with no activity yet, is left out with its label.
+Something with nothing to show, such as a session with no activity yet, is left out.
 
-The latest action and each fact carry their time before the text, in your local time zone: `14:02` on the current day and `24 Dec 09:12` on another. A fact the source recorded no time for has none. The day is read when the screen is drawn; the screen redraws only when something changed, so a screen left open over midnight shows yesterday's times without a date until the next change, key or resize. The screen shows no ages and reads nothing inside a fact's text.
+Each fact carries its time before its text, and the latest action below it, in your local time zone: `14:02` on the current day and `24 Dec 09:12` on another. A fact the source recorded no time for has none. The day is read when the screen is drawn; the screen redraws only when something changed, so a screen left open over midnight shows yesterday's times without a date until the next change, key or resize. The screen shows no ages and reads nothing inside a fact's text.
 
 The latest action and the facts wrap, and their later lines start under the text. The folder is shortened from the left, because the end of a path says the most, and the branch is cut at the right. A shortened field starts or ends with `…`.
 
 ## Nothing hidden without a sign
 
 - When the list has more sessions than rows, its first row is `…` when sessions above are hidden, and its last row is `…` when sessions below are hidden. The list scrolls no further than it must, and the selected session is always visible, even when that leaves no row for a sign.
-- When the details are taller than their room, their last line is `…`. The folder and the branch come last, so they go first.
+- When the details are taller than their room, their last line is `…`. The facts come last, so they go first.
 - No line is wider than the terminal.
 
 Text from a session cannot control the terminal: control characters and bidirectional formatting characters are shown as `�`.
 
-## Marks and colours
+## The look
 
-| Mark | Meaning |
-|---|---|
-| `▸` | the selected session |
-| `!` | the session waits for you: its status is `waiting` or starts with `waiting: `. The row is also bold, and the header counts these sessions as "N waiting" |
-| `? word` | a status aphelion does not know, shown as the agent reported it, for example `? compacting` or `? unknown` |
+Each part of the window that aphelion draws lies on a background of its own, a surface: the list, the details, the title bars, the key line and a question. No two neighbours share one, so the parts are told apart without lines between them ([ADR 0053](decisions/0053-the-windows-look-surfaces-icons-and-one-meaning-per-colour.md)).
 
-An exited session stays in place with the word `exited`, last in the order, for as long as the daemon lists it ([docs/daemon.md](daemon.md#fixed-values)).
+- **Title bars.** The list, the code and the agent each have a title bar at the top, which begins with the area's icon and its kind: `Sessions`, `Code` or `Agent`.
+- **The focus.** The area with the focus has its title bar on the focus surface, with its kind in blue, and its edge that faces another area in blue over its whole height. Exactly one area is marked, the list like the others. The other title bars stay on the bar surface.
+- **The selection.** The selected session's row starts with `▌` and lies on the selection surface. While another area has the focus, the row lies on a quieter surface and `▌` is quiet.
+- **The details** keep a margin at their left and right as wide as the list's own margin, the column of `▌`, so that the details and the list line up: below the list, the details' icons stand in the column of the list's icons.
+- **The questions.** The folder question and the quit question stand in place of the details on a surface of their own, under a heading in blue: `Start an agent in which folder?` and `Quit aphelion?`. The folder lies on a surface of its own below it, like a field, and what is wrong with it stands below that in red. The quit question names first, in red, the files that would be lost.
+- **The key line** draws each key bold and blue and its words soft, with ` · ` between the items, on the bar surface.
 
-Colour only ever adds to a mark or word that is already there, so the screen reads the same without it:
+### Icons
 
-| Colour | Used for |
-|---|---|
-| teal | `aphelion` in the header, the selected session's `▸` and name, and the name atop the details: `#26CEB4` on a dark background, `#167969` on a light one |
-| amber, your terminal's yellow | `!` and the waiting count; on a dark background also the status of a waiting session, which is bold on any background |
-| grey, one of the 24 greys of the 256-colour palette, the one closest to your terminal's background with a contrast of at least 4.5:1 | idle, `idle 60s+`, exited, `code open`, `agent open` and `agent ended` rows, the labels, the folder, the branch, the lines and the key hint. A selected row's mark and name stay teal |
-| red, your terminal's red | `no daemon`, `daemon stopped` and `hub off` in the header |
+Each state has an icon beside its word, and so do the folder, the branch, the latest action, each fact, what goes wrong or gets lost, an unsaved file, and each area in its title bar. An icon never stands without its word. The latest action has one icon whatever the tool, because aphelion reads no agent's tool names. The icons come from the Material Design set of the Nerd Fonts ([What it needs](#what-it-needs)); ADR 0053 lists them. Each takes one cell, and a space follows it, so an icon that a font draws wider than its cell covers only its own space.
 
-Everything else, a custom status such as `? compacting` too, is drawn in your terminal's normal colour. The screen asks the terminal for its text colour and its background when it starts and when you open the window in another terminal, and counts the background as dark until the terminal answers. On a light background a waiting status is bold in the normal text colour, because yellow is hard to read there.
+- A session that waits for you, whose status is `waiting` or starts with `waiting: `, has the icon of its waiting status, and its row is bold. The list's title bar counts these sessions as "N waiting".
+- A status aphelion does not know is shown as the agent reported it, such as `compacting` or `unknown`, after an icon of its own.
+- An exited session stays in place with the word `exited`, last in the order, for as long as the daemon lists it ([docs/daemon.md](daemon.md#fixed-values)).
 
-The grey is not faint text, because some terminals draw faint text darker, which makes it stronger than normal text on a light background ([ADR 0020](decisions/0020-tui-style-guide.md)). It looks the same in a terminal with 24-bit colour, in one with 256 colours, and inside your own tmux ([ADR 0050](decisions/0050-quiet-text-is-a-grey-of-the-256-colour-palette.md)). Quiet text is drawn in your normal text colour instead:
+### Colours
 
-- until the terminal has reported both colours. The screen does not wait for the answer; it redraws in the grey when the answer arrives. Over a slow connection with tmux 3.4 or 3.5, that is with your next key press in the list;
-- with tmux 3.2a to 3.3a, which never tell aphelion the terminal's colours;
-- on a terminal with 16 colours;
-- on a theme on which no grey has at least 4.5:1 and less than the text, such as Solarized Light and Solarized Dark.
+Each colour has one meaning:
 
-If you changed the colours 232 to 255 of your terminal, or let it make them from your theme (`palette-generate` in Ghostty, `palette_generate` in kitty), the grey is the one you set, and its contrast may be lower.
+| Colour | Means | Used for |
+|---|---|---|
+| yellow | waits for you | the icon and word of a waiting state, the phrase in the details, the waiting count in the list's title bar, the state in the agent's title bar while it waits |
+| green | works | the icon and word of `working` |
+| magenta | busy with something else | the icon and word of every status aphelion does not know, such as `compacting` |
+| blue | where your keys go, and the keys | the kind in the title bar of the area with the focus and its edge, `▌` with the focus, key names in the key line, the key help, the details and the questions, a question's heading |
+| cyan | where the work is | folders and branches, and their icons |
+| red | goes wrong or gets lost | `no daemon`, `daemon stopped` and `hub off` in the list's title bar, a question's error, unsaved files in the quit question |
 
-With `NO_COLOR` set to any value that is not empty (https://no-color.org), the screen draws no colour and the same characters; bold stays.
+Text comes in four kinds, from loud to quiet: strong for the name and phrase of a session that waits and the name atop the details; normal for names and values; soft for the names of resting sessions, the words of the key line and the facts; quiet for times, `latest action` and `no result yet`, and resting states: `idle`, `idle 60s+`, `exited`, `code open`, `agent open` and `agent ended`. Bold is the only text attribute besides colour; aphelion draws no faint text and no reverse video.
+
+Colour only ever adds to an icon or word that is already there, so the window reads the same without it.
+
+Every text has a contrast of at least 4.5:1 with its surface, and every icon at least 3:1 (WCAG 2.2, 1.4.3 and 1.4.11), in both schemes, which tests measure for every pair the window draws. Where a kind of text or a colour falls short on a surface, the next louder kind of text is drawn there instead; on Moonfly's selected row with the focus, for example, the name and the state's word are strong. No colour of a scheme is changed.
+
+### The two schemes
+
+The colours come from two established colour schemes that aphelion brings along: Moonfly on a dark background and GitHub Light on a light one ([ADR 0051](decisions/0051-the-window-takes-its-colours-from-moonfly-and-github-light.md)). They do not follow your terminal's theme: on another dark theme, the window is Moonfly beside a Neovim in your own colours.
+
+| Scheme | Project | Taken from | Licence |
+|---|---|---|---|
+| Moonfly | [vim-moonfly-colors](https://github.com/bluz71/vim-moonfly-colors) | commit 2b11ac6 | MIT, Copyright (c) 2017-present vim-moonfly-colors authors |
+| GitHub Light | [Primer Primitives](https://github.com/primer/primitives) | 11.10.1, commit 4f2d11b | MIT, Copyright (c) 2018 GitHub Inc. |
+
+Both licence texts are kept beside the scheme tables, in `internal/tui/LICENSE.moonfly` and `internal/tui/LICENSE.github-light`.
+
+The list asks the terminal for its background, through aphelion's tmux, when it starts and again whenever a terminal shows the window or leaves it. A dark background gets Moonfly, a light one GitHub Light, with no key pressed. Over a slow connection the answer can reach tmux only after the list asked: tmux 3.6 then tells the list, and the window changes by itself; with tmux 3.4 and 3.5 it changes with your next key press in the list. Inside your own tmux 3.6, the window also changes by itself when you take that tmux from a dark terminal to a light one. Two terminals that show the window at once get one scheme, by the background tmux reports for the first.
+
+**While the background is not known**, and always with tmux 3.2a to 3.3a, which never report it, the whole window is drawn in Moonfly, the agent's pane too. On a light terminal, an agent with a light theme of its own can then be hard to read. tmux 3.4 or newer reports the background, and solves it.
+
+**The agent's pane.** While a scheme is drawn, tmux gives the agent's pane the scheme's pane surface as its background and the scheme's normal text as its text colour, so that the window matches and text without a colour of its own stays readable. The agent's own colours reach the terminal unchanged. aphelion gives Neovim no colour scheme, option or highlight: your configuration decides how the code looks.
+
+### Colour depth
+
+- **24-bit colour.** Each colour reaches the terminal as written.
+- **256 colours.** aphelion still sends each colour as 24-bit colour, and tmux rounds it to the nearest colour of the 256-colour palette, by the same rule in aphelion's tmux and in your own. The contrast after that rounding is measured in the tests too. If you changed your terminal's 256-colour palette, or let it make the palette from your theme (`palette-generate` in Ghostty, `palette_generate` in kitty), the colours are the ones you set, and their contrast may be lower.
+- **Fewer than 256 colours.** While tmux reports fewer than 256 colours for any terminal that shows the window, the window draws no colour, as with `NO_COLOR`, because the contrast of a terminal's own 16 colours cannot be known. When that terminal leaves, the colours come back with no key pressed.
+
+With `NO_COLOR` set to any value that is not empty (https://no-color.org), the window draws no colour and no background, and the same characters. Bold stays: a waiting row is bold, and so is the kind in the title bar of the area with the focus. tmux's lines then stand between the areas, since there are no surfaces to tell them apart.
+
+### Icons in an East Asian locale
+
+The list counts each icon as one cell wide, as most terminals draw them. Unicode leaves the width of these icons open ("ambiguous"), and a terminal that draws such characters two cells wide, as some do in an East Asian locale or with a setting for it, draws the icons wider, and the rows of the list no longer line up.
 
 ## Keys
 
@@ -226,13 +258,19 @@ In an agent, every key is the agent's, `ctrl-h`, `ctrl-j`, `ctrl-k` and `ctrl-l`
 
 Moving the focus to another pane also ends full screen. In insert mode and in a terminal inside Neovim, `ctrl-h` and `ctrl-l` are Neovim's, as usual, and aphelion takes no `ctrl-j` or `ctrl-k` anywhere ([ADR 0044](decisions/0044-only-alt-keys-belong-to-aphelion-in-an-agent.md)). aphelion's tmux server takes `alt-w`, `alt-g`, `alt-n` and `alt-s` before Neovim or the agent sees them, which is why they work when Neovim does not read keys.
 
-The key line names these keys in short words, the `alt` keys together after `alt:`, so that each line fits 80 columns:
+The key line names these keys in short words, the `alt` keys together after `alt:`, so that each line fits 80 columns. It leaves out a key that does nothing there, such as `ctrl-l` and `alt-g` in the list while no code and no agent is shown, and while a question is shown it names only the question's keys ([ADR 0054](decisions/0054-the-key-line-names-only-keys-that-do-something-there.md)):
 
-| Focus in | Key line |
+| Where | Key line |
 |---|---|
-| the list | `enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full` |
-| the code | `ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full` |
-| an agent | `alt: w list g code n next s full` |
+| the list, with code and an agent | `enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full` |
+| the list, with code | `enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full` |
+| the list alone | `enter open · a new · ? keys · q quit · alt: n next` |
+| the code, with an agent | `ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full` |
+| the code, without an agent | `ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full` |
+| an agent, with code | `alt: w list g code n next s full` |
+| an agent alone | `alt: w list n next s full` |
+| the quit question | `y quit · any other key stay` |
+| the folder question | `enter start · esc cancel` |
 
 These keys are defined once, in `internal/window/keys.go`, and the key help, the key line, tmux and Neovim all take them from there.
 
