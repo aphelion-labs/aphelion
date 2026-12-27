@@ -10,7 +10,7 @@ consulted: Claude, propose run for issue #125, 2026-12-26
 
 ## Context and problem statement
 
-After using the window, the owner found it text heavy, with no clean separation between its parts (issue #125). A critique by somebody who knew nothing of the program ranked eight problems from pictures alone; the worst were one black sheet for all parts, everything equally loud, and a weak focus (`openspec/changes/125-…/critique.md`). On 2026-12-26 the owner chose the draft "Colourful" from three (`~/DEV/aphelion-poc/13-window-drafts/`). Its colours come from draft ADR 0051, its icons need the Nerd Font of draft ADR 0052. This record is the style guide for what the window draws from now on; it changes the parts of draft ADR 0020 and draft ADR 0024 that it names.
+After using the window, the owner found it text heavy, with no clean separation between its parts (issue #125). A critique by somebody who knew nothing of the program ranked eight problems from pictures alone; the worst were one black sheet for all parts, everything equally loud, and a weak focus (change 125's `critique.md`). On 2026-12-26 the owner chose the draft "Colourful" from three (`~/DEV/aphelion-poc/13-window-drafts/`). Its colours come from draft ADR 0051, its icons need the Nerd Font of draft ADR 0052. This record is the style guide for what the window draws from now on; it changes the parts of draft ADR 0020 and draft ADR 0024 that it names.
 
 ## Decision drivers
 
@@ -148,6 +148,6 @@ With `NO_COLOR` and with fewer than 256 colours: no colour and no background, th
 
 - Issue #125 and the owner's comments of 2026-12-26, among them the answers to OD 4, OD 5, OD 7 and OD 8.
 - Drafts: `~/DEV/aphelion-poc/13-window-drafts/` (README, `drafts.html`, `pictures/2/`, `src/internal/tui/look.go`, `layout.go`, `dress.go`) and `~/DEV/aphelion-poc/15-colour-schemes/`, read 2026-12-26.
-- The critique: `openspec/changes/125-tui-a-colourful-look-that-separates-the-parts-of-the-window/critique.md`.
+- The critique: `openspec/changes/archive/2026-12-27-125-tui-a-colourful-look-that-separates-the-parts-of-the-window/critique.md`.
 - Draft ADRs 0020, 0024, 0051, 0052 and 0054; ADR 0009.
 - WCAG 2.2, success criteria 1.4.3 and 1.4.11.

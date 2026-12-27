@@ -50,7 +50,7 @@ Each list the hub sends SHALL replace the whole list on screen and redraw it wit
 #### Scenario: A status changes
 
 - **WHEN** the list is open and a session goes from `working` to `waiting: question`
-- **THEN** its row shows `!` and `question` with no key pressed
+- **THEN** its row shows the icon of `waiting: question` and `question` with no key pressed
 
 #### Scenario: A session leaves
 
@@ -59,22 +59,22 @@ Each list the hub sends SHALL replace the whole list on screen and redraw it wit
 
 ### Requirement: Each row shows the session as the hub serves it
 
-The list SHALL show each session's `name` and `status`, a status that begins with `waiting: ` without that prefix, because the `!` mark already says it (owner's drawing, issue #72, 2026-12-25). The details SHALL show, in this order, the selected session's `name`, `status`, latest `activity`, `status_facts`, folder `cwd` and `branch` (owner decision, issue #72, 2026-12-25). The TUI SHALL NOT change, infer or time out a status (ADR 0008).
+The list SHALL show each session's state icon, `name` and `status`, without a prefix `waiting: `, because the icon of waiting says it (owner, issue #72, 2026-12-25). The details SHALL show, in this order, the selected session's state icon and `name`, its `status`, its latest `activity`, for a session that waits how the user answers it, its folder `cwd` and `branch`, and its `status_facts` (issue #125; design.md OD 4). The TUI SHALL NOT change, infer or time out a status (ADR 0008).
 
 #### Scenario: Status shown verbatim
 
 - **WHEN** the hub serves a session with status `waiting: input needed` and it is selected
-- **THEN** its row in the list shows `!` and `input needed`, and the details show the words `waiting: input needed` unchanged
+- **THEN** its row in the list shows the icon of waiting and `input needed`, and the details show the words `waiting: input needed` unchanged
 
 #### Scenario: Bare waiting
 
 - **WHEN** the hub serves a session with status `waiting` and it is selected
-- **THEN** its row in the list shows `!` and `waiting`, and the details show `waiting`
+- **THEN** its row in the list shows the icon of waiting and `waiting`, and the details show `waiting`
 
 #### Scenario: Order of the details
 
-- **WHEN** the selected session has an activity, facts, a folder and a branch, and there is room for all of them
-- **THEN** the details show its name, its status, its latest activity, its facts, its folder and its branch, from top to bottom
+- **WHEN** the selected session waits, has an activity, facts, a folder and a branch, and there is room for all of them
+- **THEN** the details show its name, its status, its latest activity, how to answer it, its folder, its branch and its facts, from top to bottom
 
 #### Scenario: No activity yet
 
@@ -158,36 +158,36 @@ When a new list arrives, the selection SHALL stay on the session with the same `
 
 ### Requirement: Sessions waiting for the user stand out without colour
 
-A session whose status is `waiting` or begins with `waiting: ` (daemon requirements "Waiting on a question", "Waiting on a permission", "Other registry waits pass through" and "Registry statuses without a rule pass through") SHALL carry a mark that a user sees without colour. Owner decision, issue #9, 2026-12-25: the mark is `!` before the session's name, the row is also drawn bold, and the header counts the waiting sessions as "N waiting".
+A session whose status is `waiting` or begins with `waiting: ` (daemon requirements "Waiting on a question", "Waiting on a permission", "Other registry waits pass through" and "Registry statuses without a rule pass through") SHALL carry a mark that a user sees without colour: the icon of its waiting status before its name (owner, issue #9, 2026-12-25; issue #125). Its name, icon and word SHALL be bold, and the list's title bar SHALL count the waiting sessions as "N waiting".
 
 #### Scenario: Waiting without colour
 
 - **WHEN** the screen is drawn without colour and one session reads `waiting: permission` while another reads `working`
-- **THEN** the waiting session's row carries the waiting mark and the working session's row does not
+- **THEN** the waiting session's row carries the icon of `waiting: permission` and is bold, and the working session's row carries the icon of `working` and is not bold
 
 #### Scenario: Waiting count in the header
 
 - **WHEN** the hub serves two sessions whose status begins with `waiting: ` and one that reads `working`
-- **THEN** the header says `2 waiting`
+- **THEN** the list's title bar says `2 waiting`
 
 #### Scenario: Bare waiting
 
 - **WHEN** the screen is drawn without colour and the hub serves a session whose status is `waiting`
-- **THEN** its row carries the `!` mark
+- **THEN** its row carries the icon of a waiting status and is bold
 
 ### Requirement: Statuses aphelion does not know are marked as custom
 
-A status other than `working`, `idle`, `idle 60s+`, `exited`, `waiting` or one beginning with `waiting: ` SHALL show its word unchanged together with a mark that a user sees without colour (owner requirement, issue #9, 2026-12-24). Owner decision, issue #9, 2026-12-25: the mark is `? ` before the word. The word is drawn in the terminal's normal colour (owner decision, issue #72, 2026-12-25: all text without a colour role keeps the normal colour).
+A status other than `working`, `idle`, `idle 60s+`, `exited`, `waiting` or one beginning with `waiting: ` SHALL show its word unchanged together with a mark that a user sees without colour (owner requirement, issue #9, 2026-12-24): the icon of a status aphelion does not know, before the session's name in the list and in the details (issue #125). The word and its icon SHALL be magenta (window-look requirement "Each colour has one meaning").
 
 #### Scenario: Compacting
 
 - **WHEN** the screen is drawn without colour, the hub serves a session with status `compacting` and it is selected
-- **THEN** its row and the details show `? compacting`
+- **THEN** its row and the details show the icon of a status aphelion does not know and `compacting`, and no `?`
 
 #### Scenario: Known statuses carry no custom mark
 
 - **WHEN** the hub serves sessions with statuses `working`, `idle`, `idle 60s+`, `exited` and `waiting: question`
-- **THEN** none of their rows carries the custom mark
+- **THEN** none of their rows carries the icon of a status aphelion does not know
 
 ### Requirement: Text from sessions cannot control the terminal
 
@@ -286,12 +286,12 @@ The key help SHALL list every key the TUI answers to on the screen it was opened
 
 ### Requirement: The list and the selected session sit side by side
 
-While no code is open beside the list and the list's pane is 80 columns wide or more, the screen SHALL show the list of sessions on the left and the details of the selected session on the right, separated by a vertical line, under a header line and a horizontal line (owner decision, layout C, issue #72, 2026-12-25). 80 columns is the width of the acceptance criterion of issue #72, 80x24 (owner decision, issue #72, 2026-12-25).
+While no code is open beside the list and the list's pane is 80 columns wide or more, the screen SHALL show the list of sessions on the left and the details of the selected session on the right, each on a surface of its own, under the list's title bar (owner decision, layout C, issue #72, 2026-12-25; issue #125). 80 columns is the width of the acceptance criterion of issue #72, 80x24 (owner decision, issue #72, 2026-12-25).
 
 #### Scenario: Side by side at 80x24
 
 - **WHEN** the terminal is 80 by 24, no code is open and the hub serves six sessions
-- **THEN** the six sessions are listed on the left, one line each, and the selected session's details are on the right of the vertical line
+- **THEN** the six sessions are listed on the left, one line each, and the selected session's details are on their own surface to the right of the list
 
 #### Scenario: Details follow the selection
 
@@ -300,7 +300,7 @@ While no code is open beside the list and the list's pane is 80 columns wide or 
 
 ### Requirement: On a narrow terminal the details go below the list
 
-When the list's pane is narrower than 80 columns, or code is open beside it (issue #79), the screen SHALL show the selected session's details below the list, across the pane's width, after a horizontal line. The list SHALL take the rows it needs, at most half of the rows below the header and always the selected session's row; the line and the details SHALL take the rest (owner decision, issue #72, 2026-12-25). The header is the header line and the horizontal line under it.
+When the list's pane is narrower than 80 columns, or code is open beside it (issue #79), the selected session's details SHALL stand below the list, across the pane's width, on a surface of their own (issue #125). The list SHALL take the rows it needs, at most half of the rows below the title bar and always the selected session's row; the details SHALL take the rest (owner, issue #72, 2026-12-25). The title bar is the list's first line (window-look requirement "Each area has a title bar").
 
 #### Scenario: 79 columns against 80
 
@@ -309,13 +309,13 @@ When the list's pane is narrower than 80 columns, or code is open beside it (iss
 
 #### Scenario: A short list takes only its rows
 
-- **WHEN** the terminal is 43 by 36 and the hub serves six sessions
-- **THEN** the list takes six rows, and the horizontal line and the details follow directly below it
+- **WHEN** the terminal is 43 by 36 and the hub serves six sessions of one group
+- **THEN** the list takes eight rows, the six sessions and an empty row above and below them, and the details' surface follows directly below it
 
 #### Scenario: A long list stops at half
 
-- **WHEN** the terminal is 43 by 20, which leaves 18 rows below the header, and the hub serves twelve sessions
-- **THEN** the list takes nine rows, and the horizontal line and the details take the other nine
+- **WHEN** the list's pane leaves 18 rows below the title bar and the hub serves twelve sessions
+- **THEN** the list takes nine rows, and the details take the other nine
 
 #### Scenario: Beside code on a wide window
 
@@ -329,7 +329,7 @@ Side by side, the list side SHALL be as wide as its rows on screen need, but at 
 #### Scenario: Short names on a wide terminal
 
 - **WHEN** the terminal is 120 by 36 and every name and status fits in half the screen
-- **THEN** the vertical line stands one space after the widest status in the list
+- **THEN** the details' surface begins one space after the widest status in the list
 
 #### Scenario: A long name at 80 columns
 
@@ -379,100 +379,6 @@ Each session SHALL take one line in the list, holding its marks, its name and it
 - **WHEN** one session's name is wider than the list allows and the other names are short
 - **THEN** that name ends in `…`, and every other row shows its name and status whole
 
-### Requirement: Colours follow the style guide
-
-The screen SHALL use colour only in the roles of draft ADR 0020, and only on top of a mark or word that is already there (owner decision, issue #72, 2026-12-25). Teal SHALL mark aphelion itself: the word `aphelion`, the selected session's mark and name, the name atop the details, and in the window the line of the pane with the focus (draft ADR 0024). All text without a role SHALL keep the terminal's normal colour.
-
-#### Scenario: Teal is aphelion itself
-
-- **WHEN** the screen is drawn with colour and a `working` session is selected
-- **THEN** `aphelion`, the session's `▸` and name in the list and its name atop the details are teal, and its status has no colour
-
-#### Scenario: Teal marks the focus
-
-- **WHEN** the window is drawn with colour, code is open and the code has the focus
-- **THEN** the line around the code is teal and the other lines between panes are grey
-
-### Requirement: Grey is for what is quiet
-
-Grey SHALL mark idle, exited and `code open` rows, folders, branches, labels, lines and the key hint. It SHALL be one of the greys 232 to 255 of the 256-colour palette, sent as that palette colour (draft ADR 0050): the one with the least contrast with the terminal's background that is at least 4.5:1 (WCAG 2, level AA for normal text; owner decision, issue #84, 2026-12-25) and less than the text colour's. It SHALL NOT be the faint attribute nor the terminal's bright black.
-
-#### Scenario: Grey on a light background
-
-- **WHEN** the terminal reports the text colour `#4C4F69` and the background `#EFF1F5` (Catppuccin Latte), and an `idle` session is not selected
-- **THEN** its row is drawn in the palette's colour 242, `#6C6C6C`, whose contrast with the background is 4.64:1, and the text colour's is 7.06:1
-
-#### Scenario: Grey on a dark background
-
-- **WHEN** the terminal reports the text colour `#D8DEE9` and the background `#2E3440` (Nord), and an `idle` session is not selected
-- **THEN** its row is drawn in the palette's colour 247, `#9E9E9E`, whose contrast with the background is 4.66:1, and the text colour's is 9.25:1
-
-#### Scenario: Inside the user's own tmux
-
-- **WHEN** `aphelion tui` runs in the user's own tmux, whose terminal has 256 colours and which tells aphelion that it has 24-bit colour
-- **THEN** the terminal receives quiet text in the colour of the palette that aphelion chose
-
-#### Scenario: Idle and exited are grey
-
-- **WHEN** the screen is drawn with colour, the terminal has reported both colours, sessions read `idle`, `idle 60s+` and `exited`, and none of them is selected
-- **THEN** their rows are drawn in the grey and carry no other colour
-
-#### Scenario: Grey on a selected row
-
-- **WHEN** the screen is drawn with colour, the terminal has reported both colours, and the selected session reads `idle`
-- **THEN** its mark and name are teal, and its status is grey
-
-#### Scenario: No faint text
-
-- **WHEN** the screen is drawn in any state, with or without colour, before or after the terminal reports its colours
-- **THEN** it holds no faint attribute
-
-### Requirement: Amber is only for waiting
-
-Amber, the terminal's yellow, SHALL mark the `!` mark and the waiting count in the header, and on a dark background also the status of a session that waits for the user, in the list and in the details, and nothing else. The status of a waiting session SHALL be bold in both places. On a light background it SHALL keep the terminal's normal text colour, because yellow is hard to read on most light themes (owner decision, issue #72, 2026-12-25).
-
-#### Scenario: Waiting on a dark background
-
-- **WHEN** the screen is drawn with colour on a dark background and a session reads `waiting: question` while another reads `working`
-- **THEN** the waiting session's `!` and status are amber, and no text of the working session is amber
-
-#### Scenario: Waiting on a light background
-
-- **WHEN** the screen is drawn with colour on a light background and the selected session reads `waiting: question`
-- **THEN** its `!` and the waiting count are amber, and its status is bold without a colour in the list and in the details
-
-### Requirement: Red is only for trouble
-
-Red, the terminal's red, SHALL mark only the header's state when there is no daemon, the daemon stopped or the hub is off (owner decision, issue #72, 2026-12-25).
-
-#### Scenario: Trouble is red
-
-- **WHEN** the screen says that no daemon runs
-- **THEN** the words `no daemon` in the header are red, and no other text is red
-
-### Requirement: Teal follows the terminal's background
-
-On a dark background the teal SHALL be `#26CEB4`, from the logo; on a light background it SHALL be `#167969`, the logo's hue with a lightness of 28%, which keeps a contrast of at least 4.5:1 (WCAG 2, level AA for normal text) on white, Solarized Light, Catppuccin Latte and Gruvbox Light (owner decision, issue #72, 2026-12-25). Until the terminal reports its background, the background SHALL count as dark, as lipgloss's own default does (draft ADR 0020).
-
-#### Scenario: Light background
-
-- **WHEN** the terminal reports a light background
-- **THEN** the teal text is drawn in `#167969`, and apart from the teal, the grey and the status of waiting sessions every colour is the same as on a dark background
-
-#### Scenario: Background not reported
-
-- **WHEN** the terminal does not report its background
-- **THEN** the screen is drawn as on a dark background, with the teal text in `#26CEB4`
-
-### Requirement: The screen works without colour
-
-When `NO_COLOR` is set to any value that is not empty (https://no-color.org), the screen SHALL draw no colour and SHALL show the same characters as with colour (issue #72). Bold is not a colour and stays. Quiet text is drawn as normal text (requirement "Quiet text falls back to the normal text colour").
-
-#### Scenario: No colour
-
-- **WHEN** `NO_COLOR` is set to `1` or to `yes`
-- **THEN** the screen holds no colour escape sequence, and its characters are the same as on a screen drawn with colour
-
 ### Requirement: The details write out what the session waits for
 
 In the details, `waiting: permission` SHALL read `Waiting for your permission` and `waiting: question` SHALL read `Waiting for your answer`; every other status word SHALL be shown exactly as the hub serves it (owner decision, issue #72, 2026-12-25). This keeps ADR 0008: each phrase writes out one word that aphelion itself defines, and no status is changed or inferred.
@@ -480,26 +386,26 @@ In the details, `waiting: permission` SHALL read `Waiting for your permission` a
 #### Scenario: Waiting for permission
 
 - **WHEN** the hub serves a session with status `waiting: permission` and it is selected
-- **THEN** its row in the list shows `!` and `permission`, and the details show `Waiting for your permission`
+- **THEN** its row in the list shows the icon of `waiting: permission` and `permission`, and the details show `Waiting for your permission`
 
 #### Scenario: Waiting for an answer
 
 - **WHEN** the hub serves a session with status `waiting: question` and it is selected
-- **THEN** its row in the list shows `!` and `question`, and the details show `Waiting for your answer`
+- **THEN** its row in the list shows the icon of `waiting: question` and `question`, and the details show `Waiting for your answer`
 
 ### Requirement: The latest action says when it has no result
 
-The details SHALL show `activity.action` and `activity.target` under the label `Latest action`, or `Latest action, no result yet` while `activity.running` is true (owner decision, issue #72, 2026-12-25). The screen SHALL NOT say that this action is the one a permission is for, because no source reports that (ADR 0008).
+The details SHALL show `activity.action` and `activity.target` after the icon of the latest action, and below them, in quiet text, the action's time and `latest action`, or `no result yet` while `activity.running` is true (owner, issue #72, 2026-12-25; issue #125). While the session waits, they SHALL stand on a surface of their own, so that what the agent asks for is found first. The screen SHALL NOT say that this action is the one a permission is for, because no source reports that (ADR 0008).
 
 #### Scenario: Latest action still running
 
-- **WHEN** the selected session's `activity` has action `Bash`, target `go test ./...` and `running` true
-- **THEN** the details show `Bash go test ./...` under the label `Latest action, no result yet`, above the facts
+- **WHEN** the selected session's `activity` has action `Bash`, target `go test ./...`, `running` true and a time of 14:06 today
+- **THEN** the details show `Bash go test ./...` after the icon of the latest action, and below it `14:06` and `no result yet` in quiet text, above the folder
 
 #### Scenario: Latest action finished
 
 - **WHEN** the selected session's `activity` has `running` false
-- **THEN** its label is `Latest action`
+- **THEN** the quiet line below it reads its time and `latest action`
 
 ### Requirement: Times are local
 
@@ -522,7 +428,7 @@ The time of a status fact and of the latest activity SHALL be shown before its t
 
 ### Requirement: Details cut by the height end with a sign
 
-When the details of the selected session are taller than the room for them, their last line shown SHALL be `…`, so nothing is cut without a sign (issue #72). The folder and the branch come last, so they are hidden first (owner decision, issue #72, 2026-12-25).
+When the details of the selected session are taller than the room for them, their last line shown SHALL be `…`, so nothing is cut without a sign (issue #72). The facts come last, so they are hidden first (issue #125; design.md OD 4).
 
 #### Scenario: Details taller than the room
 
@@ -531,47 +437,8 @@ When the details of the selected session are taller than the room for them, thei
 
 #### Scenario: Details that fit at 80x24
 
-- **WHEN** the terminal is 80 by 24 and the selected session's details need no more than the 22 rows below the header
+- **WHEN** the terminal is 80 by 24 and the selected session's details need fewer rows than there are below the title bar
 - **THEN** all its fields of the requirement "Each row shows the session as the hub serves it" are shown, with no `…` line at the end
-
-### Requirement: Quiet text falls back to the normal text colour
-
-Quiet text SHALL be drawn in the terminal's normal text colour when no grey has the contrast that the requirement "Grey is for what is quiet" asks for, when the terminal has not reported both colours, when `NO_COLOR` is set, and while a terminal that shows the screen says that it has 16 colours or fewer (issue #84). Its meaning is in its words. The screen SHALL NOT wait for the terminal's answer.
-
-#### Scenario: Text already below 4.5:1
-
-- **WHEN** the terminal reports the text colour `#657B83` and the background `#FDF6E3` (Solarized Light), whose contrast is below 4.5:1
-- **THEN** idle rows, labels, folders, branches, lines and the key hint are drawn in the normal text colour
-
-#### Scenario: No grey quieter than the text
-
-- **WHEN** the terminal reports the text colour `#839496` and the background `#002B36` (Solarized Dark), whose contrast is 4.75:1, and no grey of the palette lies between 4.5:1 and that
-- **THEN** quiet text is drawn in the normal text colour
-
-#### Scenario: No answer from the terminal
-
-- **WHEN** the terminal reports neither its text colour nor its background
-- **THEN** the screen is drawn at once, readable, with quiet text in the normal text colour
-
-#### Scenario: Only the background reported
-
-- **WHEN** the terminal reports its background but not its text colour
-- **THEN** quiet text is drawn in the normal text colour
-
-#### Scenario: The answer comes later
-
-- **WHEN** the screen is drawn with quiet text in the normal text colour and the terminal then reports both colours
-- **THEN** the screen redraws with quiet text in the grey, with no key pressed
-
-#### Scenario: Sixteen colours
-
-- **WHEN** the terminal supports 16 colours and reports both colours
-- **THEN** quiet text is drawn in the normal text colour, in the list and in the window's key line
-
-#### Scenario: 256 colours
-
-- **WHEN** the terminal supports 256 colours and reports both colours
-- **THEN** quiet text does not fall back: it is drawn in the same grey of the palette as on a terminal with 24-bit colour that reports the same colours
 
 ### Requirement: The window needs tmux and Neovim
 
@@ -916,59 +783,75 @@ In Neovim's normal mode, `ctrl-h` SHALL move to Neovim's split on the left, and 
 
 ### Requirement: One line shows aphelion's keys
 
-The window's last line SHALL always show the keys that aphelion claims in the pane with the focus, each with what it does, and SHALL change when the focus moves (ADR 0022). The line SHALL stay in full screen, SHALL be grey (requirement "Grey is for what is quiet"), and SHALL be cut at the right with `…` when the window is narrower than it (requirement "Rows fit the terminal").
+The window's last line SHALL always show the keys that aphelion claims in the pane with the focus, each with what it does, and SHALL change when the focus moves (ADR 0022). The line SHALL stay in full screen, SHALL tell keys and words apart (window-look requirement "The key line tells keys and words apart"), and SHALL be cut at the right with `…` when the window is narrower than it (requirement "Rows fit the terminal"). While a question is shown, it SHALL show the question's keys instead.
 
 #### Scenario: In full screen
 
 - **WHEN** the code fills the window after `alt-s`
 - **THEN** the last line still shows the keys
 
+#### Scenario: A question
+
+- **WHEN** the quit question is shown
+- **THEN** the last line names `y` and `any other key` and none of the list's keys
+
 ### Requirement: The key line names the keys of the pane with the focus
 
-The key line SHALL name every key of the pane with the focus in one short text for every width of the terminal, aphelion's `alt` keys together at the end after `alt:`, each as its letter and one word; the key help keeps the full words (owner decision, issue #10, 2026-12-26; ADR 0022, ADR 0044). In the list it SHALL read `enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full`, and in the code and in an agent as the scenarios say.
+The key line SHALL name every key that does something in the pane with the focus, in one short text for every width of the terminal, aphelion's `alt` keys together at the end after `alt:`, each as its letter and one word; the key help keeps the full words (owner, issue #10, 2026-12-26; ADR 0044). A key that does nothing in that place, such as `ctrl-l` and `alt-g` in the list while no code and no agent is shown, SHALL be left out (issue #125). Each line SHALL read as the scenarios say.
 
 #### Scenario: Focus in the list
 
-- **WHEN** the list has the focus
+- **WHEN** the list has the focus and a session's code and agent are shown
 - **THEN** the last line of the window reads `enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full`
+
+#### Scenario: Focus in the list beside code
+
+- **WHEN** the list has the focus and the code of a session started elsewhere is shown
+- **THEN** the last line reads `enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full`
+
+#### Scenario: The list alone
+
+- **WHEN** no code and no agent is shown
+- **THEN** the last line reads `enter open · a new · ? keys · q quit · alt: n next`
 
 #### Scenario: Focus in the code
 
-- **WHEN** the code has the focus
+- **WHEN** the code has the focus and an agent is shown below it
 - **THEN** the last line reads `ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full`
+
+#### Scenario: Focus in the code without an agent
+
+- **WHEN** the code of a session started elsewhere has the focus
+- **THEN** the last line reads `ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full`
 
 #### Scenario: Focus in an agent
 
-- **WHEN** an agent has the focus
+- **WHEN** an agent has the focus and its code is shown above it
 - **THEN** the last line reads `alt: w list g code n next s full`
 
 #### Scenario: 80 columns
 
 - **WHEN** the terminal is 80 columns wide
-- **THEN** each of the three lines is shown whole, with tmux's space before it
+- **THEN** each of these lines is shown whole, with tmux's space before it
 
 ### Requirement: The code's title names its session
 
-The line above the code SHALL show the name of the session whose code it is, cleaned as the requirement "Text from sessions cannot control the terminal" says and shortened at the right with `…` when it does not fit. When the session gets another name, the line SHALL show the new one.
+The code's title bar SHALL show the code's icon, `Code`, and the name of the session whose code it is, cleaned as the requirement "Text from sessions cannot control the terminal" says, and, where the bar has room, the icon of the folder and the session's folder in cyan (window-look requirement "Each area has a title bar"). The folder SHALL be left out before the name is cut, at the right with `…`. When the session gets another name, the bar SHALL show the new one.
 
 #### Scenario: Title
 
-- **WHEN** the code of session `9-tui-list` is open
-- **THEN** the line above the code shows `9-tui-list`
+- **WHEN** the code of session `9-tui-list` in the folder `~/src/aphelion` is open and the bar has room
+- **THEN** the code's title bar shows `Code`, `9-tui-list` and `~/src/aphelion`
 
 #### Scenario: A session is renamed
 
 - **WHEN** the code of session `9-tui-list` is open and the hub sends a list in which that session is called `tui-done`
-- **THEN** the line above the code shows `tui-done` with no key pressed
+- **THEN** the code's title bar shows `tui-done` with no key pressed
 
-### Requirement: The pane with the focus is marked
+#### Scenario: A narrow bar
 
-The lines between the panes SHALL be grey, and the line of the pane with the focus SHALL be teal (draft ADR 0024). Without colour, the key line, which differs between the list and the code, SHALL show where the focus is.
-
-#### Scenario: No colour
-
-- **WHEN** `NO_COLOR` is set to `1` and the window is open with code beside the list
-- **THEN** the window holds no colour escape sequence, and the key line differs between focus in the list and focus in the code
+- **WHEN** the code's title bar has room for `Code` and the name but not for the folder
+- **THEN** it shows `Code` and the whole name, and no folder
 
 ### Requirement: Text from sessions is only text to tmux
 
@@ -1005,17 +888,17 @@ When the terminal that shows the window closes, the window's tmux server, its Ne
 
 ### Requirement: Quitting asks and closes everything
 
-`q` and `ctrl+c` in the list SHALL quit. When no Neovim and no agent of the window runs, they SHALL close it at once. Otherwise they SHALL first name each file with an unsaved edit and its session, then each running agent with its session and status, then the sessions whose code is open, and ask. `y` SHALL then end every Neovim, with its unsaved edits, and every agent, as the requirements below say, and close the window; any other key SHALL close the question and keep everything (ADR 0022).
+`q` and `ctrl+c` in the list SHALL quit. When no Neovim and no agent of the window runs, they SHALL close it at once. Otherwise they SHALL first ask (requirement "The quit question names first what would be lost"). `y` SHALL then end every Neovim, with its unsaved edits, and every agent, as the requirements below say, and close the window; any other key SHALL close the question and keep everything (ADR 0022).
 
 #### Scenario: An unsaved edit
 
 - **WHEN** session A's Neovim has an unsaved edit in `internal/hub/hub.go` and the user presses `q` in the list
-- **THEN** the list's pane names A and `hub.go` and asks, and every Neovim keeps running until the user answers
+- **THEN** the list's pane asks `Quit aphelion?`, names A and `hub.go` first, under `Not saved, would be lost`, and every Neovim keeps running until the user answers
 
 #### Scenario: A running agent
 
 - **WHEN** session A's agent of the window is `working` and the user presses `q` in the list
-- **THEN** the list's pane names A's agent and `working` and asks, and the agent keeps running until the user answers
+- **THEN** the list's pane names A's agent and `working` under `Agents that would end` and asks, and the agent keeps running until the user answers
 
 #### Scenario: Keep working
 
@@ -1171,26 +1054,30 @@ After `y`, the window's Neovims SHALL end one after another, each only once the 
 - **THEN** the list names A and then B as not ended yet, and B's Neovim still runs
 - **AND** when the user presses `y` again, B's Neovim ends by itself and has written that command to its history file, and the window closes
 
-### Requirement: The colours follow the terminal that shows the window
+### Requirement: The details say how a waiting session is answered
 
-When a terminal shows the window or leaves it, the list SHALL forget the reported colours, ask again and draw by the new answer (issue #123). When tmux learns the terminal's colours only later, as over a slow connection, the list SHALL ask again once tmux says so, which it does from 3.6 on, and on each key press in the list until it has both; it SHALL use no waiting time (draft ADR 0050). A tmux before 3.4 never tells them (draft ADR 0025).
+For a session that waits, the details SHALL say how the user answers it (issue #125): `alt-g answer it` when the session's agent of the window is shown beside the list, `enter show it, then alt-g answer it` when it has an agent of the window that is not shown, and `Answer it in the terminal it runs in.` when the window did not start it.
 
-#### Scenario: Opened in another terminal
+#### Scenario: The key that answers
 
-- **WHEN** the window is closed in a terminal with the colours of Nord and opened in one with those of Catppuccin Latte
-- **THEN** quiet text changes from the palette's colour 247 to 242, and the teal to `#167969`
+- **WHEN** session A, whose agent of the window is shown below its code, reads `waiting: question` and is selected
+- **THEN** the details show `alt-g answer it` below A's latest activity, with `alt-g` in blue
 
-#### Scenario: Fewer colours and back
+#### Scenario: Started elsewhere
 
-- **WHEN** the window is closed and opened in a terminal with 16 colours, and then in one with 256
-- **THEN** quiet text is in the normal text colour in the first and grey in the second
+- **WHEN** a session that the window did not start reads `waiting: permission` and is selected
+- **THEN** the details say `Answer it in the terminal it runs in.` below its latest activity
 
-#### Scenario: A slow connection
+#### Scenario: Not waiting
 
-- **WHEN** the terminal's answer reaches tmux only after the list has asked
-- **THEN** quiet text is in the normal text colour until then and grey after, with tmux 3.6 with no key pressed, and with tmux 3.4 to 3.5a after the next key press in the list
+- **WHEN** the selected session reads `working`
+- **THEN** the details say nothing about how to answer it
 
-#### Scenario: The user's tmux moves
+### Requirement: The quit question names first what would be lost
 
-- **WHEN** aphelion runs in the user's own tmux, that tmux is closed in a dark terminal and opened in a light one while aphelion runs on, and the tmux is 3.6
-- **THEN** quiet text changes to the grey for the light background with no key pressed
+Under `Quit aphelion?`, the quit question SHALL name each file with an unsaved edit and its session under `Not saved, would be lost` in red, then each running agent with its session and status under `Agents that would end`, then the sessions whose code is open under `Code that would close`, and last its keys: `y` with what it does, which names the unsaved files when there are any, and `any other key` with `stay` (issue #125).
+
+#### Scenario: What would be lost comes first
+
+- **WHEN** session A's Neovim has an unsaved edit in `hub.go`, session B's agent runs and the user presses `q` in the list
+- **THEN** the question names `hub.go` under `Not saved, would be lost`, then B under `Agents that would end`, then the sessions whose code is open, and then `y quit and lose the file` and `any other key stay`
