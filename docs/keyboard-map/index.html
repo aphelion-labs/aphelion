@@ -420,17 +420,17 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
 "words": {
   "j": {"label": "next", "src": ["keys", "tui"], "seen": "000ceb01"},
   "k": {"label": "previous", "src": ["keys", "tui"], "seen": "54ac6f5e"},
-  "enter": {"label": "open code", "why": "It opens in your own Neovim, and the focus moves there.", "src": ["keys", "spec"], "seen": "3ba7f07c"},
-  "a": {"label": "new agent", "why": "It asks for the folder first, filled in with the selected session's folder; enter starts the agent there.", "src": ["keys", "c10"], "seen": "2ead95e8"},
-  "ctrl-h in Neovim": {"label": "left, list", "does": "move to the split on the left; from the leftmost split, to the list", "src": ["keys", "spec"], "seen": "980d7c2a"},
-  "ctrl-l": {"label": "to code", "why": "It does nothing when no code is open.", "src": ["keys", "spec"], "seen": "5ff19bf8"},
-  "ctrl-l in Neovim": {"label": "right split", "does": "move to the split on the right; nothing in the rightmost split", "src": ["keys", "spec"], "seen": "5ff19bf8"},
-  "alt-w": {"label": "to list", "why": "It also works from a Neovim that hangs. In the list it does nothing. In an agent it takes Claude Code's alt-w, which dismisses or restores the word ultracode in a prompt; the owner accepts that loss (26 Dec 2026), because backspace right after the word dismisses it too.", "src": ["keys", "spec", "i111", "c10"], "seen": "703248b3"},
-  "alt-g": {"label": "code ⇄ agent", "why": "It also works from a Neovim that hangs. With no agent on screen, or no code above the agent, it does nothing.", "src": ["keys", "c10"], "seen": "0023fbb6"},
-  "alt-n": {"label": "next waiting", "why": "It goes through the sessions whose status begins with waiting, after the selected one, and selects the one it goes to. For a session started elsewhere it shows the code and says that the session is answered in its own terminal. Its words stand in place of the key line until the next key.", "src": ["keys", "c10"], "seen": "d55c7038"},
-  "alt-s": {"label": "full screen", "src": ["keys", "spec"], "seen": "dbee6498"},
-  "?": {"label": "key help", "src": ["keys", "tui"], "seen": "132b83fd"},
-  "q": {"label": "quit", "why": "It asks first when code is open or an agent runs.", "src": ["keys", "tui"], "seen": "f0f62bf5"}
+  "enter": {"label": "open code", "why": "It opens in your own Neovim, and the focus moves there.", "src": ["keys", "spec"], "seen": "ccdd0f55"},
+  "a": {"label": "new agent", "why": "It asks for the folder first, filled in with the selected session's folder; enter starts the agent there.", "src": ["keys", "c10"], "seen": "be792b47"},
+  "ctrl-h in Neovim": {"label": "left, list", "does": "move to the split on the left; from the leftmost split, to the list", "src": ["keys", "spec"], "seen": "826351c8"},
+  "ctrl-l": {"label": "to code", "why": "It does nothing while nothing is shown beside the list, and the key line then leaves it out. Beside an agent whose Neovim has ended it moves to that agent.", "src": ["keys", "spec"], "seen": "7a613b78"},
+  "ctrl-l in Neovim": {"label": "right split", "does": "move to the split on the right; nothing in the rightmost split", "src": ["keys", "spec"], "seen": "7a613b78"},
+  "alt-w": {"label": "to list", "why": "It also works from a Neovim that hangs. In the list it does nothing. In an agent it takes Claude Code's alt-w, which dismisses or restores the word ultracode in a prompt; the owner accepts that loss (26 Dec 2026), because backspace right after the word dismisses it too.", "src": ["keys", "spec", "i111", "c10"], "seen": "78f374d6"},
+  "alt-g": {"label": "code ⇄ agent", "why": "It also works from a Neovim that hangs. With no agent on screen, or no code above the agent, it does nothing, and the key line leaves it out.", "src": ["keys", "c10"], "seen": "b0e4e398"},
+  "alt-n": {"label": "next waiting", "why": "It goes through the sessions whose status begins with waiting, after the selected one, and selects the one it goes to. For a session started elsewhere it shows the code and says that the session is answered in its own terminal. Its words stand in place of the key line until the next key.", "src": ["keys", "c10"], "seen": "b3a0b86d"},
+  "alt-s": {"label": "full screen", "why": "With the list alone it does nothing, and the key line leaves it out.", "src": ["keys", "spec"], "seen": "b9fafcb9"},
+  "?": {"label": "key help", "src": ["keys", "tui"], "seen": "33f6fdc5"},
+  "q": {"label": "quit", "why": "It asks first when code is open or an agent runs.", "src": ["keys", "tui"], "seen": "0ba3817f"}
 },
 
 "bindings": [
@@ -774,7 +774,7 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   {"key":"?","each":["?"],"in":["list"],"does":"show or hide this help","how":"the list reads ?"},
   {"key":"q","each":["q","ctrl-c"],"in":["list"],"does":"quit","how":"the list reads q, ctrl+c"}
 ],
-"lines": {"agent":"alt: w list g code n next s full","code":"ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full","list":"enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"}}
+"lines": {"agent":{"agent":"alt: w list n next s full","code and agent":"alt: w list g code n next s full"},"code":{"code":"ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full","code and agent":"ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"},"list":{"agent":"enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full","code":"enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full","code and agent":"enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full","nothing":"enter open · a new · ? keys · q quit · alt: n next"}}}
 </script>
 
 <script>
@@ -1078,6 +1078,8 @@ const CODE = ['package hub', '', 'import (', '    "context"', '    "net/http"', 
 const LINE = WINDOW.lines;
 const esc = s => s.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
 const agentOn = () => sim.shown >= 0 && sim.own.includes(sim.shown);
+const ASKED = {quit: 'y quit · any other key stay', folder: 'enter start · esc cancel'};   // a question's keys, which the program names in place of the list's (ADR 0054); written by hand
+const keyLine = () => sim.ask && sim.focus === 'list' ? ASKED[sim.ask] : LINE[sim.focus][agentOn() ? 'code and agent' : sim.shown >= 0 ? 'code' : 'nothing'];
 const go = pane => { sim.focus = pane; sim.full = false; };
 function simReset() { Object.assign(sim, JSON.parse(JSON.stringify(START))); log.length = 0; }
 function simPress(st) {
@@ -1088,6 +1090,7 @@ function simPress(st) {
   const other = () => t.c.kind === 'ap' ? ap(t.c.top.does + ' (not drawn in this simulation)') : t.lines[0];
   if (sim.quit) return nothing('aphelion has quit; reset the window to go on');
   sim.msg = '';
+  if (key === 'alt-s' && sim.shown < 0) return nothing('only the list is shown, so alt-s does nothing');
   if (key === 'alt-s') { sim.full = !sim.full; return ap(sim.full ? 'this pane fills the window' : 'the whole window is back'); }
   if (key === 'alt-w') { if (sim.focus === 'list') return nothing('alt-w does nothing in the list'); go('list'); return ap('to the list'); }
   if (key === 'alt-g') {
@@ -1159,7 +1162,7 @@ function renderWin() {
     ? '<span class="ag">$ ▏</span><span class="mode">-- TERMINAL --</span>'
     : '<span class="code">' + CODE.slice(0, s.full || !agentOn() ? 12 : 6).map((l, i) => `<span><i>${i + 1}</i>${esc(l)}</span>`).join('') + '</span>' + (s.mode === 'insert' ? '<span class="mode">-- INSERT --</span>' : ''));
   $('#p-agent').innerHTML = `<span class="ptitle">${mark('agent')}${esc(sess.name)} · agent</span><span class="ag">Keep the 10 MB limit for hook bodies?\n\n❯ 1. Yes\n  2. No, lower it\n  3. Type something</span>`;
-  const kl = $('#keyline'), unbuilt = CTX.get(ctxId()).status; kl.textContent = s.quit ? '' : s.msg || LINE[s.focus]; kl.className = 'keyline' + (s.msg ? ' msg' : '');
+  const kl = $('#keyline'), unbuilt = CTX.get(ctxId()).status; kl.textContent = s.quit ? '' : s.msg || keyLine(); kl.className = 'keyline' + (s.msg ? ' msg' : '');
   if (unbuilt && !s.quit && !s.msg) kl.prepend(chip(unbuilt), ' ');
   $('#log').replaceChildren(...log.slice(0, 4).map(e => h('li', null, h('span', {class: 'kbd', text: e.key}), ' ', h('strong', {text: e.who}), ': ' + e.text + ' ', e.status && e.status !== 'today' ? chip(e.status) : null)));
   if (!log.length) $('#log').append(h('li', {class: 'quiet', text: 'What each key does appears here.'}));
