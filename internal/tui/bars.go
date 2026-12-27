@@ -8,6 +8,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/charmbracelet/x/ansi"
@@ -280,8 +281,8 @@ func (m Model) ground() window.Style {
 }
 
 // dress gives the window the title bars of the list and of each pane of code
-// and of an agent, and each agent's pane its ground, that changed since it
-// last did.
+// and of an agent, each agent's pane its ground, and the key line the keys
+// of the question shown, that changed since it last did.
 func (m *Model) dress() {
 	if m.win == nil {
 		return
@@ -321,4 +322,11 @@ func (m *Model) dress() {
 		grounds[p.pane] = st
 	}
 	m.grounds = grounds
+	if asked := m.askedKeys(); !slices.Equal(asked, m.keysAsked) {
+		if err := m.win.AskKeys(asked); err != nil {
+			m.note = err.Error()
+			return
+		}
+		m.keysAsked = asked
+	}
 }

@@ -21,12 +21,20 @@ import (
 // userPane is the pane of the user's tmux that shows the window.
 const userPane = "user:0.0"
 
-// The key line's texts with the focus in the list, the code and an agent, in
-// the owner's words of issue #10 (change 10, task 4.5).
+// The key line's texts with the focus in the list, the code and an agent,
+// with code and an agent shown, with one of them, or with the list alone, in
+// the owner's words of issue #10, and while a question is shown (change 10,
+// task 4.5; draft ADR 0054).
 const (
-	listKeys  = "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"
-	codeKeys  = "ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"
-	agentKeys = "alt: w list g code n next s full"
+	listKeys       = "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"
+	listCodeKeys   = "enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full"
+	listAloneKeys  = "enter open · a new · ? keys · q quit · alt: n next"
+	codeKeys       = "ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"
+	codeAloneKeys  = "ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full"
+	agentKeys      = "alt: w list g code n next s full"
+	agentAloneKeys = "alt: w list n next s full"
+	quitKeys       = "y quit · any other key stay"
+	folderKeys     = "enter start · esc cancel"
 )
 
 // userConfigCtrlH maps ctrl-h in normal and insert mode in the test's
@@ -255,51 +263,154 @@ func TestEscapeThenS(t *testing.T) {
 	zoomedIs(t, priv, true)
 }
 
-// The key line names the keys of the pane with the focus, also in full
-// screen, and is cut with … on a narrow window; the line of the pane with
-// the focus is teal (requirements "One line shows aphelion's keys",
+// The key line names the keys that do something in the pane with the focus,
+// also in full screen, and is cut with … on a narrow window: with the list
+// alone, without alt-g, alt-s and ctrl-l, and beside the code of a session
+// started elsewhere without alt-g; the line of the pane with the focus is
+// the scheme's blue (requirements "One line shows aphelion's keys",
 // scenario "In full screen", "The key line names the keys of the pane with
-// the focus", scenarios "Focus in the list", "Focus in the code" and "80
-// columns", and "Colours follow the style guide", scenario "Teal marks the
-// focus"; task 4.4 of change 79, task 4.5 of change 10).
+// the focus", scenarios "The list alone", "Focus in the list beside code",
+// "Focus in the code without an agent" and "80 columns"; window-look
+// requirement "The area with the focus is marked over its whole length";
+// task 4.4 of change 79, task 4.5 of change 10, task 6.1 of change 125).
 func TestKeyLine(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
-	keyLineIs(t, user, listKeys)
+	keyLineIs(t, user, listAloneKeys)
 	sock := openCode(t, e, priv)
-	keyLineIs(t, user, codeKeys)
+	keyLineIs(t, user, codeAloneKeys)
 	keysMapped(t, e, sock)
 	typeKeys(user, "M-s")
 	zoomedIs(t, priv, true)
-	keyLineIs(t, user, codeKeys)
+	keyLineIs(t, user, codeAloneKeys)
 	typeKeys(user, "C-h")
-	keyLineIs(t, user, listKeys)
+	keyLineIs(t, user, listCodeKeys)
 
 	// At the smallest width of requirement "On a narrow terminal the details
 	// go below the list" both long lines are whole (scenario "80 columns").
 	const smallest = 80
 	user.run("resize-window", "-t", "user", "-x", strconv.Itoa(smallest))
-	keyLineIs(t, user, listKeys)
+	keyLineIs(t, user, listCodeKeys)
 	typeKeys(user, "C-l")
-	keyLineIs(t, user, codeKeys)
+	keyLineIs(t, user, codeAloneKeys)
 	typeKeys(user, "M-w")
-	keyLineIs(t, user, listKeys)
+	keyLineIs(t, user, listCodeKeys)
 
 	// The scheme's blue: Moonfly's or GitHub Light's, by the background.
 	if got := priv.run("show-options", "-gv", "pane-active-border-style"); got != "fg=#80a0ff,bg=#2e2e2e" && got != githubLightBlue {
 		t.Errorf("the line of the pane with the focus is drawn %q, want the scheme's blue", got)
 	}
+	keysAndWords(t, user, priv)
 
 	const narrow = 40
 	user.run("resize-window", "-t", "user", "-x", strconv.Itoa(narrow))
 	waitUntil(t, "the key line cut with …", func() (bool, string) {
 		l := lastLine(user)
 		shown, cut := strings.CutSuffix(l, "…")
-		whole := " " + listKeys
+		whole := " " + listCodeKeys
 		return cut && ansi.StringWidth(l) == narrow && strings.HasPrefix(whole, shown), l
 	})
+}
+
+// keysAndWords checks that the list's key line draws its keys bold in the
+// scheme's blue, Moonfly's or GitHub Light's, on the bar surface, and their
+// words in soft text and not bold (window-look requirement "The key line
+// tells keys and words apart", scenario "Keys and words").
+func keysAndWords(t *testing.T, user, priv tmuxServer) {
+	t.Helper()
+	if got := priv.run("show-options", "-gv", "@aphelion_key_style"); got != "fg=#80a0ff,bg=#2e2e2e,bold" && got != "fg=#0550ae,bg=#d1d9e0,bold" {
+		t.Errorf("the key line's keys are drawn %q, want bold in the scheme's blue", got)
+	}
+	if got := priv.run("show-options", "-gv", "@aphelion_word_style"); got != "fg=#b2b2b2,bg=#2e2e2e" && got != "fg=#454c54,bg=#d1d9e0" {
+		t.Errorf("the key line's words are drawn %q, want the scheme's soft text", got)
+	}
+	shown := keyLineLooks(user)
+	key, word := shown["enter"], shown["open"]
+	if !key.bold || key.fg == "" || word.bold || word.fg == "" || word.fg == key.fg {
+		t.Errorf("enter is drawn %+v and open %+v, want enter bold in a colour and open not bold in another", key, word)
+	}
+	for _, k := range []string{"a", "?", "q"} {
+		if shown[k] != key {
+			t.Errorf("%s is drawn %+v, want %+v as enter", k, shown[k], key)
+		}
+	}
+	for _, w := range []string{"new", "keys", "quit"} {
+		if shown[w] != word {
+			t.Errorf("%s is drawn %+v, want %+v as open", w, shown[w], word)
+		}
+	}
+}
+
+// cellLook is how the terminal draws a word: its text colour, as the SGR
+// parameters that set it, "" for the default, and whether it is bold.
+type cellLook struct {
+	fg   string
+	bold bool
+}
+
+// keyLineLooks is how the terminal draws each word of the key line, by the
+// first character of its first time there.
+func keyLineLooks(user tmuxServer) map[string]cellLook {
+	lines := strings.Split(user.run("capture-pane", "-p", "-e", "-t", userPane), "\n")
+	l := lines[len(lines)-1]
+	out := map[string]cellLook{}
+	var now, first cellLook // now, and how the word's first character is drawn
+	word := ""
+	end := func() {
+		if _, ok := out[word]; word != "" && !ok {
+			out[word] = first
+		}
+		word = ""
+	}
+	seqs := anySGR.FindAllStringSubmatchIndex(l, -1)
+	at := 0
+	for i := 0; i <= len(seqs); i++ {
+		next := len(l)
+		if i < len(seqs) {
+			next = seqs[i][0]
+		}
+		for _, r := range l[at:next] {
+			switch {
+			case r == ' ':
+				end()
+			case word == "":
+				word, first = string(r), now
+			default:
+				word += string(r)
+			}
+		}
+		if i < len(seqs) {
+			params := l[seqs[i][2]:seqs[i][3]]
+			now.fg, _ = sgrColours(params, now.fg, "")
+			now.bold = sgrBold(params, now.bold)
+			at = seqs[i][1]
+		}
+	}
+	end()
+	return out
+}
+
+// sgrBold is whether text is bold after the SGR parameters params, from bold
+// before them.
+func sgrBold(params string, bold bool) bool {
+	ps := strings.Split(params, ";")
+	for i := 0; i < len(ps); i++ {
+		switch ps[i] {
+		case "", "0", "22":
+			bold = false
+		case "1":
+			bold = true
+		case "38", "48":
+			if i+1 < len(ps) && ps[i+1] == "2" {
+				i += 4 // 38;2;r;g;b
+			} else {
+				i += 2 // 38;5;n
+			}
+		}
+	}
+	return bold
 }
 
 // colourSGR matches an escape sequence that sets a colour: SGR 30 to 38,
@@ -325,7 +436,7 @@ func TestNoColour(t *testing.T) {
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
 	sock := openCode(t, e, priv)
 	keysMapped(t, e, sock)
-	keyLineIs(t, user, codeKeys)
+	keyLineIs(t, user, codeAloneKeys)
 	if got := user.run("capture-pane", "-p", "-e", "-t", userPane); colourSGR.MatchString(got) {
 		t.Errorf("with NO_COLOR the window holds %q:\n%q", colourSGR.FindString(got), got)
 	}
@@ -339,10 +450,39 @@ func TestNoColour(t *testing.T) {
 		}
 	}
 	typeKeys(user, "C-h")
-	keyLineIs(t, user, listKeys)
+	keyLineIs(t, user, listCodeKeys)
 	if got := user.run("capture-pane", "-p", "-e", "-t", userPane); colourSGR.MatchString(got) {
 		t.Errorf("with NO_COLOR the window holds %q:\n%q", colourSGR.FindString(got), got)
 	}
+	// Bold stays: the key line's keys are bold, their words not.
+	if shown := keyLineLooks(user); !shown["enter"].bold || shown["open"].bold {
+		t.Errorf("with NO_COLOR enter is drawn %+v and open %+v, want only enter bold", shown["enter"], shown["open"])
+	}
+}
+
+// While the list asks a question, the key line names the question's keys
+// and none of the list's, and the list's own again once it closes
+// (requirement "One line shows aphelion's keys", scenario "A question";
+// window-look requirement "The key line tells keys and words apart",
+// scenarios "The quit question" and "The folder question"; task 6.1 of
+// change 125).
+func TestQuestionKeyLine(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+	openCode(t, e, priv)
+	typeKeys(user, "M-w")
+	keyLineIs(t, user, listCodeKeys)
+	typeKeys(user, "q")
+	keyLineIs(t, user, quitKeys)
+	typeKeys(user, "n")
+	keyLineIs(t, user, listCodeKeys)
+	typeKeys(user, "a")
+	folderQuestion(t, priv)
+	keyLineIs(t, user, folderKeys)
+	typeKeys(user, "Escape")
+	keyLineIs(t, user, listCodeKeys)
 }
 
 // The line above the code shows the session's name, cut with … when it does

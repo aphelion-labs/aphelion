@@ -114,16 +114,16 @@ func TestEveryFieldOfAKeyReachesThePage(t *testing.T) {
 			`"does":"close the pane"`, `key alt-s changed in`,
 		},
 		{
-			"List", "alt-s", func(k *window.Key) { k.List = "zoom" },
+			"List", "alt-s", func(k *window.Key) { k.List = window.Does{Text: "zoom", When: window.WithOther} },
 			`alt: g agent n next s zoom"`, `key alt-s changed in`,
 		},
 		{
-			"Code", "alt-w", func(k *window.Key) { k.Code = "home" },
+			"Code", "alt-w", func(k *window.Key) { k.Code = window.Does{Text: "home"} },
 			`(normal mode) · alt: w home g agent`, `key alt-w changed in`,
 		},
 		{
-			"Agent", "alt-g", func(k *window.Key) { k.Agent = "swap" },
-			`"agent":"alt: w list g swap n next`, `key alt-g changed in`,
+			"Agent", "alt-g", func(k *window.Key) { k.Agent = window.Does{Text: "swap", When: window.WithCode} },
+			`"code and agent":"alt: w list g swap n next`, `key alt-g changed in`,
 		},
 	}
 	known := map[string]bool{}
@@ -151,7 +151,7 @@ func TestEveryFieldOfAKeyReachesThePage(t *testing.T) {
 
 func TestAddedAndRemovedKey(t *testing.T) {
 	added := append(slices.Clone(window.Keys), window.Key{
-		Names: []string{"ctrl-alt-q"}, Tmux: []string{"M-C-q", "kill-pane"}, Help: "close $1", Code: "close",
+		Names: []string{"ctrl-alt-q"}, Tmux: []string{"M-C-q", "kill-pane"}, Help: "close $1", Code: window.Does{Text: "close"},
 	})
 	drawn, left := syncedCheck(t, added)
 	for _, want := range []string{`"key":"ctrl-alt-q"`, `"does":"close $1"`, `(normal mode) · ctrl-alt-q close · alt: w list`} {

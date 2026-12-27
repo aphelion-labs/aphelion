@@ -381,7 +381,7 @@ func (s Server) editorCmd(pane string) string {
 		if k.Vim == "" {
 			continue
 		}
-		m := "{lhs=" + luaString(k.Vim) + ",split=" + luaString(k.Split) + ",desc=" + luaString(k.Code)
+		m := "{lhs=" + luaString(k.Vim) + ",split=" + luaString(k.Split) + ",desc=" + luaString(k.Code.Text)
 		if k.Edge != nil {
 			var edge []string
 			for _, a := range append([]string{"tmux", "-S", s.Socket}, k.Edge...) {

@@ -9,21 +9,33 @@ import (
 	"unicode/utf8"
 )
 
-// The key line names every key of the pane with the focus, the alt keys
-// together at the end, in the owner's words of issue #10 (requirement "The
-// key line names the keys of the pane with the focus"; task 4.1 of change
-// 79, task 1.2 of change 111, task 4.5 of change 10).
+// The key line names every key that does something in the pane with the
+// focus, with what is shown beside the list, the alt keys together at the
+// end, in the owner's words of issue #10, as draft ADR 0054's table says
+// (requirement "The key line names the keys of the pane with the focus";
+// task 4.1 of change 79, task 1.2 of change 111, task 4.5 of change 10, task
+// 6.1 of change 125).
 func TestKeyLine(t *testing.T) {
+	list := func(k Key) Does { return k.List }
+	code := func(k Key) Does { return k.Code }
+	agent := func(k Key) Does { return k.Agent }
+	both, codeOnly, agentOnly := Beside{Code: true, Agent: true}, Beside{Code: true}, Beside{Agent: true}
 	for _, c := range []struct {
-		text func(Key) string
-		want string
+		does   func(Key) Does
+		beside Beside
+		want   string
 	}{
-		{func(k Key) string { return k.List }, "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
-		{func(k Key) string { return k.Code }, "ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"},
-		{func(k Key) string { return k.Agent }, "alt: w list g code n next s full"},
+		{list, both, "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
+		{list, codeOnly, "enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full"},
+		{list, agentOnly, "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
+		{list, Beside{}, "enter open · a new · ? keys · q quit · alt: n next"},
+		{code, both, "ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"},
+		{code, codeOnly, "ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full"},
+		{agent, both, "alt: w list g code n next s full"},
+		{agent, agentOnly, "alt: w list n next s full"},
 	} {
-		if got := keyLine(c.text); got != c.want {
-			t.Errorf("key line %q, want %q", got, c.want)
+		if got := KeyLine(Keys, c.does, c.beside); got != c.want {
+			t.Errorf("key line with %+v beside the list %q, want %q", c.beside, got, c.want)
 		}
 		// ADR 0022: aphelion's keys are always visible. 80 columns is the width
 		// of requirement "On a narrow terminal the details go below the list";

@@ -169,10 +169,13 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // it handles in every pane. Every pane has a title bar at its top, the list's
 // too, which shows the bar the list made for it (SetBar; window-look
 // requirement "Each area has a title bar"), and the status line is the key
-// line, with the text of the kind of pane with the focus (requirement "The
-// key line names the keys of the pane with the focus"); both are cut with …
-// where they do not fit, as tmux cuts a list. Until the list sends its
-// colours (Colours), tmux draws them all without colour. The edge of the
+// line, with the format of the kind of pane with the focus, expanded again
+// so that it names only the keys that do something there, or the keys of
+// the question the list asks while the list has the focus (AskKeys;
+// requirement "The key line names the keys of the pane with the focus";
+// draft ADR 0054); both are cut with … where they do not fit, as tmux cuts
+// a list. Until the list sends its colours (Colours), tmux draws them all
+// without colour, the keys of the key line bold. The edge of the
 // pane with the focus is coloured over its whole length also where the
 // window has two panes, where tmux from 3.3 on colours only half of it
 // unless pane-border-indicators is off; tmux 3.2a has no such option and
@@ -202,14 +205,17 @@ func settings() [][]string {
 		[]string{"set-option", "-g", "pane-border-status", "top"},
 		[]string{"set-option", "-gq", "pane-border-indicators", "off"},
 		[]string{"set-option", "-g", "pane-border-format", cutList(barFormat)},
-		[]string{"set-option", "-g", optKeysList, keyLine(func(k Key) string { return k.List })},
-		[]string{"set-option", "-g", optKeysCode, keyLine(func(k Key) string { return k.Code })},
-		[]string{"set-option", "-g", optKeysAgent, keyLine(func(k Key) string { return k.Agent })},
+		[]string{"set-option", "-g", optKeysList, lineFormat(func(k Key) Does { return k.List })},
+		[]string{"set-option", "-g", optKeysCode, lineFormat(func(k Key) Does { return k.Code })},
+		[]string{"set-option", "-g", optKeysAgent, lineFormat(func(k Key) Does { return k.Agent })},
 		[]string{
 			"set-option", "-g", "status-format[0]",
-			cutList(" #{?" + optAgent + ",#{" + optKeysAgent + "},#{?" + optSession + ",#{" + optKeysCode + "},#{" + optKeysList + "}}}"),
+			cutList(" #{?" + optKeysAsked + ",#{E:" + optKeysAsked + "},#{?" + optAgent + ",#{E:" + optKeysAgent + "}," +
+				"#{?" + optSession + ",#{E:" + optKeysCode + "},#{E:" + optKeysList + "}}}}"),
 		},
 		[]string{"set-option", "-g", "status-style", "default"},
+		[]string{"set-option", "-g", optKeyStyle, Style{Bold: true}.tmux()},
+		[]string{"set-option", "-g", optWordStyle, Style{}.tmux()},
 		[]string{"set-option", "-g", "pane-border-style", "default"},
 		[]string{"set-option", "-g", "pane-active-border-style", "default"},
 	)
@@ -338,14 +344,23 @@ func (s Server) SetGround(pane string, st Style) error {
 // style or a command (requirement "Text from sessions is only text to tmux").
 func Literal(s string) string { return strings.ReplaceAll(s, "#", "##") }
 
-// Global options with the key line's text for each kind of pane
-// (requirement "The key line names the keys of the pane with the focus";
-// draft ADR 0024).
+// Global options with the key line's format for each kind of pane, and the
+// list's pane option with the keys of the question it asks, "" while it
+// asks none (requirement "The key line names the keys of the pane with the
+// focus"; draft ADR 0024, draft ADR 0054).
 const (
 	optKeysList  = "@aphelion_keys_list"
 	optKeysCode  = "@aphelion_keys_code"
 	optKeysAgent = "@aphelion_keys_agent"
+	optKeysAsked = "@aphelion_keys_asked"
 )
+
+// AskKeys shows the keys of a question that the list asks, its, on the key
+// line while the list has the focus; none shows the list's own keys again
+// (requirement "One line shows aphelion's keys", scenario "A question").
+func (s Server) AskKeys(its []Item) error {
+	return s.run("set-option", "-p", "-t", listPane, optKeysAsked, itemsFormat(its))
+}
 
 // cutList is the tmux format f drawn as a list, which tmux cuts at the right
 // edge and ends with the marker … where it does not fit (`man tmux`,
@@ -367,14 +382,18 @@ type Style struct {
 // (window-look requirements "The window takes its colours from a scheme" and
 // "Without colour the icons and words carry everything").
 type Colours struct {
-	Status Style // the key line
+	Status Style // the key line, and its ` · `
+	Key    Style // a key's name in the key line
+	Word   Style // what a key does in the key line
 	Border Style // the lines between the panes
 	Focus  Style // the line of the pane with the focus
 }
 
-// Colours gives tmux the styles c (draft ADR 0051).
+// Colours gives tmux the styles c (draft ADR 0051, draft ADR 0054).
 func (s Server) Colours(c Colours) error {
 	return s.run("set-option", "-g", "status-style", c.Status.tmux(), ";",
+		"set-option", "-g", optKeyStyle, c.Key.tmux(), ";",
+		"set-option", "-g", optWordStyle, c.Word.tmux(), ";",
 		"set-option", "-g", "pane-border-style", c.Border.tmux(), ";",
 		"set-option", "-g", "pane-active-border-style", c.Focus.tmux())
 }

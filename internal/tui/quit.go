@@ -52,6 +52,34 @@ const (
 // "Quitting asks and closes everything"; draft ADR 0024).
 const yes = "y"
 
+// The key line's words for the quit question where they are not the
+// question's own, short as the window's keys (draft ADR 0054): in a pane too
+// small to ask, every key stays; while the Neovims and agents end, y ends
+// them now.
+const (
+	anyKey  = "any key"
+	lineEnd = "end now"
+)
+
+// askedKeys are the keys of the question shown, as the key line names them
+// in place of the list's own, or none (requirement "One line shows
+// aphelion's keys", scenario "A question"; window-look requirement "The key
+// line tells keys and words apart").
+func (m Model) askedKeys() []window.Item {
+	switch {
+	case m.folder != nil:
+		return []window.Item{{Keys: folderStart.Keys()[0], Does: lineStart}, {Keys: folderCancel.Keys()[0], Does: folderCancels}}
+	case m.asking == nil:
+		return nil
+	case m.closing:
+		return []window.Item{{Keys: yes, Does: lineEnd}}
+	}
+	if _, asks := m.paneQuestion(m.inner(m.width)); !asks {
+		return []window.Item{{Keys: anyKey, Does: stay}}
+	}
+	return []window.Item{{Keys: yes, Does: quitPlain}, {Keys: otherKey, Does: stay}}
+}
+
 // question is the quit question while it is shown: the window's Neovims,
 // asked all at once, the answers that have come, and the window's running
 // agents, which are asked nothing (requirements "Quitting asks and closes

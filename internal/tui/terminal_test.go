@@ -11,7 +11,6 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
-	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
 // told are the messages that cmd ends in, those of a batch one by one.
@@ -56,7 +55,7 @@ func drawnWith(t *testing.T, f *fakeWindow, m Model, want *scheme) {
 	if got := m.look(); got != want {
 		t.Errorf("the list draws in %v, want %v", got, want)
 	}
-	if got, w := f.colours[len(f.colours)-1], m.tmuxColours(); got != w || (want == nil) != (got == window.Colours{}) {
+	if got, w := f.colours[len(f.colours)-1], m.tmuxColours(); got != w || (want == nil) != (got == noColours) {
 		t.Errorf("the window got %+v, want %+v", got, w)
 	}
 }

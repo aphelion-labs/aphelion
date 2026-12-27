@@ -35,6 +35,7 @@ type fakeWindow struct {
 	shown   []shownCode
 	focused int              // calls of FocusCode
 	colours []window.Colours // the styles of each call of Colours
+	asked   []window.Item    // the question's keys of the last call of AskKeys
 	editors []window.Editor
 	// unsaved is each Neovim's answer by socket; one without an answer is
 	// held in a prompt and answers only when the question closes.
@@ -264,6 +265,11 @@ func (f *fakeWindow) AwaitClients() error { return errors.New("no window") }
 
 func (f *fakeWindow) Colours(c window.Colours) error {
 	f.colours = append(f.colours, c)
+	return nil
+}
+
+func (f *fakeWindow) AskKeys(its []window.Item) error {
+	f.asked = its
 	return nil
 }
 
@@ -498,29 +504,48 @@ func TestFitWhileZoomed(t *testing.T) {
 }
 
 // The window gets the styles of its key line and lines from the list's
-// scheme, GitHub Light on a light terminal: the key line in quiet text on
-// the bar surface, louder where quiet text falls short there, the lines in
-// the bar's colour on it and the line of the focus in blue on it; and no
-// colour with NO_COLOR (window-look requirements "The window takes its
-// colours from a scheme", "Louder text where a colour falls short", scenario
-// "Quiet text on a bar", "The area with the focus is marked over its whole
-// length" and "Without colour the icons and words carry everything").
+// scheme, GitHub Light on a light terminal and Moonfly on a dark one: the
+// key line in quiet text on the bar surface, louder where quiet text falls
+// short there, its keys bold in blue and their words in soft text, the lines
+// in the bar's colour on it and the line of the focus in blue on it; and no
+// colour with NO_COLOR, the keys still bold (window-look requirements "The
+// window takes its colours from a scheme", "Louder text where a colour falls
+// short", scenario "Quiet text on a bar", "The key line tells keys and words
+// apart", scenario "Keys and words", "The area with the focus is marked over
+// its whole length" and "Without colour the icons and words carry
+// everything").
 func TestWindowColours(t *testing.T) {
-	for _, noColor := range []bool{false, true} {
+	style := func(fg, bg string, bold bool) window.Style {
+		return window.Style{Fg: lipgloss.Color(fg), Bg: lipgloss.Color(bg), Bold: bold}
+	}
+	const lightBar, darkBar = "#D1D9E0", "#2E2E2E"
+	for _, c := range []struct {
+		th      theme
+		noColor bool
+		want    window.Colours
+	}{
+		{latte, false, window.Colours{
+			Status: style("#454C54", lightBar, false),
+			Key:    style("#0550AE", lightBar, true),
+			Word:   style("#454C54", lightBar, false),
+			Border: style(lightBar, lightBar, false),
+			Focus:  style("#0550AE", lightBar, false),
+		}},
+		{nord, false, window.Colours{
+			Status: style("#9E9E9E", darkBar, false),
+			Key:    style("#80A0FF", darkBar, true),
+			Word:   style("#B2B2B2", darkBar, false),
+			Border: style(darkBar, darkBar, false),
+			Focus:  style("#80A0FF", darkBar, false),
+		}},
+		{latte, true, window.Colours{Key: window.Style{Bold: true}}},
+	} {
 		f := &fakeWindow{width: largeW}
 		m := inWindow(f, largeW, largeH, drawn()...)
-		m.noColor = noColor
-		m = reported(m, latte)
-		want := window.Colours{}
-		if !noColor {
-			want = window.Colours{
-				Status: window.Style{Fg: lipgloss.Color("#454C54"), Bg: lipgloss.Color("#D1D9E0")},
-				Border: window.Style{Fg: lipgloss.Color("#D1D9E0"), Bg: lipgloss.Color("#D1D9E0")},
-				Focus:  window.Style{Fg: lipgloss.Color("#0550AE"), Bg: lipgloss.Color("#D1D9E0")},
-			}
-		}
-		if got := f.colours[len(f.colours)-1]; got != want {
-			t.Errorf("NO_COLOR %v: the window got %+v, want %+v", noColor, got, want)
+		m.noColor = c.noColor
+		m = reported(m, c.th)
+		if got := f.colours[len(f.colours)-1]; got != c.want {
+			t.Errorf("%v, NO_COLOR %v: the window got %+v, want %+v", c.th, c.noColor, got, c.want)
 		}
 	}
 }

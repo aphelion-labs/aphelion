@@ -39,7 +39,7 @@ Acceptance criteria (AC) in the order issue #125 lists them: AC1 the drafts' sit
 
 ## 6. The key line (D 9, OD 1)
 
-- [ ] 6.1 Teach the key table in `internal/window/keys.go` where each key does something, make the lines of draft ADR 0054 from it, draw keys bold in blue and words soft with ` · ` in quiet text, and name only a question's keys while it is shown; verify with tests of every scenario of tui "The key line names the keys of the pane with the focus" and "One line shows aphelion's keys" and of window-look "The key line tells keys and words apart", at 80 columns too
+- [x] 6.1 Teach the key table in `internal/window/keys.go` where each key does something, make the lines of draft ADR 0054 from it, draw keys bold in blue and words soft with ` · ` in quiet text, and name only a question's keys while it is shown; verify with tests of every scenario of tui "The key line names the keys of the pane with the focus" and "One line shows aphelion's keys" and of window-look "The key line tells keys and words apart", at 80 columns too
 - [ ] 6.2 Run `make keymap` and read again the words of the map about each changed line; verify the keyboard map's test passes and the map's drawn window shows the new key lines (AC5)
 
 ## 7. Docs and decisions

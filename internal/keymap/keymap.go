@@ -215,15 +215,37 @@ func encode(keys []window.Key, panes []string) ([]byte, error) {
 		}
 		lines = append(lines, append([]byte("  "), line...))
 	}
-	keyLines, err := marshal(map[string]string{
-		"list":  window.KeyLine(keys, func(k window.Key) string { return k.List }),
-		"code":  window.KeyLine(keys, func(k window.Key) string { return k.Code }),
-		"agent": window.KeyLine(keys, func(k window.Key) string { return k.Agent }),
-	})
+	keyLines, err := marshal(paneLines(keys))
 	if err != nil {
 		return nil, err
 	}
 	return fmt.Appendf(nil, "{\"keys\": [\n%s\n],\n\"lines\": %s}", bytes.Join(lines, []byte(",\n")), keyLines), nil
+}
+
+// What can be shown beside the list, by the names the page reads the key
+// lines by.
+var beside = map[string]window.Beside{
+	"code and agent": {Code: true, Agent: true}, "code": {Code: true}, "agent": {Agent: true}, "nothing": {},
+}
+
+// paneLines are the key lines of the list, the code and an agent, each by what
+// is shown beside the list where that pane can have the focus.
+func paneLines(keys []window.Key) map[string]map[string]string {
+	out := map[string]map[string]string{}
+	for pane, p := range map[string]struct {
+		does func(window.Key) window.Does
+		with []string
+	}{
+		"list":  {func(k window.Key) window.Does { return k.List }, []string{"code and agent", "code", "agent", "nothing"}},
+		"code":  {func(k window.Key) window.Does { return k.Code }, []string{"code and agent", "code"}},
+		"agent": {func(k window.Key) window.Does { return k.Agent }, []string{"code and agent", "agent"}},
+	} {
+		out[pane] = map[string]string{}
+		for _, w := range p.with {
+			out[pane][w] = window.KeyLine(keys, p.does, beside[w])
+		}
+	}
+	return out
 }
 
 // marshal is json.Marshal without the escaping of <, > and &, so that

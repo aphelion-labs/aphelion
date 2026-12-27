@@ -72,6 +72,9 @@ type Window interface {
 	// Colours draws tmux's own parts of the window in the styles c; the
 	// zero Colours draws them without colour.
 	Colours(c window.Colours) error
+	// AskKeys names the keys of the question the list asks on the key line
+	// while the list has the focus; none names the list's own keys again.
+	AskKeys(its []window.Item) error
 	// Palette says whether at least one terminal shows the window and every
 	// one that does has 256 colours.
 	Palette() (bool, error)
@@ -143,7 +146,9 @@ func (m *Model) focusCode() {
 
 // paint gives the window the styles of tmux's own parts in the scheme the
 // list now draws in, or none without colour: the key line in quiet text on
-// the bar surface, the lines between the panes in the bar's colour on it, so
+// the bar surface, its keys bold in blue and their words in soft text,
+// bold keys without colour (window-look requirement "The key line tells keys
+// and words apart"), the lines between the panes in the bar's colour on it, so
 // that no line shows, and the edge of the pane with the focus in blue on it
 // (window-look requirements "The window takes its colours from a scheme" and
 // "The area with the focus is marked over its whole length"; draft ADR 0051;
@@ -157,16 +162,23 @@ func (m *Model) paint() {
 	}
 }
 
+// noColours are tmux's parts without colour: only the key line's keys bold,
+// as bold stays without colour (window-look requirement "Without colour the
+// icons and words carry everything").
+var noColours = window.Colours{Key: window.Style{Bold: true}}
+
 // tmuxColours are the styles of tmux's own parts in the scheme the list now
-// draws in, or none without colour (paint).
+// draws in, or noColours without colour (paint).
 func (m Model) tmuxColours() window.Colours {
 	s := m.look()
 	if s == nil {
-		return window.Colours{}
+		return noColours
 	}
 	bar := s.surfaces[surfaceBar].colour()
 	return window.Colours{
 		Status: window.Style{Fg: s.text(textQuiet, surfaceBar).colour(), Bg: bar},
+		Key:    window.Style{Fg: s.word(meaningKeys, surfaceBar).colour(), Bg: bar, Bold: true},
+		Word:   window.Style{Fg: s.text(textSoft, surfaceBar).colour(), Bg: bar},
 		Border: window.Style{Fg: bar, Bg: bar},
 		Focus:  window.Style{Fg: s.meanings[meaningKeys].colour(), Bg: bar},
 	}

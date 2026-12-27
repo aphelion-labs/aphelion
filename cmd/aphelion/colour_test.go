@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/sys/unix"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
@@ -37,18 +38,19 @@ type looks struct{ row, key string }
 // How the schemes reach a terminal with 24-bit colour, as aphelion writes
 // them, and one with 256 colours, as tmux rounds them (TestTmuxRoundsAsComputed
 // of internal/tui checks that rounding): the idle row's icon and word in
-// quiet text on the list's surface and its name in soft text, the key line in
-// quiet text on the bar surface, in GitHub Light in its soft text, because
-// its quiet text falls short on its bar (window-look requirements "The window
-// takes its colours from a scheme", "Each part of the window has a surface of
-// its own", "With 256 colours the scheme keeps its contrast" and "Louder text
-// where a colour falls short").
+// quiet text on the list's surface and its name in soft text, the key line
+// on the bar surface with its keys in blue, their words in soft text and
+// ` · ` in quiet text, in GitHub Light in its soft text, because its quiet
+// text falls short on its bar (window-look requirements "The window takes its
+// colours from a scheme", "Each part of the window has a surface of its
+// own", "With 256 colours the scheme keeps its contrast", "Louder text where
+// a colour falls short" and "The key line tells keys and words apart").
 var (
 	noColour       = looks{}
-	moonfly24      = looks{"38;2;158;158;158 48;2;33;33;33 38;2;178;178;178", "38;2;158;158;158 48;2;46;46;46"}
-	moonfly256     = looks{"38;5;247 48;5;235 38;5;249", "38;5;247 48;5;236"}
-	githubLight24  = looks{"38;2;89;99;110 48;2;230;234;239 38;2;69;76;84", "38;2;69;76;84 48;2;209;217;224"}
-	githubLight256 = looks{"38;5;241 48;5;255 38;5;239", "38;5;239 48;5;253"}
+	moonfly24      = looks{"38;2;158;158;158 48;2;33;33;33 38;2;178;178;178", "38;2;128;160;255 48;2;46;46;46 38;2;178;178;178 38;2;158;158;158"}
+	moonfly256     = looks{"38;5;247 48;5;235 38;5;249", "38;5;111 48;5;236 38;5;249 38;5;247"}
+	githubLight24  = looks{"38;2;89;99;110 48;2;230;234;239 38;2;69;76;84", "38;2;5;80;174 48;2;209;217;224 38;2;69;76;84"}
+	githubLight256 = looks{"38;5;241 48;5;255 38;5;239", "38;5;25 48;5;253 38;5;239"}
 )
 
 // githubLightBlue is the line of the pane with the focus in GitHub Light, on
@@ -320,7 +322,7 @@ func shownIn(term tmuxServer) (shown looks, all string) {
 		switch {
 		case strings.Contains(l, "quiet-b"):
 			shown.row = strings.Join(colours, " ")
-		case strings.Contains(l, listKeys):
+		case strings.Contains(ansi.Strip(l), listAloneKeys):
 			shown.key = strings.Join(colours, " ")
 		}
 	}

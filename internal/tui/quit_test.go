@@ -462,3 +462,34 @@ func stripRight(s string) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// While a question is shown, the key line names its keys and no others, in
+// one word each: y and any other key for the quit question, y alone while
+// the Neovims end, and enter and esc for the folder question; once it
+// closes, the list's own keys again (requirement "One line shows aphelion's
+// keys", scenario "A question"; window-look requirement "The key line tells
+// keys and words apart", scenarios "The quit question" and "The folder
+// question"; task 6.1 of change 125).
+func TestQuestionKeys(t *testing.T) {
+	m, f := asked(t)
+	if want := []window.Item{{Keys: "y", Does: "quit"}, {Keys: "any other key", Does: "stay"}}; !slices.Equal(f.asked, want) {
+		t.Errorf("the quit question's key line names %q, want %q", f.asked, want)
+	}
+	m = press(m, "n")
+	if f.asked != nil {
+		t.Errorf("after the quit question the key line names %q, want the list's keys", f.asked)
+	}
+	m = press(m, "a")
+	if want := []window.Item{{Keys: "enter", Does: "start"}, {Keys: "esc", Does: "cancel"}}; !slices.Equal(f.asked, want) {
+		t.Errorf("the folder question's key line names %q, want %q", f.asked, want)
+	}
+	press(m, "esc")
+	if f.asked != nil {
+		t.Errorf("after the folder question the key line names %q, want the list's keys", f.asked)
+	}
+
+	_, f, _ = ending(t)
+	if want := []window.Item{{Keys: "y", Does: "end now"}}; !slices.Equal(f.asked, want) {
+		t.Errorf("while the Neovims end the key line names %q, want %q", f.asked, want)
+	}
+}
