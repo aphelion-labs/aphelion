@@ -177,7 +177,7 @@ button.kbd:hover{border-color:var(--ink)}
 .ptitle .rest{color:var(--w-bar-quiet)}
 .place{color:var(--w-place)}
 .srow{display:flex !important;gap:1ch;padding:0 1ch 0 0;white-space:pre}
-.srow .mk{width:1ch;color:var(--w-keys)}
+.srow .mk{width:1ch;margin-right:-1ch;color:var(--w-keys)}
 .srow .nm{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .srow.gap{margin-top:1.45em}
 .srow.wait{font-weight:700}
@@ -1205,7 +1205,7 @@ function renderWin() {
     const asked = keys => { const kw = Math.max(...keys.map(k => k[0].length)); return keys.map(([k, w]) => `<span><b class="k">${esc(k.padEnd(kw))}</b> <span class="wd">${esc(w)}</span></span>`).join(''); };
     body += s.ask === 'quit' ? `<span class="below ask"><span class="ttl">Quit aphelion?</span><span> </span><span class="dim">Code that would close</span><span>  ${open}</span><span> </span>${asked([['y', 'quit'], ['any other key', 'stay']])}</span>`
       : s.ask === 'folder' ? `<span class="below ask"><span class="ttl">Start an agent in which folder?</span><span class="field">~/src/${esc(sel.name)}▏</span><span> </span>${asked([['enter', 'start the agent'], ['esc', 'cancel']])}</span>`
-      : `<span class="below"><span class="dname"><span class="${sel.kind}">${sel.icon}</span> ${esc(sel.name)}</span><span class="${sel.kind}">${esc(sel.phrase || sel.st)}</span><span> </span><span class="place">${ICON.folder} ~/src/${esc(sel.name)}</span></span>`;
+      : `<span class="below"><span class="dname"><span class="${sel.kind}">${sel.icon}</span> ${esc(sel.name)}</span><span class="${sel.kind}">  ${esc(sel.phrase || sel.st)}</span><span> </span><span class="place">${ICON.folder} ~/src/${esc(sel.name)}</span></span>`;
   }
   // the title bars: each area's chip with its icon and kind, then what it shows (ADR 0053)
   const area = (icon, kind) => `<span class="area">${icon} ${kind}</span>`;
