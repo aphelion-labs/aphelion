@@ -130,6 +130,11 @@ type Model struct {
 	// (https://no-color.org). The colour profile turns colour off only for
 	// a true value such as 1 (design.md of change 72, "Context").
 	noColor bool
+	// blurred: another area of the window has the focus, as the terminal
+	// reports with focus events; tmux sends them because of focus-events
+	// (window-look requirement "The selected row has a background and a
+	// mark").
+	blurred bool
 	width   int
 	height  int
 	state   state
@@ -288,6 +293,10 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		m.setList(m.evs) // the size also changes when code opens or ends
 		m.arrange()
 		m.evenAgent()
+	case tea.FocusMsg:
+		m.blurred = false
+	case tea.BlurMsg:
+		m.blurred = true
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
 		m.paint()

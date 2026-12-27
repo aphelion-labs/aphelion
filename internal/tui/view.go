@@ -121,6 +121,7 @@ func (m Model) View() tea.View {
 	s, cur := m.frame()
 	v := tea.NewView(s)
 	v.AltScreen = true
+	v.ReportFocus = true // the selection is quieter without the focus (blurred)
 	v.Cursor = cur
 	return v
 }
@@ -287,9 +288,23 @@ func (m Model) listRows(w, n int) []string {
 	nameW = max(min(nameW, w-rowWidth(0, statusW)), 0)
 	rows := make([]string, 0, len(list))
 	for _, i := range list {
-		rows = append(rows, m.on(surfaceList, w, m.listRow(i, nameW, statusW)))
+		on := surfaceList
+		if i == m.sel {
+			on = m.selection()
+		}
+		rows = append(rows, m.on(on, w, m.listRow(i, nameW, statusW, on)))
 	}
 	return rows
+}
+
+// selection is the surface of the selected row: the selection surface while
+// the list has the focus, the quieter one while another area has it
+// (window-look requirement "The selected row has a background and a mark").
+func (m Model) selection() surface {
+	if m.blurred {
+		return surfaceSelectedOff
+	}
+	return surfaceSelected
 }
 
 // signRow stands in the list for the sessions it hides.
@@ -369,13 +384,12 @@ func (m Model) stateLook(r row, on surface) (icon, word lipgloss.Style) {
 // listRow draws row i of the list, or a sign for signRow, with the name
 // column nameW wide and the status at the right of a column statusW wide, as
 // in the pictures the owner chose (issue #125): the selection's mark, the
-// state's icon, the name and the state's word.
-func (m Model) listRow(i, nameW, statusW int) string {
+// state's icon, the name and the state's word, on surface on.
+func (m Model) listRow(i, nameW, statusW int, on surface) string {
 	if i == signRow {
-		return markNone + spaces(ansi.StringWidth(iconWorking+iconGap)) + m.ink(textQuiet, surfaceList).Render(tail)
+		return markNone + spaces(ansi.StringWidth(iconWorking+iconGap)) + m.ink(textQuiet, on).Render(tail)
 	}
 	r := m.rows[i]
-	on := surfaceList
 	name := cut(r.name, nameW)
 	nameStyle := m.ink(textNormal, on)
 	switch {
@@ -390,9 +404,13 @@ func (m Model) listRow(i, nameW, statusW int) string {
 	sel := markNone
 	if i == m.sel {
 		// A selected row keeps the look of its status, but its mark is
-		// blue and its name strong, never soft (window-look requirement
-		// "The selected row has a background and a mark").
+		// blue, quiet without the focus, and its name strong, never soft
+		// (window-look requirement "The selected row has a background and a
+		// mark").
 		sel = m.icon(meaningKeys, on).Render(markSelected)
+		if m.blurred {
+			sel = m.inkIcon(textQuiet, on).Render(markSelected)
+		}
 		nameStyle = m.ink(textStrong, on).Bold(r.need == needWaiting)
 	}
 	status := listStatus(r)

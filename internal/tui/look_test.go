@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/exp/teatest/v2"
 )
 
@@ -87,6 +88,69 @@ func TestListAndDetailsSurfaces(t *testing.T) {
 	}
 	if runs := surfaceBackgrounds(below.screen(), rows+1); len(runs) != 1 || runs[0] != details {
 		t.Errorf("the details' first line lies on %q, want %s", runs, details)
+	}
+}
+
+// The selected row lies on the selection surface with ▌ in blue while the
+// list has the focus, and on the quieter surface with ▌ in quiet text while
+// another area has it, as the terminal's focus events say; its state keeps
+// its colour where it keeps its contrast there, in both schemes, for a
+// waiting and a working row (window-look requirements "The selected row has
+// a background and a mark", scenarios "Selection with the focus", "Selection
+// without the focus" and "A selected waiting row", and "Louder text where a
+// colour falls short", scenario "A selected row on Moonfly's focus
+// surface").
+func TestSelectedRow(t *testing.T) {
+	if !listed(smallW, smallH).View().ReportFocus {
+		t.Fatal("the list does not ask the terminal for focus events")
+	}
+	waiting := listed(smallW, smallH, drawn()...) // 9-tui-list, waiting: permission
+	for _, s := range schemes {
+		th := nord
+		if s.light {
+			th = latte
+		}
+		for _, blurred := range []bool{false, true} {
+			for _, c := range []struct {
+				m       Model
+				meaning meaning
+			}{{waiting, meaningWait}, {press(waiting, "j", "j"), meaningWork}} {
+				m := reported(c.m, th)
+				on, mark := surfaceSelected, s.icon(meaningKeys, surfaceSelected)
+				if blurred {
+					m = update(m, tea.BlurMsg{})
+					on, mark = surfaceSelectedOff, s.textIcon(textQuiet, surfaceSelectedOff)
+				} else {
+					m = update(update(m, tea.BlurMsg{}), tea.FocusMsg{})
+				}
+				r := m.rows[m.sel]
+				row := strings.Split(m.screen(), "\n")[len(m.header("", ""))+m.sel]
+				name := fmt.Sprintf("%s, %s selected, blurred %t", s.name, r.name, blurred)
+				if got := surfaceBackgrounds(row, 0); len(got) == 0 || got[0] != bgOf(s.surfaces[on]) {
+					t.Errorf("%s: the row lies on %q, want %s", name, got, s.surfaces[on].name)
+				}
+				for text, want := range map[string]swatch{
+					markSelected:  mark,
+					stateIcon(r):  s.icon(c.meaning, on),
+					r.name:        s.text(textStrong, on),
+					listStatus(r): s.word(c.meaning, on),
+				} {
+					if got := lookAt(t, row, text).fg; got != fgOf(want) {
+						t.Errorf("%s: %q drawn in %s, want %s", name, text, got, want.name)
+					}
+				}
+			}
+		}
+	}
+	// GitHub Light keeps yellow on both selection surfaces; on Moonfly's
+	// focus surface the waiting word is strong and its icon yellow.
+	for _, on := range []surface{surfaceSelected, surfaceSelectedOff} {
+		if githubLight.word(meaningWait, on) != githubLight.meanings[meaningWait] {
+			t.Errorf("GitHub Light's waiting word on surface %d is not yellow", on)
+		}
+	}
+	if moonfly.word(meaningWait, surfaceSelected) != moonfly.texts[textStrong] || moonfly.icon(meaningWait, surfaceSelected) != moonfly.meanings[meaningWait] {
+		t.Error("on Moonfly's focus surface the waiting word is not strong or its icon not yellow")
 	}
 }
 

@@ -96,6 +96,16 @@ func (m Model) ink(k kind, on surface) lipgloss.Style {
 	return plainStyle
 }
 
+// inkIcon draws a mark of kind k on surface on, such as the quiet selection
+// mark, louder where k falls short of an icon's contrast there
+// (scheme.textIcon).
+func (m Model) inkIcon(k kind, on surface) lipgloss.Style {
+	if s := m.look(); s != nil {
+		return plainStyle.Foreground(s.textIcon(k, on).colour())
+	}
+	return plainStyle
+}
+
 // word draws a word of meaning mn on surface on, strong where the meaning's
 // colour falls short there (scheme.word).
 func (m Model) word(mn meaning, on surface) lipgloss.Style {

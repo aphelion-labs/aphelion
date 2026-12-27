@@ -305,7 +305,14 @@ func TestMeanings(t *testing.T) {
 	for name, m := range map[string]Model{"dark": reported(list, nord), "light": reported(list, latte)} {
 		t.Run(name, func(t *testing.T) {
 			s, scr := m.look(), m.screen()
-			want := slices.Sorted(slices.Values(append([]string{iconPermission, iconQuestion, iconPermission}, waitingWords...)))
+			// The selected row's word is yellow where yellow keeps its contrast
+			// on the selection (window-look requirement "Louder text where a
+			// colour falls short").
+			want := []string{iconPermission, iconQuestion, iconPermission, "question", "Waiting for your permission"}
+			if s.word(meaningWait, surfaceSelected) == s.meanings[meaningWait] {
+				want = append(want, "permission")
+			}
+			slices.Sort(want)
 			if got := drawnIn(scr, fgOf(s.meanings[meaningWait])); !slices.Equal(got, want) {
 				t.Errorf("yellow %q, want %q", got, want)
 			}
@@ -320,8 +327,12 @@ func TestMeanings(t *testing.T) {
 			if got := drawnIn(scr, fgOf(s.meanings[meaningLoss])); len(got) > 0 {
 				t.Errorf("red on the list %q, want none", got)
 			}
-			if got := drawnIn(press(m, "j", "j").screen(), fgOf(s.meanings[meaningKeys])); !slices.Equal(got, []string{markSelected}) {
-				t.Errorf("blue %q, want only the selection's mark", got)
+			var blue []string
+			if s.icon(meaningKeys, surfaceSelected) == s.meanings[meaningKeys] {
+				blue = []string{markSelected}
+			}
+			if got := drawnIn(press(m, "j", "j").screen(), fgOf(s.meanings[meaningKeys])); !slices.Equal(got, blue) {
+				t.Errorf("blue %q, want %q", got, blue)
 			}
 		})
 	}
