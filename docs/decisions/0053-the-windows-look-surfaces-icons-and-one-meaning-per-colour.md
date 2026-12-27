@@ -34,15 +34,17 @@ Chosen option: 1, because the owner chose it on 2026-12-26.
 
 ### Surfaces and title bars
 
-- The list, the details, the title bars, the bottom line and a question each lie on a surface of their own (draft ADR 0051, "The schemes"); no two neighbours share one. aphelion draws no line between parts while a scheme is drawn, except the edge that marks the focus.
-- The list, the code and the agent each have a title bar of one line: the area's icon and kind (`Sessions`, `Code`, `Agent`) as a chip, then what the area shows. The list's bar replaces the header line and the line under it of draft ADR 0020. It holds the number of sessions and the number waiting as a yellow badge, or the trouble as a red badge (red text on Moonfly's bar has only 4.43:1 after rounding); when it is narrow, the number goes first, then `Sessions`, the waiting count last, and nothing is cut inside an item (critique problem 7). The code's and the agent's bars name the session and, where room is left, the folder; the agent's also shows the session's state, waiting as a yellow badge.
+- The list, the details, the title bars, the bottom line and a question each lie on a surface of their own (draft ADR 0051, "The schemes"); no two neighbours share one. aphelion draws no line between parts while a scheme is drawn; the edge that marks the focus is a surface too.
+- The list, the code and the agent each have a title bar of one line: the area's icon and kind (`Sessions`, `Code`, `Agent`) as a chip with a slanted end, then what the area shows, one space after the slant and two between its items. The slant is U+E0BC, the upper left triangle of the Nerd Fonts' Powerline Extra set, one cell wide like the icons, in the chip's colour on the bar. The list's bar replaces the header line and the line under it of draft ADR 0020. It holds the number of sessions and the number waiting as a yellow badge, or the trouble as a red badge (red text on Moonfly's bar has only 4.43:1 after rounding); when it is narrow, the number goes first, then `Sessions`, the waiting count last, and nothing is cut inside an item (critique problem 7). The code's and the agent's bars name the session and, where room is left, the folder; the agent's also shows the session's state, waiting as a yellow badge.
 - The details have a margin at their left and their right as wide as the list's own margin, the column at the start of each list row that holds the selection mark `▌`, at every width, so that the details and the list line up. It has no number and no threshold of its own (owner, OD 8 of change 125's design.md, 2026-12-26). This replaces the draft's two cells, one below 40 columns.
 - Between the groups of the list (waiting; working and busy; resting) stands an empty row when every session and every such row fit; otherwise none.
+- An empty row stands under the list's title bar, after its last session, at the top of the details and at the end of a question, so that each surface reads as an area of its own. They follow the rule of the rows between the groups and go before them, so none ever hides a session, a line of the details or the list behind a question. No number is needed.
 
 ### Focus and selection
 
-- The area with the focus has its title bar on the focus surface, its chip in blue, and its edge facing another area in the focus colour over its whole height. Exactly one area is marked; the list too, by its title bar (critique problem 3). This replaces the teal line of draft ADR 0024.
-- The selected row has `▌` at its start and the selection surface across the list, while the list has the focus; without the focus it has the quieter surface and `▌` in quiet text. It keeps its state's colour as far as the rule under "Loudness" allows. `▸` goes.
+- The area with the focus has its title bar on the focus surface, its chip in blue, and its edge facing another area on the focus surface too, so that the edge melts into the title bar. Exactly one area is marked; the list too, by its title bar (critique problem 3). This replaces the teal line of draft ADR 0024.
+- Code above an agent is marked by its title bar alone, because tmux counts the line of the agent's title bar as the code's edge, and the edge would run past the code (change 125's design.md, D 3, with the options that were rejected; #125, 2026-12-27).
+- The selected row has `▌` at its start and the selection surface across the list, while the keys go to the list; while another area has the focus or a question is shown, it has the quieter surface and `▌` in quiet text. It keeps its state's colour as far as the rule under "Loudness" allows. `▸` goes.
 
 ### One meaning for each colour
 
@@ -51,7 +53,7 @@ Chosen option: 1, because the owner chose it on 2026-12-26.
 | Yellow | waits for you | the icon and word of a waiting state, the phrase in the details, the waiting count, the agent's state badge when it waits |
 | Green | works | the icon and word of `working` |
 | Magenta | busy with something else | the icon and word of every status aphelion does not know, such as `compacting` |
-| Blue | where your keys go, and the keys | the chip and edge of the area with the focus, the selection mark with the focus, key names in the key line, the key help, the details and the questions, a question's heading |
+| Blue | where your keys go, and the keys | the chip of the area with the focus, the selection mark with the focus, key names in the key line, the key help, the details and the questions, a question's heading |
 | Cyan | where the work is | folders and branches, and their icons |
 | Red | goes wrong or gets lost | no daemon, a daemon that stopped, the hub being off, a question's error, unsaved files in the quit question |
 | Quiet | rests | `idle`, `idle 60s+`, `exited`, `code open`, `agent open`, an ended agent |
@@ -101,7 +103,7 @@ Keys bold in blue, words soft, ` · ` between items in quiet text, on the bar su
 
 ### Without colour
 
-With `NO_COLOR` and with fewer than 256 colours: no colour and no background, the same characters, bold stays, tmux's lines stand between the areas, and the kind of the area with the focus is bold.
+With `NO_COLOR` and with fewer than 256 colours: no colour and no background, the same characters but for the slanted ends of the chips, in whose place a space stands because no chip is to be seen, bold stays, tmux's lines stand between the areas, and the kind of the area with the focus is bold.
 
 ### Consequences
 
@@ -109,14 +111,15 @@ With `NO_COLOR` and with fewer than 256 colours: no colour and no background, th
 - Good, because every state has a shape, so working, idle and exited no longer need to be read word by word.
 - Good, because quiet text makes room for what matters: a waiting session's request is the loudest thing in the details.
 - Good, because the list's title bar takes one row where the header and its line took two.
-- Bad, because the margin of the details and the empty rows between groups cost room that names and facts had.
+- Bad, because the margin of the details costs room that names and facts had, and so do the empty rows between the groups on a short screen.
+- Bad, because on a short screen the parts lose their empty rows and meet with only their surfaces to tell them apart.
 - Bad, because icons must be learnt; the words stay beside them.
 - Bad, because the window looks right only with a Nerd Font (draft ADR 0052).
 
 ### Confirmation
 
 - Tests of the window-look requirements, and of the changed tui and agents requirements, of change 125.
-- A test reads every icon of the table from a "Mono" and a normal variant of a Nerd Font (draft ADR 0052).
+- A test reads every icon of the table and the slant of the chips from a "Mono" and a normal variant of a Nerd Font (draft ADR 0052).
 - The kit of the drafts takes the drafts' situations from the finished program in both schemes, at 180, 100 and 80 columns, with 256 colours and `NO_COLOR`, on tmux 3.2a and 3.6, and the owner sees them before the pull request is merged.
 
 ## Pros and cons of the options

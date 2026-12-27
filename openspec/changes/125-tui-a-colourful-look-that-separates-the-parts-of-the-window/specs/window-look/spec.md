@@ -1,3 +1,7 @@
+## Purpose
+
+How aphelion's window looks: the colour schemes and how one is chosen, the surface of each part, the title bars, how the focus and the selection are marked, the one meaning of each colour, the icons, the empty rows, the contrast of text, and what happens with 256 colours, fewer, and without colour (ADR 0051, ADR 0052, ADR 0053, ADR 0054). What the list, the details and the questions say is in the capabilities `tui` and `agents`.
+
 ## ADDED Requirements
 
 ### Requirement: The window takes its colours from a scheme
@@ -58,7 +62,7 @@ A scheme SHALL be one table of surfaces, kinds of text and six meanings, so that
 
 ### Requirement: Each part of the window has a surface of its own
 
-The list, the details, the title bars, the bottom line and a question SHALL each be drawn on a background of their own from the scheme, and no two neighbouring parts that aphelion draws SHALL share one, so that the parts are told apart without a line (issue #125; critique problem 1, design.md). Apart from the edge that marks the focus (requirement "The area with the focus is marked over its whole length"), aphelion SHALL draw no line between two parts while a scheme is drawn.
+The list, the details, the title bars, the bottom line and a question SHALL each be drawn on a background of their own from the scheme, and no two neighbouring parts that aphelion draws SHALL share one, so that the parts are told apart without a line (issue #125; critique problem 1, design.md). While a scheme is drawn, aphelion SHALL draw no line between two parts; the edge that marks the focus is a surface too (requirement "The area with the focus is marked").
 
 #### Scenario: List and details
 
@@ -86,7 +90,7 @@ The details SHALL keep a margin at their left and at their right as wide as the 
 
 ### Requirement: Each area has a title bar
 
-The list, the code and the agent SHALL each have a title bar of one line at its top, on the scheme's bar surface, that begins with the area's icon and its kind: `Sessions`, `Code` or `Agent` (critique problems 3 and 8). The rest of the code's and the agent's bars is in the requirements "The code's title names its session" and "The agent's title names its session".
+The list, the code and the agent SHALL each have a title bar of one line at its top, on the scheme's bar surface, that begins with the area's icon and its kind: `Sessions`, `Code` or `Agent` (critique problems 3 and 8). The rest of the code's and the agent's bars is in the requirements "The code's title names its session", "The agent's title names its session" and "The agent's title says what its session does".
 
 #### Scenario: Three areas
 
@@ -107,19 +111,38 @@ After its kind, the list's title bar SHALL show the number of sessions and, as a
 - **WHEN** the list's pane is too narrow for `Sessions`, the number and the badge
 - **THEN** the number is left out first, then `Sessions`, and `3 waiting` stays whole as long as it fits
 
-### Requirement: The area with the focus is marked over its whole length
+### Requirement: A chip ends in a slant
 
-The title bar of the area with the focus SHALL carry the scheme's focus surface with its kind as a chip in blue, and its edge that faces another area SHALL be drawn in the focus colour over its whole height; the other title bars SHALL stay on the bar surface. Exactly one area SHALL be marked, the list like the others (critique problem 3). Without colour, the kind of the area with the focus SHALL be bold.
+The area's icon and kind SHALL stand on a chip at the start of its title bar, which SHALL end in a slant, one cell wide, in the chip's colour on the bar (U+E0BC of the Nerd Fonts; draft ADR 0053), as in the pictures the owner chose (issue #125). One space SHALL follow the slant, and two SHALL stand between the items after it. Without colour, where no chip is to be seen, a space SHALL stand in place of the slant.
+
+#### Scenario: The list's chip
+
+- **WHEN** Moonfly is drawn, the list has the focus and the hub serves eight sessions, three of them waiting
+- **THEN** after `Sessions` the bar shows a slant in Moonfly's blue `#80A0FF` on its focus surface, a space, `8`, two spaces and the badge `3 waiting`
+
+#### Scenario: The slant without colour
+
+- **WHEN** `NO_COLOR` is set to `1`
+- **THEN** no title bar shows a slant, and what follows stands in the same columns as with a scheme
+
+### Requirement: The area with the focus is marked
+
+The title bar of the area with the focus SHALL lie on the scheme's focus surface, its chip in blue, and its edge that faces another area SHALL lie on the focus surface too, over its whole height, so that the two are one shape; every other bar and edge SHALL lie on the bar surface. Code above an agent SHALL be marked by its title bar alone (issue #125, 2026-12-27; design.md D 3). Exactly one area SHALL be marked (critique problem 3). Without colour, its kind SHALL be bold.
 
 #### Scenario: The agent has the focus
 
 - **WHEN** the list, the code and the agent are shown and the agent has the focus
-- **THEN** the agent's title bar is on the focus surface with a blue chip `Agent`, the list's and the code's title bars are on the bar surface, and the edge between the agent and the list is in the focus colour from the agent's title bar to the line above the key line
+- **THEN** the agent's title bar is on the focus surface with a blue chip `Agent`, the list's and the code's title bars are on the bar surface, and the edge between the agent and the list is on the focus surface, with no line to see in it, from the agent's title bar to the line above the key line
 
 #### Scenario: The list has the focus
 
 - **WHEN** the code is open and the list has the focus
-- **THEN** the list's title bar carries the focus surface and the blue chip `Sessions`, and the code's title bar does not
+- **THEN** the list's title bar carries the focus surface from its first cell and the blue chip `Sessions`, the edge between the list and the code is on the focus surface over its whole height, and the code's title bar is on the bar surface
+
+#### Scenario: The code above an agent
+
+- **WHEN** the list, the code and the agent are shown and the code has the focus
+- **THEN** the code's title bar is on the focus surface with a blue chip `Code`, and the edge beside the list and the agent's title bar are on the bar surface
 
 #### Scenario: No colour
 
@@ -128,7 +151,7 @@ The title bar of the area with the focus SHALL carry the scheme's focus surface 
 
 ### Requirement: The selected row has a background and a mark
 
-The selected session's row SHALL carry the mark `▌` at its start and the scheme's selection surface across the list's width while the list has the focus, and the quieter surface for a selection without focus, with the mark in quiet text, while another area has it (critique problem 3). The row SHALL keep the colour of its state as far as the requirement "Text and icons can be read on their surface" allows, so yellow keeps its one meaning. The mark `▸` SHALL no longer be drawn.
+The selected session's row SHALL carry the mark `▌` at its start and lie on the scheme's selection surface across the list's width while the keys go to the list, and on the quieter surface for a selection without focus, with the mark in quiet text, while another area has the focus or a question takes the keys (critique problem 3). The row SHALL keep the colour of its state as far as the requirement "Text and icons can be read on their surface" allows. The mark `▸` SHALL no longer be drawn.
 
 #### Scenario: Selection with the focus
 
@@ -139,6 +162,11 @@ The selected session's row SHALL carry the mark `▌` at its start and the schem
 
 - **WHEN** the agent has the focus and session A is selected
 - **THEN** A's row starts with `▌` in quiet text and lies on the surface for a selection without focus
+
+#### Scenario: A question
+
+- **WHEN** the list has the focus, session A is selected and the user presses `a`
+- **THEN** A's row lies on the surface for a selection without focus until the folder question closes
 
 #### Scenario: A selected waiting row
 
@@ -267,17 +295,41 @@ Each icon SHALL have an advance of one cell in a Nerd Font's "Mono" variant and 
 
 ### Requirement: Groups of the list are set apart
 
-Where the list has rows to spare, it SHALL leave one empty row between the sessions that wait, those that work or are busy, and those that rest, in the order of the requirement "Rows are ordered by need". The empty rows SHALL count as rows the list needs only when every session and every empty row fit in the rows the list may take; otherwise the list SHALL leave none, so that an empty row never hides a session.
+Where the list has rows to spare, it SHALL leave one empty row between the sessions that wait, those that work or are busy, and those that rest, in the order of the requirement "Rows are ordered by need". These rows SHALL count as rows the list needs only when every session and every one of them fit in the rows the list may take; otherwise the list SHALL leave none, so that an empty row never hides a session.
 
 #### Scenario: Room for the groups
 
-- **WHEN** the list may take twelve rows and the hub serves two waiting, two working and three idle sessions
-- **THEN** the list shows the two groups apart from each other by one empty row each, nine rows in all
+- **WHEN** the list may take ten rows and the hub serves two waiting, two working and three idle sessions
+- **THEN** the list shows the three groups apart from each other by one empty row each, nine rows in all
 
 #### Scenario: No room
 
 - **WHEN** the list may take seven rows and the hub serves the same seven sessions
 - **THEN** the list shows the seven sessions in seven rows, with no empty row
+
+### Requirement: Empty rows set the parts apart
+
+The list SHALL leave an empty row under its title bar and one after its last session, the details one at their top, and a question one at its end, so that each surface reads as an area of its own, as in the pictures the owner chose (issue #125). They SHALL count like the rows between the groups and give way before those: the list's two where they do not fit with every session and the rows between the groups in the rows the list may take, the others where they would hide a line.
+
+#### Scenario: Room for every row
+
+- **WHEN** the list may take twelve rows and the hub serves two waiting, two working and three idle sessions
+- **THEN** the list shows an empty row, the three groups with an empty row between each two, and an empty row, eleven rows in all
+
+#### Scenario: The rows around the list go first
+
+- **WHEN** the list may take ten rows and the hub serves the same seven sessions
+- **THEN** the first row shows the first session and the last row the last one, and the groups stay apart
+
+#### Scenario: The details need every row
+
+- **WHEN** the selected session's details need as many rows as there are for them
+- **THEN** they begin with the session's name and are shown whole
+
+#### Scenario: A question
+
+- **WHEN** a question fits below the sessions but not below the sessions and the list's empty rows
+- **THEN** the list gives up empty rows and stays on screen above the question
 
 ### Requirement: The agent's pane takes the scheme's background
 
@@ -338,7 +390,7 @@ While a terminal that shows the window has fewer than 256 colours, as tmux repor
 #### Scenario: Sixteen colours
 
 - **WHEN** the window is opened in a terminal with 16 colours that reports a dark background
-- **THEN** the window holds no colour escape sequence, and its characters are the same as with Moonfly
+- **THEN** the window holds no colour escape sequence, and its characters are the same as with Moonfly, but for the slants of the chips
 
 #### Scenario: Back to 256
 
@@ -347,12 +399,12 @@ While a terminal that shows the window has fewer than 256 colours, as tmux repor
 
 ### Requirement: Without colour the icons and words carry everything
 
-When `NO_COLOR` is set to any value that is not empty (https://no-color.org), the window SHALL draw no colour and no background, and SHALL show the same characters as with colour; bold stays (draft ADR 0020). tmux's lines SHALL then stand between the areas, since there are no surfaces to tell them apart (critique, "Where my wishes pull against each other").
+When `NO_COLOR` is set to any value that is not empty (https://no-color.org), the window SHALL draw no colour and no background, and SHALL show the same characters as with colour, but for the slants of the chips (requirement "A chip ends in a slant"); bold stays (draft ADR 0020). tmux's lines SHALL then stand between the areas, since there are no surfaces to tell them apart (critique, "Where my wishes pull against each other").
 
 #### Scenario: No colour
 
 - **WHEN** `NO_COLOR` is set to `1` or to `yes`
-- **THEN** the window holds no colour escape sequence, its characters are those of a window drawn in a scheme, and a line stands between the list and the code
+- **THEN** the window holds no colour escape sequence, its characters are those of a window drawn in a scheme but for the slants of the chips, and a line stands between the list and the code
 
 ### Requirement: The key line tells keys and words apart
 
@@ -375,7 +427,7 @@ The window's last line SHALL draw each key's name in bold blue and its words in 
 
 ### Requirement: Questions stand on a surface of their own
 
-The folder question and the quit question SHALL stand in place of the details on the scheme's question surface, under a heading in blue that asks the question as a sentence, `Start an agent in which folder?` and `Quit aphelion?` (critique problem 4). The folder's line SHALL stand on the pane surface, so that it looks like a field. What the questions say is in the requirements "The folder is edited in one line" and "Quitting asks and closes everything".
+The folder question and the quit question SHALL stand in place of the details on the scheme's question surface, under a heading in blue that asks the question as a sentence, `Start an agent in which folder?` and `Quit aphelion?` (critique problem 4). The folder's line SHALL stand on the pane surface, so that it looks like a field. What the questions say is in the requirements "The folder question is asked as a sentence" and "The quit question names first what would be lost".
 
 #### Scenario: The folder question
 

@@ -39,7 +39,7 @@ Rejected: the terminal's own colours (the draft of `13-window-drafts`), and colo
 | yellow (wait) | the icon and word of a waiting state in the list; the phrase in the details; the badge `N waiting` in the list's title bar; the state badge in the agent's title bar while it waits; a waiting agent's status in the quit question |
 | green (work) | the icon and word of `working` |
 | magenta (busy) | the icon and word of every status aphelion does not know |
-| blue (keys) | the chip of the area with the focus; its edge; `▌` of the selection with the focus; key names in the key line, the key help, the details' answer line and the questions; a question's heading |
+| blue (keys) | the chip of the area with the focus; `▌` of the selection with the focus; key names in the key line, the key help, the details' answer line and the questions; a question's heading |
 | cyan (place) | folder and branch and their icons in the details and the title bars |
 | red (loss) | `no daemon`, `daemon stopped`, `hub off` as a red badge in the list's title bar; a question's error and its icon; `Not saved, would be lost` and its files in the quit question |
 | quiet | `idle`, `idle 60s+`, `exited`, `code open`, `agent open`, `agent ended`, labels, times, `▌` without focus, the separators of the key line |
@@ -47,10 +47,14 @@ Rejected: the terminal's own colours (the draft of `13-window-drafts`), and colo
 ### D 3. Surfaces, title bars, focus and selection
 
 - tmux draws the title bars (`pane-border-status top` for every pane, also the list's, with `pane-border-format` reading pane options, as today for the code's title) and the bottom line (`status-style` and `status-format`). The list draws its rows, details and questions on its own surfaces, and tmux gives the list's pane the list's surface as `window-style`, so that cells the list does not draw match.
-- The focus: the title bar of the pane with the focus gets the focus surface, its chip blue (`pane-active-border-style` and a format that tests `pane_active`); the border line takes the focus colour on the side of the focused pane and the bar colour elsewhere, so that only the focus edge shows. This replaces the teal of draft ADR 0024.
-- The selection: `▌` and the selection surface; with the focus elsewhere, the quieter surface and a quiet `▌` (the list knows whether its pane is active from tmux's focus events, which it already gets for the key line).
+- The chip at the start of a title bar ends in a slant, U+E0BC of the Nerd Fonts' Powerline Extra set, in the chip's colour on the bar, then one space, and two spaces between the items after it, as in the chosen pictures (built after the owner's session looked at the first build, comment on #125, 2026-12-27). Without colour there is no chip to end, so a space stands in its place and nothing moves.
+- The focus: the title bar of the pane with the focus gets the focus surface, its chip blue (`pane-active-border-style` and a format that tests `pane_active`), and its edge is drawn in the focus surface's colour, line and ground, so that it melts into the title bar, also in the two cells that tmux draws before each title and, up to 3.5, after it. Every other edge is in the bar's colour. This replaces the teal of draft ADR 0024.
+- The code above an agent has no edge of the focus, only its title bar: tmux counts the line with the agent's title bar as the code's edge too, so the edge would run one row past the code and colour the cells before the agent's title, and no style of a single pane avoids it. `pane-active-border-style` is therefore a format that takes the bar's colour while a pane of code is active, three panes are shown and none fills the window. The two cells before the code's title are then in the bar's colour, as in the chosen picture 04.
+- Decided on #125 on 2026-12-27 (option B of that day's comment), because it is what the pictures the owner chose show; the owner sees the built pictures before the merge. Rejected: the first build's blue line on the bar (A), which left a stub before each focused title and ran past the code; and a solid blue column (C), which kept two blue cells before the agent's title.
+- The selection: `▌` and the selection surface; with the focus elsewhere, the quieter surface and a quiet `▌` (the list knows whether its pane is active from tmux's focus events, which it already gets for the key line). While a question is shown, it takes the keys, so the selected row is the quieter one too, as in the chosen pictures 05 and 06.
 - Margins: the details keep a margin at their left and right as wide as the list's own margin (OD 8).
 - Empty rows between groups: only where every session and every empty row fit in the rows the list may take, so the rule needs no number.
+- Empty rows around the parts, as in the chosen pictures: under the list's title bar, after its last session, at the top of the details and at the end of a question. The same rule holds, and they go first: the list's two count only where they fit with every session and the rows between the groups in the rows the list may take; the details' only where all the details fit with it; a question's only where a row is left. A question that would hide the list for them takes the list's empty rows first. Which rows the list has never depends on the selected session, so no row jumps when the selection moves.
 
 ### D 4. Icons
 
@@ -99,7 +103,7 @@ Draft ADR 0054 and OD 1: today's short words, styled, and only keys that do some
 
 ### D 10. The specs are split
 
-`tui` has 1,196 lines; this change would take it near the limit of 1,500 (ADR 0012). The requirements about colour move to a new capability `window-look`, as `agents` was split off for #10. The owner asked for a split by subject if `tui` grew too long (comment on #125). A new capability needs the owner's approval (`openspec/config.yaml`); the owner approved `window-look` on 2026-12-26. After the archive, `window-look`'s Purpose has to be written; the hooks deny editing `openspec/specs/**` directly, so the owner decides how (as for `agents`).
+`tui` has 1,196 lines; this change would take it near the limit of 1,500 (ADR 0012). The requirements about colour move to a new capability `window-look`, as `agents` was split off for #10. The owner asked for a split by subject if `tui` grew too long (comment on #125). A new capability needs the owner's approval (`openspec/config.yaml`); the owner approved `window-look` on 2026-12-26. The delta of `window-look` carries its Purpose, as that of `agents` did, so that the archive writes it.
 
 ## The critique, point by point
 
@@ -107,7 +111,7 @@ Draft ADR 0054 and OD 1: today's short words, styled, and only keys that do some
 |---|---|---|
 | 1 | The program's own areas are one black sheet | Every part on a surface of its own, no two neighbours alike (D 3); the list, the details, the bars and the bottom line differ; the details have a margin (OD 8); lines go |
 | 2 | Everything is equally loud | Four kinds of text; labels go, times and resting states are quiet, the facts soft (D 5, D 7) |
-| 3 | Focus is too weak and partly wrong | The title bar of the area with the focus on the focus surface with a blue chip, and its edge over its whole height; the list has a title bar; the selection is quieter without focus (D 3) |
+| 3 | Focus is too weak and partly wrong | The title bar of the area with the focus on the focus surface with a blue chip, and its edge on the same surface, never past the area; the list has a title bar; the selection is quieter without focus (D 3) |
 | 4 | The questions look like details, and the bottom line contradicts them | A surface of their own, a heading that asks a sentence, unsaved files first in red, and the key line names only the question's keys (D 8, D 9) |
 | 5 | States have to be read word by word | One icon per state, beside the word; exited is quiet; unknown has its own icon, not `?`; selection by background and `▌` (D 4, D 3) |
 | 6 | What the agent wants is buried | The latest action on its own surface right below the phrase, then the line with the key that answers it (D 7) |

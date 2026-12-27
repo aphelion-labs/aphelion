@@ -13,7 +13,8 @@ The window needs tmux, Neovim and a Nerd Font ([What it needs](#what-it-needs)).
 The daemon's stdout goes to `/dev/null` because the daemon stops updating the hub when nobody reads its stdout ([docs/daemon.md](daemon.md#the-hub)).
 
 ```
- 󰕲 Sessions  6  2 waiting
+ 󰕲 Sessions   6   2 waiting
+
 ▌󰌾 9-tui-list                permission  󰌾 9-tui-list
  󰆆 review-53                   question    Waiting for your permission
 
@@ -49,7 +50,7 @@ The window is a tmux window on a tmux server of aphelion's own, with the socket 
 - **The agent.** An agent you start in the window ([Starting an agent](#starting-an-agent)) stands below its session's code, as wide as the code; the two share the height evenly, the agent taking the odd line. Its title bar names its session and the session's status, and, where there is room, its folder; until the hub lists its session, it shows the last part of its folder. The agent goes out of sight and comes back together with its code, and keeps running meanwhile; aphelion never types into it. A session started in another terminal has no agent pane: its code takes the whole height.
 - **The width.** Beside code, the list is as wide as its rows need, but at most a third of the window; the code takes the rest. Past a third, names give way, each only in its own row. Beside code, the details are always below the list.
 - **The key line**, the window's last line, names the keys of aphelion's that do something in the pane with the focus, in one short text that fits 80 columns, with the `alt` keys together at the end ([Keys](#keys)). It stays in full screen. The key help (`?`) says the same in full words.
-- **The focus.** The area with the focus has its title bar on the focus surface, its kind in blue, and its edge in blue over its whole height ([The look](#the-look)). Without colour, the kind in its title bar is bold.
+- **The focus.** The area with the focus has its title bar on the focus surface, its kind in blue, and its edge on the same surface ([The look](#the-look)). Without colour, the kind in its title bar is bold.
 - **A session that cannot be opened.** `enter` on a session of another machine says on which machine it runs and opens nothing. `enter` on a session whose folder is gone says so. The message takes the place of the details until the next key. When an agent of the window belongs to the session, `enter` then shows that agent alone and moves the focus to it.
 - **Open code stays reachable**, whatever happens to its session ([ADR 0024](decisions/0024-the-windows-layout-key-line-focus-and-quitting.md)). While the daemon does not list its session, or no daemon runs, the code has a quiet row at the end of the list, with the name the session had and `code open` in place of a status. `enter` shows it, also when its folder is gone. The row goes when you end that Neovim.
 - **After `/clear`** in Claude Code, the process has a new session. The open code goes with it: `enter` on the new session shows the same files. aphelion knows the new session by its process and folder. When there is any doubt, for example because the new session already has code open, both keep a row of their own. An agent started in the window has no doubt: its session is the one whose `pid` is the agent's process, so after `/clear` its code and agent go to the new session.
@@ -120,7 +121,7 @@ The list has one line per session: the icon of its state, its name and its statu
 
 On a terminal of 80 columns or more, the list side is as wide as its rows need, but at most half the screen; the details take the rest. Narrower than 80 columns, for example in a column beside your editor, the details go below the list. The list then takes the rows it needs, but at most half of the pane's rows, and the details take the rest. Changing the terminal's size switches between the two at once. There is no smallest terminal size.
 
-The rows are ordered by need: sessions waiting for you, then `working`, then statuses aphelion does not know, then `idle 60s+`, `idle` and `exited`, and last open code or an agent of the window without its session (`code open`, `agent open`, `agent ended`). Within each group the session that started first comes first, so a new session joins the end of its group. When the rows move, the selection stays on its session. Where every session and the empty rows fit, an empty row sets apart the sessions that wait, those that work or are busy, and those that rest; where they do not, the list leaves none, so that an empty row never hides a session.
+The rows are ordered by need: sessions waiting for you, then `working`, then statuses aphelion does not know, then `idle 60s+`, `idle` and `exited`, and last open code or an agent of the window without its session (`code open`, `agent open`, `agent ended`). Within each group the session that started first comes first, so a new session joins the end of its group. When the rows move, the selection stays on its session. Where every session and the empty rows fit, an empty row sets apart the sessions that wait, those that work or are busy, and those that rest, and one stands above the first session and one below the last. Where the room gets short, the two around the list go first, then those between the groups, so that an empty row never hides a session. The details begin with an empty row too, where all of them fit with it.
 
 When a row does not fit, the name gives way first, so the icon and the status stay whole. A long name is cut only in its own row and shortens no other row.
 
@@ -154,9 +155,9 @@ Text from a session cannot control the terminal: control characters and bidirect
 
 Each part of the window that aphelion draws lies on a background of its own, a surface: the list, the details, the title bars, the key line and a question. No two neighbours share one, so the parts are told apart without lines between them ([ADR 0053](decisions/0053-the-windows-look-surfaces-icons-and-one-meaning-per-colour.md)).
 
-- **Title bars.** The list, the code and the agent each have a title bar at the top, which begins with the area's icon and its kind: `Sessions`, `Code` or `Agent`.
-- **The focus.** The area with the focus has its title bar on the focus surface, with its kind in blue, and its edge that faces another area in blue over its whole height. Exactly one area is marked, the list like the others. The other title bars stay on the bar surface.
-- **The selection.** The selected session's row starts with `▌` and lies on the selection surface. While another area has the focus, the row lies on a quieter surface and `▌` is quiet.
+- **Title bars.** The list, the code and the agent each have a title bar at the top, which begins with the area's icon and its kind, `Sessions`, `Code` or `Agent`, on a chip with a slanted end.
+- **The focus.** The area with the focus has its title bar on the focus surface, with its kind in blue, and its edge that faces another area on the same surface over its whole height. Code above an agent has no such edge, only its title bar. Exactly one area is marked, the list like the others. The other title bars stay on the bar surface.
+- **The selection.** The selected session's row starts with `▌` and lies on the selection surface. While another area has the focus or a question is shown, the row lies on a quieter surface and `▌` is quiet.
 - **The details** keep a margin at their left and right as wide as the list's own margin, the column of `▌`, so that the details and the list line up: below the list, the details' icons stand in the column of the list's icons.
 - **The questions.** The folder question and the quit question stand in place of the details on a surface of their own, under a heading in blue: `Start an agent in which folder?` and `Quit aphelion?`. The folder lies on a surface of its own below it, like a field, and what is wrong with it stands below that in red. The quit question names first, in red, the files that would be lost.
 - **The key line** draws each key bold and blue and its words soft, with ` · ` between the items, on the bar surface.
@@ -178,7 +179,7 @@ Each colour has one meaning:
 | yellow | waits for you | the icon and word of a waiting state, the phrase in the details, the waiting count in the list's title bar, the state in the agent's title bar while it waits |
 | green | works | the icon and word of `working` |
 | magenta | busy with something else | the icon and word of every status aphelion does not know, such as `compacting` |
-| blue | where your keys go, and the keys | the kind in the title bar of the area with the focus and its edge, `▌` with the focus, key names in the key line, the key help, the details and the questions, a question's heading |
+| blue | where your keys go, and the keys | the kind in the title bar of the area with the focus, `▌` with the focus, key names in the key line, the key help, the details and the questions, a question's heading |
 | cyan | where the work is | folders and branches, and their icons |
 | red | goes wrong or gets lost | `no daemon`, `daemon stopped` and `hub off` in the list's title bar, a question's error, unsaved files in the quit question |
 
@@ -211,7 +212,7 @@ The list asks the terminal for its background, through aphelion's tmux, when it 
 - **256 colours.** aphelion still sends each colour as 24-bit colour, and tmux rounds it to the nearest colour of the 256-colour palette, by the same rule in aphelion's tmux and in your own. The contrast after that rounding is measured in the tests too. If you changed your terminal's 256-colour palette, or let it make the palette from your theme (`palette-generate` in Ghostty, `palette_generate` in kitty), the colours are the ones you set, and their contrast may be lower.
 - **Fewer than 256 colours.** While tmux reports fewer than 256 colours for any terminal that shows the window, the window draws no colour, as with `NO_COLOR`, because the contrast of a terminal's own 16 colours cannot be known. When that terminal leaves, the colours come back with no key pressed.
 
-With `NO_COLOR` set to any value that is not empty (https://no-color.org), the window draws no colour and no background, and the same characters. Bold stays: a waiting row is bold, and so is the kind in the title bar of the area with the focus. tmux's lines then stand between the areas, since there are no surfaces to tell them apart.
+With `NO_COLOR` set to any value that is not empty (https://no-color.org), the window draws no colour and no background, and the same characters but for the slanted ends in the title bars. Bold stays: a waiting row is bold, and so is the kind in the title bar of the area with the focus. tmux's lines then stand between the areas, since there are no surfaces to tell them apart.
 
 ### Icons in an East Asian locale
 

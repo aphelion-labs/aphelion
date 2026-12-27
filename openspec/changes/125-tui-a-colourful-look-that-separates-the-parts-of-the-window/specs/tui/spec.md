@@ -1,3 +1,33 @@
+## ADDED Requirements
+
+### Requirement: The details say how a waiting session is answered
+
+For a session that waits, the details SHALL say how the user answers it (issue #125): `alt-g answer it below the code` when the session's agent of the window is shown beside the list, `enter show it, then alt-g answer it` when it has an agent of the window that is not shown, and `Answer it in the terminal it runs in.` when the window did not start it.
+
+#### Scenario: The key that answers
+
+- **WHEN** session A, whose agent of the window is shown below its code, reads `waiting: question` and is selected
+- **THEN** the details show `alt-g answer it below the code` below A's latest activity, with `alt-g` in blue
+
+#### Scenario: Started elsewhere
+
+- **WHEN** a session that the window did not start reads `waiting: permission` and is selected
+- **THEN** the details say `Answer it in the terminal it runs in.` below its latest activity
+
+#### Scenario: Not waiting
+
+- **WHEN** the selected session reads `working`
+- **THEN** the details say nothing about how to answer it
+
+### Requirement: The quit question names first what would be lost
+
+Under `Quit aphelion?`, the quit question SHALL name each file with an unsaved edit and its session under `Not saved, would be lost` in red, then each running agent with its session and status under `Agents that would end`, then the sessions whose code is open under `Code that would close`, and last its keys: `y` with what it does, which names the unsaved files when there are any, and `any other key` with `stay` (issue #125).
+
+#### Scenario: What would be lost comes first
+
+- **WHEN** session A's Neovim has an unsaved edit in `hub.go`, session B's agent runs and the user presses `q` in the list
+- **THEN** the question names `hub.go` under `Not saved, would be lost`, then B under `Agents that would end`, then the sessions whose code is open, and then `y quit and lose the file` and `any other key stay`
+
 ## MODIFIED Requirements
 
 ### Requirement: The list follows the hub without a key press
@@ -16,7 +46,7 @@ Each list the hub sends SHALL replace the whole list on screen and redraw it wit
 
 ### Requirement: Each row shows the session as the hub serves it
 
-The list SHALL show each session's state icon, `name` and `status`, a status that begins with `waiting: ` without that prefix, because the icon of waiting already says it (owner's drawing, issue #72, 2026-12-25; window-look requirement "Each state has an icon beside its word"). The details SHALL show, in this order, the selected session's state icon and `name`, its `status`, its latest `activity`, for a session that waits how the user answers it, its folder `cwd` and `branch`, and its `status_facts` (issue #125: what an agent asks for comes first, with the key that answers it; design.md OD 4). How to answer SHALL read `alt-g answer it below the code` when the session's agent of the window is shown beside the list, `enter show it, then alt-g answer it` when the session has an agent of the window that is not shown, and `Answer it in the terminal it runs in.` for a session that the window did not start. The TUI SHALL NOT change, infer or time out a status (ADR 0008).
+The list SHALL show each session's state icon, `name` and `status`, without a prefix `waiting: `, because the icon of waiting says it (owner, issue #72, 2026-12-25). The details SHALL show, in this order, the selected session's state icon and `name`, its `status`, its latest `activity`, for a session that waits how the user answers it, its folder `cwd` and `branch`, and its `status_facts` (issue #125; design.md OD 4). The TUI SHALL NOT change, infer or time out a status (ADR 0008).
 
 #### Scenario: Status shown verbatim
 
@@ -33,21 +63,6 @@ The list SHALL show each session's state icon, `name` and `status`, a status tha
 - **WHEN** the selected session waits, has an activity, facts, a folder and a branch, and there is room for all of them
 - **THEN** the details show its name, its status, its latest activity, how to answer it, its folder, its branch and its facts, from top to bottom
 
-#### Scenario: The key that answers
-
-- **WHEN** session A, whose agent of the window is shown below its code, reads `waiting: question` and is selected
-- **THEN** the details show `alt-g answer it below the code` below A's latest activity, with `alt-g` in blue
-
-#### Scenario: Started elsewhere
-
-- **WHEN** a session that the window did not start reads `waiting: permission` and is selected
-- **THEN** the details say `Answer it in the terminal it runs in.` below its latest activity
-
-#### Scenario: Not waiting
-
-- **WHEN** the selected session reads `working`
-- **THEN** the details say nothing about how to answer it
-
 #### Scenario: No activity yet
 
 - **WHEN** the hub serves a session with no `activity` and it is selected
@@ -60,7 +75,7 @@ The list SHALL show each session's state icon, `name` and `status`, a status tha
 
 ### Requirement: Sessions waiting for the user stand out without colour
 
-A session whose status is `waiting` or begins with `waiting: ` (daemon requirements "Waiting on a question", "Waiting on a permission", "Other registry waits pass through" and "Registry statuses without a rule pass through") SHALL carry a mark that a user sees without colour. Owner decision, issue #9, 2026-12-25, changed by issue #125: the mark is the icon of its waiting status before the session's name, the row's name, icon and word are also drawn bold, and the list's title bar counts the waiting sessions as "N waiting".
+A session whose status is `waiting` or begins with `waiting: ` (daemon requirements "Waiting on a question", "Waiting on a permission", "Other registry waits pass through" and "Registry statuses without a rule pass through") SHALL carry a mark that a user sees without colour: the icon of its waiting status before its name (owner, issue #9, 2026-12-25; issue #125). Its name, icon and word SHALL be bold, and the list's title bar SHALL count the waiting sessions as "N waiting".
 
 #### Scenario: Waiting without colour
 
@@ -79,7 +94,7 @@ A session whose status is `waiting` or begins with `waiting: ` (daemon requireme
 
 ### Requirement: Statuses aphelion does not know are marked as custom
 
-A status other than `working`, `idle`, `idle 60s+`, `exited`, `waiting` or one beginning with `waiting: ` SHALL show its word unchanged together with a mark that a user sees without colour (owner requirement, issue #9, 2026-12-24). Owner decision, issue #9, 2026-12-25, changed by issue #125: the mark is the icon of a status aphelion does not know, before the session's name in the list and in the details, in place of `? `. The word and its icon are drawn in magenta, the colour of something busy with something else (window-look requirement "Each colour has one meaning").
+A status other than `working`, `idle`, `idle 60s+`, `exited`, `waiting` or one beginning with `waiting: ` SHALL show its word unchanged together with a mark that a user sees without colour (owner requirement, issue #9, 2026-12-24): the icon of a status aphelion does not know, before the session's name in the list and in the details (issue #125). The word and its icon SHALL be magenta (window-look requirement "Each colour has one meaning").
 
 #### Scenario: Compacting
 
@@ -107,7 +122,7 @@ While no code is open beside the list and the list's pane is 80 columns wide or 
 
 ### Requirement: On a narrow terminal the details go below the list
 
-When the list's pane is narrower than 80 columns, or code is open beside it (issue #79), the screen SHALL show the selected session's details below the list, across the pane's width, on a surface of their own (issue #125). The list SHALL take the rows it needs, at most half of the rows below the title bar and always the selected session's row; the details SHALL take the rest (owner decision, issue #72, 2026-12-25). The title bar is the list's first line (window-look requirement "Each area has a title bar").
+When the list's pane is narrower than 80 columns, or code is open beside it (issue #79), the selected session's details SHALL stand below the list, across the pane's width, on a surface of their own (issue #125). The list SHALL take the rows it needs, at most half of the rows below the title bar and always the selected session's row; the details SHALL take the rest (owner, issue #72, 2026-12-25). The title bar is the list's first line (window-look requirement "Each area has a title bar").
 
 #### Scenario: 79 columns against 80
 
@@ -117,7 +132,7 @@ When the list's pane is narrower than 80 columns, or code is open beside it (iss
 #### Scenario: A short list takes only its rows
 
 - **WHEN** the terminal is 43 by 36 and the hub serves six sessions of one group
-- **THEN** the list takes six rows, and the details' surface follows directly below it
+- **THEN** the list takes eight rows, the six sessions and an empty row above and below them, and the details' surface follows directly below it
 
 #### Scenario: A long list stops at half
 
@@ -159,7 +174,7 @@ In the details, `waiting: permission` SHALL read `Waiting for your permission` a
 
 ### Requirement: The latest action says when it has no result
 
-The details SHALL show `activity.action` and `activity.target` after the icon of the latest action, and below them, in quiet text, the action's time and `latest action`, or `no result yet` while `activity.running` is true (owner decision, issue #72, 2026-12-25; issue #125: labels step back). While the session waits, the latest action SHALL stand on a surface of its own within the details, so that what the agent asks for is found first. The screen SHALL NOT say that this action is the one a permission is for, because no source reports that (ADR 0008).
+The details SHALL show `activity.action` and `activity.target` after the icon of the latest action, and below them, in quiet text, the action's time and `latest action`, or `no result yet` while `activity.running` is true (owner, issue #72, 2026-12-25; issue #125). While the session waits, they SHALL stand on a surface of their own, so that what the agent asks for is found first. The screen SHALL NOT say that this action is the one a permission is for, because no source reports that (ADR 0008).
 
 #### Scenario: Latest action still running
 
@@ -201,7 +216,7 @@ The window's last line SHALL always show the keys that aphelion claims in the pa
 
 ### Requirement: The key line names the keys of the pane with the focus
 
-The key line SHALL name every key that does something in the pane with the focus, in one short text for every width of the terminal, aphelion's `alt` keys together at the end after `alt:`, each as its letter and one word; the key help keeps the full words (owner decision, issue #10, 2026-12-26; ADR 0022, ADR 0044). A key that does nothing in that place, such as `ctrl-l` and `alt-g` in the list while no code and no agent is shown, SHALL be left out (issue #125; design.md OD 1). With code and an agent shown, the list's line SHALL read `enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full`, and the code's and the agent's lines as the scenarios say.
+The key line SHALL name every key that does something in the pane with the focus, in one short text for every width of the terminal, aphelion's `alt` keys together at the end after `alt:`, each as its letter and one word; the key help keeps the full words (owner, issue #10, 2026-12-26; ADR 0044). A key that does nothing in that place, such as `ctrl-l` and `alt-g` in the list while no code and no agent is shown, SHALL be left out (issue #125). Each line SHALL read as the scenarios say.
 
 #### Scenario: Focus in the list
 
@@ -240,7 +255,7 @@ The key line SHALL name every key that does something in the pane with the focus
 
 ### Requirement: The code's title names its session
 
-The code's title bar SHALL show the code's icon, `Code`, and the name of the session whose code it is, cleaned as the requirement "Text from sessions cannot control the terminal" says, and, where the bar has room after the name, the icon of the folder and the session's folder in cyan (window-look requirement "Each area has a title bar"). The name SHALL be shortened at the right with `…` when it does not fit, and the folder SHALL be left out before the name is cut. When the session gets another name, the bar SHALL show the new one.
+The code's title bar SHALL show the code's icon, `Code`, and the name of the session whose code it is, cleaned as the requirement "Text from sessions cannot control the terminal" says, and, where the bar has room, the icon of the folder and the session's folder in cyan (window-look requirement "Each area has a title bar"). The folder SHALL be left out before the name is cut, at the right with `…`. When the session gets another name, the bar SHALL show the new one.
 
 #### Scenario: Title
 
@@ -259,7 +274,7 @@ The code's title bar SHALL show the code's icon, `Code`, and the name of the ses
 
 ### Requirement: Quitting asks and closes everything
 
-`q` and `ctrl+c` in the list SHALL quit. When no Neovim and no agent of the window runs, they SHALL close it at once. Otherwise they SHALL first ask `Quit aphelion?` on the question's surface (window-look requirement "Questions stand on a surface of their own"), then name what would be lost, each file with an unsaved edit and its session under `Not saved, would be lost` in red, then each running agent with its session and status under `Agents that would end`, then the sessions whose code is open under `Code that would close`, and name the keys: `y` with what it does, which names the unsaved files when there are any, and `any other key` with `stay` (issue #125). `y` SHALL then end every Neovim, with its unsaved edits, and every agent, as the requirements below say, and close the window; any other key SHALL close the question and keep everything (ADR 0022).
+`q` and `ctrl+c` in the list SHALL quit. When no Neovim and no agent of the window runs, they SHALL close it at once. Otherwise they SHALL first ask (requirement "The quit question names first what would be lost"). `y` SHALL then end every Neovim, with its unsaved edits, and every agent, as the requirements below say, and close the window; any other key SHALL close the question and keep everything (ADR 0022).
 
 #### Scenario: An unsaved edit
 
@@ -287,7 +302,7 @@ The code's title bar SHALL show the code's icon, `Code`, and the name of the ses
 
 **Reason**: Issue #125 replaces the colour roles of draft ADR 0020, with teal for aphelion itself, by colour schemes in which each colour has one meaning (draft ADRs 0051 and 0053).
 
-**Migration**: window-look requirements "The window takes its colours from a scheme", "Each colour has one meaning" and "The area with the focus is marked over its whole length".
+**Migration**: window-look requirements "The window takes its colours from a scheme", "Each colour has one meaning" and "The area with the focus is marked".
 
 ### Requirement: Grey is for what is quiet
 
@@ -327,9 +342,9 @@ The code's title bar SHALL show the code's icon, `Code`, and the name of the ses
 
 ### Requirement: The pane with the focus is marked
 
-**Reason**: The focus is marked by the title bar and the edge of the area over its whole length, not by a teal line (critique problem 3).
+**Reason**: The focus is marked by the title bar of the area and its edge, both on the focus surface, not by a teal line (critique problem 3).
 
-**Migration**: window-look requirement "The area with the focus is marked over its whole length".
+**Migration**: window-look requirement "The area with the focus is marked".
 
 ### Requirement: The colours follow the terminal that shows the window
 
