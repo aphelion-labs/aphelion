@@ -32,7 +32,7 @@ func agentA(pid int) window.Agent {
 
 // The details of a waiting session read, from top to bottom, its name, its
 // status, its latest action, how to answer it, its folder, its branch and
-// its facts; how to answer says alt-g below the code while its agent of the
+// its facts; how to answer says alt-g alone while its agent of the
 // window is shown beside the list, enter and then alt-g while it is not, and
 // the terminal it runs in for a session the window did not start, with the
 // keys in blue; a session that does not wait says nothing about it
@@ -53,7 +53,7 @@ func TestDetailsAnswer(t *testing.T) {
 		want string
 		keys []string
 	}{
-		{"shown", inWindow(shown, narrowW, largeH, asking(pid)), fmt.Sprintf(answerBelow, "alt-g"), []string{"alt-g"}},
+		{"shown", inWindow(shown, narrowW, largeH, asking(pid)), "alt-g answer it", []string{"alt-g"}},
 		{"not shown", inWindow(notShown, largeW, largeH, asking(pid)), fmt.Sprintf(answerShow, "enter", "alt-g"), []string{"enter", "alt-g"}},
 		{"started elsewhere", listed(largeW, largeH, asking(0)), answerElsewhere, nil},
 	} {
@@ -63,7 +63,9 @@ func TestDetailsAnswer(t *testing.T) {
 			order := []string{"session-a", "Waiting for your answer", "AskUserQuestion", c.want, "~/src/app", "main", "Asked a question (hook)"}
 			at := -1
 			for _, text := range order {
-				i := slices.IndexFunc(d, func(l string) bool { return strings.Contains(l, text) })
+				i := slices.IndexFunc(d, func(l string) bool {
+					return l == text || text != c.want && strings.Contains(l, text) // how to answer is a line of its own
+				})
 				if i <= at {
 					t.Fatalf("%q is not below what comes before it:\n%s", text, strings.Join(d, "\n"))
 				}
@@ -109,21 +111,21 @@ func TestDetailsAnswerFollowsWindow(t *testing.T) {
 		}
 		m = update(m, paneExitMsg{})
 	}
-	below, show := fmt.Sprintf(answerBelow, "alt-g"), fmt.Sprintf(answerShow, "enter", "alt-g")
+	shown, show := fmt.Sprintf(answerShown, "alt-g"), fmt.Sprintf(answerShow, "enter", "alt-g")
 	for _, s := range []struct {
 		what string
 		do   func()
 		a, b string // how A and B are answered then; "" is not looked at
 	}{
 		{"nothing is shown", func() {}, show, show},
-		{"enter on A", func() { enterOn("session-a") }, below, show},
-		{"alt-n to B", func() { m = update(m, altN) }, show, below},
-		{"alt-n to A from full screen", func() { f.zoomed = true; m = update(m, altN) }, below, show},
+		{"enter on A", func() { enterOn("session-a") }, shown, show},
+		{"alt-n to B", func() { m = update(m, altN) }, show, shown},
+		{"alt-n to A from full screen", func() { f.zoomed = true; m = update(m, altN) }, shown, show},
 		{"enter on C, started elsewhere", func() { enterOn("session-c") }, show, show},
-		{"enter on B", func() { enterOn("session-b") }, show, below},
-		{"B's Neovim ends", func() { nvimEnds("%3") }, show, below},
-		{"alt-n to A", func() { m = update(m, altN) }, below, show},
-		{"alt-n to B, which has no code", func() { m = update(m, altN) }, show, below},
+		{"enter on B", func() { enterOn("session-b") }, show, shown},
+		{"B's Neovim ends", func() { nvimEnds("%3") }, show, shown},
+		{"alt-n to A", func() { m = update(m, altN) }, shown, show},
+		{"alt-n to B, which has no code", func() { m = update(m, altN) }, show, shown},
 		{"B's agent ends", func() { f.agents[1].Dead = true; m = update(m, agentExitMsg{"%4"}) }, show, ""},
 		{"A's Neovim ends out of sight", func() { nvimEnds("%1") }, show, ""},
 		{"enter on A, whose folder is gone", func() {
@@ -132,11 +134,11 @@ func TestDetailsAnswerFollowsWindow(t *testing.T) {
 			}
 			enterOn("session-a")
 			m = press(m, "j") // takes away why no code opened, which stands in place of the details
-		}, below, ""},
+		}, shown, ""},
 	} {
 		s.do()
 		for name, want := range map[string]string{"session-a": s.a, "session-b": s.b} {
-			if d := joined(detailLines(selectRow(t, m, name))); !strings.Contains(d, want) {
+			if d := detailLines(selectRow(t, m, name)); want != "" && !slices.Contains(d, want) {
 				t.Errorf("%s: the details of %s do not say %q: %q", s.what, name, want, d)
 			}
 		}

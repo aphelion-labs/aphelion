@@ -56,7 +56,7 @@ const (
 const (
 	actionDone      = "latest action"
 	actionRunning   = "no result yet"
-	answerBelow     = "%s answer it below the code"
+	answerShown     = "%s answer it"
 	answerShow      = "%s show it, then %s answer it"
 	answerElsewhere = "Answer it in the terminal it runs in."
 )
@@ -231,8 +231,8 @@ func (m Model) listLines() []string {
 // the rows it needs, at most half of the rows below the header, and always
 // one for the selected session (requirement "On a narrow terminal the
 // details go below the list"). Its empty rows count as needed only when they
-// fit too, those around it before those between its groups (visible), and
-// all of them give way to a question that would else hide the list.
+// fit too: all of them, else the one after its last session (visible); and
+// they give way to a question that would else hide the list.
 func (m Model) stackRows() int {
 	room, gaps, question := m.room(), m.gaps(), 0
 	most := room / halves
@@ -241,7 +241,7 @@ func (m Model) stackRows() int {
 			question = n
 		}
 	}
-	for _, empty := range []int{gaps + edgeRows, gaps, 0} {
+	for _, empty := range []int{gaps + edgeRows, endRows, 0} {
 		if need := len(m.rows) + empty; need <= min(most, room-question) {
 			return need
 		}
@@ -304,10 +304,14 @@ const (
 	gapRow  = -2
 )
 
-// edgeRows are the empty rows around the list: one under its title bar and
-// one after its last session, so that its surface reads as an area of its own
-// (window-look requirement "Empty rows set the parts apart").
-const edgeRows = 2
+// endRows is the empty row after the list's last session, and edgeRows are
+// the empty rows around the list, that one and the one under its title bar,
+// so that its surface reads as an area of its own (window-look requirement
+// "Empty rows set the parts apart").
+const (
+	endRows  = 1
+	edgeRows = endRows + 1
+)
 
 // group is the group of row r that the list sets apart: the sessions that
 // wait, those that work or are busy, and those that rest (window-look
@@ -337,11 +341,11 @@ func (m Model) gaps() int {
 // session shown, or signRow where sessions are hidden, and the widths of the
 // longest name and status among the sessions shown (requirement "Hidden
 // sessions leave a sign"; design.md, "Rules the drawings follow"). Only
-// where every session and every empty row between the groups fit, gapRow
-// stands between the groups, and only where those around the list fit too,
-// also at its start and its end, so that an empty row never hides a session
-// (window-look requirements "Groups of the list are set apart" and "Empty
-// rows set the parts apart").
+// where every session and every empty row fit, gapRow stands at the list's
+// start and between its groups; at its end it stands where a row is left, so
+// that an empty row never hides a session (window-look requirements "Groups
+// of the list are set apart", "Empty rows set the parts apart" and "Short of
+// rows, the parts stay apart longest").
 func (m Model) visible(n int) (list []int, nameW, statusW int) {
 	total := len(m.rows)
 	one := n - 1   // sessions beside one sign
@@ -363,12 +367,11 @@ func (m Model) visible(n int) (list []int, nameW, statusW int) {
 	default: // the selected session last, between two signs
 		first, last, above, below = m.sel-two+1, m.sel+1, true, true
 	}
-	spaced := total+m.gaps() <= n
-	edged := total+m.gaps()+edgeRows <= n // so no session is hidden, and there is no sign
+	spaced := total+m.gaps()+edgeRows <= n // so no session is hidden, and there is no sign
 	if above {
 		list = append(list, signRow)
 	}
-	if edged {
+	if spaced {
 		list = append(list, gapRow)
 	}
 	for i := first; i < last; i++ {
@@ -379,7 +382,7 @@ func (m Model) visible(n int) (list []int, nameW, statusW int) {
 		nameW = max(nameW, ansi.StringWidth(m.rows[i].name))
 		statusW = max(statusW, ansi.StringWidth(listStatus(m.rows[i])))
 	}
-	if edged {
+	if total < n {
 		list = append(list, gapRow)
 	}
 	if below {
@@ -463,10 +466,11 @@ func (m Model) listRow(i, w int, on surface) string {
 }
 
 // details draws the details of the selected session w cells wide in exactly
-// room lines, on their surface with a margin at each side and, only where
-// all of them still fit, an empty row at their top (window-look requirement
-// "Empty rows set the parts apart"). Details taller than room end in a line …
-// (requirement "Details cut by the height end with a sign").
+// room lines, on their surface with a margin at each side and an empty row at
+// their top, for which the facts give way but no line above them (window-look
+// requirement "Short of rows, the parts stay apart longest"). Details taller
+// than room end in a line … (requirement "Details cut by the height end with
+// a sign").
 func (m Model) details(w, room int) []string {
 	if room <= 0 {
 		return nil
@@ -474,11 +478,11 @@ func (m Model) details(w, room int) []string {
 	if m.hasQuestion() { // it fits, or it has the whole pane (questionOver)
 		return m.filled(m.inPlace(w, room), surfaceDetails, w, room)
 	}
-	lines := m.detailRows(w)
-	switch {
-	case len(lines) < room:
+	lines, head := m.detailRows(w)
+	if min(len(lines), head+1) < room { // the lines above the facts fit below it, with a row for the facts or the sign
 		lines = append([]string{m.on(surfaceDetails, w, "")}, lines...)
-	case len(lines) > room:
+	}
+	if len(lines) > room {
 		lines = append(lines[:room-1], m.on(surfaceDetails, w, margin+tail))
 	}
 	return m.filled(lines, surfaceDetails, w, room)
@@ -503,9 +507,10 @@ func (m Model) inMargin(w int, lines []string) []string {
 }
 
 // detailRows are the lines of the details w cells wide, each drawn on its
-// surface: the state's icon and the name, the status, the latest action, for
-// a session that waits how it is answered, the folder and the branch, and
-// the facts, each part left out when it has nothing to show, and no labels.
+// surface, and how many of them stand above the facts: the state's icon and
+// the name, the status, the latest action, for a session that waits how it
+// is answered, the folder and the branch, and the facts, each part left out
+// when it has nothing to show, and no labels.
 // While the session waits, its latest action stands on a surface of its own.
 // Those of open code without its session say why last (requirements "Each
 // row shows the session as the hub serves it", "The latest action says when
@@ -513,16 +518,15 @@ func (m Model) inMargin(w int, lines []string) []string {
 // window-look requirements "Labels, times and sources step back" and "A
 // fact's source steps back with its fact"; design.md of change 125, D 7,
 // OD 4 and OD 5).
-func (m Model) detailRows(w int) []string {
+func (m Model) detailRows(w int) (lines []string, head int) {
 	iw, det := m.inner(w), surfaceDetails
-	var lines []string
 	add := func(on surface, texts ...string) {
 		lines = append(lines, m.onEach(on, w, m.inMargin(w, texts))...)
 	}
 	gap := func() { add(det, "") }
 	if m.note != "" { // a note stands in place of the details
 		add(det, wrap(m.note, iw, "", "")...)
-		return lines
+		return lines, len(lines)
 	}
 	r := m.rows[m.sel]
 	iconStyle, statusStyle := m.stateLook(r, det)
@@ -564,6 +568,7 @@ func (m Model) detailRows(w int) []string {
 			add(det, place(iconBranch, cut(r.branch, placeW)))
 		}
 	}
+	head = len(lines)
 	if len(r.facts) > 0 {
 		gap()
 	}
@@ -577,18 +582,18 @@ func (m Model) detailRows(w int) []string {
 	if r.need == needCode {
 		add(det, m.whyUnlisted(iw)...)
 	}
-	return lines
+	return lines, head
 }
 
-// answer says, w cells wide, how the waiting session r is answered: below
-// the code when its agent of the window is shown beside the list, after
-// enter when it has one that is not shown, and else in the terminal it runs
+// answer says, w cells wide, how the waiting session r is answered: with one
+// key when its agent of the window is shown beside the list, after enter
+// when it has one that is not shown, and else in the terminal it runs
 // in, each key in blue (design.md of change 125, D 7).
 func (m Model) answer(r row, w int) []string {
 	open, swap := window.KeyOpen.Names[0], window.KeySwitch.Names[0]
 	switch {
 	case m.mine[r.id] && m.shown == r.id:
-		return m.keyed(fmt.Sprintf(answerBelow, swap), w, surfaceDetails, swap)
+		return m.keyed(fmt.Sprintf(answerShown, swap), w, surfaceDetails, swap)
 	case m.mine[r.id]:
 		return m.keyed(fmt.Sprintf(answerShow, open, swap), w, surfaceDetails, open, swap)
 	}

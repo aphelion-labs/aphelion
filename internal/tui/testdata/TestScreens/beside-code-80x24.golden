@@ -9,6 +9,7 @@
  󰤄 Nightly dependency audit   idle 60s+
  󰅖 old-port-test                 exited
 
+
  󰌾 9-tui-list
    Waiting for your permission
 
@@ -20,5 +21,4 @@
  󰉋 ~/work/aphelion/.worktrees/9-tui-list
  󰘬 9-tui-live-list-of-the-sessions-on-this-machine
 
- 󰋽 14:02  Asked to use Bash (hook)
- 󰋽 14:02  Waiting for permission prompt (registry)
+ …

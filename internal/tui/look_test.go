@@ -12,6 +12,7 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
+	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
 // The sizes of the surface goldens: the widths of the acceptance criterion
@@ -162,11 +163,12 @@ func TestSelectedRow(t *testing.T) {
 
 // The list leaves one empty row between the sessions that wait, those that
 // work and those that rest, one at its top and one after its last session,
-// only where every session and every empty row fit in the rows it may take;
-// the two around it go first, then those between the groups (window-look
-// requirements "Groups of the list are set apart", scenarios "Room for the
-// groups" and "No room", and "Empty rows set the parts apart", scenarios
-// "Room for every row" and "The rows around the list go first").
+// where every session and every empty row fit in the rows it may take; else
+// it keeps only the one after its last session, and that one never hides a
+// session (window-look requirements "Groups of the list are set apart",
+// scenarios "Room for the groups" and "No room", "Empty rows set the parts
+// apart", scenario "Room for every row", and "Short of rows, the parts stay
+// apart longest", scenario "The rows between the groups go first").
 func TestGroupsApart(t *testing.T) {
 	var evs []feed.Event
 	for i, s := range []string{
@@ -180,7 +182,9 @@ func TestGroupsApart(t *testing.T) {
 		want []string // each row of the list, by the name it shows, "" for an empty row
 	}{
 		{12, []string{"", "s0", "s1", "", "s2", "s3", "", "s4", "s5", "s6", ""}},
-		{10, []string{"s0", "s1", "", "s2", "s3", "", "s4", "s5", "s6"}},
+		{11, []string{"", "s0", "s1", "", "s2", "s3", "", "s4", "s5", "s6", ""}},
+		{10, []string{"s0", "s1", "s2", "s3", "s4", "s5", "s6", ""}},
+		{8, []string{"s0", "s1", "s2", "s3", "s4", "s5", "s6", ""}},
 		{7, []string{"s0", "s1", "s2", "s3", "s4", "s5", "s6"}},
 	} {
 		m := listed(smallW, c.room+titleRow, evs...)
@@ -199,40 +203,101 @@ func TestGroupsApart(t *testing.T) {
 	}
 }
 
-// The details begin with an empty row on their surface where all of them fit
-// with it, and with their name where they need every row they have, side by
-// side and below the list; no line of theirs is hidden for it (window-look
-// requirement "Empty rows set the parts apart", scenario "The details need
-// every row").
+// The chosen picture of 80x24 with eight sessions, code and an agent that
+// asks: the list stands without the rows between its groups and the one
+// under its title bar, an empty row after the last session and one at the
+// start of the details set the two apart, and the folder and the branch are
+// shown, with … for the facts (window-look requirement "Short of rows, the
+// parts stay apart longest", scenario "Eight sessions at 80 by 24"; owner's
+// comment on issue #125, 2026-12-27).
+func TestShortWindow(t *testing.T) {
+	const pid, listW = 4242, 26 // a third of 80 columns
+	asks := asking(pid)
+	asks.StartedAt = at("2026-12-25T14:00:00Z")
+	evs := []feed.Event{asks}
+	for i, s := range []string{
+		session.StatusWaitingPermission, session.StatusWaitingQuestion, session.StatusWorking, "compacting",
+		session.StatusIdleLong, session.StatusIdle, session.StatusExited,
+	} {
+		evs = append(evs, feed.Event{SessionID: fmt.Sprint(i), Name: fmt.Sprint("s", i), Status: s, StartedAt: at("2026-12-25T13:00:00Z")})
+	}
+	f := &fakeWindow{
+		width: smallW, code: true, agents: []window.Agent{agentA(pid)},
+		editors: []window.Editor{{Session: window.Session{ID: "a", Name: "session-a"}, Pane: "%1"}},
+		front:   beside{code: "%1", agent: "%2"},
+	}
+	m := selectRow(t, inWindow(f, listW, smallH-titleRow, evs...), "session-a") // a row less for the key line
+	var got []string
+	for _, l := range below(m) {
+		got = append(got, strings.Join(strings.Fields(l), " "))
+	}
+	want := []string{
+		iconPermission + " s0 permission", iconQuestion + " s1 question", markSelected + iconQuestion + " session-a question",
+		iconWorking + " s2 working", iconBusy + " s3 compacting",
+		iconIdleLong + " s4 idle 60s+", iconIdle + " s5 idle", iconExited + " s6 exited", "",
+		"", iconQuestion + " session-a", "Waiting for your", "answer", "",
+		iconAction + " AskUserQuestion", "14:06 no result yet", "", "alt-g answer it", "",
+		iconFolder + " ~/src/app", iconBranch + " main", tail,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the list's pane at 80x24:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// The details begin with an empty row on their surface, for which the facts
+// give way first, but no line above the facts: without room for it and the
+// lines down to the branch, the details begin with their name, side by side
+// and below the list, with facts and without (window-look requirement "Short
+// of rows, the parts stay apart longest", scenarios "The facts go before the
+// details' empty row" and "The details need every row").
 func TestDetailsTopRow(t *testing.T) {
 	for _, w := range []int{smallW, narrowW} {
-		full := false // the details needed every row at some height
-		for h := smallH / halves; h <= largeH*halves; h++ {
-			m := listed(w, h, drawn()...)
-			lines, x, rows := below(m), m.sideWidth(), m.height
-			if m.stacked() {
-				lines, x, rows = lines[listCount(m):], 0, m.height-listCount(m)
+		for _, facts := range []bool{true, false} {
+			evs := drawn()
+			for i := range evs {
+				if !facts {
+					evs[i].StatusFacts = nil
+				}
 			}
-			need := len(m.detailRows(w - x))
-			full = full || need == rows
-			if first := strings.TrimSpace(ansi.Cut(lines[0], x, w)); (first == "") != (need < rows) {
-				t.Errorf("%dx%d, the details need %d of %d rows: they begin with %q", w, h, need, rows, first)
+			seen := map[bool]bool{} // whether the details began with an empty row and with their name
+			for h := smallH / halves; h <= largeH*halves; h++ {
+				m := listed(w, h, evs...)
+				lines, x, rows := below(m), m.sideWidth(), m.height
+				if m.stacked() {
+					lines, x, rows = lines[listCount(m):], 0, m.height-listCount(m)
+				}
+				all, _ := m.detailRows(w - x)
+				needs := 1 + 1 + slices.IndexFunc(all, func(l string) bool { return strings.Contains(l, iconBranch) }) // the empty row, and down to the branch
+				if facts {
+					needs++ // the row of the facts, or of the sign that they are cut
+				}
+				name := fmt.Sprintf("%dx%d, facts %t, %d rows for the details", w, h, facts, rows)
+				first := strings.TrimSpace(ansi.Cut(lines[0], x, w))
+				if (first == "") != (rows >= needs) || first != "" && !strings.HasSuffix(first, m.rows[m.sel].name) {
+					t.Errorf("%s, %d with the empty row down to the branch: they begin with %q", name, needs, first)
+				}
+				seen[first == ""] = true
+				shown := len(all)
+				if first == "" {
+					shown++
+				}
+				if d := detailLines(m); (d[len(d)-1] == tail) != (shown > rows) {
+					t.Errorf("%s, all of them in %d: they end in %q", name, shown, d[len(d)-1])
+				}
 			}
-			if d := detailLines(m); (d[len(d)-1] == tail) != (need > rows) {
-				t.Errorf("%dx%d, the details need %d of %d rows, and end in %q", w, h, need, rows, d[len(d)-1])
+			if len(seen) != 2 {
+				t.Errorf("%d columns, facts %t: the details begin with an empty row %v at every height", w, facts, seen[true])
 			}
-		}
-		if !full {
-			t.Errorf("%d columns: at no height do the details need every row", w)
 		}
 	}
 }
 
 // A question ends in an empty row on its surface where the room has one
 // left, and the empty rows of the list give way to it before it hides the
-// list: at the height at which it just fits below the bare list, every
-// session is still shown (window-look requirement "Empty rows set the parts
-// apart", scenario "A question").
+// list, the one after the last session last: at the height at which it just
+// fits below the bare list, every session is still shown, and one row more
+// goes after the last session (window-look requirement "Short of rows, the
+// parts stay apart longest", scenario "A question").
 func TestQuestionRows(t *testing.T) {
 	bare := 0 // the least height at which the list stands above the question
 	for h := smallH / halves; h <= largeH; h++ {
@@ -247,9 +312,10 @@ func TestQuestionRows(t *testing.T) {
 			continue
 		}
 		if bare == 0 {
-			if bare = h; listCount(m) != len(m.rows) {
-				t.Errorf("height %d: the list takes %d rows, want its %d sessions alone", m.height, listCount(m), len(m.rows))
-			}
+			bare = h
+		}
+		if spare := h - bare; spare <= 1 && listCount(m) != len(m.rows)+spare {
+			t.Errorf("height %d: the list takes %d rows, want its %d sessions and %d empty rows", m.height, listCount(m), len(m.rows), spare)
 		}
 		if after := listCount(m) + question; after < m.height {
 			if got := surfaceBackgrounds(m.screen(), after); len(got) != 1 || got[0] != bgOf(moonfly.surfaces[surfaceQuestion]) {

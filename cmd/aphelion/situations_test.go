@@ -37,7 +37,7 @@ const (
 	isGone    = "The folder of app is gone:"
 	sesIsGone = "The folder of ses is gone:"
 	elsewhere = "ses is answered in its own terminal."
-	isBelow   = "alt-g answer it below the code"
+	isShown   = "Waiting for your answer alt-g answer it \U000F024B" // whole, from the status to the folder's icon
 	isHidden  = "enter show it, then alt-g answer it"
 )
 
@@ -120,10 +120,10 @@ var stories = []struct {
 	}},
 	{"an agent without code waits", []step{
 		{"agent app", "new agent*", "app agent open", ""},
-		{"hub waits", "code agent*", "ses question", isBelow},
+		{"hub waits", "code agent*", "ses question", isShown},
 		{":q", "agent", "ses question", ""},
 		{"agent other", "new agent*", "ses question; other agent open", isHidden},
-		{"alt-n", "agent?*", "ses question; other agent open", isBelow},
+		{"alt-n", "agent?*", "ses question; other agent open", isShown},
 	}},
 	{"an agent takes over a session with code", []step{
 		{"hub other", "", "ses working", ""},
