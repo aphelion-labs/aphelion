@@ -274,7 +274,8 @@ const fieldPad = " "
 // order they are drawn: the line with the folder lies on the pane surface,
 // so that it looks like a field, and what enter found wrong is red after the
 // icon of loss (window-look requirement "Questions stand on a surface of
-// their own"; agents requirement "The folder is edited in one line").
+// their own"; agents requirement "The folder question is asked as a
+// sentence").
 func (m Model) folderParts(w int) []folderPart {
 	f := m.folder
 	gap := folderPart{[]string{""}, rankGap}

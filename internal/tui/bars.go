@@ -2,9 +2,9 @@ package tui
 
 // The title bars that tmux draws at the top of the list, the code and the
 // agent, which the list makes from its scheme (draft ADR 0053, "Surfaces and
-// title bars"; window-look requirements "Each area has a title bar", "The
-// list's title bar counts the sessions" and "The area with the focus is
-// marked over its whole length").
+// title bars"; window-look requirements "Each area has a title bar", "A chip
+// ends in a slant", "The list's title bar counts the sessions" and "The area
+// with the focus is marked").
 
 import (
 	"fmt"
@@ -244,7 +244,7 @@ func (m Model) bar(p paneBar) window.Bar {
 // agentState is the state of an agent's session in its title bar: a yellow
 // badge while it waits, quiet text otherwise, that the agent has ended once
 // it has, and nothing until the hub lists its session (agents requirement
-// "The agent's title names its session").
+// "The agent's title says what its session does").
 func (m Model) agentState(p paneBar, on surface) barItem {
 	var icon, word string
 	switch {

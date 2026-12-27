@@ -35,9 +35,9 @@ func agentA(pid int) window.Agent {
 // window is shown beside the list, enter and then alt-g while it is not, and
 // the terminal it runs in for a session the window did not start, with the
 // keys in blue; a session that does not wait says nothing about it
-// (requirement "Each row shows the session as the hub serves it", scenarios
-// "Order of the details", "The key that answers", "Started elsewhere" and
-// "Not waiting").
+// (requirements "Each row shows the session as the hub serves it", scenario
+// "Order of the details", and "The details say how a waiting session is
+// answered").
 func TestDetailsAnswer(t *testing.T) {
 	const pid = 4242
 	shown := &fakeWindow{

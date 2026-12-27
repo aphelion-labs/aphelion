@@ -31,8 +31,9 @@ func lineWith(t *testing.T, lines []string, text string) string {
 // (window-look requirements "Questions stand on a surface of their own",
 // scenarios "The folder question" and "The quit question", and "The selected
 // row has a background and a mark", scenario "A question"; agents
-// requirement "The folder is edited in one line", scenario "Asked as a
-// sentence"; design.md of change 125, D 8).
+// requirement "The folder question is asked as a sentence"; tui requirement
+// "The quit question names first what would be lost"; design.md of change
+// 125, D 8).
 func TestQuestionsLook(t *testing.T) {
 	for _, s := range schemes {
 		th := nord

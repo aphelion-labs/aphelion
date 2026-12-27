@@ -53,8 +53,8 @@ func topShows(t *testing.T, user tmuxServer, want []string, not ...string) {
 // bar", scenario "Three areas", and "The list's title bar counts the
 // sessions", scenarios "The list's title bar" and "A narrow list";
 // requirement "The code's title names its session", scenarios "Title" and "A
-// narrow bar"; agents requirement "The agent's title names its session",
-// scenario "Waiting").
+// narrow bar"; agents requirement "The agent's title says what its session
+// does", scenario "Waiting").
 func TestTitleBars(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
