@@ -44,7 +44,7 @@ Acceptance criteria (AC) in the order issue #125 lists them: AC1 the drafts' sit
 
 ## 7. Docs and decisions
 
-- [ ] 7.1 Name the Nerd Font in `README.md` and `docs/tui.md` where they name tmux and Neovim, say that boxes stand in place of icons without it while the words stay, and link to the fonts; verify by review against window-look "The docs name the Nerd Font"
+- [x] 7.1 Name the Nerd Font in `README.md` and `docs/tui.md` where they name tmux and Neovim, say that boxes stand in place of icons without it while the words stay, and link to the fonts; verify by review against window-look "The docs name the Nerd Font"
 - [ ] 7.2 Describe the look in `docs/tui.md`: the schemes and how one is chosen, the projects and licences of both, what happens with an unknown background (Moonfly behind the agent too, that an agent with a light theme of its own can be hard to read there, and that tmux 3.4 or newer solves it; OD 2), 256 colours, fewer, `NO_COLOR` and two terminals, and the East Asian width risk of design.md; verify by review against window-look and draft ADR 0051
 - [ ] 7.3 Put a note at the top of draft ADRs 0020, 0024, 0037 and 0050 naming what 0051, 0053 and 0054 amend, and mark them in `docs/decisions/README.md`; verify by review that no draft ADR still states teal, amber or the palette grey as current without that note (AC5)
 - [ ] 7.4 Change the keyboard map's drawn window (`docs/keyboard-map/index.html`) to the title bars, surfaces and icons, so that it does not contradict the window; verify by opening the page and comparing it with the pictures of task 8.1 (AC5)

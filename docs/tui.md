@@ -8,7 +8,7 @@ make build
 ./bin/aphelion tui
 ```
 
-The window needs tmux and Neovim ([What it needs](#what-it-needs)).
+The window needs tmux, Neovim and a Nerd Font ([What it needs](#what-it-needs)).
 
 The daemon's stdout goes to `/dev/null` because the daemon stops updating the hub when nobody reads its stdout ([docs/daemon.md](daemon.md#the-hub)).
 
@@ -40,6 +40,8 @@ The look follows the TUI style guide, [ADR 0020](decisions/0020-tui-style-guide.
 ## What it needs
 
 The window needs tmux 3.2a or newer and Neovim 0.7.0 or newer on `PATH`. These are the oldest versions that have every feature the window uses, and tmux 3.2 often draws the list wrongly ([ADR 0025](decisions/0025-oldest-tmux-and-neovim-come-from-the-features-the-window-uses.md)). `aphelion tui` checks both before anything starts, and when one is missing or older it names each with the version it needs, and starts nothing. `aphelion daemon` needs neither.
+
+The window also needs a [Nerd Font](https://www.nerdfonts.com/) in the terminal, because it draws an icon beside each state, place and area ([ADR 0052](decisions/0052-the-window-needs-a-nerd-font.md)). Any Nerd Font will do, its "Mono" variant or its normal one. Without one, boxes or empty cells stand in place of the icons; the words beside them stay, so the window still says everything. A program cannot find out which font a terminal draws with, so `aphelion tui` does not check this and says nothing about it. `aphelion daemon` and every other command need no Nerd Font.
 
 The window also needs `XDG_RUNTIME_DIR`: it keeps its sockets in the hub's folder, `$XDG_RUNTIME_DIR/aphelion/`. `aphelion tui` creates the folder with mode 0700 when it is missing, and refuses it when other accounts can use it.
 
