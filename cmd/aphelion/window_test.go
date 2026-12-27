@@ -268,8 +268,8 @@ func TestTUIInsideUsersTmux(t *testing.T) {
 	// The terminal: a pane of a third server that runs the test's own client
 	// of the user's tmux.
 	term := newServer(t, e, tmux, filepath.Join(e.base, "term.sock"))
-	term.run("-f", os.DevNull, "new-session", "-d", "-s", "term", "-x", termWidth, "-y", termHeight,
-		"--", "env", "-u", "TMUX", tmux, "-S", user.sock, "attach-session", "-t", "user")
+	term.run(slices.Concat([]string{"-f", os.DevNull}, terminal("term", termWidth, termHeight),
+		[]string{"--", "env", "-u", "TMUX", tmux, "-S", user.sock, "attach-session", "-t", "user"})...)
 	ownClient := term.run("display-message", "-p", "-t", "term:0.0", "#{pane_pid}")
 	logged := func() (bool, string) {
 		b, _ := os.ReadFile(attached)

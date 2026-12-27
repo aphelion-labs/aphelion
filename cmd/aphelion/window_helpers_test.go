@@ -426,8 +426,35 @@ func waitUntil(t *testing.T, what string, cond func() (bool, string)) {
 func startUser(t *testing.T, e *windowEnv, tmux string, program ...string) tmuxServer {
 	t.Helper()
 	s := newServer(t, e, tmux, filepath.Join(e.base, "user.sock"))
-	s.run(append([]string{"new-session", "-d", "-s", "user", "-x", termWidth, "-y", termHeight, "--"}, program...)...)
+	s.run(append(append(terminal("user", termWidth, termHeight), "--"), program...)...)
 	return s
+}
+
+// terminal are the tmux commands that start a detached session name of
+// width columns by height lines, which stands for a terminal of that size;
+// the program to run in it follows them. tmux 3.2a, the oldest that aphelion
+// accepts (draft ADR 0025), makes a detached session 80 by 24 despite -x and
+// -y, so resize-window gives the window its size, and the program starts
+// only then, in place of cat. tmux 3.6 ends its server when window-size is
+// manual for every window before such a session starts (issue #133).
+func terminal(name, width, height string) []string {
+	return []string{
+		"new-session", "-d", "-s", name, "-x", width, "-y", height, "--", "cat", ";",
+		"resize-window", "-t", name, "-x", width, "-y", height, ";",
+		"respawn-pane", "-k", "-t", name,
+	}
+}
+
+// A terminal of the tests keeps the size it was given, with every tmux that
+// aphelion accepts (issue #133).
+func TestTerminalKeepsItsSize(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	s := newServer(t, e, tmux, filepath.Join(e.base, "term.sock"))
+	s.run(append(terminal("term", termWidth, termHeight), "--", "cat")...)
+	if got, want := s.format("term", "#{window_width} #{window_height}"), termWidth+" "+termHeight; got != want {
+		t.Errorf("the terminal is %s, want %s", got, want)
+	}
 }
 
 // privateServer returns aphelion's tmux server of the test, which `aphelion tui`
@@ -510,7 +537,7 @@ func openWindow(t *testing.T, e *windowEnv, tmux, width, height, first string) (
 	e.write(t, filepath.Join("home", ".config", "nvim", "init.lua"), "vim.g."+testNvimVar+" = 1\n"+e.nvimInit, 0o600)
 	user = newServer(t, e, tmux, filepath.Join(e.base, "user.sock"))
 	priv = e.privateServer(t, tmux)
-	user.run(append([]string{"new-session", "-d", "-s", "user", "-x", width, "-y", height, "--"}, tuiInShell(t, e.tuiEnv)...)...)
+	user.run(append(append(terminal("user", width, height), "--"), tuiInShell(t, e.tuiEnv)...)...)
 	waitUntil(t, "the list shows "+first, priv.listShows(first))
 	return user, priv
 }

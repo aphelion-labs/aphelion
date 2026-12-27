@@ -111,7 +111,7 @@ func TestAgentSurvivesClosingTerminal(t *testing.T) {
 		out, err := priv.try("list-clients")
 		return err == nil && out == "", out
 	})
-	user.run("new-session", "-d", "-s", "user", "-x", termWidth, "-y", termHeight, "--", aphelionBinary(t), "tui")
+	user.run(append(terminal("user", termWidth, termHeight), "--", aphelionBinary(t), "tui")...)
 	waitUntil(t, "the new terminal shows the agent's question", user.shows(userPane, standInQuestion))
 	if got := priv.format(agentPane, "#{pane_pid}"); got != pid {
 		t.Errorf("the agent below the code is process %s, want %s", got, pid)

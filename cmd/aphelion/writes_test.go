@@ -57,10 +57,8 @@ func TestTUIWritesOnlyItsSockets(t *testing.T) {
 	h := serveHub(t, e, evs...)
 	user := newServer(t, e, tmux, filepath.Join(e.base, "user.sock"))
 	priv := e.privateServer(t, tmux)
-	user.run(append([]string{
-		"new-session", "-d", "-s", "user", "-x", termWidth, "-y", termHeight, "-c", dirs["working folder"],
-		"--",
-	}, tuiInShell(t, env)...)...)
+	user.run(append(append(terminal("user", termWidth, termHeight), "-c", dirs["working folder"], "--"),
+		tuiInShell(t, env)...)...)
 	keepDeadPanes(user)
 	waitUntil(t, "the list shows two sessions", priv.listShows(sessionsBar+"2"))
 	publish(t, h, evs[1:]...)
@@ -119,10 +117,8 @@ func TestStartingAgentWritesNothing(t *testing.T) {
 	serveHub(t, e)
 	user := newServer(t, e, tmux, filepath.Join(e.base, "user.sock"))
 	priv := e.privateServer(t, tmux)
-	user.run(append([]string{
-		"new-session", "-d", "-s", "user", "-x", termWidth, "-y", termHeight, "-c", dirs["working folder"],
-		"--",
-	}, tuiInShell(t, env)...)...)
+	user.run(append(append(terminal("user", termWidth, termHeight), "-c", dirs["working folder"], "--"),
+		tuiInShell(t, env)...)...)
 	keepDeadPanes(user)
 	waitUntil(t, "the list shows no session", priv.listShows(noSessions))
 	typeKeys(user, "a")
