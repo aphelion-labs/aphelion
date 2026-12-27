@@ -711,6 +711,10 @@ func TestSlowFollowerGetsTheNewest(t *testing.T) {
 		h.svc.SetSessions([]Session{session("/w/octo", "b"+strconv.Itoa(i))})
 		next(t, fast)
 	}
+	// The answer reaches the followers one after the other, so fast can have
+	// the newest while slow is still to be sent it; idle waits until that
+	// is done.
+	h.idle()
 	if a := next(t, slow); len(ticket(t, a, octo, 10).Sessions) != 1 {
 		t.Errorf("slow follower read %s, want the newest", mustJSON(t, a))
 	}
