@@ -229,18 +229,18 @@ const clientsChannel = "aphelion-clients"
 
 // AwaitClients returns once a terminal shows the window, except for the one
 // that started it, or has left it, also one that did so before AwaitClients
-// waits, as in AwaitPaneExit (requirement "The colours follow the terminal
-// that shows the window"). The error says that tmux no longer answers, as
-// when the window has ended.
+// waits, as in AwaitPaneExit (window-look requirement "The terminal's
+// background chooses the scheme"). The error says that tmux no longer
+// answers, as when the window has ended.
 func (s Server) AwaitClients() error { return s.run("wait-for", clientsChannel) }
 
 // Palette says whether at least one terminal shows the window and tmux takes
 // every one that does for a terminal with 256 colours, the feature 256 of
 // paletteFlag or of a terminal that tmux recognises. For another, tmux turns
-// a colour of the 256 into one of 16 or 8, a grey into the theme's bright
-// black or into black (colour_256to16 and tty_check_fg of tmux; requirement
-// "Quiet text falls back to the normal text colour", scenario "Sixteen
-// colours"; draft ADR 0050).
+// a colour into one of the terminal's own 16 or 8, whose contrast nobody
+// knows, so the window then draws no colour (colour_256to16 and tty_check_fg
+// of tmux; window-look requirement "With fewer than 256 colours the window
+// draws no colour"; draft ADR 0050, draft ADR 0051).
 func (s Server) Palette() (bool, error) {
 	out, err := s.Command("list-clients", "-t", sessionName, "-F", "#{client_termfeatures}").Output()
 	if err != nil {

@@ -31,23 +31,22 @@ func told(cmd tea.Cmd) []tea.Msg {
 	return msgs
 }
 
-// asksColours says whether cmd asks the terminal for both its colours.
+// asksColours says whether cmd asks the terminal for its background.
 func asksColours(cmd tea.Cmd) bool {
-	msgs := told(cmd)
-	return slices.Contains(msgs, tea.RequestForegroundColor()) && slices.Contains(msgs, tea.RequestBackgroundColor())
+	return slices.Contains(told(cmd), tea.RequestBackgroundColor())
 }
 
 // besideCode is the list in the window f with an idle session, in tmux's 256
 // colours, before any terminal has answered.
 func besideCode(f *fakeWindow) Model {
 	m := inWindow(f, smallW, smallH, feed.Event{SessionID: "a", Name: "a", Status: session.StatusIdle})
-	m.text, m.background = nil, nil
+	m.background = nil
 	return update(m, tea.ColorProfileMsg{Profile: colorprofile.ANSI256})
 }
 
-// colours hands m the text colour and the background of th.
+// colours hands m the background of th.
 func colours(m Model, th theme) Model {
-	return update(update(m, tea.ForegroundColorMsg{Color: th.text}), tea.BackgroundColorMsg{Color: th.background})
+	return update(m, tea.BackgroundColorMsg{Color: th.background})
 }
 
 // drawnWith fails unless the list draws in the scheme want, nil for none,
@@ -106,11 +105,11 @@ func TestWindowOtherTerminal(t *testing.T) {
 	drawnWith(t, f, colours(m, latte), &githubLight)
 }
 
-// Over a slow connection tmux may not know the terminal's colours yet when
-// the list asks, and then says nothing. The list asks again when tmux reports
-// the terminal's background, which it asks tmux to do, and on each key press
-// until it has both colours; without a window it asks its terminal only once
-// (requirement "The colours follow the terminal that shows the window",
+// Over a slow connection tmux may not know the terminal's background yet
+// when the list asks, and then says nothing. The list asks again when tmux
+// reports the terminal's background, which it asks tmux to do, and on each
+// key press until it has it; without a window it asks its terminal only once
+// (window-look requirement "The terminal's background chooses the scheme",
 // scenario "A slow connection").
 func TestColoursAskedAgain(t *testing.T) {
 	f := &fakeWindow{width: largeW}
@@ -125,11 +124,8 @@ func TestColoursAskedAgain(t *testing.T) {
 			t.Errorf("after %s the list does not ask again", name)
 		}
 	}
-	if _, cmd := update(m, tea.BackgroundColorMsg{Color: nord.background}).Update(keyPress("j")); !asksColours(cmd) {
-		t.Error("with only the background a key press does not ask again")
-	}
 	if _, cmd := colours(m, nord).Update(keyPress("j")); asksColours(cmd) {
-		t.Error("with both colours a key press asks again")
+		t.Error("with the background a key press asks again")
 	}
 	alone := listed(smallW, smallH, drawn()...)
 	if _, cmd := alone.Update(keyPress("j")); asksColours(cmd) {

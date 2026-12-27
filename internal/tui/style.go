@@ -6,7 +6,6 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // Styles without a colour (draft ADR 0020, "Colour roles"). Bold only ever
@@ -16,9 +15,9 @@ var (
 	bold       = lipgloss.NewStyle().Bold(true)
 )
 
-// minContrast is the least contrast the grey keeps with the background
-// (owner decision, issue #84, 2026-12-25): WCAG 2, level AA for normal text,
-// as for the teal of draft ADR 0020.
+// minContrast is the least contrast text keeps with its surface: WCAG 2,
+// level AA for normal text (issue #125, acceptance criteria; window-look
+// requirement "Text and icons can be read on their surface").
 const minContrast = 4.5
 
 // The WCAG 2 relative luminance of an sRGB colour and the contrast ratio of
@@ -36,31 +35,6 @@ const (
 	weightBlue  = 0.0722
 	flare       = 0.05 // added to both luminances of the contrast ratio
 )
-
-// The greys of the 256-colour palette, 232 to 255, from #080808 to #EEEEEE.
-// A terminal shows them as xterm does unless its user changed them, whether
-// it has 24-bit colour or not, and a tmux between passes them on as they are
-// (draft ADR 0050).
-const (
-	firstGrey ansi.IndexedColor = 232
-	greys     ansi.IndexedColor = 24
-)
-
-// greyOf is the grey of the palette with the least contrast with bg that is
-// at least minContrast and less than the contrast of text, or nil when there
-// is none (draft ADR 0050).
-func greyOf(text, bg color.Color) color.Color {
-	b := rgbaOf(bg)
-	var quietest color.Color
-	least := contrast(rgbaOf(text), b)
-	for i := range greys {
-		g := firstGrey + i
-		if c := contrast(rgbaOf(g), b); c >= minContrast && c < least {
-			quietest, least = g, c
-		}
-	}
-	return quietest
-}
 
 // rgbaOf is c with 8 bits per channel.
 func rgbaOf(c color.Color) color.RGBA { return color.RGBAModel.Convert(c).(color.RGBA) }

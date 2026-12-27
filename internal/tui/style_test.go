@@ -130,11 +130,10 @@ var (
 	nord  = theme{lipgloss.Color("#D8DEE9"), lipgloss.Color("#2E3440")}
 )
 
-// reported is m on a true-colour terminal after it reported the colours of
+// reported is m on a true-colour terminal after it reported the background of
 // th, and in a window whose terminals all have 256 colours.
 func reported(m Model, th theme) Model {
 	m = update(update(m, tea.ColorProfileMsg{Profile: colorprofile.TrueColor}), paletteMsg(true))
-	m = update(m, tea.ForegroundColorMsg{Color: th.text})
 	return update(m, tea.BackgroundColorMsg{Color: th.background})
 }
 
@@ -204,6 +203,47 @@ func TestSchemeByBackground(t *testing.T) {
 	}
 }
 
+// commonThemes are the 16 themes of draft ADR 0050's grey, from
+// mbadolato/iTerm2-Color-Schemes (read 2026-12-26), with their text colour
+// and background, and whether that background is light.
+var commonThemes = []struct {
+	name, text, background string
+	light                  bool
+}{
+	{"Atom One Dark", "#ABB2BF", "#21252B", false},
+	{"Atom One Light", "#383A42", "#FAFAFA", true},
+	{"Builtin Dark", "#BBBBBB", "#000000", false},
+	{"Builtin Light", "#000000", "#FFFFFF", true},
+	{"Catppuccin Latte", "#4C4F69", "#EFF1F5", true},
+	{"Catppuccin Mocha", "#CDD6F4", "#1E1E2E", false},
+	{"Dracula", "#F8F8F2", "#282A36", false},
+	{"GitHub Light Default", "#1F2328", "#FFFFFF", true},
+	{"Gruvbox Dark", "#EBDBB2", "#282828", false},
+	{"Gruvbox Light", "#3C3836", "#FBF1C7", true},
+	{"Nord", "#D8DEE9", "#2E3440", false},
+	{"Solarized Dark Higher Contrast", "#9CC2C3", "#001E27", false},
+	{"TokyoNight", "#C0CAF5", "#1A1B26", false},
+	{"Ubuntu", "#EEEEEC", "#300A24", false},
+	{"iTerm2 Solarized Dark", "#839496", "#002B36", false},
+	{"iTerm2 Solarized Light", "#657B83", "#FDF6E3", true},
+}
+
+// Each common theme's background chooses Moonfly when it is dark and GitHub
+// Light when it is light (window-look requirement "The terminal's
+// background chooses the scheme"; draft ADR 0051, "Choosing the scheme").
+func TestSchemeOfCommonThemes(t *testing.T) {
+	list := listed(smallW, smallH, drawn()...)
+	for _, th := range commonThemes {
+		want := &moonfly
+		if th.light {
+			want = &githubLight
+		}
+		if got := reported(list, theme{lipgloss.Color(th.text), lipgloss.Color(th.background)}).look(); got != want {
+			t.Errorf("%s: drawn in %s, want %s", th.name, got.name, want.name)
+		}
+	}
+}
+
 // Each colour has one meaning: yellow only for what waits, bold for its
 // words, in both schemes; red only for trouble; blue for the selection's mark
 // (window-look requirement "Each colour has one meaning", scenarios "Yellow
@@ -238,63 +278,6 @@ func TestMeanings(t *testing.T) {
 	}
 }
 
-// greysOn are common themes with their text colour and background, from
-// mbadolato/iTerm2-Color-Schemes (read 2026-12-26), and the grey of the
-// palette on them, worked out by a program other than this one; 0 where no
-// grey has at least 4.5:1 and less than the text (draft ADR 0050).
-var greysOn = []struct {
-	name, text, background string
-	grey                   ansi.IndexedColor
-}{
-	{"Atom One Dark", "#ABB2BF", "#21252B", 246},
-	{"Atom One Light", "#383A42", "#FAFAFA", 242},
-	{"Builtin Dark", "#BBBBBB", "#000000", 243},
-	{"Builtin Light", "#000000", "#FFFFFF", 243},
-	{"Catppuccin Latte", "#4C4F69", "#EFF1F5", 242},
-	{"Catppuccin Mocha", "#CDD6F4", "#1E1E2E", 245},
-	{"Dracula", "#F8F8F2", "#282A36", 246},
-	{"GitHub Light Default", "#1F2328", "#FFFFFF", 243},
-	{"Gruvbox Dark", "#EBDBB2", "#282828", 246},
-	{"Gruvbox Light", "#3C3836", "#FBF1C7", 242},
-	{"Nord", "#D8DEE9", "#2E3440", 247},
-	{"Solarized Dark Higher Contrast", "#9CC2C3", "#001E27", 245},
-	{"TokyoNight", "#C0CAF5", "#1A1B26", 245},
-	{"Ubuntu", "#EEEEEC", "#300A24", 245},
-	{"iTerm2 Solarized Dark", "#839496", "#002B36", 0},
-	{"iTerm2 Solarized Light", "#657B83", "#FDF6E3", 0},
-}
-
-// The grey is the one of the palette's 24 that is quietest and still has at
-// least 4.5:1 with the background and less than the text, on every theme
-// where one does; else there is none (requirements "Grey is for what is
-// quiet" and "Quiet text falls back to the normal text colour").
-func TestGreyOf(t *testing.T) {
-	for _, th := range greysOn {
-		t.Run(th.name, func(t *testing.T) {
-			tx, bg := rgbaOf(lipgloss.Color(th.text)), rgbaOf(lipgloss.Color(th.background))
-			got := greyOf(tx, bg)
-			if th.grey == 0 {
-				if got != nil {
-					t.Fatalf("grey %v, want none", got)
-				}
-				return
-			}
-			if got != th.grey {
-				t.Fatalf("grey %v, want %d", got, th.grey)
-			}
-			c := contrast(rgbaOf(got), bg)
-			if c < minContrast || c >= contrast(tx, bg) {
-				t.Errorf("the grey has %.2f:1, want at least %.1f and less than the text's %.2f", c, minContrast, contrast(tx, bg))
-			}
-			for i := range greys {
-				if o := contrast(rgbaOf(firstGrey+i), bg); o >= minContrast && o < c {
-					t.Errorf("grey %d has %.2f:1, quieter than the %.2f:1 of %d", firstGrey+i, o, c, got)
-				}
-			}
-		})
-	}
-}
-
 // A running program draws in Moonfly before the terminal reports its
 // background, and in GitHub Light once it reports a light one, with no key
 // pressed (window-look requirement "The terminal's background chooses the
@@ -321,8 +304,9 @@ func TestSchemeAnswerLater(t *testing.T) {
 	quit(t, tm)
 }
 
-// Init asks the terminal for its text colour and its background, and the
-// model keeps both answers and the colour profile (design D2 of change 84).
+// Init asks the terminal for its background, and the model keeps the answer
+// and the colour profile (design D2 of change 84; draft ADR 0051, "Choosing
+// the scheme").
 func TestColourReports(t *testing.T) {
 	msgs := make(chan tea.Msg)
 	close(msgs)
@@ -341,14 +325,12 @@ func TestColourReports(t *testing.T) {
 			}
 		}
 	}
-	for name, want := range map[string]tea.Msg{"text colour": tea.RequestForegroundColor(), "background": tea.RequestBackgroundColor()} {
-		if !slices.Contains(asked, want) {
-			t.Errorf("Init does not ask for the %s", name)
-		}
+	if !slices.Contains(asked, tea.RequestBackgroundColor()) {
+		t.Error("Init does not ask for the background")
 	}
 	m = reported(m, latte)
-	if m.text != latte.text || m.background != latte.background || m.profile != colorprofile.TrueColor {
-		t.Errorf("kept %v on %v with %v, want %v on %v with true colour", m.text, m.background, m.profile, latte.text, latte.background)
+	if m.background != latte.background || m.profile != colorprofile.TrueColor {
+		t.Errorf("kept %v with %v, want %v with true colour", m.background, m.profile, latte.background)
 	}
 }
 

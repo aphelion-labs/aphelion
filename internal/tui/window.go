@@ -3,11 +3,9 @@ package tui
 import (
 	"context"
 	"fmt"
-	"image/color"
 	"os"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aphelion-labs/aphelion/internal/window"
@@ -170,12 +168,13 @@ func (m Model) tmuxColours() window.Colours {
 	}
 }
 
-// askColours asks the terminal for its text colour and its background, and
-// the window whether its terminals have 256 colours. In the window tmux
-// answers for the terminal that shows it, from 3.4 on and only once that
-// terminal has answered tmux (draft ADR 0025, draft ADR 0050).
+// askColours asks the terminal for its background, which chooses the
+// scheme, and the window whether its terminals have 256 colours. In the
+// window tmux answers for the terminal that shows it, from 3.4 on and only
+// once that terminal has answered tmux (draft ADR 0025, draft ADR 0050,
+// draft ADR 0051).
 func (m Model) askColours() tea.Msg {
-	return tea.BatchMsg{m.askPalette, tea.RequestForegroundColor, tea.RequestBackgroundColor}
+	return tea.BatchMsg{m.askPalette, tea.RequestBackgroundColor}
 }
 
 // paletteMsg says whether every terminal that shows the window has 256
@@ -186,8 +185,8 @@ type paletteMsg bool
 type clientsMsg struct{}
 
 // askPalette asks the window whether its terminals have 256 colours, which
-// the list's own TERM, tmux's, does not say (requirement "Quiet text falls
-// back to the normal text colour", scenario "Sixteen colours"). Once they
+// the list's own TERM, tmux's, does not say (window-look requirement "With
+// fewer than 256 colours the window draws no colour"). Once they
 // have, that holds until another terminal comes (clientsChanged).
 func (m Model) askPalette() tea.Msg {
 	if m.win == nil || m.palette {
@@ -220,30 +219,21 @@ func (m Model) reportTheme() tea.Msg {
 	return tea.RawMsg{Msg: ansi.SetModeLightDark}
 }
 
-// unanswered says whether the window's terminal has not reported both
-// colours. A key press then asks again: the terminal sent its answers to
+// unanswered says whether the window's terminal has not reported its
+// background. A key press then asks again: the terminal sent its answers to
 // tmux before any key pressed on the screen tmux drew after asking, so by
 // then tmux knows them, however slow the connection is (draft ADR 0050).
 func (m Model) unanswered() bool {
-	return m.win != nil && (m.text == nil || m.background == nil)
+	return m.win != nil && m.background == nil
 }
 
 // clientsChanged forgets what the terminals that showed the window until now
-// reported and asks those that show it now (requirement "The colours follow
-// the terminal that shows the window").
+// reported and asks those that show it now (window-look requirement "The
+// terminal's background chooses the scheme").
 func (m Model) clientsChanged() (Model, tea.Cmd) {
-	m.text, m.background, m.light, m.palette = nil, nil, false, false
+	m.background, m.light, m.palette = nil, false, false
 	m.paint()
 	return m, tea.Batch(m.awaitClients, m.askColours)
-}
-
-// foreground is the text colour of s, or nil when s has none.
-func foreground(s lipgloss.Style) color.Color {
-	c := s.GetForeground()
-	if _, none := c.(lipgloss.NoColor); none {
-		return nil
-	}
-	return c
 }
 
 // listWidth is the width of the list's pane beside code: the rows on screen,

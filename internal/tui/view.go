@@ -331,8 +331,8 @@ func listStatus(r row) string {
 	return r.status
 }
 
-// quiet reports whether a row is drawn grey (requirement "Grey is for what is
-// quiet").
+// quiet reports whether a row rests, and is drawn in quiet text (window-look
+// requirement "Each colour has one meaning").
 func quiet(r row) bool {
 	return r.need == needIdle || r.need == needIdleLong || r.need == needExited || r.need == needCode
 }
@@ -350,17 +350,17 @@ func (m Model) listRow(i, nameW int) string {
 	switch {
 	case r.need == needWaiting:
 		// The whole row of a waiting session is bold (owner decision 7,
-		// issue #9), its status amber on dark (requirement "Amber is only
-		// for waiting").
+		// issue #9), its status in the scheme's yellow (window-look
+		// requirement "Each colour has one meaning").
 		nameStyle, statusStyle = bold, m.waiting(surfaceList)
 	case quiet(r):
 		nameStyle, statusStyle = m.ink(textQuiet, surfaceList), m.ink(textQuiet, surfaceList)
 	}
 	sel, wait := markNone, markNone
 	if i == m.sel {
-		// A selected row keeps the look of its status, but its mark and
-		// name are teal and never grey (requirement "Grey is for what is
-		// quiet", scenario "Grey on a selected row").
+		// A selected row keeps the look of its status, but its mark is
+		// blue and its name strong, never quiet (window-look requirement
+		// "The selected row has a background and a mark").
 		sel = m.icon(meaningKeys, surfaceList).Render(markSelected)
 		nameStyle = m.ink(textStrong, surfaceList).Bold(r.need == needWaiting)
 	}

@@ -271,10 +271,10 @@ func (f *fakeWindow) lastFit() int {
 	return f.fits[len(f.fits)-1]
 }
 
-// answered is m in a terminal that has reported its colours, those of nord,
-// so that a key press does not ask for them again (unanswered).
+// answered is m in a terminal that has reported its background, that of
+// nord, so that a key press does not ask for it again (unanswered).
 func answered(m Model) Model {
-	m.text, m.background = nord.text, nord.background
+	m.background = nord.background
 	return m
 }
 

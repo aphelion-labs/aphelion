@@ -114,12 +114,12 @@ type Model struct {
 	// decision 5, issue #9). Times are shown in the zone of the time it
 	// returns: time.Now gives time.Local (draft ADR 0020).
 	clock func() time.Time
-	// light: the terminal reported a light background. Until it reports
-	// one, it counts as dark, as lipgloss does (draft ADR 0020).
+	// light: the terminal reported a light background, so the list draws in
+	// GitHub Light. Until it reports one, it counts as dark, and the list
+	// draws in Moonfly (draft ADR 0051, "Choosing the scheme").
 	light bool
-	// text and background: the colours the terminal reported, nil until it
-	// does; the grey is chosen by them (greyOf).
-	text, background color.Color
+	// background: the background the terminal reported, nil until it does.
+	background color.Color
 	// palette: in the window, whether every terminal that shows it has 256
 	// colours; false until the window has said so (draft ADR 0050).
 	palette bool
@@ -238,9 +238,9 @@ func (m Model) finish() error {
 	return m.err
 }
 
-// Init starts following the hub and asks the terminal for its text colour
-// and its background, and in the window for what else decides its colours
-// (askColours, awaitClients and reportTheme).
+// Init starts following the hub and asks the terminal for its background,
+// and in the window for what else decides its colours (askColours,
+// awaitClients and reportTheme).
 func (m Model) Init() tea.Cmd {
 	return tea.Batch(m.follow, m.next, m.paneExit, m.askColours, m.awaitClients, m.reportTheme)
 }
@@ -290,9 +290,6 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		m.evenAgent()
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
-		m.paint()
-	case tea.ForegroundColorMsg:
-		m.text = msg.Color
 		m.paint()
 	case tea.BackgroundColorMsg:
 		m.light = !msg.IsDark()
