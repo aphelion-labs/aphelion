@@ -108,7 +108,7 @@ func TestAgentWaitsWithoutInstall(t *testing.T) {
 	a := withStandIn(t, e)
 	startDaemon(t, e)
 	project := e.folder(t, "project")
-	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "0 sessions")
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, noSessions)
 	pid := startAgentIn(t, a, user, priv, project)
 	args, _ := a.ran(t, pid)
 	command := onlyAphelionHooks(t, args[1])

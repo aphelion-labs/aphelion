@@ -110,17 +110,23 @@ func paletteIs(t *testing.T, s Server, want bool, when string) {
 	}
 }
 
-// A grey of the palette reaches tmux as the palette's colour, which no tmux
-// on the way to the terminal rounds, another colour as it is, and none as
-// tmux's default (requirement "Grey is for what is quiet"; draft ADR 0050).
+// Each colour reaches tmux as #RRGGBB, also one the list took from the
+// 256-colour palette, so that only tmux rounds it, by its own rule; a style
+// without colour or bold is tmux's default (design.md of change 125, D 6).
 func TestStyle(t *testing.T) {
-	for want, c := range map[string]color.Color{
-		"fg=colour247": ansi.IndexedColor(247),
-		"fg=#26ceb4":   color.RGBA{R: 0x26, G: 0xce, B: 0xb4, A: 0xff},
-		"default":      nil,
+	moonflyQuiet := color.RGBA{R: 0x9e, G: 0x9e, B: 0x9e, A: 0xff}
+	for _, c := range []struct {
+		st   Style
+		want string
+	}{
+		{Style{Fg: moonflyQuiet}, "fg=#9e9e9e"},
+		{Style{Fg: ansi.IndexedColor(247)}, "fg=#9e9e9e"},
+		{Style{Fg: moonflyQuiet, Bg: color.RGBA{R: 0x2e, G: 0x2e, B: 0x2e, A: 0xff}, Bold: true}, "fg=#9e9e9e,bg=#2e2e2e,bold"},
+		{Style{Bold: true}, "bold"},
+		{Style{}, "default"},
 	} {
-		if got := style(c); got != want {
-			t.Errorf("the style of %v is %q, want %q", c, got, want)
+		if got := c.st.tmux(); got != c.want {
+			t.Errorf("the style of %+v is %q, want %q", c.st, got, c.want)
 		}
 	}
 }

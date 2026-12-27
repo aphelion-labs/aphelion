@@ -169,7 +169,7 @@ func TestProcessNumberUsedAgain(t *testing.T) {
 }
 
 // Without a daemon, with a daemon that stopped and with one that lists
-// nothing, the rows of open code stay, below the header that says so, and
+// nothing, the rows of open code stay, below the bar that says so, and
 // enter shows the code, also when its folder is gone (requirement "Open code
 // keeps a row").
 func TestCodeWithoutHub(t *testing.T) {
@@ -182,7 +182,7 @@ func TestCodeWithoutHub(t *testing.T) {
 	}{
 		{"no daemon", stateMsg(noDaemon), []string{"no daemon", "No aphelion daemon is running", "aphelion daemon >/dev/null"}},
 		{"daemon stopped", stateMsg(stopped), []string{"daemon stopped", "The aphelion daemon stopped", "aphelion daemon >/dev/null"}},
-		{"nothing listed", listMsg(hub.List{}), []string{"0 sessions", noLongerListed}},
+		{"nothing listed", listMsg(hub.List{}), []string{sessionsBar + "0", noLongerListed}},
 		{"no answer yet", tea.WindowSizeMsg{Width: largeW, Height: largeH}, []string{notAnswered}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -192,7 +192,7 @@ func TestCodeWithoutHub(t *testing.T) {
 			if got, want := rowTexts(m), []string{"a code open", "b code open"}; !slices.Equal(got, want) {
 				t.Fatalf("rows %q, want %q", got, want)
 			}
-			screen := plain(m)
+			screen := listBarText(m) + "\n" + plain(m)
 			for _, w := range append(c.want, "name-a", "gone") {
 				if !strings.Contains(screen, w) {
 					t.Errorf("the screen does not show %q:\n%s", w, screen)
@@ -264,16 +264,5 @@ func TestCtrlLFromQuestionAndHelp(t *testing.T) {
 	}
 	if press(press(m, "?"), "ctrl+l"); f.focused != 2 {
 		t.Errorf("ctrl-l in the key help: focused %d times in all, want 2", f.focused)
-	}
-}
-
-// The line above the panes goes once, when the code closes.
-func TestTitleHiddenWithoutCode(t *testing.T) {
-	m, f := withCode([]window.Editor{codeOf("%1", "a", codePID)}, hubLists("a", session.StatusWorking, codePID))
-	f.code, f.editors = false, nil
-	m = update(m, tea.WindowSizeMsg{Width: largeW, Height: largeH - 1})
-	update(m, tea.WindowSizeMsg{Width: largeW, Height: largeH})
-	if f.hidden != 1 {
-		t.Errorf("HideTitle called %d times, want once", f.hidden)
 	}
 }

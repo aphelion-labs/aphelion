@@ -37,6 +37,8 @@ const (
 	isGone    = "The folder of app is gone:"
 	sesIsGone = "The folder of ses is gone:"
 	elsewhere = "ses is answered in its own terminal."
+	isShown   = "Waiting for your answer alt-g answer it \U000F024B" // whole, from the status to the folder's icon
+	isHidden  = "enter show it, then alt-g answer it"
 )
 
 // stories are the situations, each reached as a user reaches it. A story
@@ -115,6 +117,13 @@ var stories = []struct {
 		{"alt-n", "new*", "ses question; ses agent open", elsewhere},
 		{"enter 2", "code* agent", "ses question; ses agent open", ""},
 		{"end", "code* ended", "ses question; ses agent ended", ""},
+	}},
+	{"an agent without code waits", []step{
+		{"agent app", "new agent*", "app agent open", ""},
+		{"hub waits", "code agent*", "ses question", isShown},
+		{":q", "agent", "ses question", ""},
+		{"agent other", "new agent*", "ses question; other agent open", isHidden},
+		{"alt-n", "agent?*", "ses question; other agent open", isShown},
 	}},
 	{"an agent takes over a session with code", []step{
 		{"hub other", "", "ses working", ""},
@@ -234,16 +243,8 @@ func (c *act) hubSays(what string) {
 func (c *act) rows() []string {
 	out, _ := c.priv.try("capture-pane", "-p", "-t", listPane)
 	var rows []string
-	for i, l := range strings.Split(out, "\n") {
-		l, _, _ = strings.Cut(l, "│") // the details, when no code is shown
-		f := strings.Fields(strings.TrimLeft(l, "▸! "))
-		if i < 2 { // the header and the line under it
-			continue
-		}
-		if len(f) < 2 || strings.HasPrefix(l, "─") || strings.Contains(l, listShown) {
-			break
-		}
-		rows = append(rows, strings.Join(f, " "))
+	for _, r := range shownRows(out) {
+		rows = append(rows, r.text)
 	}
 	return rows
 }
@@ -318,7 +319,7 @@ func TestStories(t *testing.T) {
 			c.lines, _ = strconv.Atoi(termHeight)
 			first := listShown
 			if !strings.HasSuffix(story.name, "no daemon") {
-				c.h, first = serveHub(t, e), "0 sessions"
+				c.h, first = serveHub(t, e), noSessions
 			}
 			c.user, c.priv = openWindow(t, e, tmux, termWidth, termHeight, first)
 			for i, s := range story.steps {

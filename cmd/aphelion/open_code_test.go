@@ -20,9 +20,8 @@ func rowReads(t *testing.T, priv tmuxServer, name, status string) {
 	waitUntil(t, "one row "+name+" that reads "+status, func() (bool, string) {
 		out, _ := priv.try("capture-pane", "-p", "-t", listPane)
 		rows := 0
-		for _, l := range strings.Split(out, "\n") {
-			f := strings.Fields(strings.TrimLeft(l, "▸ "))
-			if len(f) > 1 && f[0] == name && strings.Join(f[1:], " ") == status {
+		for _, r := range shownRows(out) {
+			if r.text == name+" "+status {
 				rows++
 			}
 		}
@@ -44,12 +43,13 @@ func codeIs(t *testing.T, priv tmuxServer, nvim string, focus bool) {
 	})
 }
 
-// titleReads waits until the line above the panes shows name.
+// titleReads waits until the code's title bar, in the first line of the
+// window, names name.
 func titleReads(t *testing.T, user tmuxServer, name string) {
 	t.Helper()
 	waitUntil(t, "the title "+name, func() (bool, string) {
-		top, _, _ := strings.Cut(user.run("capture-pane", "-p", "-t", userPane), "\n")
-		return strings.Contains(top, "─ "+name+" ─"), top
+		top := topLine(user)
+		return strings.Contains(top, codeTitle(name)), top
 	})
 }
 
@@ -87,13 +87,13 @@ func TestCtrlLAlwaysReachesCode(t *testing.T) {
 		{"key help", "Marks", func() { typeKeys(user, "?") }},
 		{"key help closed", "session-a", func() { typeKeys(user, "?") }},
 		{"quit question", askedYes, func() { typeKeys(user, "q") }},
-		{"no sessions", "0 sessions", func() { publish(t, h) }},
-		{"no daemon", "daemon sto", e.stopHub},
+		{"no sessions", noSessions, func() { publish(t, h) }},
+		{"no daemon", "daemon stopped", e.stopHub},
 	} {
 		typeKeys(user, "C-h")
 		focusIs(t, priv, "0")
 		c.do()
-		waitUntil(t, c.name, priv.shows(listPane, c.shows))
+		waitUntil(t, c.name, priv.listShows(c.shows))
 		typeKeys(user, "C-l")
 		codeIs(t, priv, nvim, true)
 	}
@@ -129,7 +129,7 @@ func TestOpenCodeKeepsRow(t *testing.T) {
 	waitUntil(t, "the details say why", priv.shows(listPane, "The daemon no"))
 
 	e.stopHub()
-	waitUntil(t, "the daemon stopped", priv.shows(listPane, "daemon sto"))
+	waitUntil(t, "the daemon stopped", priv.listShows("daemon stopped"))
 	rowReads(t, priv, "session-b", "code open")
 	priv.run("send-keys", "-t", listPane, "j", "Enter")
 	codeIs(t, priv, other, true)
@@ -225,7 +225,7 @@ func TestRenamedSession(t *testing.T) {
 	publish(t, h, a)
 	titleReads(t, user, "new;name;")
 	asks(t, priv)
-	waitUntil(t, "the question names new;name;", lineAfter(priv, "Code open", "new;name;"))
+	waitUntil(t, "the question names new;name;", lineAfter(priv, "Code that would close", "new;name;"))
 }
 
 // A list that arrives while the code is full screen sets the width of the
@@ -244,9 +244,9 @@ func TestWidthAfterFullScreen(t *testing.T) {
 				w := paneWidth(t, priv, listPane)
 				return w == widestPane, strconv.Itoa(w)
 			})
-			// The header's key hint is in view once the list has drawn itself
-			// at that width: no size is on its way to it any more.
-			waitUntil(t, "the list drawn at its width", priv.shows(listPane, "? key"))
+			// Once the list is told that width, no size is on its way to it
+			// any more.
+			waitUntil(t, "the list told its width", toldWidth(priv, listPane, widestPane))
 			typeKeys(user, "M-s")
 			zoomedIs(t, priv, true)
 			const longest = 66 // a third of 200 columns
@@ -271,9 +271,11 @@ func TestWidthAfterFullScreen(t *testing.T) {
 	}
 }
 
-// Without code the list's pane starts on the window's first line, before
-// code was opened and after it ended; beside code the first line shows the
-// title (requirement "Without code the list takes the whole window").
+// Without code the list's title bar is the window's first line and its pane
+// takes the rest down to the key line, before code was opened and after it
+// ended; beside code the first line shows the code's title too (requirement
+// "Without code the list takes the whole window"; window-look requirement
+// "Each area has a title bar").
 func TestNoLineAboveListAlone(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -281,13 +283,13 @@ func TestNoLineAboveListAlone(t *testing.T) {
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
 	whole := func() {
 		t.Helper()
-		waitUntil(t, "the list from the first line to the key line", func() (bool, string) {
-			out := priv.format(listPane, "#{pane_top} #{pane_height} #{window_height}")
-			return out == "0 "+priv.format(listPane, "#{window_height} #{window_height}"), out
+		waitUntil(t, "the list from below its title bar to the key line", func() (bool, string) {
+			out := priv.format(listPane, "#{pane_top} #{pane_width} #{e|+:#{pane_height},1}")
+			return out == "1 "+priv.format(listPane, "#{window_width} #{window_height}"), out
 		})
-		waitUntil(t, "the header on the first line", func() (bool, string) {
-			top, _, _ := strings.Cut(user.run("capture-pane", "-p", "-t", userPane), "\n")
-			return strings.HasPrefix(top, " aphelion"), top
+		waitUntil(t, "the list's title bar on the first line", func() (bool, string) {
+			top := topLine(user)
+			return strings.HasPrefix(top, "── "+iconList+" Sessions"), top
 		})
 	}
 	whole()

@@ -1,21 +1,20 @@
- aphelion  6 sessions · 2 waiting ? key…
-────────────────────────────────────────
- ! 9-tui-list               permission
-▸! review-53                question
-   hub-docs                 working
-   squash-fix               ? compacting
-   Nightly dependency aud…  idle 60s+
-   old-port-test            exited
-────────────────────────────────────────
-Start an agent in
+
+ 󰌾 9-tui-list                permission
+▌󰆆 review-53                   question
+
+ 󰒓 hub-docs                     working
+ 󰔟 squash-fix                compacting
+
+ 󰤄 Nightly dependency audit   idle 60s+
+ 󰅖 old-port-test                 exited
+
+
+  Start an agent in which folder?
+
   ~/work/aphelion/.worktrees/53-review
 
-enter start · esc cancel
-
-
-
-
-
+ enter start the agent
+ esc   cancel
 
 
 

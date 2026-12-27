@@ -126,7 +126,7 @@ func TestKilledListComesBack(t *testing.T) {
 				priv.run("kill-pane", "-t", listPane) // session-b's code, now the first pane
 			}
 			openAgain(t, e, user)
-			waitUntil(t, "the list shows again", priv.shows(listPane, "2 sessions"))
+			waitUntil(t, "the list shows again", priv.listShows(sessionsBar+"2"))
 			if !shown {
 				if got := priv.format(listPane, "#{window_panes}"); got != "1" {
 					t.Errorf("the list shares its window with %s other panes, want none", got)
@@ -158,7 +158,7 @@ func backWithList(t *testing.T, e *windowEnv, user, priv tmuxServer, sock, nvim 
 		return w <= 40, strconv.Itoa(w)
 	})
 	asks(t, priv)
-	waitUntil(t, "the question names hub.go", lineAfter(priv, "Unsaved", "hub.go"))
+	waitUntil(t, "the question names hub.go", lineAfter(priv, "Not saved, would be lost", "hub.go"))
 	priv.run("send-keys", "-t", listPane, "y")
 	tuiExits(t, user)
 	e.nothingRuns(t)

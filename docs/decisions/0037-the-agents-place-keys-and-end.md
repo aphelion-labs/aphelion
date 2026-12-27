@@ -8,6 +8,8 @@ consulted: Claude, propose run for issue #10, 2026-12-26
 
 # 0037 The agent's place below its code, its keys, alt-n, and how an agent ends
 
+> Amended by draft ADRs 0053 and 0054 (2026-12-26, issue #125). The key lines keep #10's short words, but name only the keys that do something there: the list's line leaves out `ctrl-l code` and `alt: g agent` while no code and no agent is shown, and while a question is shown the line names only its keys (0054). The rows `agent open` and `agent ended` are in the scheme's quiet text, not grey, and the line above the agent is a title bar with its icon, `Agent`, the session's name and status (0053). The agent's place, its keys, `alt-n` and how an agent ends stay.
+
 ## Context and problem statement
 
 ADR 0022 puts the agent below its session's code, gives `alt-n` to go to the next session that waits, and leaves to the specs how the code and the agent share the height, and that `ctrl-j` and `ctrl-k` move between panes although Claude Code uses them for a new line and to delete to the end of the line. Issue #10 builds the agent's pane. It also asks that an agent survives the window closing, that quitting on purpose asks, and that an agent that ended is shown as ended and can be started again.

@@ -8,6 +8,8 @@ consulted: Claude, propose run for issue #79, 2026-12-25
 
 # 0024 The window's layout, key line, focus and quitting
 
+> Amended by draft ADRs 0051, 0053 and 0054 (2026-12-26, issue #125). The focus is no longer a teal line: the area with the focus has its title bar on the focus surface with its kind in blue, and its edge on the same surface, except for code above an agent; without colour its kind is bold (0053). The key line is no longer grey: it draws keys bold in blue and words soft on the bar surface (0053), and names only the keys that do something there (0054). The grey lines between the panes are not drawn while a scheme is drawn, and the rows `code open` are in the scheme's quiet text, not grey (0051, 0053). The width, open code, quitting and the rest stay.
+
 ## Context and problem statement
 
 Issue #79 builds the first step of ADR 0022's window: the list of sessions on the left and the code of the opened session beside it. ADR 0022 leaves to the specs how the panes share the width, and asks that the keys special to aphelion are always on screen and that quitting never throws unsaved edits away without asking. ADR 0020 says how lists look, leaves how the focus between panes is shown to a later ticket, and asks for an ADR for every new use of a colour. This record decides those points for #79.

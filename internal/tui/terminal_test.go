@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"image/color"
 	"slices"
 	"testing"
 
@@ -31,83 +30,85 @@ func told(cmd tea.Cmd) []tea.Msg {
 	return msgs
 }
 
-// asksColours says whether cmd asks the terminal for both its colours.
+// asksColours says whether cmd asks the terminal for its background.
 func asksColours(cmd tea.Cmd) bool {
-	msgs := told(cmd)
-	return slices.Contains(msgs, tea.RequestForegroundColor()) && slices.Contains(msgs, tea.RequestBackgroundColor())
+	return slices.Contains(told(cmd), tea.RequestBackgroundColor())
 }
 
 // besideCode is the list in the window f with an idle session, in tmux's 256
 // colours, before any terminal has answered.
 func besideCode(f *fakeWindow) Model {
 	m := inWindow(f, smallW, smallH, feed.Event{SessionID: "a", Name: "a", Status: session.StatusIdle})
-	m.text, m.background = nil, nil
+	m.background = nil
 	return update(m, tea.ColorProfileMsg{Profile: colorprofile.ANSI256})
 }
 
-// colours hands m the text colour and the background of th.
+// colours hands m the background of th.
 func colours(m Model, th theme) Model {
-	return update(update(m, tea.ForegroundColorMsg{Color: th.text}), tea.BackgroundColorMsg{Color: th.background})
+	return update(m, tea.BackgroundColorMsg{Color: th.background})
 }
 
-// quietIs fails unless the list in f and the window's own lines draw what is
-// quiet in want, nil for the normal text colour.
-func quietIs(t *testing.T, f *fakeWindow, m Model, want color.Color) {
+// drawnWith fails unless the list draws in the scheme want, nil for none,
+// and the window last got the styles of tmux's parts in it.
+func drawnWith(t *testing.T, f *fakeWindow, m Model, want *scheme) {
 	t.Helper()
-	if got := f.colours[len(f.colours)-1][0]; got != want {
-		t.Errorf("the key line is drawn in %v, want %v", got, want)
+	if got := m.look(); got != want {
+		t.Errorf("the list draws in %v, want %v", got, want)
 	}
-	if got := foreground(m.grey()); got != want {
-		t.Errorf("quiet text is drawn in %v, want %v", got, want)
+	if got, w := f.colours[len(f.colours)-1], m.tmuxColours(); got != w || (want == nil) != (got == noColours) {
+		t.Errorf("the window got %+v, want %+v", got, w)
 	}
 }
 
-// In the window the list always finds itself in a terminal with 256 colours,
-// tmux; quiet text is grey only once the window has said that every terminal
-// that shows it has as many, in whichever order that and the terminal's
-// colours arrive (requirement "Quiet text falls back to the normal text
-// colour", scenario "Sixteen colours"; issue #123).
+// In the window the list always finds itself in a terminal with 256
+// colours, tmux; it draws a scheme only once the window has said that every
+// terminal that shows it has as many, in whichever order that and the
+// terminal's colours arrive, and no colour while one has fewer (window-look
+// requirement "With fewer than 256 colours the window draws no colour";
+// design.md of change 125, OD 3).
 func TestWindowSixteenColours(t *testing.T) {
-	grey := greyOf(nord.text, nord.background)
 	f := &fakeWindow{width: largeW}
-	m := colours(besideCode(f), nord)
-	quietIs(t, f, m, nil)
-	quietIs(t, f, update(m, paletteMsg(false)), nil)
+	m := colours(besideCode(f), latte)
+	drawnWith(t, f, m, nil)
+	drawnWith(t, f, update(m, paletteMsg(false)), nil)
 	m = update(m, paletteMsg(true))
-	quietIs(t, f, m, grey)
-	quietIs(t, f, update(m, paletteMsg(false)), nil)
+	drawnWith(t, f, m, &githubLight)
+	drawnWith(t, f, update(m, paletteMsg(false)), nil)
 
 	m = update(besideCode(f), paletteMsg(true))
-	quietIs(t, f, m, nil)
-	quietIs(t, f, colours(m, nord), grey)
+	drawnWith(t, f, m, &moonfly)
+	drawnWith(t, f, colours(m, latte), &githubLight)
 }
 
 // When a terminal shows the window or leaves it, the list forgets what the
-// one before reported, is drawn as before any answer, and asks again; then it
-// is drawn by the new answer (requirement "The colours follow the terminal
-// that shows the window").
+// one before reported, draws without colour until the window says the
+// terminals have 256 colours, then in Moonfly until the background is
+// known, asks again, and draws by the new answer (window-look requirements
+// "The terminal's background chooses the scheme", scenario "Opened in
+// another terminal", and "Until the background is known the window is drawn
+// in Moonfly").
 func TestWindowOtherTerminal(t *testing.T) {
 	f := &fakeWindow{width: largeW, palette: true}
 	m := colours(update(besideCode(f), paletteMsg(true)), latte)
-	quietIs(t, f, m, greyOf(latte.text, latte.background))
+	drawnWith(t, f, m, &githubLight)
 
 	next, cmd := m.Update(clientsMsg{})
 	m = next.(Model)
-	quietIs(t, f, m, nil)
-	if got := foreground(m.teal()); got != tealDark {
-		t.Errorf("the teal is %v, want %v until the terminal reports a background", got, tealDark)
-	}
+	drawnWith(t, f, m, nil)
 	if !asksColours(cmd) || !slices.Contains(told(cmd), tea.Msg(paletteMsg(true))) {
 		t.Errorf("the list does not ask the terminal again: %v", told(cmd))
 	}
-	quietIs(t, f, colours(update(m, paletteMsg(true)), nord), greyOf(nord.text, nord.background))
+	m = update(m, paletteMsg(true))
+	drawnWith(t, f, m, &moonfly)
+	drawnWith(t, f, colours(m, nord), &moonfly)
+	drawnWith(t, f, colours(m, latte), &githubLight)
 }
 
-// Over a slow connection tmux may not know the terminal's colours yet when
-// the list asks, and then says nothing. The list asks again when tmux reports
-// the terminal's background, which it asks tmux to do, and on each key press
-// until it has both colours; without a window it asks its terminal only once
-// (requirement "The colours follow the terminal that shows the window",
+// Over a slow connection tmux may not know the terminal's background yet
+// when the list asks, and then says nothing. The list asks again when tmux
+// reports the terminal's background, which it asks tmux to do, and on each
+// key press until it has it; without a window it asks its terminal only once
+// (window-look requirement "The terminal's background chooses the scheme",
 // scenario "A slow connection").
 func TestColoursAskedAgain(t *testing.T) {
 	f := &fakeWindow{width: largeW}
@@ -122,11 +123,8 @@ func TestColoursAskedAgain(t *testing.T) {
 			t.Errorf("after %s the list does not ask again", name)
 		}
 	}
-	if _, cmd := update(m, tea.BackgroundColorMsg{Color: nord.background}).Update(keyPress("j")); !asksColours(cmd) {
-		t.Error("with only the background a key press does not ask again")
-	}
 	if _, cmd := colours(m, nord).Update(keyPress("j")); asksColours(cmd) {
-		t.Error("with both colours a key press asks again")
+		t.Error("with the background a key press asks again")
 	}
 	alone := listed(smallW, smallH, drawn()...)
 	if _, cmd := alone.Update(keyPress("j")); asksColours(cmd) {

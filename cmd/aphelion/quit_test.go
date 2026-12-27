@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,10 +19,10 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/feed"
 )
 
-// The quit question's first keys and labels, and the label while the
-// Neovims end after y, as the list draws them.
+// The key that the quit question names only while it asks, its labels, and
+// the label while the Neovims end after y, as the list draws them.
 const (
-	askedYes      = "y quit"
+	askedYes      = "any other key"
 	askedNoAnswer = "Not answered yet"
 	notEnded      = "Not ended yet"
 )
@@ -101,14 +102,34 @@ func (e *windowEnv) shada(t *testing.T) []byte {
 }
 
 // lineAfter says whether the quit question in the list's pane shows text in
-// its part label, which an empty line ends.
+// its part label, which an empty line ends, also where a narrow pane wraps
+// an item over lines.
 func lineAfter(priv tmuxServer, label, text string) func() (bool, string) {
 	return func() (bool, string) {
 		out, _ := priv.try("capture-pane", "-p", "-t", listPane)
-		_, after, ok := strings.Cut(out, label)
+		after, ok := afterLabel(out, label)
 		part, _, _ := strings.Cut(after, "\n\n")
-		return ok && strings.Contains(part, text), out
+		return ok && (strings.Contains(part, text) || strings.Contains(wrapped.ReplaceAllString(part, ""), text)), out
 	}
+}
+
+// wrapped matches the start of a line that goes on with an item of the
+// quit question: it stands further in than the item, after the margin and
+// two spaces.
+var wrapped = regexp.MustCompile(`\n {4,}`)
+
+// afterLabel is what out shows after label, from the next line on, where a
+// narrow pane may wrap label over lines.
+func afterLabel(out, label string) (string, bool) {
+	words := strings.Fields(label)
+	for i, w := range words {
+		words[i] = regexp.QuoteMeta(w)
+	}
+	at := regexp.MustCompile(strings.Join(words, `\s+`) + ` *\n`).FindStringIndex(out)
+	if at == nil {
+		return "", false
+	}
+	return out[at[1]:], true
 }
 
 // editSession opens session-a's code, the selected session, and edits
@@ -182,8 +203,8 @@ func TestQuitAsksAndKeeps(t *testing.T) {
 	priv.run("send-keys", "-t", codePane, `:echo "a\nb"`, "Enter")
 	waitUntil(t, "session-b's Neovim waits in its prompt", priv.shows(codePane, "Press ENTER"))
 	asksFromTerminal(t, user, priv)
-	waitUntil(t, "the question names hub.go", lineAfter(priv, "Unsaved", "hub.go"))
-	waitUntil(t, "the question names session-a", lineAfter(priv, "Code open", "session-a"))
+	waitUntil(t, "the question names hub.go", lineAfter(priv, "Not saved, would be lost", "hub.go"))
+	waitUntil(t, "the question names session-a", lineAfter(priv, "Code that would close", "session-a"))
 	waitUntil(t, "the question names session-b as not answering", lineAfter(priv, askedNoAnswer, "session-b"))
 	if ok, saw := lineAfter(priv, askedNoAnswer, "session-a")(); ok {
 		t.Errorf("session-a, which answered, is named as not answering:\n%s", saw)

@@ -15,11 +15,8 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/session"
 )
 
-// below are the lines of m's screen without styles below the header.
-func below(m Model) []string { return strings.Split(plain(m), "\n")[2:] }
-
-// isLine reports whether l is a horizontal line.
-func isLine(l string) bool { return l != "" && strings.Trim(l, lineH) == "" }
+// below are the lines of m's screen without styles.
+func below(m Model) []string { return strings.Split(plain(m), "\n") }
 
 // trimEnd drops the empty lines at the end of lines.
 func trimEnd(lines []string) []string {
@@ -29,33 +26,46 @@ func trimEnd(lines []string) []string {
 	return lines
 }
 
-// listRows are the rows of the list on m's screen, without styles and
-// trailing spaces.
+// listCount is the number of rows the list takes with the details below it.
+func listCount(m Model) int { return len(m.listRows(m.width, m.stackRows())) }
+
+// listRows are the rows of the list on m's screen, without styles, trailing
+// spaces and the empty rows around it and between its groups.
 func listRows(m Model) []string {
-	var rows []string
-	for _, l := range below(m) {
-		if m.width >= splitWidth {
-			l, _, _ = strings.Cut(l, lineV)
-		} else if isLine(l) {
-			break
-		}
-		rows = append(rows, strings.TrimRight(l, " "))
+	lines := below(m)
+	if m.stacked() {
+		lines = lines[:listCount(m)]
 	}
-	return trimEnd(rows)
+	var rows []string
+	for _, l := range lines {
+		if !m.stacked() {
+			l = ansi.Cut(l, 0, m.sideWidth())
+		}
+		if l = strings.TrimRight(l, " "); l != "" {
+			rows = append(rows, l)
+		}
+	}
+	return rows
 }
 
-// detailLines are the lines of the details on m's screen, without styles.
+// detailLines are the lines of the details on m's screen, without styles,
+// their margin at the left, trailing spaces and the empty row at their top.
 func detailLines(m Model) []string {
-	var lines []string
-	if m.width >= splitWidth {
-		for _, l := range below(m) {
-			_, d, _ := strings.Cut(l, lineV+sidePad)
-			lines = append(lines, d)
-		}
-		return trimEnd(lines)
+	lines := below(m)
+	if m.stacked() {
+		lines = lines[listCount(m):]
 	}
-	rest := below(m)
-	return trimEnd(rest[slices.IndexFunc(rest, isLine)+1:])
+	var out []string
+	for _, l := range lines {
+		if !m.stacked() {
+			l = ansi.Cut(l, m.sideWidth(), m.width)
+		}
+		out = append(out, strings.TrimRight(strings.TrimPrefix(l, margin), " "))
+	}
+	if len(out) > 0 && out[0] == "" {
+		out = out[1:]
+	}
+	return trimEnd(out)
 }
 
 // joined is lines as one text, with each run of spaces and line ends as one
@@ -76,15 +86,8 @@ func TestListWidth(t *testing.T) {
 		evs = append(evs, feed.Event{SessionID: fmt.Sprint(i + 1), Name: fmt.Sprint("short-", i+1), Status: s})
 	}
 	m := listed(smallW, smallH, evs...)
-	half := smallW / 2
-	lines := below(m)
-	if l := strings.Split(plain(m), "\n")[1]; []rune(l)[half] != []rune(lineT)[0] {
-		t.Errorf("header line %q, want %s at column %d", l, lineT, half)
-	}
-	for i, l := range lines {
-		if []rune(l)[half] != []rune(lineV)[0] {
-			t.Errorf("row %d %q, want the vertical line at column %d", i, l, half)
-		}
+	if half := smallW / 2; m.sideWidth() != half || detailLines(m)[0] != iconQuestion+iconGap+"short-1" {
+		t.Errorf("list side %d columns wide with the details %q, want %d and the details after it", m.sideWidth(), detailLines(m), half)
 	}
 	for i, r := range m.rows {
 		row := listRows(m)[i]
@@ -102,30 +105,70 @@ func TestListWidth(t *testing.T) {
 		}
 	}
 
-	// A waiting status reads without its prefix after the ! mark.
+	// A waiting status reads without its prefix after the icon of waiting.
 	asks := listed(smallW, smallH, feed.Event{SessionID: "a", Name: "asks", Status: "waiting: input needed"})
-	if got, want := listRows(asks)[0], "▸! asks  input needed"; got != want {
+	if got, want := listRows(asks)[0], markSelected+iconWaiting+iconGap+"asks  input needed"; got != want {
 		t.Errorf("row %q, want %q", got, want)
 	}
 
-	// Short names on a wide terminal: the vertical line stands one space
+	// Short names on a wide terminal: the details' surface begins one space
 	// after the widest status (scenario "Short names on a wide terminal").
-	wide := listed(largeW, largeH, drawn()...)
+	wide := reported(listed(largeW, largeH, drawn()...), nord)
 	widest := 0
 	for _, r := range listRows(wide) {
 		widest = max(widest, ansi.StringWidth(r))
 	}
-	if at := strings.Index(below(wide)[0], lineV); ansi.StringWidth(below(wide)[0][:at]) != widest+1 {
-		t.Errorf("vertical line at column %d, want %d", ansi.StringWidth(below(wide)[0][:at]), widest+1)
+	if got := ansi.StringWidth(ansi.Strip(surfaceRuns(wide.screen(), 1)[0])); got != widest+ansi.StringWidth(sidePad) {
+		t.Errorf("the details' surface begins at column %d, want %d", got, widest+1)
 	}
 }
 
-// The details show the latest action and the facts with their local time:
-// 15:04 today, 2 Jan 15:04 on another day, none for a fact without one; the
-// label says when the action has no result; a text is shown as written,
-// even when it looks like a time (requirements "Times are local", "The
-// latest action says when it has no result" and "The selected session shows
-// why it has its status", AC4).
+// In a list too narrow for its widest row, a name is cut only where its own
+// status needs the room: beside a wide status of another session it stays
+// whole, and every status ends in the same column (requirement "Each session
+// takes one line": a name is cut only in its own row).
+func TestNameCutForItsOwnStatus(t *testing.T) {
+	fits := feed.Event{SessionID: "a", Name: "holiday-banner", Status: session.StatusExited}
+	w := rowWidth(ansi.StringWidth(fits.Name), ansi.StringWidth(fits.Status))
+	m := listed(w, narrowH, fits, feed.Event{SessionID: "b", Name: "fix-login-redirect", Status: session.StatusWaitingPermission})
+	rows := listRows(m)
+	if want := markNone + iconExited + iconGap + "holiday-banner" + colGap + "exited"; rows[1] != want {
+		t.Errorf("row %q, want %q", rows[1], want)
+	}
+	if !strings.Contains(rows[0], tail) || !strings.HasSuffix(rows[0], "permission") || ansi.StringWidth(rows[0]) != ansi.StringWidth(rows[1]) {
+		t.Errorf("row %q, want its name cut and its status whole, ending where that of %q ends", rows[0], rows[1])
+	}
+}
+
+// surfaceRuns are the parts of line i of screen, each drawn on one
+// background, in order.
+func surfaceRuns(screen string, i int) []string {
+	line := strings.Split(screen, "\n")[i]
+	var runs []string
+	bg, text := "", ""
+	for _, part := range splitSGR(line) {
+		if part.sgr {
+			if b := lookOf(part.text).bg; b != "" && b != bg {
+				if text != "" {
+					runs = append(runs, text)
+				}
+				bg, text = b, ""
+			}
+			continue
+		}
+		text += part.text
+	}
+	return append(runs, text)
+}
+
+// The details show, with no labels, the name, the status, the latest action,
+// the folder and the branch and then the facts, the action's and the facts'
+// local time: 15:04 today, 2 Jan 15:04 on another day, none for a fact
+// without one; the line below the action says when it has no result; a text
+// is shown as written, even when it looks like a time (requirements "Times
+// are local", "The latest action says when it has no result", "Each row
+// shows the session as the hub serves it" and "The selected session shows
+// why it has its status").
 func TestDetails(t *testing.T) {
 	berlin, err := time.LoadLocation("Europe/Berlin")
 	if err != nil {
@@ -146,14 +189,14 @@ func TestDetails(t *testing.T) {
 		want []string
 	}{
 		{berlin, []string{
-			"one", "working", "", labelRunning, "  15:10  Bash go test ./...", "",
-			labelWhy, "  15:17  Busy (registry)", "  24 Dec 10:12  Idle (registry)", "  " + asWritten, "",
-			labelFolder, "  ~", "", labelBranch, "  main",
+			iconWorking + " one", "  working", "", iconAction + " Bash go test ./...", "  15:10  no result yet", "",
+			iconFolder + " ~", iconBranch + " main", "",
+			iconFact + " 15:17  Busy (registry)", iconFact + " 24 Dec 10:12  Idle (registry)", iconFact + " " + asWritten,
 		}},
 		{time.UTC, []string{
-			"one", "working", "", labelRunning, "  14:10  Bash go test ./...", "",
-			labelWhy, "  14:17  Busy (registry)", "  24 Dec 09:12  Idle (registry)", "  " + asWritten, "",
-			labelFolder, "  ~", "", labelBranch, "  main",
+			iconWorking + " one", "  working", "", iconAction + " Bash go test ./...", "  14:10  no result yet", "",
+			iconFolder + " ~", iconBranch + " main", "",
+			iconFact + " 14:17  Busy (registry)", iconFact + " 24 Dec 09:12  Idle (registry)", iconFact + " " + asWritten,
 		}},
 	}
 	for _, c := range cases {
@@ -165,13 +208,14 @@ func TestDetails(t *testing.T) {
 	}
 
 	ev.Activity.Running = false
-	if d := detailLines(listed(largeW, largeH, ev)); d[3] != labelAction {
-		t.Errorf("label %q of a finished action, want %q", d[3], labelAction)
+	if d := detailLines(listed(largeW, largeH, ev)); d[4] != "  14:10  "+actionDone {
+		t.Errorf("below a finished action %q, want %q", d[4], "  14:10  "+actionDone)
 	}
 
-	// No activity yet: no label and no action (scenario "No activity yet").
+	// No activity yet: no action and nothing in its place (scenario "No
+	// activity yet").
 	ev.Activity = nil
-	if d := detailLines(listed(largeW, largeH, ev)); d[3] != labelWhy || slices.Contains(d, labelAction) {
+	if d := detailLines(listed(largeW, largeH, ev)); d[3] != iconFolder+" ~" || strings.Contains(strings.Join(d, "\n"), iconAction) {
 		t.Errorf("details without activity:\n%s", strings.Join(d, "\n"))
 	}
 }
@@ -191,19 +235,26 @@ func TestLongFields(t *testing.T) {
 	}
 	m := listed(smallW, smallH, ev)
 	d := detailLines(m)
-	if !strings.HasPrefix(d[slices.Index(d, labelFolder)+1], "  "+tail) || !strings.HasSuffix(d[slices.Index(d, labelFolder)+1], "deep/end") {
-		t.Errorf("folder %q, want it shortened from the left", d[slices.Index(d, labelFolder)+1])
+	starts := func(icon string) int {
+		return slices.IndexFunc(d, func(l string) bool { return strings.HasPrefix(l, icon) })
 	}
-	if b := d[slices.Index(d, labelBranch)+1]; !strings.HasSuffix(b, tail) {
+	if f := d[starts(iconFolder)]; !strings.HasPrefix(f, iconFolder+" "+tail) || !strings.HasSuffix(f, "deep/end") {
+		t.Errorf("folder %q, want it shortened from the left", f)
+	}
+	if b := d[starts(iconBranch)]; !strings.HasSuffix(b, tail) {
 		t.Errorf("branch %q, want it cut with %s", b, tail)
 	}
-	for _, label := range []string{labelAction, labelWhy} {
-		i := slices.Index(d, label)
-		if !strings.HasPrefix(d[i+2], spaces(len("  14:10  "))+"word") {
-			t.Errorf("%s does not wrap under its text: %q", label, d[i+1:i+3])
+	for icon, lead := range map[string]string{iconAction: iconAction + " ", iconFact: iconFact + " 14:11  "} {
+		i := starts(icon)
+		if !strings.HasPrefix(d[i+1], spaces(ansi.StringWidth(lead))+"word") {
+			t.Errorf("%U does not wrap under its text: %q", []rune(icon)[0], d[i:i+2])
 		}
-		if text := joined(d[i+1 : slices.Index(d[i:], "")+i]); !strings.Contains(text, long) {
-			t.Errorf("%s %q, want %q whole", label, text, long)
+		end := i + 1
+		for end < len(d) && strings.HasPrefix(d[end], spaces(ansi.StringWidth(lead))) {
+			end++
+		}
+		if text := joined(d[i:end]); !strings.Contains(text, long) {
+			t.Errorf("%U %q, want %q whole", []rune(icon)[0], text, long)
 		}
 	}
 	for _, l := range strings.Split(plain(m), "\n") {
@@ -220,36 +271,35 @@ func TestLongFields(t *testing.T) {
 // marked as custom").
 func TestStatusInWords(t *testing.T) {
 	cases := []struct{ status, list, details string }{
-		{session.StatusWaitingPermission, "! s  permission", "Waiting for your permission"},
-		{session.StatusWaitingQuestion, "! s  question", "Waiting for your answer"},
-		{"waiting: input needed", "! s  input needed", "waiting: input needed"},
-		{"waiting", "! s  waiting", "waiting"},
-		{session.StatusWorking, "  s  working", "working"},
-		{"compacting", "  s  ? compacting", "? compacting"},
+		{session.StatusWaitingPermission, iconPermission + " s  permission", "Waiting for your permission"},
+		{session.StatusWaitingQuestion, iconQuestion + " s  question", "Waiting for your answer"},
+		{"waiting: input needed", iconWaiting + " s  input needed", "waiting: input needed"},
+		{"waiting", iconWaiting + " s  waiting", "waiting"},
+		{session.StatusWorking, iconWorking + " s  working", "working"},
+		{"compacting", iconBusy + " s  compacting", "compacting"},
 	}
 	for _, c := range cases {
 		m := listed(smallW, smallH, feed.Event{SessionID: "a", Name: "s", Status: c.status})
 		if got := listRows(m)[0]; got != markSelected+c.list {
 			t.Errorf("%q: row %q, want %q", c.status, got, markSelected+c.list)
 		}
-		if got := detailLines(m)[1]; got != c.details {
+		if got := detailLines(m)[1]; got != spaces(ansi.StringWidth(stateIcon(m.rows[0])+iconGap))+c.details {
 			t.Errorf("%q: details read %q, want %q", c.status, got, c.details)
 		}
 	}
 }
 
 // Details taller than their room end in a line …, after their first lines,
-// so the branch and the folder go first; side by side and stacked
-// (requirement "Details cut by the height end with a sign", AC4).
+// so the facts go first; side by side and stacked (requirement "Details cut
+// by the height end with a sign"; design.md of change 125, OD 4).
 func TestDetailsCut(t *testing.T) {
 	cases := []struct {
 		name string
 		w, h int
 		tall int // a height at which the details fit
-		gone []string
 	}{
-		{"side by side", smallW, 14, largeH, []string{labelFolder, labelBranch}},
-		{"stacked", narrowW, smallH, narrowH, []string{labelBranch}},
+		{"side by side", smallW, 14, largeH},
+		{"stacked", narrowW, smallH - 1, narrowH},
 	}
 	for _, c := range cases {
 		whole := detailLines(listed(c.w, c.tall, drawn()...))
@@ -258,17 +308,15 @@ func TestDetailsCut(t *testing.T) {
 			t.Errorf("%s at %dx%d:\n%s\nwant the first lines of\n%s\nand then %s", c.name, c.w, c.h,
 				strings.Join(got, "\n"), strings.Join(whole, "\n"), tail)
 		}
-		for _, label := range c.gone {
-			if slices.Contains(got, label) {
-				t.Errorf("%s: %s is shown, want it gone first", c.name, label)
-			}
+		if !strings.Contains(strings.Join(got, "\n"), iconBranch) {
+			t.Errorf("%s: the branch is gone, want the facts gone first:\n%s", c.name, strings.Join(got, "\n"))
 		}
 	}
 
 	// Details that fit at 80x24 show every field and no sign (scenario
 	// "Details that fit at 80x24").
 	d := detailLines(listed(smallW, smallH, drawn()...))
-	if d[len(d)-1] == tail || !slices.Contains(d, labelBranch) {
+	if d[len(d)-1] == tail || !strings.Contains(strings.Join(d, "\n"), iconBranch) || !strings.HasSuffix(joined(d), "Waiting for permission prompt (registry)") {
 		t.Errorf("details at 80x24:\n%s\nwant all of them and no %s", strings.Join(d, "\n"), tail)
 	}
 }
@@ -280,26 +328,30 @@ func TestDetailsCut(t *testing.T) {
 // only its rows" and "A long list stops at half").
 func TestStacked(t *testing.T) {
 	m := listed(splitWidth, smallH, drawn()...)
-	if !strings.Contains(below(m)[0], lineV) {
-		t.Errorf("at %d columns the first row %q has no vertical line", splitWidth, below(m)[0])
+	if !besideList(m) {
+		t.Errorf("at %d columns the first session's row %q does not hold the details' first line", splitWidth, below(m)[1])
 	}
 	m = update(m, tea.WindowSizeMsg{Width: splitWidth - 1, Height: smallH})
-	if strings.Contains(plain(m), lineV) || !isLine(below(m)[len(drawn())]) {
+	if besideList(m) || detailLines(m)[0] != iconPermission+iconGap+"9-tui-list" {
 		t.Errorf("at %d columns the details are not below the list:\n%s", splitWidth-1, plain(m))
 	}
 
+	var six []feed.Event // six sessions of one group
+	for i := range len(drawn()) {
+		six = append(six, feed.Event{SessionID: fmt.Sprint(i), Name: fmt.Sprint("s", i), Status: session.StatusWorking})
+	}
 	for _, c := range []struct {
 		h    int
 		evs  []feed.Event
 		rows int
 	}{
-		{narrowH, drawn(), len(drawn())},     // drawing C
-		{shortH, twelve(), (shortH - 2) / 2}, // drawing D: half of the 18 rows below the header
+		{narrowH, six, len(six) + edgeRows},             // scenario "A short list takes only its rows"
+		{narrowH, drawn(), len(drawn()) + 2 + edgeRows}, // drawing C, with an empty row between each two of its three groups
+		{shortH, twelve(), (shortH - 1) / 2},            // drawing D: half of the 19 rows below the header
 	} {
 		m := listed(narrowW, c.h, c.evs...)
-		lines := below(m)
-		if got := len(listRows(m)); got != c.rows || !isLine(lines[c.rows]) || lines[c.rows+1] != m.rows[m.sel].name {
-			t.Errorf("%d sessions at %dx%d: %d list rows, want %d, then the line and the details:\n%s",
+		if got := listCount(m); got != c.rows || detailLines(m)[0] != stateIcon(m.rows[m.sel])+iconGap+m.rows[m.sel].name {
+			t.Errorf("%d sessions at %dx%d: %d list rows, want %d, then the details:\n%s",
 				len(c.evs), narrowW, c.h, got, c.rows, plain(m))
 		}
 	}
@@ -310,7 +362,7 @@ func TestStacked(t *testing.T) {
 // sessions leave a sign", AC4).
 func TestHiddenSessions(t *testing.T) {
 	names := rowNames(listed(smallW, largeH, twelve()...))
-	sign := markNone + markNone + markGap + tail
+	sign := markNone + spaces(ansi.StringWidth(iconWorking+iconGap)) + tail
 	// shown is the list of n rows: the sessions first to last, with a sign
 	// before them when above and after them when after.
 	shown := func(above bool, first, last int, after bool) []string {
@@ -334,7 +386,7 @@ func TestHiddenSessions(t *testing.T) {
 		{len(names) - 2, shown(true, len(names)-8, len(names), false)}, // the last session takes the sign's row
 		{len(names) - 1, shown(true, len(names)-8, len(names), false)}, // scenario "Sessions hidden above"
 	}
-	for _, size := range [][2]int{{smallW, nine + 2}, {narrowW, shortH}} {
+	for _, size := range [][2]int{{smallW, nine + 1}, {narrowW, shortH}} {
 		for _, c := range cases {
 			m := press(listed(size[0], size[1], twelve()...), slices.Repeat([]string{"j"}, c.sel)...)
 			if got := rowLabels(m); !slices.Equal(got, c.want) {
@@ -350,9 +402,9 @@ func TestHiddenSessions(t *testing.T) {
 		w, h int
 		want []string
 	}{
-		{smallW, 3, []string{"hub-docs"}},
+		{smallW, 2, []string{"hub-docs"}},
 		{narrowW, 4, []string{"hub-docs"}},
-		{smallW, 4, []string{sign, "hub-docs"}},
+		{smallW, 3, []string{sign, "hub-docs"}},
 		{narrowW, 6, []string{sign, "hub-docs"}},
 	} {
 		m := press(listed(c.w, c.h, three...), "j")
@@ -367,7 +419,7 @@ func TestHiddenSessions(t *testing.T) {
 func rowLabels(m Model) []string {
 	var out []string
 	for _, r := range listRows(m) {
-		name, _, _ := strings.Cut(string([]rune(r)[len(markNone+markNone+markGap):]), colGap)
+		name, _, _ := strings.Cut(strings.TrimLeft(string([]rune(r)[len([]rune(markNone+iconWorking)):]), " "), colGap)
 		label := r
 		for _, s := range m.rows {
 			if name != tail && strings.HasPrefix(s.name, strings.TrimSuffix(name, tail)) {

@@ -14,9 +14,61 @@ type Key struct {
 	Split string   // to move to the split in this direction (:wincmd),
 	Edge  []string // and from the last split that way to run this tmux command
 	Help  string   // what it does, in the list's help; "" when the help does not name it
-	List  string   // what it does, in the key line with the focus in the list
-	Code  string   // what it does, in the key line with the focus in the code
-	Agent string   // what it does, in the key line with the focus in an agent
+	List  Does     // what it does, in the key line with the focus in the list
+	Code  Does     // what it does, in the key line with the focus in the code
+	Agent Does     // what it does, in the key line with the focus in an agent
+}
+
+// Does is what a key does in one kind of pane, as the key line names it, ""
+// when the line does not name it there, and what must be shown beside the
+// list for the key to do it.
+type Does struct {
+	Text string
+	When Shown
+}
+
+// Shown is what must be shown beside the list for a key to do something, so
+// that the key line names it (draft ADR 0054; design.md of change 125, D 9).
+type Shown int
+
+// What a key needs beside the list.
+const (
+	Always    Shown = iota // whatever is shown
+	WithOther              // code or an agent
+	WithCode               // code
+	WithAgent              // an agent
+)
+
+// Beside is what the window shows beside the list: code, an agent, both or
+// nothing.
+type Beside struct{ Code, Agent bool }
+
+// holds says whether the key does something with b beside the list.
+func (w Shown) holds(b Beside) bool {
+	switch w {
+	case WithOther:
+		return b.Code || b.Agent
+	case WithCode:
+		return b.Code
+	case WithAgent:
+		return b.Agent
+	}
+	return true
+}
+
+// tmux is w as a condition of a tmux format on the window shown, "" for
+// Always: more panes than the list's, or a pane of code (optSession) or of an
+// agent (optAgent) among the window's panes.
+func (w Shown) tmux() string {
+	switch w {
+	case WithOther:
+		return "#{!=:#{window_panes},1}"
+	case WithCode:
+		return "#{P:#{?" + optSession + ",1,}}"
+	case WithAgent:
+		return "#{P:#{?" + optAgent + ",1,}}"
+	}
+	return ""
 }
 
 // moveText is the key line's text of ctrl-h and ctrl-l in the code, which
@@ -34,29 +86,36 @@ const moveText = "splits and list (normal mode)"
 // 3.2 to 3.6), so alt-w in the list changes nothing, also in full screen.
 // The key line's texts are one word each, so that every line names every
 // key of its pane in 80 columns (owner decision, issue #10, 2026-12-26, "one
-// short text for every width"; draft ADR 0037).
+// short text for every width"; draft ADR 0037). A key that does nothing
+// where the focus is, with what is shown beside the list, is left out of
+// the line (draft ADR 0054): ctrl-l in the list moves to the pane beside it;
+// alt-g in the list and the code needs an agent, and in an agent the code
+// above it (toLoneAgent, toCodeOrAgent); alt-s needs a pane besides the
+// list's to fill the window.
 var (
 	KeyNext = Key{Names: []string{"j", "↓"}, Tea: []string{"j", "down"}, Help: "next session"}
 	KeyPrev = Key{Names: []string{"k", "↑"}, Tea: []string{"k", "up"}, Help: "previous session"}
-	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open the session's code", List: "open"}
+	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open the session's code", List: Does{"open", Always}}
 	// KeyAgent asks for a folder and starts an agent there, in the list only
 	// (owner decision, issue #10, 2026-12-26, OD 2; draft ADR 0036).
-	KeyAgent = Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start an agent in a folder", List: "new"}
+	KeyAgent = Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start an agent in a folder", List: Does{"new", Always}}
 	KeyLeft  = Key{
-		Names: []string{"ctrl-h"}, Vim: "<C-h>", Split: "h", Edge: []string{"select-pane", "-t", listPane}, Code: moveText,
+		Names: []string{"ctrl-h"}, Vim: "<C-h>", Split: "h", Edge: []string{"select-pane", "-t", listPane},
+		Code: Does{moveText, Always},
 	}
 	KeyRight = Key{
 		Names: []string{"ctrl-l"}, Tea: []string{"ctrl+l"}, Vim: "<C-l>", Split: "l",
-		Help: "move to the code", List: "code", Code: moveText,
+		Help: "move to the code", List: Does{"code", WithOther}, Code: Does{moveText, Always},
 	}
 	KeyList = Key{
 		Names: []string{"alt-w"}, Tmux: []string{"M-w", "select-pane", "-t", listPane},
-		Help: "move to the list from the code or an agent, whatever runs there", Code: "list", Agent: "list",
+		Help: "move to the list from the code or an agent, whatever runs there",
+		Code: Does{"list", Always}, Agent: Does{"list", Always},
 	}
 	KeySwitch = Key{
 		Names: []string{"alt-g"}, Tmux: []string{"M-g", "if-shell", "-F", bothShown, toCodeOrAgent, toLoneAgent},
 		Help: "switch between code and agent; from the list, go to the agent",
-		List: "agent", Code: "agent", Agent: "code",
+		List: Does{"agent", WithAgent}, Code: Does{"agent", WithAgent}, Agent: Does{"code", WithCode},
 	}
 	// KeyWaiting is tmux's in every pane, which hands it to the list: only
 	// the list knows the order of the sessions and arranges the panes
@@ -64,14 +123,15 @@ var (
 	KeyWaiting = Key{
 		Names: []string{"alt-n"}, Tea: []string{"alt+n"}, Tmux: []string{"M-n", "send-keys", "-t", listPane, "M-n"},
 		Help: "go to the agent of the next session that waits; if none, say so",
-		List: "next", Code: "next", Agent: "next",
+		List: Does{"next", Always}, Code: Does{"next", Always}, Agent: Does{"next", Always},
 	}
 	KeyFull = Key{
 		Names: []string{"alt-s"}, Tmux: []string{"M-s", "resize-pane", "-Z"},
-		Help: "show the pane with the focus over the whole window, and back", List: "full", Code: "full", Agent: "full",
+		Help: "show the pane with the focus over the whole window, and back",
+		List: Does{"full", WithOther}, Code: Does{"full", WithOther}, Agent: Does{"full", WithOther},
 	}
-	KeyHelp = Key{Names: []string{"?"}, Tea: []string{"?"}, Help: "show or hide this help", List: "keys"}
-	KeyQuit = Key{Names: []string{"q", "ctrl+c"}, Tea: []string{"q", "ctrl+c"}, Help: "quit", List: "quit"}
+	KeyHelp = Key{Names: []string{"?"}, Tea: []string{"?"}, Help: "show or hide this help", List: Does{"keys", Always}}
+	KeyQuit = Key{Names: []string{"q", "ctrl+c"}, Tea: []string{"q", "ctrl+c"}, Help: "quit", List: Does{"quit", Always}}
 )
 
 // Keys is every key of the window, in the order of the help and the key
@@ -112,33 +172,119 @@ const (
 	altHead   = "alt:"
 )
 
-// keyLine is KeyLine of the window's own keys.
-func keyLine(text func(Key) string) string { return KeyLine(Keys, text) }
+// Item is one item of the key line: keys and what they do.
+type Item struct{ Keys, Does string }
 
-// KeyLine is the key line's text for one kind of pane: each key that text
-// gives a text, by its first name and with that text; keys next to each
-// other with the same text share it (drawings A and B); the alt keys come
-// last, together. The keyboard map shows the same line (issue 115).
-func KeyLine(keys []Key, text func(Key) string) string {
-	var parts, alts, names []string
+// item is an Item of a kind of pane's key line, whether it is an alt key,
+// named by its letter after altHead, and what must be shown for it.
+type item struct {
+	Item
+	alt  bool
+	when Shown
+}
+
+// items are the key line's items of keys for one kind of pane: each key that
+// does names, by its first name; keys next to each other that do the same
+// share it (drawings A and B of change 79).
+func items(keys []Key, does func(Key) Does) []item {
+	var out []item
+	var names []string
 	for i, k := range keys {
-		t := text(k)
-		if t == "" {
+		d := does(k)
+		if d.Text == "" {
 			continue
 		}
 		if letter, ok := strings.CutPrefix(k.Names[0], altPrefix); ok {
-			alts = append(alts, letter+" "+t)
+			out = append(out, item{Item{letter, d.Text}, true, d.When})
 			continue
 		}
 		names = append(names, k.Names[0])
-		if i+1 < len(keys) && text(keys[i+1]) == t && !strings.HasPrefix(keys[i+1].Names[0], altPrefix) {
+		if i+1 < len(keys) && does(keys[i+1]) == d && !strings.HasPrefix(keys[i+1].Names[0], altPrefix) {
 			continue
 		}
-		parts = append(parts, strings.Join(names, " ")+" "+t)
+		out = append(out, item{Item{strings.Join(names, " "), d.Text}, false, d.When})
 		names = nil
+	}
+	return out
+}
+
+// KeyLine is the key line's text for one kind of pane with b beside the
+// list: the items of keys that do something there, the alt keys last,
+// together. The keyboard map shows the same lines (issue 115).
+func KeyLine(keys []Key, does func(Key) Does, b Beside) string {
+	var parts, alts []string
+	for _, it := range items(keys, does) {
+		switch {
+		case !it.when.holds(b):
+		case it.alt:
+			alts = append(alts, it.Keys+" "+it.Does)
+		default:
+			parts = append(parts, it.Keys+" "+it.Does)
+		}
 	}
 	if len(alts) > 0 {
 		parts = append(parts, altHead+" "+strings.Join(alts, " "))
 	}
 	return strings.Join(parts, keySep)
+}
+
+// Options with the tmux styles of a key's name and of its words in the key
+// line, which Colours sets, altHead in the words' style; ` · ` is in the key
+// line's own style, status-style (window-look requirement "The key line tells keys and
+// words apart"; draft ADR 0054).
+const (
+	optKeyStyle  = "@aphelion_key_style"
+	optWordStyle = "@aphelion_word_style"
+)
+
+// Each part of a key line's format starts from the key line's own style.
+const (
+	keyFormat  = "#[default]#[#{" + optKeyStyle + "}]"
+	wordFormat = "#[default]#[#{" + optWordStyle + "}]"
+	sepFormat  = "#[default]" + keySep
+)
+
+// format is it as a format of tmux: the keys in their style, then what they
+// do in the words' style.
+func (it Item) format() string { return keyFormat + it.Keys + wordFormat + " " + it.Does }
+
+// itemsFormat is a key line of its as a format of tmux, as a question's.
+func itemsFormat(its []Item) string {
+	parts := make([]string, len(its))
+	for i, it := range its {
+		parts[i] = it.format()
+	}
+	return strings.Join(parts, sepFormat)
+}
+
+// lineFormat is KeyLine of the window's own keys as a format of tmux, which
+// names an item only where its condition holds on the window shown. The
+// first item of each line and alt-n are named wherever the line is shown, so
+// the separators need no condition of their own (Keys).
+func lineFormat(does func(Key) Does) string {
+	var line, alts string
+	for _, it := range items(Keys, does) {
+		f := it.format()
+		switch {
+		case it.alt:
+			f = " " + f
+		case line != "":
+			f = sepFormat + f
+		}
+		if c := it.when.tmux(); c != "" {
+			f = "#{?" + c + "," + f + ",}"
+		}
+		if it.alt {
+			alts += f
+		} else {
+			line += f
+		}
+	}
+	if alts == "" {
+		return line
+	}
+	if line != "" {
+		line += sepFormat
+	}
+	return line + wordFormat + altHead + alts
 }

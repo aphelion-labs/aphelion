@@ -38,16 +38,14 @@ type Session struct {
 // Pane options of each Neovim's pane: its Session, which so outlives the
 // list and its session's place in it (requirement "Open code keeps a row"),
 // the texts in hex so that tmux gives them back as they are (3.4 prints $ as
-// \$); the title the line above the code shows (requirement "The code's
-// title names its session"); and the id of the Neovim process with the
-// buffers, which Neovim stores itself (Aphelion.record of editor.lua;
-// requirement "Nothing of the window runs after quitting").
+// \$); and the id of the Neovim process with the buffers, which Neovim
+// stores itself (Aphelion.record of editor.lua; requirement "Nothing of the
+// window runs after quitting").
 const (
 	optSession  = "@aphelion_session"
 	optName     = "@aphelion_name"
 	optCodeIn   = "@aphelion_code_folder"
 	optAgentPID = "@aphelion_agent_pid"
-	optTitle    = "@aphelion_title"
 	optPid      = "@aphelion_pid"
 )
 
@@ -68,7 +66,6 @@ func belongs(pane string, ses Session) []string {
 		{optName, inHex(ses.Name)},
 		{optCodeIn, inHex(ses.Folder)},
 		{optAgentPID, strconv.Itoa(ses.AgentPID)},
-		{optTitle, drawn(ses.Name)},
 	} {
 		if cmds != nil {
 			cmds = append(cmds, ";")
@@ -104,7 +101,7 @@ func argument(s string) string {
 // doubled, which tmux draws as one #, so s is never a format, a style or a
 // command (design.md D4, requirement "Text from sessions is only text to
 // tmux").
-func drawn(s string) string { return argument(strings.ReplaceAll(s, "#", "##")) }
+func drawn(s string) string { return argument(Literal(s)) }
 
 // Layout reports the width of the window, whether code is shown beside the
 // list, and whether one pane fills the window (requirement "alt-s is full
@@ -160,13 +157,6 @@ func onceWhole(hook, cmd string) []string {
 // fit are the tmux commands of FitList.
 func fit(listW int) []string {
 	return onceWhole(fitHook, "resize-pane -t "+listPane+" -x "+strconv.Itoa(listW))
-}
-
-// HideTitle removes the line above the panes, which ShowCode shows, once no
-// code is beside the list (requirement "Without code the list takes the
-// whole window").
-func (s Server) HideTitle() error {
-	return s.run("set-option", "-w", "-t", shownWindow, "pane-border-status", "off")
 }
 
 // FocusCode moves the focus to the code beside the list (requirement
@@ -241,8 +231,7 @@ func (s Server) show(code, agent, focus string, listW int, start []string) error
 	if err != nil {
 		return err
 	}
-	cmds := []string{"set-option", "-w", "-t", shownWindow, "pane-border-status", "top", ";"}
-	cmds = append(cmds, ps.arrange(code, agent)...)
+	cmds := ps.arrange(code, agent)
 	cmds = append(append(cmds, "select-pane", "-t", focus, ";"), fit(listW)...)
 	if err := s.run(cmds...); err != nil {
 		return err
@@ -392,7 +381,7 @@ func (s Server) editorCmd(pane string) string {
 		if k.Vim == "" {
 			continue
 		}
-		m := "{lhs=" + luaString(k.Vim) + ",split=" + luaString(k.Split) + ",desc=" + luaString(k.Code)
+		m := "{lhs=" + luaString(k.Vim) + ",split=" + luaString(k.Split) + ",desc=" + luaString(k.Code.Text)
 		if k.Edge != nil {
 			var edge []string
 			for _, a := range append([]string{"tmux", "-S", s.Socket}, k.Edge...) {

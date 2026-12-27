@@ -3,11 +3,9 @@ package tui
 import (
 	"context"
 	"fmt"
-	"image/color"
 	"os"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aphelion-labs/aphelion/internal/window"
@@ -62,14 +60,21 @@ type Window interface {
 	// AwaitAgent returns once the process of the agent a has ended, whose
 	// pane stays; the error says that the window no longer answers.
 	AwaitAgent(a window.Agent) error
-	// HideTitle removes the line above the panes once no code is shown.
-	HideTitle() error
+	// SetBar gives the pane with the id pane its title bar b, and
+	// SetListBar the list's pane.
+	SetBar(pane string, b window.Bar) error
+	SetListBar(b window.Bar) error
+	// SetGround gives the agent's pane with the id pane the style st for
+	// the cells the agent gives no colour of its own.
+	SetGround(pane string, st window.Style) error
 	// FocusCode moves the focus to the code beside the list.
 	FocusCode() error
-	// Colours draws the key line and the lines between the panes in grey
-	// and the line of the pane with the focus in teal; nil draws without
-	// colour.
-	Colours(grey, teal color.Color) error
+	// Colours draws tmux's own parts of the window in the styles c; the
+	// zero Colours draws them without colour.
+	Colours(c window.Colours) error
+	// AskKeys names the keys of the question the list asks on the key line
+	// while the list has the focus; none names the list's own keys again.
+	AskKeys(its []window.Item) error
 	// Palette says whether at least one terminal shows the window and every
 	// one that does has 256 colours.
 	Palette() (bool, error)
@@ -106,16 +111,12 @@ const thirds = 3
 // list from the hub and each new size, never on a timer (requirement "The
 // widths follow the list and the window"). While one pane fills the window
 // the list gets no new size when that ends, so it then hands the width to
-// the window at once, also when it is the one the list has. When the code
-// has closed, the line with its title goes.
+// the window at once, also when it is the one the list has.
 func (m *Model) arrange() {
 	if m.win == nil {
 		return
 	}
 	w, code, zoomed, err := m.win.Layout()
-	if err == nil && m.code && !code {
-		err = m.win.HideTitle()
-	}
 	if err != nil {
 		m.note = err.Error()
 		return
@@ -143,24 +144,57 @@ func (m *Model) focusCode() {
 	}
 }
 
-// paint gives the window the list's grey and teal, as the list now draws
-// them, for the key line and the lines between the panes (requirement "The
-// pane with the focus is marked"; draft ADR 0024).
+// paint gives the window the styles of tmux's own parts in the scheme the
+// list now draws in, or none without colour: the key line in quiet text on
+// the bar surface, its keys bold in blue and their words in soft text,
+// bold keys without colour (window-look requirement "The key line tells keys
+// and words apart"), the lines between the panes in the bar's colour on it, so
+// that no line shows, and the edge of the pane with the focus in the focus
+// surface's colour on it, so that it goes on in the focused title bar
+// (window-look requirements "The window takes its colours from a scheme" and
+// "The area with the focus is marked"; draft ADR 0051; design.md of change
+// 125, D 3).
 func (m *Model) paint() {
 	if m.win == nil {
 		return
 	}
-	if err := m.win.Colours(foreground(m.grey()), foreground(m.teal())); err != nil {
+	if err := m.win.Colours(m.tmuxColours()); err != nil {
 		m.note = err.Error()
 	}
 }
 
-// askColours asks the terminal for its text colour and its background, and
-// the window whether its terminals have 256 colours. In the window tmux
-// answers for the terminal that shows it, from 3.4 on and only once that
-// terminal has answered tmux (draft ADR 0025, draft ADR 0050).
+// noColours are tmux's parts without colour: only the key line's keys bold,
+// as bold stays without colour (window-look requirement "Without colour the
+// icons and words carry everything").
+var noColours = window.Colours{Key: window.Style{Bold: true}}
+
+// tmuxColours are the styles of tmux's own parts in the scheme the list now
+// draws in, or noColours without colour (paint).
+func (m Model) tmuxColours() window.Colours {
+	s := m.look()
+	if s == nil {
+		return noColours
+	}
+	bar, focus := s.surfaces[surfaceBar].colour(), s.surfaces[surfaceFocus].colour()
+	return window.Colours{
+		Status: window.Style{Fg: s.text(textQuiet, surfaceBar).colour(), Bg: bar},
+		Key:    window.Style{Fg: s.word(meaningKeys, surfaceBar).colour(), Bg: bar, Bold: true},
+		Word:   window.Style{Fg: s.text(textSoft, surfaceBar).colour(), Bg: bar},
+		Border: window.Style{Fg: bar, Bg: bar},
+		Focus:  window.Style{Fg: focus, Bg: focus},
+		// What the window says stands in the key line's place, in the
+		// look of its words.
+		Message: window.Style{Fg: s.text(textSoft, surfaceBar).colour(), Bg: bar},
+	}
+}
+
+// askColours asks the terminal for its background, which chooses the
+// scheme, and the window whether its terminals have 256 colours. In the
+// window tmux answers for the terminal that shows it, from 3.4 on and only
+// once that terminal has answered tmux (draft ADR 0025, draft ADR 0050,
+// draft ADR 0051).
 func (m Model) askColours() tea.Msg {
-	return tea.BatchMsg{m.askPalette, tea.RequestForegroundColor, tea.RequestBackgroundColor}
+	return tea.BatchMsg{m.askPalette, tea.RequestBackgroundColor}
 }
 
 // paletteMsg says whether every terminal that shows the window has 256
@@ -171,8 +205,8 @@ type paletteMsg bool
 type clientsMsg struct{}
 
 // askPalette asks the window whether its terminals have 256 colours, which
-// the list's own TERM, tmux's, does not say (requirement "Quiet text falls
-// back to the normal text colour", scenario "Sixteen colours"). Once they
+// the list's own TERM, tmux's, does not say (window-look requirement "With
+// fewer than 256 colours the window draws no colour"). Once they
 // have, that holds until another terminal comes (clientsChanged).
 func (m Model) askPalette() tea.Msg {
 	if m.win == nil || m.palette {
@@ -205,40 +239,29 @@ func (m Model) reportTheme() tea.Msg {
 	return tea.RawMsg{Msg: ansi.SetModeLightDark}
 }
 
-// unanswered says whether the window's terminal has not reported both
-// colours. A key press then asks again: the terminal sent its answers to
+// unanswered says whether the window's terminal has not reported its
+// background. A key press then asks again: the terminal sent its answers to
 // tmux before any key pressed on the screen tmux drew after asking, so by
 // then tmux knows them, however slow the connection is (draft ADR 0050).
 func (m Model) unanswered() bool {
-	return m.win != nil && (m.text == nil || m.background == nil)
+	return m.win != nil && m.background == nil
 }
 
 // clientsChanged forgets what the terminals that showed the window until now
-// reported and asks those that show it now (requirement "The colours follow
-// the terminal that shows the window").
+// reported and asks those that show it now (window-look requirement "The
+// terminal's background chooses the scheme").
 func (m Model) clientsChanged() (Model, tea.Cmd) {
-	m.text, m.background, m.light, m.palette = nil, nil, false, false
+	m.background, m.light, m.palette = nil, false, false
 	m.paint()
 	return m, tea.Batch(m.awaitClients, m.askColours)
-}
-
-// foreground is the text colour of s, or nil when s has none.
-func foreground(s lipgloss.Style) color.Color {
-	c := s.GetForeground()
-	if _, none := c.(lipgloss.NoColor); none {
-		return nil
-	}
-	return c
 }
 
 // listWidth is the width of the list's pane beside code: the rows on screen,
 // with the details below them, and one space, at most a third of the
 // window (requirement "The list stands beside the code").
 func (m Model) listWidth() int {
-	room := m.height - len(m.header("", "", 0))
-	_, nameW, statusW := m.visible(max(min(len(m.rows), room/halves), 1))
-	need := ansi.StringWidth(markNone+markNone+markGap+colGap+sidePad) + statusW + nameW
-	return min(need, m.windowW/thirds)
+	_, nameW, statusW := m.visible(m.stackRows())
+	return min(rowWidth(nameW, statusW), m.windowW/thirds)
 }
 
 // noCode is why no Neovim can start for the session of row r, or "": it runs

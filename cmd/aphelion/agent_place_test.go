@@ -11,22 +11,23 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
 )
 
-// agentTitle is the line above the agent of a session named name, between
-// the lines of the border (requirement "The agent's title names its
-// session").
-func agentTitle(name string) string { return " " + name + " · agent " }
+// agentTitle is the start of the title bar above the agent of a session
+// named name (level; requirement "The agent's title names its session").
+func agentTitle(name string) string { return iconAgent + " Agent   " + name }
 
 // agentTitleLine waits until a line of the terminal shows the agent's title
-// title, and returns that line with its styles.
+// title and returns that line with its styles.
 func agentTitleLine(t *testing.T, user tmuxServer, title string) string {
 	t.Helper()
 	waitUntil(t, "the agent's title "+title, user.shows(userPane, title))
 	for _, l := range strings.Split(user.run("capture-pane", "-p", "-e", "-t", userPane), "\n") {
-		if strings.Contains(l, "agent") && strings.Contains(l, strings.TrimSpace(strings.TrimSuffix(title, " · agent "))) {
+		if strings.Contains(level(ansi.Strip(l)), title) {
 			return l
 		}
 	}
@@ -86,7 +87,7 @@ func TestAgentBelowCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "0 sessions")
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, noSessions)
 	command := e.folder(t, "#(touch pwned)x")
 	pidA := startAgentIn(t, a, user, priv, command)
 	agentTitleLine(t, user, agentTitle("#(touch pwned)x"))

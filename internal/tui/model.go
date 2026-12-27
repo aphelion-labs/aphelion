@@ -91,7 +91,7 @@ func binding(k window.Key) key.Binding {
 // string from the hub already cleaned.
 type row struct {
 	id                     string
-	name, status, activity string    // status carries the custom mark
+	name, status, activity string
 	activityAt             time.Time // zero when the hub sent none
 	running                bool      // the latest action has no result yet
 	folder, branch         string
@@ -114,12 +114,12 @@ type Model struct {
 	// decision 5, issue #9). Times are shown in the zone of the time it
 	// returns: time.Now gives time.Local (draft ADR 0020).
 	clock func() time.Time
-	// light: the terminal reported a light background. Until it reports
-	// one, it counts as dark, as lipgloss does (draft ADR 0020).
+	// light: the terminal reported a light background, so the list draws in
+	// GitHub Light. Until it reports one, it counts as dark, and the list
+	// draws in Moonfly (draft ADR 0051, "Choosing the scheme").
 	light bool
-	// text and background: the colours the terminal reported, nil until it
-	// does; the grey is chosen by them (greyOf).
-	text, background color.Color
+	// background: the background the terminal reported, nil until it does.
+	background color.Color
 	// palette: in the window, whether every terminal that shows it has 256
 	// colours; false until the window has said so (draft ADR 0050).
 	palette bool
@@ -130,6 +130,11 @@ type Model struct {
 	// (https://no-color.org). The colour profile turns colour off only for
 	// a true value such as 1 (design.md of change 72, "Context").
 	noColor bool
+	// blurred: another area of the window has the focus, as the terminal
+	// reports with focus events; tmux sends them because of focus-events
+	// (window-look requirement "The selected row has a background and a
+	// mark").
+	blurred bool
 	width   int
 	height  int
 	state   state
@@ -177,6 +182,20 @@ type Model struct {
 	// belowCode are the panes of the ended agents that had their session's
 	// Neovim above them when the list last looked (matchAgents).
 	belowCode []string
+	// mine are the sessions with a running agent of the window, and shown
+	// the one of them whose agent is beside the list, or "", as the list
+	// last looked (matchAgents); the details say by them how a waiting
+	// session is answered (design.md of change 125, D 7).
+	mine  map[string]bool
+	shown string
+	// bars are what the title bars of the code and the agents name, as the
+	// list last looked (matchCode), and dressed the bars the window has from
+	// the list, by pane, grounds the styles of the agents' panes, and keysAsked
+	// the keys of a question that the key line names (dress).
+	bars      []paneBar
+	dressed   map[string]window.Bar
+	grounds   map[string]window.Style
+	keysAsked []window.Item
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when
@@ -210,7 +229,12 @@ func Run(sock, home string, win Window, agent session.Starter, aphelion string) 
 	// The window's tmux server started the list in the folder in which
 	// aphelion tui ran; without it, the folder question is filled in empty.
 	m.here, _ = os.Getwd()
-	final, err := tea.NewProgram(m).Run()
+	// The list writes each colour of its scheme in 24-bit colour, whatever
+	// profile its environment, tmux's, suggests, so that only tmux rounds it
+	// where a terminal has 256 colours, by the rule whose contrast is tested
+	// (design.md of change 125, D 6; window-look requirement "With 256
+	// colours the scheme keeps its contrast").
+	final, err := tea.NewProgram(m, tea.WithColorProfile(colorprofile.TrueColor)).Run()
 	if err != nil {
 		return err
 	}
@@ -233,9 +257,9 @@ func (m Model) finish() error {
 	return m.err
 }
 
-// Init starts following the hub and asks the terminal for its text colour
-// and its background, and in the window for what else decides its colours
-// (askColours, awaitClients and reportTheme).
+// Init starts following the hub and asks the terminal for its background,
+// and in the window for what else decides its colours (askColours,
+// awaitClients and reportTheme).
 func (m Model) Init() tea.Cmd {
 	return tea.Batch(m.follow, m.next, m.paneExit, m.askColours, m.awaitClients, m.reportTheme)
 }
@@ -267,6 +291,7 @@ func (m Model) next() tea.Msg {
 // is no timer (owner decision 5, issue #9, 2026-12-25).
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.handle(msg)
+	next.dress()
 	cmds := append(slices.Clip(next.waits), cmd)
 	next.waits = nil
 	if _, pressed := msg.(tea.KeyPressMsg); pressed && next.unanswered() {
@@ -283,11 +308,12 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		m.setList(m.evs) // the size also changes when code opens or ends
 		m.arrange()
 		m.evenAgent()
+	case tea.FocusMsg:
+		m.blurred = false
+	case tea.BlurMsg:
+		m.blurred = true
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
-		m.paint()
-	case tea.ForegroundColorMsg:
-		m.text = msg.Color
 		m.paint()
 	case tea.BackgroundColorMsg:
 		m.light = !msg.IsDark()
@@ -444,9 +470,6 @@ func (m Model) newRow(ev feed.Event) row {
 	}
 	if r.need != needExited {
 		r.pid = ev.PID
-	}
-	if r.need == needCustom {
-		r.status = markCustom + r.status
 	}
 	if ev.Activity != nil {
 		r.activity = ev.Activity.Action

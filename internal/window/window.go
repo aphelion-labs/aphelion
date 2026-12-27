@@ -12,10 +12,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aphelion-labs/aphelion/internal/notmux"
 )
@@ -166,14 +166,21 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // lets Neovim notice files that change on disk, and `set-clipboard on`
 // passes a copy that a program makes with OSC 52 on to the terminal (owner
 // decision, issue #79, 2026-12-25, OD 5). tmux binds the keys of Keys that
-// it handles in every pane. The line above the panes, which ShowCode turns
-// on for the window with the list, shows the title of the pane option
-// optTitle, which only the code has (requirement "The code's title names
-// its session"), and the status line is the key line, with the
-// text of the kind of pane with the focus (requirement "The key line names
-// the keys of the pane with the focus"); both are cut with … where they do
-// not fit, as tmux cuts a list. Until the list sends its colours (Colours),
-// tmux draws them all without colour.
+// it handles in every pane. Every pane has a title bar at its top, the list's
+// too, which shows the bar the list made for it (SetBar; window-look
+// requirement "Each area has a title bar"), and the status line is the key
+// line, with the format of the kind of pane with the focus, expanded again
+// so that it names only the keys that do something there, or the keys of
+// the question the list asks while the list has the focus (AskKeys;
+// requirement "The key line names the keys of the pane with the focus";
+// draft ADR 0054); both are cut with … where they do not fit, as tmux cuts
+// a list. Until the list sends its colours (Colours), tmux draws them all
+// without colour, the keys of the key line bold. The edge of the
+// pane with the focus is coloured over its whole length also where the
+// window has two panes, where tmux from 3.3 on colours only half of it
+// unless pane-border-indicators is off; tmux 3.2a has no such option and
+// colours all of it beside a title bar (screen_redraw_pane_border; window-look
+// requirement "The area with the focus is marked").
 func settings() [][]string {
 	set := [][]string{
 		{"set-option", "-g", "prefix", "None"},
@@ -195,17 +202,23 @@ func settings() [][]string {
 		[]string{"set-hook", "-g", "pane-exited", "wait-for -S " + exitedChannel},
 		[]string{"set-hook", "-g", "client-attached", "wait-for -S " + clientsChannel},
 		[]string{"set-hook", "-g", "client-detached", "wait-for -S " + clientsChannel},
-		[]string{"set-option", "-g", "pane-border-format", cutList(titleFormat)},
-		[]string{"set-option", "-g", optKeysList, keyLine(func(k Key) string { return k.List })},
-		[]string{"set-option", "-g", optKeysCode, keyLine(func(k Key) string { return k.Code })},
-		[]string{"set-option", "-g", optKeysAgent, keyLine(func(k Key) string { return k.Agent })},
+		[]string{"set-option", "-g", "pane-border-status", "top"},
+		[]string{"set-option", "-gq", "pane-border-indicators", "off"},
+		[]string{"set-option", "-g", "pane-border-format", cutList(barFormat)},
+		[]string{"set-option", "-g", optKeysList, lineFormat(func(k Key) Does { return k.List })},
+		[]string{"set-option", "-g", optKeysCode, lineFormat(func(k Key) Does { return k.Code })},
+		[]string{"set-option", "-g", optKeysAgent, lineFormat(func(k Key) Does { return k.Agent })},
 		[]string{
 			"set-option", "-g", "status-format[0]",
-			cutList(" #{?" + optAgent + ",#{" + optKeysAgent + "},#{?" + optSession + ",#{" + optKeysCode + "},#{" + optKeysList + "}}}"),
+			cutList(" #{?" + optKeysAsked + ",#{E:" + optKeysAsked + "},#{?" + optAgent + ",#{E:" + optKeysAgent + "}," +
+				"#{?" + optSession + ",#{E:" + optKeysCode + "},#{E:" + optKeysList + "}}}}"),
 		},
 		[]string{"set-option", "-g", "status-style", "default"},
+		[]string{"set-option", "-g", optKeyStyle, Style{Bold: true}.tmux()},
+		[]string{"set-option", "-g", optWordStyle, Style{}.tmux()},
 		[]string{"set-option", "-g", "pane-border-style", "default"},
 		[]string{"set-option", "-g", "pane-active-border-style", "default"},
+		[]string{"set-option", "-g", "message-style", "default"},
 	)
 }
 
@@ -230,18 +243,18 @@ const clientsChannel = "aphelion-clients"
 
 // AwaitClients returns once a terminal shows the window, except for the one
 // that started it, or has left it, also one that did so before AwaitClients
-// waits, as in AwaitPaneExit (requirement "The colours follow the terminal
-// that shows the window"). The error says that tmux no longer answers, as
-// when the window has ended.
+// waits, as in AwaitPaneExit (window-look requirement "The terminal's
+// background chooses the scheme"). The error says that tmux no longer
+// answers, as when the window has ended.
 func (s Server) AwaitClients() error { return s.run("wait-for", clientsChannel) }
 
 // Palette says whether at least one terminal shows the window and tmux takes
 // every one that does for a terminal with 256 colours, the feature 256 of
 // paletteFlag or of a terminal that tmux recognises. For another, tmux turns
-// a colour of the 256 into one of 16 or 8, a grey into the theme's bright
-// black or into black (colour_256to16 and tty_check_fg of tmux; requirement
-// "Quiet text falls back to the normal text colour", scenario "Sixteen
-// colours"; draft ADR 0050).
+// a colour into one of the terminal's own 16 or 8, whose contrast nobody
+// knows, so the window then draws no colour (colour_256to16 and tty_check_fg
+// of tmux; window-look requirement "With fewer than 256 colours the window
+// draws no colour"; draft ADR 0050, draft ADR 0051).
 func (s Server) Palette() (bool, error) {
 	out, err := s.Command("list-clients", "-t", sessionName, "-F", "#{client_termfeatures}").Output()
 	if err != nil {
@@ -267,21 +280,88 @@ func paletteFlag() []string {
 	return []string{"-2"}
 }
 
-// titleFormat is the line above a pane: the code's title, or the agent's,
-// which adds that it is the agent and, once it has ended, that too
-// (requirements "The code's title names its session" and "The agent's title
-// names its session"; design.md of change 10, "Rules the drawings follow").
-const titleFormat = "#{?" + optSession + ", #{" + optTitle + "} ," +
-	"#{?" + optAgent + ", #{" + optTitle + "} · #{?pane_dead,agent ended,agent} ,}}"
+// Pane options of each pane's title bar, which the list makes (Bar).
+const (
+	optBarOn    = "@aphelion_bar_on"
+	optBarOff   = "@aphelion_bar_off"
+	optWhereOn  = "@aphelion_where_on"
+	optWhereOff = "@aphelion_where_off"
+	optRoom     = "@aphelion_room"
+)
 
-// Global options with the key line's text for each kind of pane
-// (requirement "The key line names the keys of the pane with the focus";
-// draft ADR 0024).
+// barFormat is the title bar at the top of a pane: the bar the list made for
+// it with or without the focus, and its folder where the pane is at least
+// as wide as the bar needs with it, so that the folder goes before the
+// session's name is cut (window-look requirements "Each area has a title
+// bar" and "The area with the focus is marked";
+// requirements "The code's title names its session" and "The agent's title
+// names its session").
+const barFormat = "#{?pane_active,#{" + optBarOn + "}" + whereFormat + "#{" + optWhereOn + "},}," +
+	"#{" + optBarOff + "}" + whereFormat + "#{" + optWhereOff + "},}}"
+
+// whereFormat starts a condition that holds where the pane has room for the
+// folder; an empty optRoom, as the list's, counts as no width.
+const whereFormat = "#{?#{e|>=:#{pane_width},#{" + optRoom + "}},"
+
+// Bar is a pane's title bar as the list draws it, each part a format of
+// tmux in which text from sessions went through Literal.
+type Bar struct {
+	On, Off           string // the bar with and without the focus, without the folder
+	WhereOn, WhereOff string // the folder, after On and after Off
+	Room              int    // the narrowest pane that shows the folder
+}
+
+// SetBar gives pane, a pane's id, its title bar b.
+func (s Server) SetBar(pane string, b Bar) error {
+	var cmds []string
+	for _, o := range [][2]string{
+		{optBarOn, b.On},
+		{optBarOff, b.Off},
+		{optWhereOn, b.WhereOn},
+		{optWhereOff, b.WhereOff},
+		{optRoom, strconv.Itoa(b.Room)},
+	} {
+		if cmds != nil {
+			cmds = append(cmds, ";")
+		}
+		cmds = append(cmds, "set-option", "-p", "-t", pane, o[0], argument(o[1]))
+	}
+	return s.run(cmds...)
+}
+
+// SetListBar gives the list's pane its title bar b.
+func (s Server) SetListBar(b Bar) error { return s.SetBar(listPane, b) }
+
+// SetGround gives pane, an agent's pane, the style st for the cells to which
+// the agent gives no colour of its own, as tmux's window-style of that pane;
+// the zero Style gives it none (window-look requirement "The agent's pane
+// takes the scheme's background").
+func (s Server) SetGround(pane string, st Style) error {
+	return s.run("set-option", "-p", "-t", pane, "window-style", st.tmux())
+}
+
+// Literal is text from a session as tmux draws it in a format: each #
+// doubled, which tmux draws as one #, so that the text is never a format, a
+// style or a command (requirement "Text from sessions is only text to tmux").
+func Literal(s string) string { return strings.ReplaceAll(s, "#", "##") }
+
+// Global options with the key line's format for each kind of pane, and the
+// list's pane option with the keys of the question it asks, "" while it
+// asks none (requirement "The key line names the keys of the pane with the
+// focus"; draft ADR 0024, draft ADR 0054).
 const (
 	optKeysList  = "@aphelion_keys_list"
 	optKeysCode  = "@aphelion_keys_code"
 	optKeysAgent = "@aphelion_keys_agent"
+	optKeysAsked = "@aphelion_keys_asked"
 )
+
+// AskKeys shows the keys of a question that the list asks, its, on the key
+// line while the list has the focus; none shows the list's own keys again
+// (requirement "One line shows aphelion's keys", scenario "A question").
+func (s Server) AskKeys(its []Item) error {
+	return s.run("set-option", "-p", "-t", listPane, optKeysAsked, itemsFormat(its))
+}
 
 // cutList is the tmux format f drawn as a list, which tmux cuts at the right
 // edge and ends with the marker … where it does not fit (`man tmux`,
@@ -291,27 +371,74 @@ func cutList(f string) string {
 	return "#[align=left list=on]" + f + "#[list=right-marker]…#[nolist]"
 }
 
-// Colours draws the key line and the lines between the panes in grey and
-// the line of the pane with the focus in teal, the list's own colours;
-// nil draws without colour (requirement "The pane with the focus is
-// marked"; draft ADR 0024).
-func (s Server) Colours(grey, teal color.Color) error {
-	return s.run("set-option", "-g", "status-style", style(grey), ";",
-		"set-option", "-g", "pane-border-style", style(grey), ";",
-		"set-option", "-g", "pane-active-border-style", style(teal))
+// Style is a style of tmux: a text colour and a background, each tmux's
+// default when nil, and bold.
+type Style struct {
+	Fg, Bg color.Color
+	Bold   bool
 }
 
-// style is tmux's style for text in colour c, or without colour when c is
-// nil.
-func style(c color.Color) string {
-	if c == nil {
+// Colours are the styles in which tmux draws its own parts of the window,
+// from the list's colour scheme; the zero Colours draws them without colour
+// (window-look requirements "The window takes its colours from a scheme" and
+// "Without colour the icons and words carry everything").
+type Colours struct {
+	Status Style // the key line, and its ` · `
+	Key    Style // a key's name in the key line
+	Word   Style // what a key does in the key line
+	Border Style // the lines between the panes
+	Focus  Style // the edge of the pane with the focus (focusEdge)
+	// Message is what the window says in place of the key line (Say),
+	// which tmux would otherwise draw in the terminal's own yellow.
+	Message Style
+}
+
+// focusEdge is c.Focus as tmux's style of the edge of the pane with the
+// focus, but c.Border for the code while an agent stands below it: tmux
+// counts the line of the agent's title bar as the code's edge too, so the
+// edge would run past the code and colour the cells before the agent's
+// title, and the code's title bar alone marks it (window-look requirement
+// "The area with the focus is marked"; design.md of change 125, D 3). Full screen, no agent is in sight.
+func focusEdge(c Colours) string {
+	in := func(st Style) string { return strings.ReplaceAll(st.tmux(), ",", " ") } // a comma ends a part of the condition
+	return "#{?#{&&:#{&&:" + bothShown + ",#{" + optSession + "}},#{==:#{window_zoomed_flag},0}}," + in(c.Border) + "," + in(c.Focus) + "}"
+}
+
+// Colours gives tmux the styles c (draft ADR 0051, draft ADR 0054).
+func (s Server) Colours(c Colours) error {
+	return s.run("set-option", "-g", "status-style", c.Status.tmux(), ";",
+		"set-option", "-g", optKeyStyle, c.Key.tmux(), ";",
+		"set-option", "-g", optWordStyle, c.Word.tmux(), ";",
+		"set-option", "-g", "pane-border-style", c.Border.tmux(), ";",
+		"set-option", "-g", "pane-active-border-style", focusEdge(c), ";",
+		"set-option", "-g", "message-style", c.Message.tmux())
+}
+
+// Format is text, a format of tmux, drawn in the style st and nothing of the
+// style before it.
+func (st Style) Format(text string) string { return "#[default]#[" + st.tmux() + "]" + text }
+
+// tmux is st as tmux writes a style, each colour as #RRGGBB, which tmux
+// rounds by its own rule where a terminal has only 256 colours (design.md
+// of change 125, D 6), or "default" for a style without colour or bold.
+func (st Style) tmux() string {
+	var parts []string
+	for _, c := range []struct {
+		key string
+		c   color.Color
+	}{{"fg", st.Fg}, {"bg", st.Bg}} {
+		if c.c != nil {
+			rgba := color.RGBAModel.Convert(c.c).(color.RGBA)
+			parts = append(parts, fmt.Sprintf("%s=#%02x%02x%02x", c.key, rgba.R, rgba.G, rgba.B))
+		}
+	}
+	if st.Bold {
+		parts = append(parts, "bold")
+	}
+	if len(parts) == 0 {
 		return "default"
 	}
-	if i, ok := c.(ansi.IndexedColor); ok { // as it is, so that no tmux rounds it (draft ADR 0050)
-		return fmt.Sprintf("fg=colour%d", i)
-	}
-	rgba := color.RGBAModel.Convert(c).(color.RGBA)
-	return fmt.Sprintf("fg=#%02x%02x%02x", rgba.R, rgba.G, rgba.B)
+	return strings.Join(parts, ",")
 }
 
 // startArgs starts the server without reading any configuration file

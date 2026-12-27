@@ -8,6 +8,8 @@ consulted: Claude, fix run and rework for issue #123, 2026-12-26; review of pull
 
 # 0050 Quiet text is a grey of the 256-colour palette, chosen by the terminal's background and sent as that palette colour
 
+> Amended by draft ADR 0051 (2026-12-26, issue #125). The grey of the 256-colour palette is no longer drawn: quiet text is the quiet text of the scheme, Moonfly or GitHub Light, and every colour is sent as 24-bit colour, which tmux rounds where a terminal has 256 colours, with the contrast after rounding tested. With fewer than 256 colours the window draws no colour at all, instead of quiet text in the normal text colour. How the list learns the terminal's colours and colour depth, and when it asks again, stays, and now chooses the scheme.
+
 ## Context and problem statement
 
 Since issue #84 the grey for quiet text was a mix of the terminal's text colour and its background, computed to one of 16 million colours, and drawn only where the list found 24-bit colour; with 256 colours quiet text was normal text. In aphelion's window the list runs in aphelion's own tmux server (draft ADR 0023), where it always finds 256 colours, so the grey never appeared there, nor in tmux's key line, titles and borders (issue #123).

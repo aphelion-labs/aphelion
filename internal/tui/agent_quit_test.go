@@ -64,9 +64,9 @@ func runAll(cmd tea.Cmd) []tea.Msg {
 func TestQuitNamesAgents(t *testing.T) {
 	m, f := askedWithAgent(t, []window.Editor{editorA}, hubDocsAgent, endedAgent)
 	screen := stripRight(plain(m))
-	want := labelUnsaved + "\n  internal/hub/hub.go in session-a\n\n" +
-		labelAgents + "\n  hub-docs · working\n\n" +
-		labelOpen + "\n  session-a\n\n" + questionPrompt
+	want := unsavedLabel + "\n  " + unsavedItem("internal/hub/hub.go", "session-a") + "\n\n" +
+		labelAgents + "\n  hub-docs  working\n\n" +
+		labelOpen + "\n  session-a\n\n" + yes + spaces(len(otherKey)-len(yes)) + keyGap + quitLoseOne + "\n" + asksKeys
 	if !strings.Contains(screen, want) {
 		t.Errorf("the question does not show\n%s\nbut\n%s", want, screen)
 	}
@@ -90,7 +90,7 @@ func TestQuitYesEndsAgents(t *testing.T) {
 	m, f := askedWithAgent(t, []window.Editor{editorA}, hubDocsAgent)
 	next, cmd := m.Update(keyPress(yes))
 	m = next.(Model)
-	if names, last := notEnded(m); !slices.Equal(names, []string{"session-a", "hub-docs · agent"}) || last != "y ends session-a and every agent now" {
+	if names, last := notEnded(m); !slices.Equal(names, []string{"session-a", "hub-docs  agent"}) || last != "y ends session-a and every agent now" {
 		t.Errorf("after y, the pane names %q and ends with %q:\n%s", names, last, plain(m))
 	}
 	msgs := runAll(cmd)
@@ -111,7 +111,7 @@ func TestQuitYesEndsAgents(t *testing.T) {
 	}
 	next, cmd = m.Update(endedA)
 	m = next.(Model)
-	if names, last := notEnded(m); cmd != nil || !slices.Equal(names, []string{"hub-docs · agent"}) || last != "y ends every agent now" {
+	if names, last := notEnded(m); cmd != nil || !slices.Equal(names, []string{"hub-docs  agent"}) || last != "y ends every agent now" {
 		t.Errorf("once A has ended, the pane names %q and ends with %q (%v):\n%s", names, last, cmd, plain(m))
 	}
 	next, cmd = m.Update(agentEndedMsg{q: m.asking, pane: hubDocsAgent.Pane})
@@ -130,7 +130,7 @@ func TestQuitOnlyAgent(t *testing.T) {
 	m, f := askedWithAgent(t, nil, hubDocsAgent)
 	next, cmd := m.Update(keyPress(yes))
 	m = next.(Model)
-	if names, last := notEnded(m); !slices.Equal(names, []string{"hub-docs · agent"}) || last != "y ends every agent now" {
+	if names, last := notEnded(m); !slices.Equal(names, []string{"hub-docs  agent"}) || last != "y ends every agent now" {
 		t.Errorf("after y, the pane names %q and ends with %q:\n%s", names, last, plain(m))
 	}
 	msgs := runAll(cmd)
@@ -191,7 +191,7 @@ func TestQuitCountsAgents(t *testing.T) {
 	for i := range agents {
 		name := fmt.Sprintf("a%02d", i)
 		f.agents = append(f.agents, window.Agent{Session: window.Session{ID: name, Name: name}, Pane: fmt.Sprintf("%%a%d", i), Pid: fakeAgentPid + i})
-		want = append(want, fmt.Sprintf(agentItem, name, statusAgentOpen))
+		want = append(want, name+colGap+statusAgentOpen)
 	}
 	for i := range open {
 		e := window.Editor{Session: window.Session{ID: fmt.Sprintf("c%d", i), Name: fmt.Sprintf("c%d", i)}, Pane: fmt.Sprintf("%%%d", i), Socket: fmt.Sprintf("/run/nvim-%d.sock", i)}

@@ -157,10 +157,19 @@ func twelve() []feed.Event {
 	)
 }
 
-// listed is the model at w by h after the hub sent evs, as one list.
+// titleRow is the row of the title bar that tmux draws above the list's
+// pane, so that in a terminal h rows high the list's pane has h - titleRow
+// (window-look requirement "Each area has a title bar").
+const titleRow = 1
+
+// paneOf is the size of the list's pane in a terminal w by h.
+func paneOf(w, h int) tea.WindowSizeMsg { return tea.WindowSizeMsg{Width: w, Height: h - titleRow} }
+
+// listed is the model in a terminal w by h after the hub sent evs, as one
+// list.
 func listed(w, h int, evs ...feed.Event) Model {
 	m := Model{home: home, clock: clockAt(now)}
-	m = update(m, tea.WindowSizeMsg{Width: w, Height: h})
+	m = update(m, paneOf(w, h))
 	return update(m, listMsg(hub.List{Sessions: evs}))
 }
 
@@ -199,11 +208,27 @@ func keyPress(n string) tea.KeyPressMsg {
 }
 
 // plain is the screen of m without styles, as a terminal without colour
-// shows it.
-func plain(m Model) string { return ansi.Strip(m.screen()) }
+// shows it, with no spaces at the end of a line.
+func plain(m Model) string { return chars(m.screen()) }
 
-// screenShot holds the newest screen of a running program, without and with
-// its styles.
+// chars are the characters of screen, with no spaces at the end of a line:
+// a surface fills its lines with spaces, which a screen without colour
+// leaves out.
+func chars(screen string) string {
+	lines := strings.Split(ansi.Strip(screen), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " ")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// sessionsBar is what the list's title bar, drawn without colour, says before
+// the number of sessions: the chip's pad, a space in place of its slanted end
+// and the space after it.
+const sessionsBar = kindList + "   "
+
+// screenShot holds the newest screen of a running program, without its
+// styles below the text of its title bar, and with its styles.
 type screenShot struct {
 	mu              sync.Mutex
 	now, withStyles string
@@ -213,7 +238,7 @@ func (s *screenShot) set(m Model) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.withStyles = m.screen()
-	s.now = ansi.Strip(s.withStyles)
+	s.now = listBarText(m) + "\n" + chars(s.withStyles)
 }
 
 func (s *screenShot) get() string {
@@ -264,30 +289,33 @@ func (p probe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return p, cmd
 }
 
-// run runs the list of the hub at sock on a w by h terminal with no colour
-// (design.md, "Tests"), with its clock at now, until the test ends.
-func run(t *testing.T, sock string, w, h int) (*teatest.TestModel, *screenShot) {
+// run runs the list of the hub at sock in its pane below its title bar in a
+// w by h terminal with no colour (design.md, "Tests"), with its clock at
+// now, until the test ends; opts are further options of the test's program.
+func run(t *testing.T, sock string, w, h int, opts ...teatest.TestOption) (*teatest.TestModel, *screenShot) {
 	t.Helper()
-	return runIn(t, nil, sock, w, h)
+	return runIn(t, nil, sock, w, h, opts...)
 }
 
 // runIn is run with the list in the window win, or outside a window when
 // win is nil.
-func runIn(t *testing.T, win Window, sock string, w, h int) (*teatest.TestModel, *screenShot) {
+func runIn(t *testing.T, win Window, sock string, w, h int, opts ...teatest.TestOption) (*teatest.TestModel, *screenShot) {
 	t.Helper()
 	shot := &screenShot{}
 	m := New(t.Context(), sock, home)
 	m.clock, m.win = clockAt(now), win
-	tm := teatest.NewTestModel(t, probe{m, shot}, teatest.WithInitialTermSize(w, h))
+	pane := paneOf(w, h)
+	tm := teatest.NewTestModel(t, probe{m, shot}, append(opts, teatest.WithInitialTermSize(pane.Width, pane.Height))...)
 	return tm, shot
 }
 
-// quit presses q and returns the final screen without styles.
+// quit presses q and returns the final screen without styles below the text
+// of its title bar.
 func quit(t *testing.T, tm *teatest.TestModel) string {
 	t.Helper()
 	tm.Type("q")
-	final := tm.FinalModel(t, teatest.WithFinalTimeout(waitFor))
-	return plain(final.(probe).Model)
+	final := tm.FinalModel(t, teatest.WithFinalTimeout(waitFor)).(probe).Model
+	return listBarText(final) + "\n" + plain(final)
 }
 
 // shortDir returns a new empty folder whose path is short enough for a Unix

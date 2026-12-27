@@ -24,9 +24,9 @@ const standInQuestion = "Allow edit of main.go? [y/n]"
 
 // The quit question's part with the running agents, and the item of an
 // agent not ended yet, as the list draws them.
-const askedAgents = "Agents running"
+const askedAgents = "Agents that would end"
 
-func agentNotEnded(name string) string { return name + " · agent" }
+func agentNotEnded(name string) string { return name + "  agent" }
 
 // onStart makes each stand-in that starts from now on run script first in
 // its own shell (withStandIn).
@@ -85,6 +85,15 @@ func showsWrapped(priv tmuxServer, text string) (bool, string) {
 	return strings.Contains(strings.Join(strings.Fields(out), " "), text), out
 }
 
+// lastLineSays waits until the list's pane shows text. A test waits for it:
+// tmux tells a pane's program its new size at most every 250 ms
+// (server-client.c, server_client_check_pane_resize), and until then the
+// list draws for the width it had, which tmux wraps in the middle of a word.
+func lastLineSays(t *testing.T, priv tmuxServer, text string) {
+	t.Helper()
+	waitUntil(t, "the list's last line says "+text, func() (bool, string) { return showsWrapped(priv, text) })
+}
+
 // Closing the terminal while the agent waits on its question keeps the
 // agent's process; `aphelion tui` in a new terminal shows the question, and
 // y typed there reaches the same process (requirement "Closing the terminal
@@ -128,7 +137,7 @@ func TestQuitAgentEndsByItself(t *testing.T) {
 	a := withStandIn(t, e)
 	onStart(t, e, endsOnTerm(a))
 	h := serveHub(t, e)
-	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "0 sessions")
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, noSessions)
 	keepDeadPanes(user)
 	folder := e.folder(t, "app")
 	pid := startAgentIn(t, a, user, priv, folder)
@@ -137,7 +146,7 @@ func TestQuitAgentEndsByItself(t *testing.T) {
 	rowReads(t, priv, "agent-a", "working")
 
 	asksFromTerminal(t, user, priv)
-	waitUntil(t, "the question names the agent working", lineAfter(priv, askedAgents, "agent-a · working"))
+	waitUntil(t, "the question names the agent working", lineAfter(priv, askedAgents, "agent-a  working"))
 	typeKeys(user, "n")
 	waitUntil(t, "n closes the question", func() (bool, string) {
 		ok, saw := priv.shows(listPane, askedYes)()
@@ -175,15 +184,13 @@ func TestQuitAgentThatDoesNotEnd(t *testing.T) {
 	waitUntil(t, "the agent asks", user.shows(userPane, standInQuestion))
 
 	asksFromTerminal(t, user, priv)
-	waitUntil(t, "the question names the agent", lineAfter(priv, askedAgents, "app · agent open"))
+	waitUntil(t, "the question names the agent", lineAfter(priv, askedAgents, "app  agent open"))
 	typeKeys(user, "y")
 	waitUntil(t, "only the agent is not ended yet", partHas(priv, notEnded, []string{agentNotEnded("app")}, []string{"  app\n"}))
 	waitUntil(t, "the agent got SIGTERM", func() (bool, string) {
 		return exists(t, filepath.Join(a.records, pid+".term")), "no SIGTERM"
 	})
-	if ok, saw := showsWrapped(priv, "y ends every agent now"); !ok {
-		t.Errorf("the list's last line does not say that y ends the agent:\n%s", saw)
-	}
+	lastLineSays(t, priv, "y ends every agent now")
 	if out, err := priv.try("has-session", "-t", "aphelion"); err != nil {
 		t.Fatalf("the window ended without a second y: %v: %s", err, out)
 	}
@@ -217,19 +224,17 @@ func TestQuitAgentAndHangingNeovim(t *testing.T) {
 	hangs(t, user, dirA)
 
 	asksFromTerminal(t, user, priv)
-	waitUntil(t, "the question names only session-a as not answering", priv.shows(listPane, askedNoAnswer+"\n  session-a\n\n"))
+	waitUntil(t, "the question names only session-a as not answering", priv.shows(listPane, askedNoAnswer+"\n   session-a\n\n"))
 	typeKeys(user, "y")
 	waitUntil(t, "session-a and the agent b are not ended yet",
-		partHas(priv, notEnded, []string{"session-a", agentNotEnded("b")}, []string{"  b\n"}))
+		partHas(priv, notEnded, []string{"session-a", agentNotEnded("b")}, []string{"   b\n"}))
 	waitUntil(t, "the agent got SIGTERM", func() (bool, string) {
 		return exists(t, filepath.Join(a.records, pid+".term")), "no SIGTERM"
 	})
 	if out, err := priv.try("has-session", "-t", "aphelion"); err != nil {
 		t.Fatalf("the window ended while session-a's Neovim hangs: %v: %s", err, out)
 	}
-	if ok, saw := showsWrapped(priv, "y ends session-a and every agent now"); !ok {
-		t.Errorf("the list's last line does not say that y ends session-a and the agent:\n%s", saw)
-	}
+	lastLineSays(t, priv, "y ends session-a and every agent now")
 	typeKeys(user, "y")
 	tuiExits(t, user)
 	gone(t, pid)
@@ -279,7 +284,7 @@ func TestEndedAgentStartedAgain(t *testing.T) {
 	a := withStandIn(t, e)
 	onStart(t, e, byeFirst(a))
 	h := serveHub(t, e)
-	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "0 sessions")
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, noSessions)
 	folder := e.folder(t, "app")
 	pid := startAgentIn(t, a, user, priv, folder)
 	place, nvim, sock := priv.format(agentPane, "#{pane_id}"), priv.format(codePane, "#{pane_pid}"), codeSocket(e, priv)
@@ -296,7 +301,7 @@ func TestEndedAgentStartedAgain(t *testing.T) {
 			t.Errorf("the ended agent's pane shows %q, want only bye", got)
 		}
 	}
-	agentTitleLine(t, user, " review · agent ended ")
+	agentTitleLine(t, user, agentTitle("review")+"  "+iconExited+" ended")
 	ses.Status = session.StatusExited
 	publish(t, h, ses)
 	rowReads(t, priv, "review", "exited")
@@ -326,7 +331,7 @@ func listDrawn(t *testing.T, priv tmuxServer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "the list drawn across its pane", priv.shows(listPane, strings.Repeat("─", w)))
+	waitUntil(t, "the list drawn across its pane", drawnAcross(priv, listPane, w))
 }
 
 // With the agent of session app ended, a and another folder start a new
@@ -345,7 +350,7 @@ func TestEndedAgentElsewhereAndPutAway(t *testing.T) {
 	a := withStandIn(t, e)
 	onStart(t, e, byeFirst(a))
 	serveHub(t, e)
-	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "0 sessions")
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, noSessions)
 	pid := startAgentIn(t, a, user, priv, e.folder(t, "app"))
 	place, nvim := priv.format(agentPane, "#{pane_id}"), priv.format(codePane, "#{pane_pid}")
 	byeNow(t, priv, pid)

@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"image/color"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -11,6 +10,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
@@ -33,8 +33,9 @@ type fakeWindow struct {
 	zoomed  bool
 	fits    []int
 	shown   []shownCode
-	focused int             // calls of FocusCode
-	colours [][]color.Color // grey and teal of each call of Colours
+	focused int              // calls of FocusCode
+	colours []window.Colours // the styles of each call of Colours
+	asked   []window.Item    // the question's keys of the last call of AskKeys
 	editors []window.Editor
 	// unsaved is each Neovim's answer by socket; one without an answer is
 	// held in a prompt and answers only when the question closes.
@@ -43,13 +44,17 @@ type fakeWindow struct {
 	kills   []window.Editor // each call of Kill
 	killErr error           // what Kill and KillAgent return
 	closed  int             // calls of Close
-	hidden  int             // calls of HideTitle
-	agents  []window.Agent
-	starts  []startCall // each call of StartAgent
-	evened  int         // calls of EvenAgent
-	agentAt []string    // the session of each call of ShowAgent
-	wholes  int         // calls of Whole
-	said    []string    // each text of Say
+	// bars: the title bar each pane has, the list's under listBarKey, and
+	// barCalls the calls of SetBar and SetListBar.
+	bars     map[string]window.Bar
+	barCalls int
+	grounds  map[string]window.Style // the style of each agent's pane (SetGround)
+	agents   []window.Agent
+	starts   []startCall // each call of StartAgent
+	evened   int         // calls of EvenAgent
+	agentAt  []string    // the session of each call of ShowAgent
+	wholes   int         // calls of Whole
+	said     []string    // each text of Say
 	// agentEnds and agentKills: each call of EndAgent and of KillAgent.
 	agentEnds, agentKills []window.Agent
 	// restarts: each call of RestartAgent; putAway: the pane of each call
@@ -155,7 +160,13 @@ func (f *fakeWindow) PutAway(a window.Agent) error {
 	return nil
 }
 
-func (f *fakeWindow) Agents() ([]window.Agent, error) { return slices.Clone(f.agents), nil }
+func (f *fakeWindow) Agents() ([]window.Agent, error) {
+	agents := slices.Clone(f.agents)
+	for i, a := range agents {
+		agents[i].Shown = a.Pane == f.front.agent
+	}
+	return agents, nil
+}
 
 func (f *fakeWindow) AssignAgent(a window.Agent, ses window.Session) error {
 	i := slices.IndexFunc(f.agents, func(o window.Agent) bool { return o.Pane == a.Pane })
@@ -201,8 +212,22 @@ func (f *fakeWindow) Assign(e window.Editor, ses window.Session) error {
 	return nil
 }
 
-func (f *fakeWindow) HideTitle() error {
-	f.hidden++
+func (f *fakeWindow) SetBar(pane string, b window.Bar) error {
+	if f.bars == nil {
+		f.bars = map[string]window.Bar{}
+	}
+	f.bars[pane] = b
+	f.barCalls++
+	return nil
+}
+
+func (f *fakeWindow) SetListBar(b window.Bar) error { return f.SetBar(listBarKey, b) }
+
+func (f *fakeWindow) SetGround(pane string, st window.Style) error {
+	if f.grounds == nil {
+		f.grounds = map[string]window.Style{}
+	}
+	f.grounds[pane] = st
 	return nil
 }
 
@@ -244,8 +269,13 @@ func (f *fakeWindow) Palette() (bool, error) { return f.palette, nil }
 
 func (f *fakeWindow) AwaitClients() error { return errors.New("no window") }
 
-func (f *fakeWindow) Colours(grey, teal color.Color) error {
-	f.colours = append(f.colours, []color.Color{grey, teal})
+func (f *fakeWindow) Colours(c window.Colours) error {
+	f.colours = append(f.colours, c)
+	return nil
+}
+
+func (f *fakeWindow) AskKeys(its []window.Item) error {
+	f.asked = its
 	return nil
 }
 
@@ -271,24 +301,24 @@ func (f *fakeWindow) lastFit() int {
 	return f.fits[len(f.fits)-1]
 }
 
-// answered is m in a terminal that has reported its colours, those of nord,
-// so that a key press does not ask for them again (unanswered).
+// answered is m in a terminal that has reported its background, that of
+// nord, so that a key press does not ask for it again (unanswered).
 func answered(m Model) Model {
-	m.text, m.background = nord.text, nord.background
+	m.background = nord.background
 	return m
 }
 
-// inWindow is the model of the list in the window f, in a pane w by h,
-// after the hub sent evs.
+// inWindow is the model of the list in the window f, in a pane w wide below
+// its title bar in a terminal h high, after the hub sent evs.
 func inWindow(f *fakeWindow, w, h int, evs ...feed.Event) Model {
 	m := answered(Model{home: home, clock: clockAt(now), win: f})
-	m = update(m, tea.WindowSizeMsg{Width: w, Height: h})
+	m = update(m, paneOf(w, h))
 	return update(m, listMsg(hub.List{Sessions: evs}))
 }
 
 // longName makes its row need 70 columns beside the widest status of
-// drawn(), `? compacting`: marks, name, gap and status.
-var longName = strings.Repeat("x", 70-ansi.StringWidth(markNone+markNone+markGap+colGap+markCustom+"compacting"))
+// drawn(), `compacting`: mark, icon, name, gap and status.
+var longName = strings.Repeat("x", 70-ansi.StringWidth(markNone+iconBusy+iconGap+colGap+"compacting"))
 
 // Beside code the list's pane is as wide as its rows need and one space, at
 // most a third of the window rounded down; past that, names give way and
@@ -304,9 +334,9 @@ func TestListWidthBesideCode(t *testing.T) {
 		listW int
 		cut   []string // the names that end in …
 	}{
-		{"120x36", largeW, largeH, drawn(), 40, []string{"Nightly dependency audit"}},
-		{"200x50", 200, 50, drawn(), 42, nil},
-		{"long name at 120", largeW, largeH, append(drawn(), long), 40, []string{"Nightly dependency audit", longName}},
+		{"120x36", largeW, largeH, drawn(), 40, nil},
+		{"200x50", 200, 50, drawn(), 40, nil},
+		{"long name at 120", largeW, largeH, append(drawn(), long), 40, []string{longName}},
 		{"long name at 200", 200, 50, append(drawn(), long), 66, []string{longName}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -348,11 +378,15 @@ func TestLongerNameArrives(t *testing.T) {
 	m = update(m, tea.WindowSizeMsg{Width: f.lastFit(), Height: 49})
 	longer := "a-session-name-longer-than-every-other"
 	update(m, listMsg(hub.List{Sessions: append(drawn(), feed.Event{SessionID: "f000", Name: longer, Status: session.StatusWorking})}))
-	want := ansi.StringWidth(markNone + markNone + markGap + longer + colGap + markCustom + "compacting" + sidePad)
+	want := ansi.StringWidth(markNone + iconWorking + iconGap + longer + colGap + "compacting" + sidePad)
 	if got := f.fits; len(got) != 2 || got[1] != want {
-		t.Errorf("list's pane set to %v, want 42 and then %d", got, want)
+		t.Errorf("list's pane set to %v, want 40 and then %d", got, want)
 	}
 }
+
+// besideList says whether the details of drawn()'s first session stand
+// beside the list's first session, under the empty row at the top of both.
+func besideList(m Model) bool { return strings.HasSuffix(below(m)[1], "9-tui-list") }
 
 // Without code the list keeps its own layout over the whole window and sets
 // no width; when the code closes, the list takes the whole window again
@@ -364,14 +398,14 @@ func TestNoCodeWholeWindow(t *testing.T) {
 	if f.fits != nil {
 		t.Errorf("list's pane set to %v without code, want nothing", f.fits)
 	}
-	if !strings.Contains(below(m)[0], lineV) {
+	if !besideList(m) {
 		t.Errorf("no code open: want the details beside the list, got\n%s", plain(m))
 	}
 	f.code = true
 	m = update(m, tea.WindowSizeMsg{Width: 40, Height: largeH - 1})
 	f.code = false // the Neovim ended and tmux gave the list the whole window
 	m = update(m, tea.WindowSizeMsg{Width: largeW, Height: largeH})
-	if m.code || !strings.Contains(below(m)[0], lineV) {
+	if m.code || !besideList(m) {
 		t.Errorf("code closed: want the details beside the list again, got\n%s", plain(m))
 	}
 }
@@ -382,11 +416,11 @@ func TestNoCodeWholeWindow(t *testing.T) {
 func TestDetailsBelowBesideCode(t *testing.T) {
 	f := &fakeWindow{width: 240, code: true}
 	m := inWindow(f, splitWidth, 50, drawn()...)
-	if l := below(m)[0]; strings.Contains(l, lineV) {
+	if besideList(m) {
 		t.Errorf("details beside the list, want them below:\n%s", plain(m))
 	}
-	if !strings.Contains(plain(m), "\n"+strings.Repeat(lineH, splitWidth)+"\n9-tui-list") {
-		t.Errorf("want a line and then the details of 9-tui-list below the list:\n%s", plain(m))
+	if detailLines(m)[0] != iconPermission+iconGap+"9-tui-list" {
+		t.Errorf("want the details of 9-tui-list right below the list:\n%s", plain(m))
 	}
 }
 
@@ -406,7 +440,7 @@ func TestEnterShowsCode(t *testing.T) {
 	if len(f.shown) != 1 || f.shown[0] != want {
 		t.Fatalf("ShowCode called %v, want %v", f.shown, want)
 	}
-	if !m.code || strings.Contains(below(m)[0], lineV) {
+	if !m.code || besideList(m) {
 		t.Errorf("code open: want the details below the list, got\n%s", plain(m))
 	}
 }
@@ -475,27 +509,53 @@ func TestFitWhileZoomed(t *testing.T) {
 	}
 }
 
-// The window gets the list's own grey and teal for its lines and key line,
-// and no colour with NO_COLOR (requirements "The pane with the focus is
-// marked" and "Colours follow the style guide", scenario "Teal marks the
-// focus"; task 4.4).
+// The window gets the styles of its key line and lines from the list's
+// scheme, GitHub Light on a light terminal and Moonfly on a dark one: the
+// key line in quiet text on the bar surface, louder where quiet text falls
+// short there, its keys bold in blue and their words in soft text, the lines
+// in the bar's colour on it and the edge of the focus in the focus surface's
+// on it; and no colour with NO_COLOR, the keys still bold (window-look
+// requirements "The window takes its colours from a scheme", "Louder text
+// where a colour falls short", scenario "Quiet text on a bar", "The key line
+// tells keys and words apart", scenario "Keys and words", "The area with the
+// focus is marked" and "Without colour the icons and words carry
+// everything"); what the window says in place of the key line looks like the
+// key line's words, and not like the terminal's yellow that tmux draws it
+// in by itself ("The window takes its colours from a scheme").
 func TestWindowColours(t *testing.T) {
-	for _, noColor := range []bool{false, true} {
+	style := func(fg, bg string, bold bool) window.Style {
+		return window.Style{Fg: lipgloss.Color(fg), Bg: lipgloss.Color(bg), Bold: bold}
+	}
+	const lightBar, darkBar = "#D1D9E0", "#2E2E2E"
+	for _, c := range []struct {
+		th      theme
+		noColor bool
+		want    window.Colours
+	}{
+		{latte, false, window.Colours{
+			Status:  style("#454C54", lightBar, false),
+			Key:     style("#0550AE", lightBar, true),
+			Word:    style("#454C54", lightBar, false),
+			Border:  style(lightBar, lightBar, false),
+			Focus:   style("#80CCFF", "#80CCFF", false),
+			Message: style("#454C54", lightBar, false),
+		}},
+		{nord, false, window.Colours{
+			Status:  style("#9E9E9E", darkBar, false),
+			Key:     style("#80A0FF", darkBar, true),
+			Word:    style("#B2B2B2", darkBar, false),
+			Border:  style(darkBar, darkBar, false),
+			Focus:   style("#4D5D8D", "#4D5D8D", false),
+			Message: style("#B2B2B2", darkBar, false),
+		}},
+		{latte, true, window.Colours{Key: window.Style{Bold: true}}},
+	} {
 		f := &fakeWindow{width: largeW}
 		m := inWindow(f, largeW, largeH, drawn()...)
-		m.noColor = noColor
-		m = reported(m, latte)
-		var want []color.Color
-		if !noColor {
-			want = []color.Color{greyOf(latte.text, latte.background), tealLight}
-		} else {
-			want = []color.Color{nil, nil}
-		}
-		got := f.colours[len(f.colours)-1]
-		for i := range want {
-			if got[i] != want[i] {
-				t.Errorf("NO_COLOR %v: colour %d is %v, want %v", noColor, i, got[i], want[i])
-			}
+		m.noColor = c.noColor
+		m = reported(m, c.th)
+		if got := f.colours[len(f.colours)-1]; got != c.want {
+			t.Errorf("%v, NO_COLOR %v: the window got %+v, want %+v", c.th, c.noColor, got, c.want)
 		}
 	}
 }

@@ -14,12 +14,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/aphelion-labs/aphelion/internal/daemon"
 	"github.com/aphelion-labs/aphelion/internal/feed"
@@ -39,6 +41,107 @@ const termWidth, termHeight = "120", "36"
 // listShown is what the list shows while no daemon runs, which every window
 // test has: proof that the list runs in the window's first pane.
 const listShown = "No aphelion daemon is running"
+
+// The icons of the Nerd Fonts' Material Design set, from which every icon of
+// the list comes, and those of a waiting state (draft ADR 0053, "Icons").
+const (
+	firstIcon, lastIcon = '\U000F0001', '\U000F1AF0'
+	iconsOfWaiting      = "\U000F033E\U000F0186\U000F009A"
+	iconList, iconCode  = "\U000F0572", "\U000F0174"
+	iconAgent           = "\U000F06A9"
+	iconExited          = "\U000F0156"
+	iconFolder          = "\U000F024B"
+)
+
+// chipEnd is the slanted end of the chip in a title bar, for which a space
+// stands without colour, as before the terminal has said how many colours it
+// has; level is what a screen shows with that space in both cases, so that a
+// test waits for the same words (draft ADR 0053, "Surfaces and title bars").
+const chipEnd = "\ue0bc"
+
+func level(screen string) string { return strings.ReplaceAll(screen, chipEnd, " ") }
+
+// codeTitle is the start of the code's title bar of a session named name
+// (level; requirement "The code's title names its session").
+func codeTitle(name string) string { return iconCode + " Code   " + name }
+
+// drawnAcross says whether the first w cells of the first line of pane have
+// a background of their own: the list draws each cell of its lines on a
+// surface of the scheme once it has drawn itself w cells wide.
+func drawnAcross(priv tmuxServer, pane string, w int) func() (bool, string) {
+	return func() (bool, string) {
+		out, _ := priv.try("capture-pane", "-p", "-e", "-N", "-t", pane)
+		head, _, _ := strings.Cut(out, "\n")
+		return paintedCells(head) >= w, out
+	}
+}
+
+// sgr matches an escape sequence that sets a style, and its parameters.
+var sgr = regexp.MustCompile(`\x1b\[([0-9;]*)m`)
+
+// paintedCells is the number of cells at the start of line, a line of
+// capture-pane -e, that have a background of their own.
+func paintedCells(line string) int {
+	n, painted := 0, false
+	for len(line) > 0 {
+		if loc := sgr.FindStringSubmatchIndex(line); loc != nil && loc[0] == 0 {
+			ps := strings.Split(line[loc[2]:loc[3]], ";")
+			for i := 0; i < len(ps); i++ {
+				switch p := ps[i]; {
+				case p == "" || p == "0" || p == "49":
+					painted = false
+				case p == "38" || p == "48":
+					painted = painted || p == "48"
+					i += 2
+					if i < len(ps) && ps[i-1] == "2" {
+						i += 2
+					}
+				case len(p) == 2 && p[0] == '4', len(p) == 3 && strings.HasPrefix(p, "10"):
+					painted = true
+				}
+			}
+			line = line[loc[1]:]
+			continue
+		}
+		if !painted {
+			return n
+		}
+		_, size := utf8.DecodeRuneInString(line)
+		line, n = line[size:], n+1
+	}
+	return n
+}
+
+// shownRow is a row of the list as its pane shows it: its state's icon, and
+// its name and status joined by one space.
+type shownRow struct {
+	icon rune
+	text string
+}
+
+// colGaps parts a row: the list puts two spaces or more between a name and
+// its status and between a status and the details beside the list.
+var colGaps = regexp.MustCompile(` {2,}`)
+
+// shownRows are the rows of the list in out, a capture of its pane: each
+// line whose second cell holds an icon, after the selection's mark or the
+// space in its place, and a status after its name. The details' first line,
+// the selected session's icon and its name alone, ends the list.
+func shownRows(out string) []shownRow {
+	var rows []shownRow
+	for _, l := range strings.Split(out, "\n") {
+		r := []rune(l)
+		if len(r) < 2 || r[1] < firstIcon || r[1] > lastIcon {
+			continue
+		}
+		parts := colGaps.Split(strings.TrimSpace(string(r[2:])), -1)
+		if len(parts) < 2 {
+			break
+		}
+		rows = append(rows, shownRow{r[1], parts[0] + " " + parts[1]})
+	}
+	return rows
+}
 
 // built is aphelion, built once for all tests that run the binary.
 var built struct {
@@ -277,10 +380,11 @@ func (s tmuxServer) run(args ...string) string {
 	return out
 }
 
-// shows says whether the pane target shows text, and what it shows.
+// shows says whether the pane target shows text, and what it shows (level).
 func (s tmuxServer) shows(target, text string) func() (bool, string) {
 	return func() (bool, string) {
 		out, _ := s.try("capture-pane", "-p", "-t", target)
+		out = level(out)
 		return strings.Contains(out, text), out
 	}
 }
@@ -407,9 +511,37 @@ func openWindow(t *testing.T, e *windowEnv, tmux, width, height, first string) (
 	user = newServer(t, e, tmux, filepath.Join(e.base, "user.sock"))
 	priv = e.privateServer(t, tmux)
 	user.run(append([]string{"new-session", "-d", "-s", "user", "-x", width, "-y", height, "--"}, tuiInShell(t, e.tuiEnv)...)...)
-	waitUntil(t, "the list shows "+first, priv.shows(listPane, first))
+	waitUntil(t, "the list shows "+first, priv.listShows(first))
 	return user, priv
 }
+
+// tmuxStyle matches a style of tmux in a format, such as #[fg=#e3c78a].
+var tmuxStyle = regexp.MustCompile(`#\[[^\]]*\]`)
+
+// listBar is the text of the list's title bar without the focus, as the list
+// gave it to its pane: without styles, each ## one # (level).
+func (s tmuxServer) listBar() string {
+	out, _ := s.try("display-message", "-p", "-t", listPane, "#{@aphelion_bar_off}")
+	const hash = "\x00" // a doubled #, which starts no style
+	return level(strings.ReplaceAll(tmuxStyle.ReplaceAllString(strings.ReplaceAll(out, "##", hash), ""), hash, "#"))
+}
+
+// listShows says whether the list's pane or its title bar shows text, and
+// what they show.
+func (s tmuxServer) listShows(text string) func() (bool, string) {
+	return func() (bool, string) {
+		ok, out := s.shows(listPane, text)()
+		bar := s.listBar()
+		return ok || strings.Contains(bar, text), bar + "\n" + out
+	}
+}
+
+// sessionsBar is what the list's title bar says before the number of
+// sessions, and noSessions what it says while the hub serves none (level).
+const (
+	sessionsBar = "Sessions   "
+	noSessions  = sessionsBar + "0"
+)
 
 // listPane and codePane are the list's pane and the code's pane of
 // aphelion's window.

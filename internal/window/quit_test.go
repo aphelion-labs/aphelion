@@ -65,7 +65,7 @@ func TestAgentsEndNeedsNoWordFromTmux(t *testing.T) {
 			}
 			dir := t.TempDir()
 			waited := filepath.Join(dir, "waited")
-			pane := fmt.Sprintf("%%1 %d 0 %s %s %s", agent.Process.Pid, inHex("s"), inHex("ses"), inHex("/src"))
+			pane := fmt.Sprintf("%%1 %d 0 %s %s %s 1", agent.Process.Pid, inHex("s"), inHex("ses"), inHex("/src"))
 			script := "#!/bin/sh\ncase \"$*\" in\n*display-message*) echo 0 ;;\n*list-panes*) echo '" + pane + "' ;;\n" +
 				"*wait-for*) : >'" + waited + "'; exit 1 ;;\nesac\n"
 			if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(script), 0o700); err != nil {

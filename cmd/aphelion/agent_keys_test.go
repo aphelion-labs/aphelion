@@ -38,9 +38,12 @@ func readIs(t *testing.T, s fakeAgent, pid string, want ...string) {
 // a loop it goes to the agent (requirements "alt-g switches between the
 // code and the agent", scenarios "There and back", "From the list", "A
 // Neovim that hangs" and "No code", and "In an agent every other key is
-// the agent's"; task 4.3); in the agent the key line names its keys
-// (requirement "The key line names the keys of the pane with the focus",
-// scenario "Focus in an agent"; task 4.5).
+// the agent's"; task 4.3); in the list, the code and the agent the key line
+// names the keys that do something there, alt-g only with code and agent
+// shown, or in the list with an agent alone (requirement "The key line names
+// the keys of the pane with the focus", scenarios "Focus in the list",
+// "Focus in the code" and "Focus in an agent"; task 4.5, task 6.1 of change
+// 125).
 func TestAltG(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -53,6 +56,7 @@ func TestAltG(t *testing.T) {
 
 	typeKeys(user, "M-g")
 	focusIs(t, priv, "1")
+	keyLineIs(t, user, codeKeys)
 	for _, m := range []struct{ keys, mode string }{{"", "n"}, {"i", "i"}, {"v", "v"}, {":", "c"}} {
 		if m.keys != "" {
 			typeKeys(user, m.keys)
@@ -72,6 +76,7 @@ func TestAltG(t *testing.T) {
 
 	typeKeys(user, "M-w")
 	focusIs(t, priv, "0")
+	keyLineIs(t, user, listKeys)
 	typeKeys(user, "M-g")
 	focusIs(t, priv, "2")
 	keyLineIs(t, user, agentKeys)
@@ -98,8 +103,10 @@ func TestAltG(t *testing.T) {
 	})
 	typeKeys(user, "M-w")
 	focusIs(t, priv, "0")
+	keyLineIs(t, user, listKeys)
 	typeKeys(user, "M-g")
 	focusIs(t, priv, "1")
+	keyLineIs(t, user, agentAloneKeys)
 	// ctrl-j after alt-g shows what alt-g sent the agent: nothing.
 	typeKeys(user, "M-g", "C-j")
 	readIs(t, a, pid, "\b\v\f", "")

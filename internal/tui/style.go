@@ -3,18 +3,11 @@ package tui
 import (
 	"image/color"
 	"math"
+	"strings"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
-)
-
-// Teal is the only fixed colour (draft ADR 0020, "Colour roles"): the logo's
-// teal on a dark background (issue #72), and the logo's hue with a lightness
-// of 28% on a light one (owner, OD 3, issue #72, 2026-12-25).
-var (
-	tealDark  = lipgloss.Color("#26CEB4")
-	tealLight = lipgloss.Color("#167969")
 )
 
 // Styles without a colour (draft ADR 0020, "Colour roles"). Bold only ever
@@ -24,9 +17,9 @@ var (
 	bold       = lipgloss.NewStyle().Bold(true)
 )
 
-// minContrast is the least contrast the grey keeps with the background
-// (owner decision, issue #84, 2026-12-25): WCAG 2, level AA for normal text,
-// as for the teal of draft ADR 0020.
+// minContrast is the least contrast text keeps with its surface: WCAG 2,
+// level AA for normal text (issue #125, acceptance criteria; window-look
+// requirement "Text and icons can be read on their surface").
 const minContrast = 4.5
 
 // The WCAG 2 relative luminance of an sRGB colour and the contrast ratio of
@@ -44,56 +37,6 @@ const (
 	weightBlue  = 0.0722
 	flare       = 0.05 // added to both luminances of the contrast ratio
 )
-
-// colour draws in c, unless NO_COLOR is set (requirement "The screen works
-// without colour").
-func (m Model) colour(c color.Color) lipgloss.Style {
-	if m.noColor {
-		return plainStyle
-	}
-	return plainStyle.Foreground(c)
-}
-
-// The greys of the 256-colour palette, 232 to 255, from #080808 to #EEEEEE.
-// A terminal shows them as xterm does unless its user changed them, whether
-// it has 24-bit colour or not, and a tmux between passes them on as they are
-// (draft ADR 0050).
-const (
-	firstGrey ansi.IndexedColor = 232
-	greys     ansi.IndexedColor = 24
-)
-
-// grey draws what is quiet (requirement "Grey is for what is quiet"): in
-// greyOf the terminal's colours once the terminal has reported both and has
-// 256 colours, in the window as the window says (askPalette), else in the
-// normal text colour (requirement "Quiet text falls back to the normal text
-// colour").
-func (m Model) grey() lipgloss.Style {
-	if m.profile < colorprofile.ANSI256 || m.win != nil && !m.palette || m.text == nil || m.background == nil {
-		return plainStyle
-	}
-	g := greyOf(m.text, m.background)
-	if g == nil {
-		return plainStyle
-	}
-	return m.colour(g)
-}
-
-// greyOf is the grey of the palette with the least contrast with bg that is
-// at least minContrast and less than the contrast of text, or nil when there
-// is none (draft ADR 0050).
-func greyOf(text, bg color.Color) color.Color {
-	b := rgbaOf(bg)
-	var quietest color.Color
-	least := contrast(rgbaOf(text), b)
-	for i := range greys {
-		g := firstGrey + i
-		if c := contrast(rgbaOf(g), b); c >= minContrast && c < least {
-			quietest, least = g, c
-		}
-	}
-	return quietest
-}
 
 // rgbaOf is c with 8 bits per channel.
 func rgbaOf(c color.Color) color.RGBA { return color.RGBAModel.Convert(c).(color.RGBA) }
@@ -116,26 +59,131 @@ func contrast(a, b color.RGBA) float64 {
 	return (max(la, lb) + flare) / (min(la, lb) + flare)
 }
 
-// teal marks aphelion itself (requirement "Teal follows the terminal's
-// background").
-func (m Model) teal() lipgloss.Style {
-	return m.colour(lipgloss.LightDark(!m.light)(tealLight, tealDark))
+// look is the scheme the window is drawn in now: GitHub Light once the
+// terminal has reported a light background, else Moonfly, also while the
+// background is not known; or nil, for no colour, with NO_COLOR and while a
+// terminal that shows the window has fewer than 256 colours (draft ADR 0051,
+// "Choosing the scheme" and "Colour depth"; window-look requirements "The
+// terminal's background chooses the scheme", "Until the background is known
+// the window is drawn in Moonfly" and "With fewer than 256 colours the
+// window draws no colour").
+func (m Model) look() *scheme {
+	switch {
+	case m.noColor || !m.deep():
+		return nil
+	case m.light:
+		return &githubLight
+	}
+	return &moonfly
 }
 
-// amber, the terminal's yellow, marks what waits for the user (requirement
-// "Amber is only for waiting").
-func (m Model) amber() lipgloss.Style { return m.colour(lipgloss.Yellow) }
-
-// red, the terminal's red, marks trouble (requirement "Red is only for
-// trouble").
-func (m Model) red() lipgloss.Style { return m.colour(lipgloss.Red) }
-
-// waiting is the status of a session that waits for the user: bold, and
-// amber on a dark background only, because yellow is hard to read on most
-// light ones (owner, issue #72, 2026-12-25).
-func (m Model) waiting() lipgloss.Style {
-	if m.light {
-		return bold
+// deep says whether every terminal that shows the list has 256 colours or
+// more: in the window as tmux says (askPalette), and false until it has
+// said so; outside it as Bubble Tea's profile says, once it has reported one.
+func (m Model) deep() bool {
+	if m.win != nil {
+		return m.palette
 	}
-	return m.amber().Bold(true)
+	return m.profile == colorprofile.Unknown || m.profile >= colorprofile.ANSI256
+}
+
+// ink draws text of kind k on surface on, louder where k falls short there
+// (scheme.text).
+func (m Model) ink(k kind, on surface) lipgloss.Style {
+	if s := m.look(); s != nil {
+		return plainStyle.Foreground(s.text(k, on).colour())
+	}
+	return plainStyle
+}
+
+// inkIcon draws a mark of kind k on surface on, such as the quiet selection
+// mark, louder where k falls short of an icon's contrast there
+// (scheme.textIcon).
+func (m Model) inkIcon(k kind, on surface) lipgloss.Style {
+	if s := m.look(); s != nil {
+		return plainStyle.Foreground(s.textIcon(k, on).colour())
+	}
+	return plainStyle
+}
+
+// word draws a word of meaning mn on surface on, strong where the meaning's
+// colour falls short there (scheme.word).
+func (m Model) word(mn meaning, on surface) lipgloss.Style {
+	if s := m.look(); s != nil {
+		return plainStyle.Foreground(s.word(mn, on).colour())
+	}
+	return plainStyle
+}
+
+// icon draws an icon or mark of meaning mn on surface on, strong where the
+// meaning's colour falls short there (scheme.icon).
+func (m Model) icon(mn meaning, on surface) lipgloss.Style {
+	if s := m.look(); s != nil {
+		return plainStyle.Foreground(s.icon(mn, on).colour())
+	}
+	return plainStyle
+}
+
+// waiting is the status of a session that waits for the user, on surface
+// on: bold, in the scheme's yellow (draft ADR 0053, "One meaning for each
+// colour").
+func (m Model) waiting(on surface) lipgloss.Style { return m.word(meaningWait, on).Bold(true) }
+
+// badge draws text bold on a badge of the colour that pick takes from the
+// scheme, such as the waiting count on the yellow of waitBadge, in the text
+// that keeps minContrast there; without colour only bold (draft ADR 0053,
+// "Surfaces and title bars").
+func (m Model) badge(pick func(*scheme) swatch, text string) string {
+	if s := m.look(); s != nil {
+		bg := pick(s)
+		return bold.Foreground(s.badgeText(bg).colour()).Background(bg.colour()).Render(text)
+	}
+	return bold.Render(text)
+}
+
+// waitBadge and lossBadge are the colours of the badges of waiting and of
+// trouble (design.md of change 125, D 2 and D 5).
+func waitBadge(s *scheme) swatch { return s.waitBadge }
+func lossBadge(s *scheme) swatch { return s.meanings[meaningLoss] }
+
+// keysBadge is the colour of a question's heading (design.md of change 125,
+// D 2: blue for a question's heading).
+func keysBadge(s *scheme) swatch { return s.meanings[meaningKeys] }
+
+// reset ends every style that lipgloss draws.
+const reset = "\x1b[m"
+
+// on is text drawn w cells wide on surface s: cut with … where it is wider,
+// filled with spaces where it is narrower, and in a scheme with s's
+// background and normal text under every cell, also after each part of text
+// that sets a style of its own, so that no cell shows the terminal's own
+// colours (window-look requirement "Each part of the window has a surface of
+// its own"; draft ADR 0053, "Surfaces and title bars").
+func (m Model) on(s surface, w int, text string) string {
+	text = cut(text, w)
+	text += spaces(w - ansi.StringWidth(text))
+	sc := m.look()
+	if sc == nil {
+		return text
+	}
+	ground := ansi.Style{}.ForegroundColor(sc.text(textNormal, s).colour()).BackgroundColor(sc.surfaces[s].colour()).String()
+	return ground + strings.ReplaceAll(text, reset, reset+ground) + reset
+}
+
+// onEach is each of lines drawn w cells wide on surface s (on).
+func (m Model) onEach(s surface, w int, lines []string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = m.on(s, w, l)
+	}
+	return out
+}
+
+// filled is lines with empty lines w cells wide on surface s added until
+// there are n.
+func (m Model) filled(lines []string, s surface, w, n int) []string {
+	for len(lines) < n {
+		lines = append(lines, m.on(s, w, ""))
+	}
+	return lines
 }

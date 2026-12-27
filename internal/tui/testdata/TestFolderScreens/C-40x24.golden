@@ -1,23 +1,22 @@
- aphelion  6 sessions · 2 waiting ? key…
-────────────────────────────────────────
- ! 9-tui-list               permission
-▸! review-53                question
-   hub-docs                 working
-   squash-fix               ? compacting
-   Nightly dependency aud…  idle 60s+
-   old-port-test            exited
-────────────────────────────────────────
-Start an agent in
-  …-inside-aphelion-and-answer-it-there
 
-There is no such folder.
+ 󰌾 9-tui-list                permission
+▌󰆆 review-53                   question
 
-enter start · esc cancel
+ 󰒓 hub-docs                     working
+ 󰔟 squash-fix                compacting
+
+ 󰤄 Nightly dependency audit   idle 60s+
+ 󰅖 old-port-test                 exited
 
 
+  Start an agent in which folder?
 
+  …inside-aphelion-and-answer-it-there
 
+ 󰀦 There is no such folder.
 
+ enter start the agent
+ esc   cancel
 
 
 

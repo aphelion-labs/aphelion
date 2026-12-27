@@ -1,22 +1,21 @@
- aphelion  6 sessions · 2…
-──────────────────────────
- ! 9-tui-li…  permission
-▸! review-53  question
-   hub-docs   working
-   squash-f…  ? compacting
-   Nightly …  idle 60s+
-   old-port…  exited
-──────────────────────────
-Start an agent in
-  …n/.worktrees/53-review
 
-enter start · esc cancel
+ 󰌾 9-tui-list  permission
+▌󰆆 review-53     question
+
+ 󰒓 hub-docs       working
+ 󰔟 squash-fix  compacting
+
+ 󰤄 Nightly de…  idle 60s+
+ 󰅖 old-port-test   exited
 
 
+  Start an agent in
+  which folder?
 
+  …/.worktrees/53-review
 
-
-
+ enter start the agent
+ esc   cancel
 
 
 

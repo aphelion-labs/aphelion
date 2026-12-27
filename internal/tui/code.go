@@ -34,6 +34,7 @@ func (m *Model) matchCode(evs []feed.Event) []row {
 	if m.win == nil {
 		return nil
 	}
+	m.bars = nil
 	// The agents first: code read after an agent had ended still ran then
 	// (matchAgents).
 	agents, err := m.win.Agents()
@@ -84,6 +85,9 @@ func (m *Model) matchCode(evs []feed.Event) []row {
 			continue
 		}
 		eds[i].Session = ses
+	}
+	for _, e := range eds {
+		m.bars = append(m.bars, paneBar{pane: e.Pane, name: Clean(e.Name), folder: m.shortFolder(e.Folder)})
 	}
 	return rows
 }

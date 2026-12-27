@@ -134,40 +134,78 @@ button.kbd:hover{border-color:var(--ink)}
 .side-h{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:space-between}
 .side-h h2{margin:0}
 .sim-tag{font:600 11.5px/1.5 var(--mono);border:1px dashed var(--quiet);border-radius:3px;padding:0 6px;color:var(--quiet)}
-.win{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr) auto;height:324px;border:1px solid var(--key-edge);border-radius:4px;background:var(--bg);font:11px/1.45 var(--mono);overflow:hidden}
-.pane{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;min-width:0;border:0;border-radius:0;margin:0;padding:0;background:none;color:inherit;font:inherit;text-align:left;overflow:hidden;cursor:pointer}
+.win{
+  /* the window's own colours, as aphelion draws it: GitHub Light on a light page and Moonfly on a dark one, as the window chooses by the terminal's background (ADR 0051, 0053) */
+  --w-pane:#ffffff; --w-details:#f6f8fa; --w-list:#e6eaef; --w-bar:#d1d9e0; --w-chip:#f6f8fa; --w-focus:#80ccff; --w-sel:#ddf4ff; --w-sel-off:#f6f8fa; --w-ask:#ddf4ff;
+  --w-quiet:#59636e; --w-bar-quiet:#454c54; --w-soft:#454c54; --w-normal:#25292e; --w-strong:#1f2328;
+  --w-wait:#7d4e00; --w-work:#116329; --w-busy:#6639ba; --w-keys:#0550ae; --w-place:#106e75; --w-wait-badge:#eac54f; --w-on-wait:#1f2328; --w-on-keys:#ffffff;
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr) auto;height:324px;border:1px solid var(--key-edge);border-radius:4px;background:var(--w-pane);color:var(--w-normal);
+  font:11px/1.45 "Symbols Nerd Font Mono","Symbols Nerd Font",var(--mono);overflow:hidden}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .win{
+    --w-pane:#080808; --w-details:#121212; --w-list:#212121; --w-bar:#2e2e2e; --w-chip:#444444; --w-focus:#4d5d8d; --w-sel:#4d5d8d; --w-sel-off:#323437; --w-ask:#323437;
+    --w-quiet:#9e9e9e; --w-bar-quiet:#9e9e9e; --w-soft:#b2b2b2; --w-normal:#c6c6c6; --w-strong:#e4e4e4;
+    --w-wait:#e3c78a; --w-work:#8cc85f; --w-busy:#cf87e8; --w-keys:#80a0ff; --w-place:#79dac8; --w-wait-badge:#e3c78a; --w-on-wait:#1c1c1c; --w-on-keys:#1c1c1c;
+  }
+}
+:root[data-theme="dark"] .win{
+  --w-pane:#080808; --w-details:#121212; --w-list:#212121; --w-bar:#2e2e2e; --w-chip:#444444; --w-focus:#4d5d8d; --w-sel:#4d5d8d; --w-sel-off:#323437; --w-ask:#323437;
+  --w-quiet:#9e9e9e; --w-bar-quiet:#9e9e9e; --w-soft:#b2b2b2; --w-normal:#c6c6c6; --w-strong:#e4e4e4;
+  --w-wait:#e3c78a; --w-work:#8cc85f; --w-busy:#cf87e8; --w-keys:#80a0ff; --w-place:#79dac8; --w-wait-badge:#e3c78a; --w-on-wait:#1c1c1c; --w-on-keys:#1c1c1c;
+}
+.pane{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;min-width:0;border:0;border-radius:0;margin:0;padding:0;background:var(--w-pane);color:inherit;font:inherit;text-align:left;overflow:hidden;cursor:pointer}
 .pane>span,.pane .srow,.pane .code>span,.below>span{display:block}
-.p-list{grid-row:1 / 3;border-right:1px solid var(--line)}
+.p-list{grid-row:1 / 3;background:var(--w-list);border-right:2px solid var(--w-bar)}
 .p-code{grid-column:2;grid-row:1}
-.p-agent{grid-column:2;grid-row:2;border-top:1px solid var(--line)}
+.p-agent{grid-column:2;grid-row:2}
 .win.nocode .p-list{grid-column:1 / -1;border-right:0}
 .win.nocode .p-code,.win.nocode .p-agent,.win.noagent .p-agent{display:none}
 .win.noagent .p-code{grid-row:1 / 3}
 .win.full .pane,.win.quit .pane{display:none}
-.win.full[data-focus="list"] .p-list,.win.full[data-focus="code"] .p-code,.win.full[data-focus="agent"] .p-agent{display:flex;grid-column:1 / -1;grid-row:1 / 3;border:0}
-.win[data-focus="list"] .p-list,.win[data-focus="code"] .p-code,.win[data-focus="agent"] .p-agent{box-shadow:inset 0 0 0 2px var(--teal)}
-.gone{display:none;grid-column:1 / -1;grid-row:1 / 3;place-items:center;color:var(--quiet)}
+.win.full[data-focus="list"] .p-list,.win.full[data-focus="code"] .p-code,.win.full[data-focus="agent"] .p-agent{display:flex;grid-column:1 / -1;grid-row:1 / 3;border:0;box-shadow:none}
+/* the area with the focus: its title bar on the focus surface with a blue chip, and its edge that faces another area on the focus surface too; the code above an agent has no such edge */
+.win[data-focus="list"] .p-list{border-right-color:var(--w-focus)}
+.win.noagent[data-focus="code"] .p-code,.win[data-focus="agent"] .p-agent{box-shadow:-2px 0 0 var(--w-focus)}
+.win[data-focus="list"] .p-list .ptitle,.win[data-focus="code"] .p-code .ptitle,.win[data-focus="agent"] .p-agent .ptitle{background:var(--w-focus)}
+.win[data-focus="list"] .p-list .area,.win[data-focus="code"] .p-code .area,.win[data-focus="agent"] .p-agent .area{background:var(--w-keys);color:var(--w-on-keys);font-weight:700}
+.win[data-focus="code"] .p-code .ptitle .nm,.win[data-focus="agent"] .p-agent .ptitle .nm{font-weight:700}
+.gone{display:none;grid-column:1 / -1;grid-row:1 / 3;place-items:center;color:var(--w-quiet)}
 .win.quit .gone{display:grid}
-.ptitle{padding:2px 8px;border-bottom:1px solid var(--line);color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ptitle b{color:var(--teal)}
-.ptitle em{font-style:normal;border:1px dashed var(--quiet);border-radius:3px;padding:0 4px;margin-left:4px}
-.amber{color:var(--amber)}
-.srow{display:flex !important;gap:6px;padding:0 8px;white-space:pre}
+.ptitle{display:flex !important;gap:2ch;flex:none;background:var(--w-bar);white-space:pre;overflow:hidden}
+.ptitle .area{position:relative;background:var(--w-chip);padding:0 1ch}
+.ptitle .area::after{content:"";position:absolute;left:100%;top:0;bottom:0;width:1ch;background:inherit;clip-path:polygon(0 0,100% 0,0 100%)} /* the chip's slanted end */
+.ptitle .badge{background:var(--w-wait-badge);color:var(--w-on-wait);font-weight:700;padding:0 1ch}
+.ptitle .rest{color:var(--w-bar-quiet)}
+.place{color:var(--w-place)}
+.srow{display:flex !important;gap:1ch;padding:0 1ch 0 0;white-space:pre}
+.srow .mk{width:1ch;margin-right:-1ch;color:var(--w-keys)}
 .srow .nm{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.srow.quiet{color:var(--quiet)}
+.srow.gap,.ptitle+.srow{margin-top:1.45em} /* an empty row under the title bar and between the groups */
 .srow.wait{font-weight:700}
-.srow.wait .mk{color:var(--amber)}
-.srow.wait .st{color:var(--wait)}
-.srow.sel .nm{color:var(--teal)}
-.below{border-top:1px solid var(--line);margin-top:3px;padding:3px 8px;white-space:pre-wrap}
-.below .ttl{color:var(--teal)}
-.below .dim,.helpk{color:var(--quiet)}
+.srow.wait .nm{color:var(--w-strong)}
+.srow.wait .ic,.srow.wait .st,.below .wait{color:var(--w-wait)}
+.srow.work .ic,.srow.work .st,.below .work{color:var(--w-work)}
+.srow.busy .ic,.srow.busy .st,.below .busy{color:var(--w-busy)}
+.srow.quiet .ic,.srow.quiet .st,.below .quiet{color:var(--w-quiet)}
+.srow.quiet .nm{color:var(--w-soft)}
+.srow.sel{background:var(--w-sel)}
+.win:not([data-focus="list"]) .srow.sel,.win.asks .srow.sel{background:var(--w-sel-off)}
+.win:not([data-focus="list"]) .srow.sel .mk,.win.asks .srow.sel .mk{color:var(--w-quiet)}
+.below{flex:1;margin-top:1.45em;padding:1.45em 1ch 0;background:var(--w-details);white-space:pre-wrap}
+.below .dname{font-weight:700;color:var(--w-strong)}
+.below .wait{font-weight:700}
+.below.ask{background:var(--w-ask)}
+.below .ttl{color:var(--w-keys);font-weight:700}
+.below .dim{color:var(--w-quiet)}
+.below .field{background:var(--w-pane);margin:2px 0}
+.helpk,.k{color:var(--w-keys);font-weight:700}
+.wd{color:var(--w-soft)}
 .code{padding:2px 0;white-space:pre;overflow:hidden}
-.code i{display:inline-block;width:3ch;margin-right:1ch;text-align:right;font-style:normal;color:var(--quiet)}
+.code i{display:inline-block;width:3ch;margin-right:1ch;text-align:right;font-style:normal;color:var(--w-quiet)}
 .mode{padding:0 8px;font-weight:700}
 .ag{padding:3px 8px;white-space:pre-wrap}
-.keyline{grid-column:1 / -1;padding:2px 8px;border-top:1px solid var(--line);color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.keyline.msg{color:var(--ink)}
+.keyline{grid-column:1 / -1;padding:0 1ch;background:var(--w-bar);color:var(--w-bar-quiet);white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.keyline.msg{color:var(--w-normal)}
 .log{list-style:none;margin:0;padding:0;font-size:13px;min-height:5.6em}
 .log li{padding:2px 0;border-bottom:1px solid var(--line)}
 .log li:first-child{font-weight:600}
@@ -258,6 +296,7 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
       <div class="gone">aphelion has quit.</div>
       <div class="keyline" id="keyline"></div>
     </div>
+    <p class="listen">Drawn in the window's own colours: GitHub Light on a light page, Moonfly on a dark one. The icons need a Nerd Font, as the window does; without one, boxes stand in their place.</p>
     <div class="seg" role="group" aria-label="Where the focus is">
       <span class="seg-l">Focus</span>
       <button type="button" class="btn" id="go-list" data-go="list">list</button>
@@ -420,17 +459,17 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
 "words": {
   "j": {"label": "next", "src": ["keys", "tui"], "seen": "000ceb01"},
   "k": {"label": "previous", "src": ["keys", "tui"], "seen": "54ac6f5e"},
-  "enter": {"label": "open code", "why": "It opens in your own Neovim, and the focus moves there.", "src": ["keys", "spec"], "seen": "3ba7f07c"},
-  "a": {"label": "new agent", "why": "It asks for the folder first, filled in with the selected session's folder; enter starts the agent there.", "src": ["keys", "c10"], "seen": "2ead95e8"},
-  "ctrl-h in Neovim": {"label": "left, list", "does": "move to the split on the left; from the leftmost split, to the list", "src": ["keys", "spec"], "seen": "980d7c2a"},
-  "ctrl-l": {"label": "to code", "why": "It does nothing when no code is open.", "src": ["keys", "spec"], "seen": "5ff19bf8"},
-  "ctrl-l in Neovim": {"label": "right split", "does": "move to the split on the right; nothing in the rightmost split", "src": ["keys", "spec"], "seen": "5ff19bf8"},
-  "alt-w": {"label": "to list", "why": "It also works from a Neovim that hangs. In the list it does nothing. In an agent it takes Claude Code's alt-w, which dismisses or restores the word ultracode in a prompt; the owner accepts that loss (26 Dec 2026), because backspace right after the word dismisses it too.", "src": ["keys", "spec", "i111", "c10"], "seen": "703248b3"},
-  "alt-g": {"label": "code ⇄ agent", "why": "It also works from a Neovim that hangs. With no agent on screen, or no code above the agent, it does nothing.", "src": ["keys", "c10"], "seen": "0023fbb6"},
-  "alt-n": {"label": "next waiting", "why": "It goes through the sessions whose status begins with waiting, after the selected one, and selects the one it goes to. For a session started elsewhere it shows the code and says that the session is answered in its own terminal. Its words stand in place of the key line until the next key.", "src": ["keys", "c10"], "seen": "d55c7038"},
-  "alt-s": {"label": "full screen", "src": ["keys", "spec"], "seen": "dbee6498"},
-  "?": {"label": "key help", "src": ["keys", "tui"], "seen": "132b83fd"},
-  "q": {"label": "quit", "why": "It asks first when code is open or an agent runs.", "src": ["keys", "tui"], "seen": "f0f62bf5"}
+  "enter": {"label": "open code", "why": "It opens in your own Neovim, and the focus moves there.", "src": ["keys", "spec"], "seen": "ccdd0f55"},
+  "a": {"label": "new agent", "why": "It asks for the folder first, filled in with the selected session's folder; enter starts the agent there.", "src": ["keys", "c10"], "seen": "be792b47"},
+  "ctrl-h in Neovim": {"label": "left, list", "does": "move to the split on the left; from the leftmost split, to the list", "src": ["keys", "spec"], "seen": "826351c8"},
+  "ctrl-l": {"label": "to code", "why": "It does nothing while nothing is shown beside the list, and the key line then leaves it out. Beside an agent whose Neovim has ended it moves to that agent.", "src": ["keys", "spec"], "seen": "7a613b78"},
+  "ctrl-l in Neovim": {"label": "right split", "does": "move to the split on the right; nothing in the rightmost split", "src": ["keys", "spec"], "seen": "7a613b78"},
+  "alt-w": {"label": "to list", "why": "It also works from a Neovim that hangs. In the list it does nothing. In an agent it takes Claude Code's alt-w, which dismisses or restores the word ultracode in a prompt; the owner accepts that loss (26 Dec 2026), because backspace right after the word dismisses it too.", "src": ["keys", "spec", "i111", "c10"], "seen": "78f374d6"},
+  "alt-g": {"label": "code ⇄ agent", "why": "It also works from a Neovim that hangs. With no agent on screen, or no code above the agent, it does nothing, and the key line leaves it out.", "src": ["keys", "c10"], "seen": "b0e4e398"},
+  "alt-n": {"label": "next waiting", "why": "It goes through the sessions whose status begins with waiting, after the selected one, and selects the one it goes to. For a session started elsewhere it shows the code and says that the session is answered in its own terminal. Its words stand in place of the key line until the next key.", "src": ["keys", "c10"], "seen": "b3a0b86d"},
+  "alt-s": {"label": "full screen", "why": "With the list alone it does nothing, and the key line leaves it out.", "src": ["keys", "spec"], "seen": "b9fafcb9"},
+  "?": {"label": "key help", "src": ["keys", "tui"], "seen": "33f6fdc5"},
+  "q": {"label": "quit", "why": "It asks first when code is open or an agent runs.", "src": ["keys", "tui"], "seen": "0ba3817f"}
 },
 
 "bindings": [
@@ -774,7 +813,7 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   {"key":"?","each":["?"],"in":["list"],"does":"show or hide this help","how":"the list reads ?"},
   {"key":"q","each":["q","ctrl-c"],"in":["list"],"does":"quit","how":"the list reads q, ctrl+c"}
 ],
-"lines": {"agent":"alt: w list g code n next s full","code":"ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full","list":"enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"}}
+"lines": {"agent":{"agent":"alt: w list n next s full","code and agent":"alt: w list g code n next s full"},"code":{"code":"ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full","code and agent":"ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"},"list":{"agent":"enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full","code":"enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full","code and agent":"enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full","nothing":"enter open · a new · ? keys · q quit · alt: n next"}}}
 </script>
 
 <script>
@@ -1067,17 +1106,31 @@ function renderFinder() {
 }
 
 /* ---------- the drawn window: a simulation that follows the specification ---------- */
+const ICON = {list: '\u{F0572}', help: '\u{F030C}', code: '\u{F0174}', agent: '\u{F06A9}', folder: '\u{F024B}'};   // the icons of ADR 0053, from a Nerd Font, as the window draws them
 const SESS = [
-  {name: '9-tui-list', st: 'permission', wait: true},
-  {name: 'review-53', st: 'question', wait: true},
-  {name: 'hub-docs', st: 'working'},
-  {name: 'squash-fix', st: '? compacting'},
-  {name: 'Nightly dependency audit', st: 'idle 60s+', quiet: true},
-  {name: 'old-port-test', st: 'exited', quiet: true}];
+  {name: '9-tui-list', st: 'permission', wait: true, icon: '\u{F033E}', kind: 'wait', phrase: 'Waiting for your permission'},
+  {name: 'review-53', st: 'question', wait: true, icon: '\u{F0186}', kind: 'wait', phrase: 'Waiting for your answer'},
+  {name: 'hub-docs', st: 'working', icon: '\u{F0493}', kind: 'work', gap: true},
+  {name: 'squash-fix', st: 'compacting', icon: '\u{F051F}', kind: 'busy'},
+  {name: 'Nightly dependency audit', st: 'idle 60s+', quiet: true, icon: '\u{F0904}', kind: 'quiet', gap: true},
+  {name: 'old-port-test', st: 'exited', quiet: true, icon: '\u{F0156}', kind: 'quiet'}];
 const CODE = ['package hub', '', 'import (', '    "context"', '    "net/http"', ')', '', '// Serve answers the hub\'s clients.', 'func Serve(ctx context.Context) error {', '    srv := &http.Server{Handler: mux()}', '    return srv.ListenAndServe()', '}'];
 const LINE = WINDOW.lines;
 const esc = s => s.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
 const agentOn = () => sim.shown >= 0 && sim.own.includes(sim.shown);
+const ASKED = {quit: [['y', 'quit'], ['any other key', 'stay']], folder: [['enter', 'start'], ['esc', 'cancel']]};   // a question's keys, which the program names in place of the list's (ADR 0054); written by hand
+// The key line's items, each its parts of keys and words: a question's while it is asked and the list has the focus, else the
+// line of "window-keys" for the pane with the focus, read as the program writes it: an item's keys first, alt: then letters and words.
+function keyItems() {
+  if (sim.ask && sim.focus === 'list') return ASKED[sim.ask].map(p => [p]);
+  return LINE[sim.focus][agentOn() ? 'code and agent' : sim.shown >= 0 ? 'code' : 'nothing'].split(' · ').map(item => {
+    const t = item.split(' ');
+    if (t[0] === 'alt:') { const parts = [['', 'alt:']]; for (let i = 1; i + 1 < t.length; i += 2) parts.push([t[i], t[i + 1]]); return parts; }
+    let n = 1; while (n < t.length && /^(ctrl|alt)-/.test(t[n])) n++;
+    return [[t.slice(0, n).join(' '), t.slice(n).join(' ')]];
+  });
+}
+const keyHTML = items => items.map(parts => parts.map(([k, w]) => (k ? `<b class="k">${esc(k)}</b> ` : '') + `<span class="wd">${esc(w)}</span>`).join(' ')).join(' · ');
 const go = pane => { sim.focus = pane; sim.full = false; };
 function simReset() { Object.assign(sim, JSON.parse(JSON.stringify(START))); log.length = 0; }
 function simPress(st) {
@@ -1088,6 +1141,7 @@ function simPress(st) {
   const other = () => t.c.kind === 'ap' ? ap(t.c.top.does + ' (not drawn in this simulation)') : t.lines[0];
   if (sim.quit) return nothing('aphelion has quit; reset the window to go on');
   sim.msg = '';
+  if (key === 'alt-s' && sim.shown < 0) return nothing('only the list is shown, so alt-s does nothing');
   if (key === 'alt-s') { sim.full = !sim.full; return ap(sim.full ? 'this pane fills the window' : 'the whole window is back'); }
   if (key === 'alt-w') { if (sim.focus === 'list') return nothing('alt-w does nothing in the list'); go('list'); return ap('to the list'); }
   if (key === 'alt-g') {
@@ -1142,24 +1196,30 @@ function setFocus(pane, mode) {
 function renderWin() {
   const w = $('#win'), s = sim, sel = SESS[s.sel], sess = SESS[Math.max(0, s.shown)];
   w.dataset.focus = s.focus;
-  w.className = 'win' + (s.full ? ' full' : '') + (s.shown < 0 ? ' nocode' : '') + (agentOn() ? '' : ' noagent') + (s.quit ? ' quit' : '');
+  w.className = 'win' + (s.full ? ' full' : '') + (s.shown < 0 ? ' nocode' : '') + (agentOn() ? '' : ' noagent') + (s.quit ? ' quit' : '') + (s.ask ? ' asks' : '');
   const waiting = SESS.filter(x => x.wait).length;
   let body;
-  if (s.help) body = B.filter(b => b.by === 'aphelion' && b.status === 'today' && b.in.includes('list') && !b.when).map(b => `<span class="srow"><span class="helpk">${esc(b.seq.padEnd(7))}</span><span class="nm">${esc(b.does)}</span></span>`).join('');
+  if (s.help) body = B.filter(b => b.by === 'aphelion' && b.status === 'today' && b.in.includes('list') && !b.when).map(b => `<span class="srow"><span class="mk"> </span><span class="helpk">${esc(b.seq.padEnd(7))}</span><span class="nm">${esc(b.does)}</span></span>`).join('');
   else {
-    body = SESS.map((x, i) => `<span class="srow${i === s.sel ? ' sel' : ''}${x.quiet ? ' quiet' : ''}${x.wait ? ' wait' : ''}"><span class="mk">${i === s.sel ? '▸' : ' '}${x.wait ? '!' : ' '}</span><span class="nm">${esc(x.name)}</span><span class="st">${esc(x.st)}</span></span>`).join('');
+    body = SESS.map((x, i) => `<span class="srow ${x.kind}${i === s.sel ? ' sel' : ''}${x.gap ? ' gap' : ''}"><span class="mk">${i === s.sel ? '▌' : ' '}</span><span class="ic">${x.icon}</span><span class="nm">${esc(x.name)}</span><span class="st">${esc(x.st)}</span></span>`).join('');
     const open = s.shown >= 0 ? esc(sess.name) : '';
-    body += '<span class="below">' + (s.ask === 'quit' ? `<span class="ttl">Quit?</span><span class="dim">Code is open: ${open}</span><span>y quits · any other key keeps everything</span>`
-      : s.ask === 'folder' ? `<span class="ttl">Start an agent in</span><span>  ~/src/${esc(sel.name)}▏</span><span class="dim">enter start · esc cancel</span>`
-      : `<span class="ttl">${esc(sel.name)}</span><span>${sel.st === 'permission' ? 'Waiting for your permission' : sel.st === 'question' ? 'Waiting for your answer' : esc(sel.st)}</span>`) + '</span>';
+    const asked = keys => { const kw = Math.max(...keys.map(k => k[0].length)); return keys.map(([k, w]) => `<span><b class="k">${esc(k.padEnd(kw))}</b> <span class="wd">${esc(w)}</span></span>`).join(''); };
+    body += s.ask === 'quit' ? `<span class="below ask"><span class="ttl">Quit aphelion?</span><span> </span><span class="dim">Code that would close</span><span>  ${open}</span><span> </span>${asked([['y', 'quit'], ['any other key', 'stay']])}</span>`
+      : s.ask === 'folder' ? `<span class="below ask"><span class="ttl">Start an agent in which folder?</span><span class="field">~/src/${esc(sel.name)}▏</span><span> </span>${asked([['enter', 'start the agent'], ['esc', 'cancel']])}</span>`
+      : `<span class="below"><span class="dname"><span class="${sel.kind}">${sel.icon}</span> ${esc(sel.name)}</span><span class="${sel.kind}">  ${esc(sel.phrase || sel.st)}</span><span> </span><span class="place">${ICON.folder} ~/src/${esc(sel.name)}</span></span>`;
   }
-  const mark = pane => s.focus === pane ? '■ ' : '─ ';
-  $('#p-list').innerHTML = `<span class="ptitle">${mark('list')}<b>aphelion</b> ${SESS.length} sessions · <span class="amber">${waiting} waiting</span></span>` + body;
-  $('#p-code').innerHTML = `<span class="ptitle">${mark('code')}${esc(sess.name)}</span>` + (s.mode === 'terminal'
+  // the title bars: each area's chip with its icon and kind, then what it shows (ADR 0053)
+  const area = (icon, kind) => `<span class="area">${icon} ${kind}</span>`;
+  const where = `<span class="place">${ICON.folder} ~/src/${esc(sess.name)}</span>`;
+  const state = sess.wait ? `<span class="badge">${sess.icon} ${esc(sess.st)}</span>` : `<span class="rest">${sess.icon} ${esc(sess.st)}</span>`;
+  $('#p-list').innerHTML = `<span class="ptitle">${s.help ? area(ICON.help, 'Keys') : area(ICON.list, 'Sessions') + `<span>${SESS.length}</span>`}<span class="badge">${waiting} waiting</span></span>` + body;
+  $('#p-code').innerHTML = `<span class="ptitle">${area(ICON.code, 'Code')}<span class="nm">${esc(sess.name)}</span>${where}</span>` + (s.mode === 'terminal'
     ? '<span class="ag">$ ▏</span><span class="mode">-- TERMINAL --</span>'
     : '<span class="code">' + CODE.slice(0, s.full || !agentOn() ? 12 : 6).map((l, i) => `<span><i>${i + 1}</i>${esc(l)}</span>`).join('') + '</span>' + (s.mode === 'insert' ? '<span class="mode">-- INSERT --</span>' : ''));
-  $('#p-agent').innerHTML = `<span class="ptitle">${mark('agent')}${esc(sess.name)} · agent</span><span class="ag">Keep the 10 MB limit for hook bodies?\n\n❯ 1. Yes\n  2. No, lower it\n  3. Type something</span>`;
-  const kl = $('#keyline'), unbuilt = CTX.get(ctxId()).status; kl.textContent = s.quit ? '' : s.msg || LINE[s.focus]; kl.className = 'keyline' + (s.msg ? ' msg' : '');
+  $('#p-agent').innerHTML = `<span class="ptitle">${area(ICON.agent, 'Agent')}<span class="nm">${esc(sess.name)}</span>${state}${where}</span><span class="ag">Keep the 10 MB limit for hook bodies?\n\n❯ 1. Yes\n  2. No, lower it\n  3. Type something</span>`;
+  const kl = $('#keyline'), unbuilt = CTX.get(ctxId()).status;
+  if (s.quit || s.msg) kl.textContent = s.quit ? '' : s.msg; else kl.innerHTML = keyHTML(keyItems());
+  kl.className = 'keyline' + (s.msg ? ' msg' : '');
   if (unbuilt && !s.quit && !s.msg) kl.prepend(chip(unbuilt), ' ');
   $('#log').replaceChildren(...log.slice(0, 4).map(e => h('li', null, h('span', {class: 'kbd', text: e.key}), ' ', h('strong', {text: e.who}), ': ' + e.text + ' ', e.status && e.status !== 'today' ? chip(e.status) : null)));
   if (!log.length) $('#log').append(h('li', {class: 'quiet', text: 'What each key does appears here.'}));
