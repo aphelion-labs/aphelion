@@ -14,8 +14,8 @@ import (
 
 // defaultCount is how many results a search answers when the call asks for
 // no number (owner decision 8, issue #3, 2026-12-25; draft ADR 0030;
-// requirement "The caller decides how many results it gets"). There is no
-// maximum.
+// requirement "The caller decides how many results it gets, and partial
+// matches fill the default"). There is no maximum.
 const defaultCount = 10
 
 // The views of a search (requirement "Search shows what is valid now by
@@ -188,7 +188,7 @@ func (s *search) run(ctx context.Context) (SearchResult, error) {
 	}
 	keys, full, best := merge(s.lists, func(k int64) bool { return len(s.misses[k]) == 0 })
 	res.Matches, res.WithAllWords = len(keys), len(full)
-	from, to := page(len(keys), len(full), s.req.Start, s.req.Count)
+	from, to := page(len(keys), s.req.Start, s.req.Count)
 	for _, k := range keys[from:to] {
 		r, err := s.result(ctx, k, best[k], s.in.view == ViewHistory)
 		if err != nil {
@@ -220,9 +220,9 @@ func (s *search) run(ctx context.Context) (SearchResult, error) {
 // hidden lists the nodes that only the view left out, in the order and
 // number that the count rules give for results, from the first place.
 func (s *search) hidden(ctx context.Context, res *SearchResult) error {
-	keys, full, best := merge(s.lists, func(k int64) bool { return slices.Equal(s.misses[k], []string{filterView}) })
+	keys, _, best := merge(s.lists, func(k int64) bool { return slices.Equal(s.misses[k], []string{filterView}) })
 	res.Hidden.Matches = len(keys)
-	_, to := page(len(keys), len(full), 1, s.req.Count)
+	_, to := page(len(keys), 1, s.req.Count)
 	for _, k := range keys[:to] {
 		r, err := s.result(ctx, k, best[k], true)
 		if err != nil {
@@ -425,12 +425,12 @@ func merge(lists []ranked, keep func(int64) bool) (keys []int64, full map[int64]
 	return keys, full, best
 }
 
-// page returns the places [from, to) of an answer of total nodes, of which
-// the first full hold all the words of a phrasing: count from start, both
-// counted from 1, or without a count defaultCount that end after the last
-// node with all the words if there is one (requirement "The caller decides
-// how many results it gets").
-func page(total, full, start, count int) (from, to int) {
+// page returns the places [from, to) of an answer of total nodes: count from
+// start, both counted from 1, or defaultCount without a count, partial
+// matches filling up after the nodes with all the words (requirement "The
+// caller decides how many results it gets, and partial matches fill the
+// default"; draft ADR 0056).
+func page(total, start, count int) (from, to int) {
 	from = min(max(start, 1)-1, total)
 	n := count
 	if n == 0 {
@@ -439,9 +439,6 @@ func page(total, full, start, count int) (from, to int) {
 	to = total
 	if n < total-from {
 		to = from + n
-	}
-	if count == 0 && full > from && full < to {
-		to = full
 	}
 	return from, to
 }
