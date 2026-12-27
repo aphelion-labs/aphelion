@@ -619,6 +619,42 @@ func (m Model) keyed(text string, w int, on surface, keys ...string) []string {
 	return lines
 }
 
+// chipPad stands at each end of a chip or badge, so that its text does not
+// touch the edge of its colour, as in the drafts the owner chose (issue
+// #125).
+const chipPad = " "
+
+// heading is a question's heading w cells wide: the sentence it asks on a
+// blue chip (window-look requirement "Questions stand on a surface of their
+// own"; design.md of change 125, D 8).
+func (m Model) heading(text string, w int) []string {
+	lines := wrap(text, w-2*len(chipPad), "", "")
+	for i, l := range lines {
+		lines[i] = m.badge(keysBadge, chipPad+l+chipPad)
+	}
+	return lines
+}
+
+// keyGap stands between a key and what it does in a column of keys.
+const keyGap = " "
+
+// keyLines are keys w cells wide on surface on, one below the other, each
+// key bold and blue in a column as wide as the widest, and what it does soft
+// beside it, wrapped under its words (window-look requirement "Each colour
+// has one meaning": blue for key names; design.md of change 125, D 8).
+func (m Model) keyLines(w int, on surface, keys ...[2]string) []string {
+	keyW := 0
+	for _, k := range keys {
+		keyW = max(keyW, ansi.StringWidth(k[0]))
+	}
+	var lines []string
+	for _, k := range keys {
+		first := m.word(meaningKeys, on).Bold(true).Render(k[0]) + spaces(keyW-ansi.StringWidth(k[0])) + keyGap
+		lines = append(lines, para(k[1], w, first, m.ink(textSoft, on))...)
+	}
+	return lines
+}
+
 // para is text wrapped into lines of w cells in the style st, the first
 // after first and the others under the text. The text is shown as written
 // and never read (requirement "The selected session shows why it has its

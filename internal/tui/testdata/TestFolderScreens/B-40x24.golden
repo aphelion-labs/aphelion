@@ -7,13 +7,13 @@
 
  󰤄 Nightly dependency audit   idle 60s+
  󰅖 old-port-test                 exited
- Start an agent in
-   …work/aphelion/.worktrees/53-review
 
- enter start · esc cancel
+  Start an agent in which folder?
 
+  ~/work/aphelion/.worktrees/53-review
 
-
+ enter start the agent
+ esc   cancel
 
 
 

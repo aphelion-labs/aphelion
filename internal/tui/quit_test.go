@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,10 +52,10 @@ func TestQuitAsks(t *testing.T) {
 	m, f := asked(t)
 	screen := plain(m)
 	for _, want := range []string{
-		labelUnsaved + "\n  internal/hub/hub.go in session-a\n\n" +
+		unsavedLabel + "\n  " + unsavedItem("internal/hub/hub.go", "session-a") + "\n\n" +
 			labelNoAnswer + "\n  session-b\n\n" +
-			labelOpen + "\n  session-a\n  session-b",
-		questionPrompt,
+			labelOpen + "\n  session-a\n  session-b\n\n" +
+			yes + spaces(len(otherKey)-len(yes)) + keyGap + quitLoseOne + "\n" + asksKeys,
 	} {
 		if !strings.Contains(stripRight(screen), want) {
 			t.Errorf("the question does not show %q:\n%s", want, screen)
@@ -65,7 +66,7 @@ func TestQuitAsks(t *testing.T) {
 	if kept.asking != nil || kept.closing || f.closed > 0 || len(f.ends) > 0 {
 		t.Errorf("n does not keep everything: asking %v, closing %v, closed %v", kept.asking, kept.closing, f.closed)
 	}
-	if strings.Contains(plain(kept), questionPrompt) {
+	if strings.Contains(plain(kept), asksKeys) {
 		t.Errorf("the question is still shown after n:\n%s", plain(kept))
 	}
 	if q.ctx.Err() == nil {
@@ -124,7 +125,7 @@ func TestQuitYesEndsEach(t *testing.T) {
 	if names, last := notEnded(m); !slices.Equal(names, []string{"session-a", "session-b"}) || last != "y ends session-a now" {
 		t.Errorf("after y, the pane names %q as not ended yet and ends with %q:\n%s", names, last, plain(m))
 	}
-	if strings.Contains(plain(m), questionPrompt) {
+	if strings.Contains(plain(m), asksKeys) {
 		t.Errorf("after y, the question's keys are still shown:\n%s", plain(m))
 	}
 	if len(f.ends) > 0 {
@@ -257,7 +258,7 @@ func TestQuitAsksWithoutList(t *testing.T) {
 	m := Model{home: home, clock: clockAt(now), win: f}
 	m = press(update(update(m, tea.WindowSizeMsg{Width: smallW, Height: smallH}), stateMsg(noDaemon)), "q")
 	t.Cleanup(m.asking.stop)
-	if screen := plain(m); !strings.Contains(screen, questionPrompt) || !strings.Contains(screen, "session-b") {
+	if screen := plain(m); !strings.Contains(screen, asksKeys) || !strings.Contains(screen, "session-b") {
 		t.Errorf("the question is not shown without a list:\n%s", screen)
 	}
 }
@@ -280,7 +281,7 @@ func manyAsked(t *testing.T, w, h int) (Model, map[string][]string) {
 			for n := range files {
 				name := fmt.Sprintf("f%d.go", n)
 				f.unsaved[e.Socket] = append(f.unsaved[e.Socket], name)
-				want[labelUnsaved] = append(want[labelUnsaved], name+" in "+e.Name)
+				want[labelUnsaved] = append(want[labelUnsaved], unsavedItem(name, e.Name))
 			}
 		case i < withFiles+held:
 			want[labelNoAnswer] = append(want[labelNoAnswer], e.Name)
@@ -299,7 +300,7 @@ func manyAsked(t *testing.T, w, h int) (Model, map[string][]string) {
 // partOf reads the part label of the quit question on screen: the names it
 // gives and how many more it counts.
 func partOf(screen, label string) (names []string, more int) {
-	lines := strings.Split(stripRight(screen), "\n")
+	lines := labelsJoined(strings.Split(stripRight(screen), "\n"))
 	i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, label) })
 	if i < 0 {
 		return nil, 0
@@ -322,6 +323,34 @@ func partOf(screen, label string) (names []string, more int) {
 	return names, more
 }
 
+// counted ends a label that counts a part's items.
+var counted = regexp.MustCompile(`: [0-9]+$`)
+
+// labelsJoined is lines with each label of the quit question on one line,
+// where a narrow pane wraps it, and without the badge's padding and icon.
+func labelsJoined(lines []string) []string {
+	var out []string
+	open := false // the last line is a label that goes on
+	for _, l := range lines {
+		label := l != "" && !strings.HasPrefix(l, itemIndent)
+		l = strings.TrimSpace(strings.TrimPrefix(l, chipPad+iconLoss+iconGap))
+		switch {
+		case label && open:
+			out[len(out)-1] += " " + l
+		case label:
+			out = append(out, l)
+		default:
+			out = append(out, l)
+			if l != "" {
+				out[len(out)-1] = itemIndent + l
+			}
+		}
+		open = label && !counted.MatchString(out[len(out)-1]) && !slices.Contains(
+			[]string{labelUnsaved, labelNoAnswer, labelAgents, labelOpen, labelNotEnded}, out[len(out)-1])
+	}
+	return out
+}
+
 // However small the list's pane is, y quits only where the question names or
 // counts every unsaved file, every Neovim that has not answered and every
 // open session, the unsaved files first; where it cannot, it does not ask,
@@ -341,7 +370,7 @@ func TestQuitNamesOrCountsAll(t *testing.T) {
 		if !quits {
 			continue
 		}
-		if !strings.Contains(strings.Join(strings.Fields(screen), " "), questionPrompt) {
+		if !strings.Contains(strings.Join(strings.Fields(screen), " "), asksKeys) {
 			t.Errorf("%d lines: y quits, but the question's keys are not shown:\n%s", h, screen)
 		}
 		for label, all := range want {
@@ -366,11 +395,12 @@ func TestQuitNamesOrCountsAll(t *testing.T) {
 // one that does not takes the list's whole pane.
 func TestQuitQuestionPlace(t *testing.T) {
 	small, _ := asked(t)
+	small = update(small, tea.WindowSizeMsg{Width: smallW, Height: largeH})
 	if screen := plain(small); !strings.Contains(screen, title) || !strings.Contains(screen, "squash-fix") {
 		t.Errorf("a short question hides the list:\n%s", screen)
 	}
 	many, _ := manyAsked(t, smallW/thirds, smallH)
-	if screen := stripRight(plain(many)); strings.Contains(screen, title) || !strings.HasPrefix(screen, labelUnsaved) {
+	if screen := stripRight(plain(many)); strings.Contains(screen, title+"  ") || !strings.HasPrefix(screen, chipPad+iconLoss+iconGap) {
 		t.Errorf("a long question does not take the whole pane:\n%s", screen)
 	}
 }
@@ -408,6 +438,19 @@ func TestNoClock(t *testing.T) {
 			})
 		}
 	}
+}
+
+// asksKeys is the line of the question's other key, while it asks, and
+// unsavedLabel the label of the unsaved files, as drawn without styles.
+const (
+	asksKeys     = otherKey + keyGap + stay
+	unsavedLabel = chipPad + iconLoss + iconGap + labelUnsaved
+)
+
+// unsavedItem is the item of the unsaved file f of the session name, after
+// itemIndent.
+func unsavedItem(f, name string) string {
+	return iconUnsaved + iconGap + f + colGap + fmt.Sprintf(unsavedIn, name)
 }
 
 // stripRight is s without the margin at the start of each line, where a

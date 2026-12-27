@@ -146,6 +146,10 @@ func (m Model) badge(pick func(*scheme) swatch, text string) string {
 func waitBadge(s *scheme) swatch { return s.waitBadge }
 func lossBadge(s *scheme) swatch { return s.meanings[meaningLoss] }
 
+// keysBadge is the colour of a question's heading (design.md of change 125,
+// D 2: blue for a question's heading).
+func keysBadge(s *scheme) swatch { return s.meanings[meaningKeys] }
+
 // reset ends every style that lipgloss draws.
 const reset = "\x1b[m"
 

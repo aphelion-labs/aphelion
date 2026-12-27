@@ -17,12 +17,14 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The folder question's first line, its last line with its keys, and what
-// it says (design.md of change 10, drawings B and C; requirements "The
-// folder question is filled in" and "The folder is taken as written").
+// The folder question's heading, what its keys do, and what it says
+// (design.md of change 125, D 8; design.md of change 10, drawings B and C;
+// requirements "The folder question is filled in" and "The folder is taken
+// as written").
 const (
-	folderTitle   = "Start an agent in"
-	folderPrompt  = "enter start · esc cancel"
+	folderTitle   = "Start an agent in which folder?"
+	folderStarts  = "start the agent"
+	folderCancels = "cancel"
 	folderNoHome  = "The home folder is not known, so ~ cannot stand for it."
 	folderWhole   = "A folder starts with / or ~/."
 	folderMissing = "There is no such folder."
@@ -62,9 +64,10 @@ const cursorMark = "\x1b_aphelion-cursor\x1b\\"
 // folder, and a line under it that says why it was filled in as it was or
 // what enter found wrong (design.md of change 10, D9).
 type folderAsk struct {
-	line textinput.Model
-	why  string
-	of   string // the id of the session selected when a was pressed, or ""
+	line  textinput.Model
+	why   string
+	wrong bool   // why says what enter found wrong
+	of    string // the id of the session selected when a was pressed, or ""
 }
 
 // startMsg asks to start the agent's program, found on PATH at program, in
@@ -183,7 +186,7 @@ func (m Model) startIn() (Model, tea.Cmd) {
 	}
 	if why != "" {
 		f := *m.folder
-		f.why = why
+		f.why, f.wrong = why, true
 		m.folder = &f
 		return m, nil
 	}
@@ -233,9 +236,9 @@ func enterable(dir string) string {
 	return ""
 }
 
-// folderLines is the folder question w cells wide: its first line, the line
+// folderLines is the folder question w cells wide: its heading, the line
 // with the folder, why, when there is something to say, and its keys
-// (drawings B and C).
+// (design.md of change 125, D 8; drawings B and C of change 10).
 func (m Model) folderLines(w int) []string {
 	var lines []string
 	for _, p := range m.folderParts(w) {
@@ -261,19 +264,43 @@ const (
 	rankGap
 )
 
+// fieldPad stands in the folder's line before its text, so that the text
+// does not touch the edge of the line's surface, as in the draft the owner
+// chose (issue #125).
+const fieldPad = " "
+
 // folderParts are the parts of the folder question w cells wide, in the
-// order they are drawn.
+// order they are drawn: the line with the folder lies on the pane surface,
+// so that it looks like a field, and what enter found wrong is red after the
+// icon of loss (window-look requirement "Questions stand on a surface of
+// their own"; agents requirement "The folder is edited in one line").
 func (m Model) folderParts(w int) []folderPart {
 	f := m.folder
+	gap := folderPart{[]string{""}, rankGap}
+	text := fieldPad + shown([]rune(f.line.Value()), f.line.Position(), w-len(fieldPad))
+	before, after, _ := strings.Cut(text, cursorMark)
+	field := m.ink(textNormal, surfacePane)
+	if s := m.look(); s != nil {
+		field = field.Background(s.surfaces[surfacePane].colour())
+	}
+	after += spaces(w - ansi.StringWidth(before+after))
 	parts := []folderPart{
-		{m.labelled(folderTitle, w), rankTitle},
-		{[]string{itemIndent + shown([]rune(f.line.Value()), f.line.Position(), w-ansi.StringWidth(itemIndent))}, rankLine},
-		{[]string{""}, rankGap},
+		gap,
+		{m.heading(folderTitle, w), rankTitle},
+		gap,
+		{[]string{field.Render(before) + cursorMark + field.Render(after)}, rankLine},
+		gap,
 	}
 	if f.why != "" {
-		parts = append(parts, folderPart{wrap(f.why, w, "", ""), rankWhy}, folderPart{[]string{""}, rankGap})
+		why := para(f.why, w, "", m.ink(textNormal, surfaceQuestion))
+		if f.wrong {
+			loss := m.word(meaningLoss, surfaceQuestion)
+			why = para(f.why, w, loss.Render(iconLoss)+iconGap, loss)
+		}
+		parts = append(parts, folderPart{why, rankWhy}, gap)
 	}
-	return append(parts, folderPart{wrap(folderPrompt, w, "", ""), rankPrompt})
+	keys := m.keyLines(w, surfaceQuestion, [2]string{folderStart.Keys()[0], folderStarts}, [2]string{folderCancel.Keys()[0], folderCancels})
+	return append(parts, folderPart{keys, rankPrompt})
 }
 
 // folderPane is the folder question w cells wide over the list's whole

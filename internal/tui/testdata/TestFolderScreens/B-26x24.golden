@@ -7,14 +7,14 @@
 
  󰤄 Nightly d…   idle 60s+
  󰅖 old-port-…      exited
- Start an agent in
-   ….worktrees/53-review
 
- enter start · esc cancel
+  Start an agent in
+  which folder?
 
+  …/.worktrees/53-review
 
-
-
+ enter start the agent
+ esc   cancel
 
 
 
