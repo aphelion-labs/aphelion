@@ -1,6 +1,6 @@
 ---
 title: "How the window starts an agent, where, with which flags, and how it knows it afterwards"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, propose run for issue #10, 2026-12-26
@@ -17,7 +17,7 @@ ADR 0022 makes starting an agent inside aphelion the normal way, and says apheli
 - aphelion works in any folder with nothing set up (ADR 0033).
 - aphelion changes nothing of the user's setup (ADR 0022) and starts no agent without a key press (issue #10).
 - The window, the hub and the feed stay agent-neutral (ADR 0009); only `cmd/aphelion` imports an adapter (ADR 0013).
-- No text from outside runs as a command (draft ADR 0023).
+- No text from outside runs as a command (ADR 0023).
 - No number that someone picks (ADR 0001).
 
 ## Considered options
@@ -145,4 +145,4 @@ Chosen: the owner's answers of 2026-12-26 on issue #10 to OD 2, 3, 4, 5 and 8 of
 - Issue #10 and the owner's comments of 2026-12-26.
 - Change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`, design.md, D1, D5, D7, D9, OD 2 to OD 5 and OD 8, and "What was tried and what was read" item 5.
 - Claude Code CLI reference, `--settings`, `--session-id`, `--permission-mode`: https://code.claude.com/docs/en/cli-reference (checked 2026-12-26).
-- ADR 0009, ADR 0013, ADR 0022, draft ADR 0023, draft ADR 0024, ADR 0033, draft ADR 0035.
+- ADR 0009, ADR 0013, ADR 0022, ADR 0023, draft ADR 0024, ADR 0033, ADR 0035.

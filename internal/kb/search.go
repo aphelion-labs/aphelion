@@ -13,7 +13,7 @@ import (
 )
 
 // defaultCount is how many results a search answers when the call asks for
-// no number (owner decision 8, issue #3, 2026-12-25; draft ADR 0030;
+// no number (owner decision 8, issue #3, 2026-12-25; ADR 0030;
 // requirement "The caller decides how many results it gets, and partial
 // matches fill the default"). There is no maximum.
 const defaultCount = 10
@@ -119,7 +119,7 @@ func checkSearch(req SearchRequest, now string) (checkedSearch, error) {
 }
 
 // Search finds the decisions and notes of the project that hold the words
-// of one or more phrasings (design.md of change 3, D5; draft ADR 0030): each
+// of one or more phrasings (design.md of change 3, D5; ADR 0030): each
 // word in steps, the nodes with all the words first, the phrasings merged by
 // the best place. It says how each word was found, what the view hid and
 // what to try next. Reading stores nothing.
@@ -353,7 +353,7 @@ func (s *search) missesOf(k int64, f fact) []string {
 // (requirement "Search shows what is valid now by default"). As of T shows
 // what was recorded and not yet expired at T and valid at T, an empty end
 // counting as open; a superseded node counts as expired only from its
-// valid_to on, when the node that replaces it starts (draft ADR 0045).
+// valid_to on, when the node that replaces it starts (ADR 0045).
 // Current is as of the time of the call; history shows everything. Times are
 // stored so that text order is time order (D6).
 func (s *search) viewReason(f fact) string {
@@ -429,7 +429,7 @@ func merge(lists []ranked, keep func(int64) bool) (keys []int64, full map[int64]
 // start, both counted from 1, or defaultCount without a count, partial
 // matches filling up after the nodes with all the words (requirement "The
 // caller decides how many results it gets, and partial matches fill the
-// default"; draft ADR 0056).
+// default"; ADR 0056).
 func page(total, start, count int) (from, to int) {
 	from = min(max(start, 1)-1, total)
 	n := count

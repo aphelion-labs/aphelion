@@ -1,6 +1,6 @@
 ---
 title: "The panes keep drawing while the window says something: -C from tmux 3.6 on, and a new Neovim draws the window again once it has drawn its first screen"
-status: proposed
+status: accepted
 date: 2026-12-27
 deciders: product owner
 consulted: Claude, fix run for issue #132, 2026-12-27

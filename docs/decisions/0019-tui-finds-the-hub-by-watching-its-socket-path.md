@@ -1,6 +1,6 @@
 ---
 title: "The TUI finds the hub by watching its socket path, not by retrying on a timer"
-status: proposed
+status: accepted
 date: 2026-12-24
 deciders: product owner
 consulted: Claude, propose run for issue #9, 2026-12-24

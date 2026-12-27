@@ -1,6 +1,6 @@
 ---
 title: "Search by meaning is not built now: on agents' own searches a small model found nothing more (amends 0006 and 0030)"
-status: proposed
+status: accepted
 date: 2026-12-27
 deciders: product owner
 consulted: Claude, propose run for issue #4, 2026-12-27
@@ -10,7 +10,7 @@ consulted: Claude, propose run for issue #4, 2026-12-27
 
 ## Context and problem statement
 
-ADR 0006 planned vectors from an outside service, merged with the word search and followed by a walk along weighted links. Draft ADR 0030 moved search by meaning to a small model on the user's own machine, off until the user turns it on, to be built in #4. Its reason was a test on 300 public programmer questions: the word search found the right post among the first 3 in 44% of cases, and with all-MiniLM-L6-v2 in 60%. Since then agents search on their own, with several phrasings in one call (#7), and the word search finds slips, beginnings and endings (#3, #106). On 2026-12-27 the owner asked to measure again, on what agents really ask, before anything is designed. Is a model worth building now?
+ADR 0006 planned vectors from an outside service, merged with the word search and followed by a walk along weighted links. ADR 0030 moved search by meaning to a small model on the user's own machine, off until the user turns it on, to be built in #4. Its reason was a test on 300 public programmer questions: the word search found the right post among the first 3 in 44% of cases, and with all-MiniLM-L6-v2 in 60%. Since then agents search on their own, with several phrasings in one call (#7), and the word search finds slips, beginnings and endings (#3, #106). On 2026-12-27 the owner asked to measure again, on what agents really ask, before anything is designed. Is a model worth building now?
 
 ## Decision drivers
 
@@ -21,7 +21,7 @@ ADR 0006 planned vectors from an outside service, merged with the word search an
 
 ## Considered options
 
-1. Build it as draft ADR 0030 described it, with all-MiniLM-L6-v2.
+1. Build it as ADR 0030 described it, with all-MiniLM-L6-v2.
 2. Build it with a model for many languages.
 3. An outside service.
 4. Not now; measure again later.
@@ -32,7 +32,7 @@ Chosen option: 4, because on 330 searches that agents made, a model found no rig
 
 - Search stays as #3 built it: words only, with SQLite alone. The requirement "Search needs no language model and no network" stands.
 - Not built: vectors, an embedder, network embedders, backfill, reciprocal rank fusion, the walk along weighted links, retrieval modes. A search that hits a replaced decision already lists it as hidden with its replacement, and agents follow links with `neighbors`.
-- What draft ADR 0030 decided for search by meaning (on the user's machine, off until turned on, an outside service only as the user's choice, lists merged by the best place) stays the frame for a later attempt.
+- What ADR 0030 decided for search by meaning (on the user's machine, off until turned on, an outside service only as the user's choice, lists merged by the best place) stays the frame for a later attempt.
 - The question comes back when the owner or other users notice that agents miss notes (owner decision, 2026-12-27). Then it is measured again as here, on what agents really asked.
 
 ### Consequences
@@ -60,7 +60,7 @@ Chosen option: 4, because on 330 searches that agents made, a model found no rig
 
 ### An outside service
 
-- Bad, because it gets the text of the notes, needs an account and a network, and nothing measured asks for it. The owner keeps it only as the user's choice (draft ADR 0030).
+- Bad, because it gets the text of the notes, needs an account and a network, and nothing measured asks for it. The owner keeps it only as the user's choice (ADR 0030).
 
 ## More information
 

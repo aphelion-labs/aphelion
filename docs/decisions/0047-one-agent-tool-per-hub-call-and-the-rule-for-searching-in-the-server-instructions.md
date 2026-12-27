@@ -1,6 +1,6 @@
 ---
 title: "One agent tool per hub call, named as in the API; when to search and write is said in the server's instructions"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, propose run for issue #7, 2026-12-26
@@ -67,7 +67,7 @@ Chosen by the owner on issue #7, 2026-12-26: tools 1, and the rule in the server
 
 ### Four tools
 
-- Bad, because it cannot retract, tag an existing node or link two existing nodes, which drops "any agent may close a note" (draft ADR 0034).
+- Bad, because it cannot retract, tag an existing node or link two existing nodes, which drops "any agent may close a note" (ADR 0034).
 
 ### The rule in each description
 

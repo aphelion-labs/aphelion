@@ -16,7 +16,7 @@ import (
 const optAgent = "@aphelion_agent"
 
 // Agent is one agent that the window started (design.md of change 10, D1;
-// draft ADR 0036). tmux's own pane_pid says which process it is, so aphelion
+// ADR 0036). tmux's own pane_pid says which process it is, so aphelion
 // keeps no copy of it.
 type Agent struct {
 	Session        // its session, or the window's own for its pane while the hub lists none (InPane)
@@ -246,7 +246,7 @@ const optMessage = "@aphelion_message"
 // is answered"; ADR 0001; design.md of change 10, D4). tmux draws no pane's
 // output while it shows a message, unless -C asks it to, from tmux 3.6 on;
 // an older tmux refuses -C, and Say then shows the message without it
-// (draft ADR 0057).
+// (ADR 0057).
 func (s Server) Say(text string) error {
 	set := []string{"set-option", "-s", optMessage, drawn(text), ";", "display-message", "-d", "0"}
 	if s.run(slices.Concat(set, []string{"-C", "#{" + optMessage + "}"})...) == nil {

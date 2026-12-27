@@ -27,7 +27,7 @@ const (
 // Modes of the database's directory and file, so that no other account
 // except root can read them; SQLite gives its WAL and shared-memory files the
 // mode of the database file (owner decision, issue #3, 2026-12-25; ADR 0017;
-// draft ADR 0028).
+// ADR 0028).
 const (
 	dirPerm  fs.FileMode = 0o700
 	filePerm fs.FileMode = 0o600
@@ -81,7 +81,7 @@ func open(path string, migs []string) *DB {
 	if err != nil {
 		return &DB{path: path, off: placeOff(path, err)}
 	}
-	// One connection does every write, so that no two writes race (draft ADR
+	// One connection does every write, so that no two writes race (ADR
 	// 0028).
 	db.SetMaxOpenConns(1)
 	off := check(db, path, len(migs))
@@ -95,7 +95,7 @@ func open(path string, migs []string) *DB {
 	// The connections that read are opened when a call needs one, so nobody
 	// waits for another one's read, and no number is chosen: in WAL mode
 	// readers and the one writer do not wait for each other
-	// (https://www.sqlite.org/wal.html#concurrency; draft ADR 0028).
+	// (https://www.sqlite.org/wal.html#concurrency; ADR 0028).
 	read, err := sql.Open("sqlite", uri+"?mode=ro")
 	if err != nil {
 		_ = db.Close()

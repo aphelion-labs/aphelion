@@ -1,6 +1,6 @@
 ---
 title: "Sessions are linked to pull requests by head branch, and to issues by the branch's number or GitHub's closing keywords"
-status: proposed
+status: accepted
 date: 2026-12-25
 deciders: product owner
 consulted: Claude, propose run for issue #8 and its revision, 2026-12-25

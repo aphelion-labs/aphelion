@@ -219,7 +219,7 @@ const (
 // Neovim in the terminal while the message stands in place of the key line,
 // before any other key, and from tmux 3.6 on also what Neovim draws after
 // it (requirement "alt-n on a session started elsewhere says where it is
-// answered", scenario "Started elsewhere"; draft ADR 0057; issue #132).
+// answered", scenario "Started elsewhere"; ADR 0057; issue #132).
 func TestAltNDrawsCodeWhileItSays(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)

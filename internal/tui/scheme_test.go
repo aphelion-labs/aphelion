@@ -34,7 +34,7 @@ func swatches(s *scheme) map[string]swatch {
 // colour with its name in its project, and its project, version, licence and
 // copyright; the repository holds each project's MIT licence with its
 // copyright line beside the tables (window-look requirement "A scheme is a
-// table with its source and licence", scenario "Notices kept"; draft ADR
+// table with its source and licence", scenario "Notices kept"; ADR
 // 0051).
 func TestSchemeTables(t *testing.T) {
 	for _, s := range schemes {

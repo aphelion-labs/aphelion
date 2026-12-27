@@ -1,6 +1,6 @@
 ---
 title: "Knowledge belongs to a project of one or more repositories, grouped by one command and known only to the hub (amends 0006)"
-status: proposed
+status: accepted
 date: 2026-12-25
 deciders: product owner
 consulted: Claude, propose run for issue #3, 2026-12-25
@@ -12,7 +12,7 @@ consulted: Claude, propose run for issue #3, 2026-12-25
 
 ADR 0006 left open what one knowledge base covers. ADR 0033 adds that a project may be one folder, one repository or several repositories, and left to issue #3 how repositories are grouped. An agent that builds a frontend should be able to find what its backend offers. At the same time knowledge must not leak to a repository that merely claims to belong. What is a project, who says which repositories form one, and how is a repository recognised?
 
-This is built in issue #98, before the knowledge base (#3). How names in links are treated and who may close a note is in draft ADR 0034, which comes with #3.
+This is built in issue #98, before the knowledge base (#3). How names in links are treated and who may close a note is in ADR 0034, which comes with #3.
 
 ## Decision drivers
 

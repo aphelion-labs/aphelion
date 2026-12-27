@@ -235,7 +235,7 @@ func (k *KB) Supersede(ctx context.Context, req SupersedeRequest) (Closed, error
 // closeBy closes the decision or note old, which nw replaces: both are
 // active, and old has started (requirement "Supersede closes the old node";
 // design.md of change 106, D1 and D3). Its valid_to becomes nw's valid_from,
-// so that it stays in force until nw starts (draft ADR 0045), or the time of
+// so that it stays in force until nw starts (ADR 0045), or the time of
 // the call when that is not later than old's valid_from, so that no interval
 // ends before it starts, and its expired_at the time of the call (design.md
 // of change 3, D6). It adds the link nw replaces old, valid from that

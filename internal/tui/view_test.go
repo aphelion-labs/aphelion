@@ -360,7 +360,7 @@ func TestKeyHelp(t *testing.T) {
 
 // The key help draws its keys' names bold in blue in both schemes, as the
 // key line and the details do, and each mark in the colour of its meaning,
-// as the list does (draft ADR 0053, "One meaning for each colour"; design.md
+// as the list does (ADR 0053, "One meaning for each colour"; design.md
 // of change 125, D 2).
 func TestKeyHelpColours(t *testing.T) {
 	for _, s := range schemes {

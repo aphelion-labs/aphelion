@@ -14,12 +14,12 @@ const sessionIDEnv = "CLAUDE_CODE_SESSION_ID"
 
 // mcpName is the name that Claude Code gives itself as an MCP client
 // (clientInfo; https://github.com/apify/mcp-client-capabilities, which lists
-// clients by it, checked 2026-12-27; draft ADR 0049).
+// clients by it, checked 2026-12-27; ADR 0049).
 const mcpName = "claude-code"
 
 // Caller finds the Claude Code session that started `aphelion mcp` among the
 // sessions that the hub lists (requirement "The calling session is found from
-// the agent's process"; draft ADR 0049).
+// the agent's process"; ADR 0049).
 type Caller struct {
 	Machine   string // this machine's name, as its feed events carry it
 	Parent    int    // the server's parent process, Claude Code itself

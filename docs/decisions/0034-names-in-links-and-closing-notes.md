@@ -1,6 +1,6 @@
 ---
 title: "Links carry their repository, file paths are tidied and other names kept, and any agent may close a note on the record (amends 0006)"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, propose run for issue #3, 2026-12-25
@@ -10,13 +10,13 @@ consulted: Claude, propose run for issue #3, 2026-12-25
 
 ## Context and problem statement
 
-ADR 0006 left two questions open beside what one knowledge base covers, which draft ADR 0029 answers with a project of one or more repositories (built in #98): how names in links are made equal so that `watch.go` and `internal/daemon/watch.go` do not drift apart, and who may supersede or retract another agent's decision. In a project of several repositories, `main.go` and `issue 7` mean something else in each repository.
+ADR 0006 left two questions open beside what one knowledge base covers, which ADR 0029 answers with a project of one or more repositories (built in #98): how names in links are made equal so that `watch.go` and `internal/daemon/watch.go` do not drift apart, and who may supersede or retract another agent's decision. In a project of several repositories, `main.go` and `issue 7` mean something else in each repository.
 
 ## Decision drivers
 
 - Links about one thing must meet, and links about different things must not.
 - No ticket system, git host or naming rule is assumed (ADR 0033).
-- A downloaded folder is not trusted (draft ADR 0029). No file, link or id that it names may show it anything of another project.
+- A downloaded folder is not trusted (ADR 0029). No file, link or id that it names may show it anything of another project.
 - Nothing can be enforced that the hub cannot check: every caller is the user's own account, and `agent` is what the caller says.
 - Every row says who wrote it (ADR 0006), and so should every close.
 
@@ -50,9 +50,9 @@ Names 3 and closing 1 (owner, issue #3, 2026-12-25). A name in two repositories 
 
 - Every thing that a link leads to carries its repository, added by the hub. A thing of another repository is reached by its id, or by a file path that leads there.
 - This holds for every name and not only for files, because the two mistakes do not cost the same. When names are kept apart wrongly, a search still finds the notes of both repositories, and a write shows the similar name. When they are joined wrongly, an agent gets false information.
-- File paths are tidied: relative to the call's folder, cleaned, and then relative to the top of the repository that holds the file. The same function finds that repository and the one of the call's folder, by reading the folders as draft ADR 0029 says. A file outside the project keeps its full path. The file does not have to exist.
+- File paths are tidied: relative to the call's folder, cleaned, and then relative to the top of the repository that holds the file. The same function finds that repository and the one of the call's folder, by reading the folders as ADR 0029 says. A file outside the project keeps its full path. The file does not have to exist.
 - So a downloaded folder that names a file of another project, by its path or through a symbolic link, gets a thing of its own. A node of another project is answered like one that does not exist.
-- Every other name is stored exactly as given. A path or name that is not valid UTF-8 or holds U+FFFD is refused, as in draft ADR 0029. New names come back with the similar ones that exist, and nothing is merged.
+- Every other name is stored exactly as given. A path or name that is not valid UTF-8 or holds U+FFFD is refused, as in ADR 0029. New names come back with the similar ones that exist, and nothing is merged.
 - Any caller may supersede or retract any decision or note of its project; one that has not started can only be retracted (ADR 0045). The *replaces* link and the retraction record carry the call's provenance.
 - Provenance (this amends ADR 0006): there is no `ticket` field, because a ticket is a thing that a note is about. The caller gives `agent`, `source`, and `session` unless the source is `import`; the hub adds machine, repository, branch and commit.
 - Branch and commit are read only from a git directory that is the folder's own: the `.git` folder in it, a bare repository itself, or one elsewhere that names the folder back, as those of a worktree and a submodule do. A commit counts only if it is a full object name in a file inside that repository's git directory. Whatever cannot be read this way stays empty.
@@ -90,7 +90,7 @@ Names 3 and closing 1 (owner, issue #3, 2026-12-25). A name in two repositories 
 
 - Good, because git knows every format.
 - Bad, because git believes the folder: where a `.git` file names another repository, `git rev-parse` gives that one's branch and commit.
-- Bad, because git can wait for ever on a pipe that a download brings along (draft ADR 0029), so each call would need a time limit.
+- Bad, because git can wait for ever on a pipe that a download brings along (ADR 0029), so each call would need a time limit.
 
 ### Only the writer, or only a person, may close
 

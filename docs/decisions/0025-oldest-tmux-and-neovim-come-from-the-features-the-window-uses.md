@@ -8,7 +8,7 @@ consulted: Claude, propose run for issue #79, 2026-12-25
 
 # 0025 The oldest tmux and Neovim that aphelion accepts come from the features the window uses
 
-> Amended by draft ADRs 0051 and 0053 (2026-12-26, issue #125) in what two rows of the table say the features are for. The window no longer draws the teal line of the focus or the grey `colour247`: its colours come from Moonfly and GitHub Light and are sent as 24-bit colour (0051), and the focus is marked by its title bar and edge (0053). The rule, the oldest versions and the sources stay.
+> Amended by ADRs 0051 and 0053 (2026-12-26, issue #125) in what two rows of the table say the features are for. The window no longer draws the teal line of the focus or the grey `colour247`: its colours come from Moonfly and GitHub Light and are sent as 24-bit colour (0051), and the focus is marked by its title bar and edge (0053). The rule, the oldest versions and the sources stay.
 
 ## Context and problem statement
 
@@ -109,8 +109,8 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 Three features are used only where tmux has them, so they raise no version:
 
 - `remain-on-exit-format` set empty for an agent's pane (3.3, `CHANGES` "FROM 3.2a TO 3.3", "Add remain-on-exit-format"), so that tmux's own line about the ended pane does not push its first line out. It is set with `set-option -q`, which tmux 3.2a ignores; there that one line is lost (issue #10, design.md D5 of its change).
-- tmux's answer to the list's questions for the terminal's text colour and background, OSC 10 and 11, with those of the terminal that shows the window (3.4, `CHANGES` "FROM 3.3a TO 3.4", "Query the client terminal for foreground and background colours"). Before, the list never learns them, and the window is drawn in Moonfly (draft ADR 0051).
-- tmux's report to a pane that it has learned the terminal's background, mode 2031 (3.6, `CHANGES` "FROM 3.5a TO 3.6", "Add mode 2031 support"). Before, over a slow connection, the list learns the colours with the next key press (draft ADR 0050).
+- tmux's answer to the list's questions for the terminal's text colour and background, OSC 10 and 11, with those of the terminal that shows the window (3.4, `CHANGES` "FROM 3.3a TO 3.4", "Query the client terminal for foreground and background colours"). Before, the list never learns them, and the window is drawn in Moonfly (ADR 0051).
+- tmux's report to a pane that it has learned the terminal's background, mode 2031 (3.6, `CHANGES` "FROM 3.5a TO 3.6", "Add mode 2031 support"). Before, over a slow connection, the list learns the colours with the next key press (ADR 0050).
 
 ### What tests with several versions showed
 

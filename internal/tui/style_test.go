@@ -252,7 +252,7 @@ func TestSchemeByBackground(t *testing.T) {
 	}
 }
 
-// commonThemes are the 16 themes of draft ADR 0050's grey, from
+// commonThemes are the 16 themes of ADR 0050's grey, from
 // mbadolato/iTerm2-Color-Schemes (read 2026-12-26), with their text colour
 // and background, and whether that background is light.
 var commonThemes = []struct {
@@ -281,7 +281,7 @@ var commonThemes = []struct {
 // Light when it is light, and every pair of text and surface of the scheme it
 // chooses passes the checks of TestEveryPairReadable (window-look
 // requirements "The terminal's background chooses the scheme" and "Text and
-// icons can be read on their surface"; draft ADR 0051, "Choosing the scheme";
+// icons can be read on their surface"; ADR 0051, "Choosing the scheme";
 // AC2).
 func TestSchemeOfCommonThemes(t *testing.T) {
 	list := listed(smallW, smallH, drawn()...)
@@ -382,7 +382,7 @@ func TestSchemeAnswerLater(t *testing.T) {
 }
 
 // Init asks the terminal for its background, and the model keeps the answer
-// and the colour profile (design D2 of change 84; draft ADR 0051, "Choosing
+// and the colour profile (design D2 of change 84; ADR 0051, "Choosing
 // the scheme").
 func TestColourReports(t *testing.T) {
 	msgs := make(chan tea.Msg)

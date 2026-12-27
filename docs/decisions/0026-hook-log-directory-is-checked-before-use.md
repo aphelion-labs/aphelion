@@ -1,6 +1,6 @@
 ---
 title: "The hook log directory is checked to be private before the daemon uses it"
-status: proposed
+status: accepted
 date: 2026-12-25
 deciders: product owner
 consulted: Claude, propose run for issue #45, 2026-12-25

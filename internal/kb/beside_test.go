@@ -250,7 +250,7 @@ func TestCallerLeavesAWrite(t *testing.T) {
 }
 
 // The work of a write grows in step with its size (requirement "Reading never
-// waits for writing"; draft ADR 0028): twice as many files, names, tags and
+// waits for writing"; ADR 0028): twice as many files, names, tags and
 // words take at most twice as many statements, also when the project holds
 // them all already.
 func TestWorkGrowsInStepWithTheWrite(t *testing.T) {

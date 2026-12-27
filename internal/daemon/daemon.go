@@ -70,7 +70,7 @@ func Run(ctx context.Context, c Config) error {
 		}
 		c.Logf("hub on %s", c.HubSocket)
 		// Hooks also arrive beside the hub, while it is on (requirement "Hooks
-		// also arrive over a private socket", draft ADR 0035).
+		// also arrive over a private socket", ADR 0035).
 		hookSock := filepath.Join(filepath.Dir(c.HubSocket), hookSocket)
 		if hookLn, err = listenHub(hookSock); err != nil {
 			_ = hubLn.Close()
@@ -81,7 +81,7 @@ func Run(ctx context.Context, c Config) error {
 		// The database is opened once the hub's socket is up. One that
 		// cannot be used turns off only what needs it, and says so
 		// (requirement "A database that cannot be used turns off only what
-		// needs it", draft ADR 0028).
+		// needs it", ADR 0028).
 		db := hubdb.Open(c.HubDB)
 		defer func() {
 			if err := db.Close(); err != nil {
@@ -165,7 +165,7 @@ func serve(srv *http.Server, ln net.Listener, what string, served chan<- error, 
 // hookRoutes mounts the hook handler of each source that receives hooks at
 // POST /hooks/<agent> (ADR 0014). The hook socket serves it as it is: no web
 // page can reach a Unix socket, so it checks no Host (requirement "Hooks are
-// accepted only at the receiver's own address", draft ADR 0035).
+// accepted only at the receiver's own address", ADR 0035).
 func hookRoutes(sources []session.Source) *http.ServeMux {
 	mux := http.NewServeMux()
 	for _, src := range sources {
@@ -180,7 +180,7 @@ func hookRoutes(sources []session.Source) *http.ServeMux {
 // Host is not exactly addr, the listener's own address, so that a web page
 // whose name is rebound to the loopback address cannot post hooks
 // (requirement "Hooks are accepted only at the receiver's own address",
-// draft ADR 0027). The answer is 421 Misdirected Request, the client error
+// ADR 0027). The answer is 421 Misdirected Request, the client error
 // for a request this server is not the one to answer (RFC 9110, section
 // 15.5.20).
 func hookMux(addr string, sources []session.Source) http.Handler {

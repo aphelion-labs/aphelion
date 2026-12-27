@@ -1,7 +1,7 @@
 // Package notmux removes TMUX and TMUX_PANE from aphelion's environment
 // before any package of a library can use them. lipgloss detects colours
 // when it is initialised, and when TMUX is set that runs `tmux info`, which
-// reaches the user's tmux server; aphelion never contacts it (draft ADR
+// reaches the user's tmux server; aphelion never contacts it (ADR
 // 0023, requirement "The window runs on a tmux server of aphelion's own").
 // The value TMUX had stays in Outer, which no library reads.
 //

@@ -1,6 +1,6 @@
 ---
 title: "The hub's database: one private SQLite file, changed by numbered migrations; one that cannot be used turns off only what needs it"
-status: proposed
+status: accepted
 date: 2026-12-25
 deciders: product owner
 consulted: Claude, propose run for issue #3, 2026-12-25

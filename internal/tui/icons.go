@@ -3,7 +3,7 @@ package tui
 import "github.com/aphelion-labs/aphelion/internal/session"
 
 // The icons of the window, from the Material Design set of the Nerd Fonts,
-// each followed by iconGap (draft ADR 0053, "Icons"; draft ADR 0052;
+// each followed by iconGap (ADR 0053, "Icons"; ADR 0052;
 // window-look requirements "Each state has an icon beside its word", "Places
 // and areas have icons" and "Each icon takes one cell and a space").
 const (
@@ -27,7 +27,7 @@ const (
 	iconUnsaved    = "\U000F0F43" // an unsaved file
 )
 
-// icons are the icons of the window, in the order of draft ADR 0053's table.
+// icons are the icons of the window, in the order of ADR 0053's table.
 var icons = []string{
 	iconPermission, iconQuestion, iconWaiting, iconWorking, iconBusy, iconIdleLong, iconIdle, iconExited,
 	iconCode, iconAgent, iconFolder, iconBranch, iconFact, iconAction, iconList, iconHelp, iconLoss, iconUnsaved,

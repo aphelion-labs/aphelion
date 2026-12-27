@@ -12,7 +12,7 @@ Agents reach it through the agent tools of `aphelion mcp`, which make the hub's 
 
 Every node and every link has a **label**, and a node can have **tags**. The rule:
 
-- **A label is written without `#` and comes from aphelion's fixed list.** aphelion does something with each label (draft ADR 0030).
+- **A label is written without `#` and comes from aphelion's fixed list.** aphelion does something with each label (ADR 0030).
 - **A tag is written with `#` and was made up by an agent.** aphelion does nothing with it but store it and find its words.
 
 For example, a decision about card payments has the label *decision* and the tags `#payments` and `#checkout`:
@@ -65,13 +65,13 @@ Any agent may close a node, and the record says who did. Closing a node answers 
 
 Every node and link has two times: when it was true (`valid_from` and `valid_to`) and when the hub learned and unlearned it (`recorded_at` and `expired_at`). Times are UTC RFC 3339 to the second, and `""` is an open end. A write may set `valid_from`, for something that has been true for a while; the hub's clock sets the rest. A search shows what is valid now, or what was valid at a time you name, or everything.
 
-A replacement can also start later: a write may set `valid_from` in the future, for a rule that changes next month. When such a node replaces an old one, the old one becomes `superseded` at once, but its `valid_to` is the start of the new one, so it stays in force until then (draft ADR 0045). Nothing has to run on that day: each search reads the stored times when it runs. A node has one planned replacement at a time. If that replacement is retracted before it starts, the old node is `active` again, with an empty `valid_to` and `expired_at`; the `replaces` link stays on the record with the time of the retract as its `expired_at`, and so does the retraction. A node that has not started cannot itself be replaced: to change a plan, retract the planned node, and then replace the old one by another. To have two future decisions in turn, write the second once the first has started. So of a decision and its replacements a search returns exactly one at every moment, unless somebody retracted the one that held.
+A replacement can also start later: a write may set `valid_from` in the future, for a rule that changes next month. When such a node replaces an old one, the old one becomes `superseded` at once, but its `valid_to` is the start of the new one, so it stays in force until then (ADR 0045). Nothing has to run on that day: each search reads the stored times when it runs. A node has one planned replacement at a time. If that replacement is retracted before it starts, the old node is `active` again, with an empty `valid_to` and `expired_at`; the `replaces` link stays on the record with the time of the retract as its `expired_at`, and so does the retraction. A node that has not started cannot itself be replaced: to change a plan, retract the planned node, and then replace the old one by another. To have two future decisions in turn, write the second once the first has started. So of a decision and its replacements a search returns exactly one at every moment, unless somebody retracted the one that held.
 
 ## How a search finds words
 
 A search takes one or more phrasings of a question, one `q` each, and finds the decisions and notes of the project that hold their words, in the title, the body, the tags, or the names of the things they are about.
 
-1. Each phrasing is split at spaces, punctuation around a word is dropped, and so are 65 common English words such as `the`, `how` and `with` (draft ADR 0030; the list is in `internal/kb/query.go`).
+1. Each phrasing is split at spaces, punctuation around a word is dropped, and so are 65 common English words such as `the`, `how` and `with` (ADR 0030; the list is in `internal/kb/query.go`).
 2. Each word is looked up in steps, and the first step that finds it in a note of the project counts:
    - **whole**: the word itself, also with another English ending (`payment` finds `payments`), without accents, and in any case.
    - **beginning**: the words that begin with it, so `chec` finds `checkout`. In a name of several parts only the last part may be unfinished, as in `clean_resp`.

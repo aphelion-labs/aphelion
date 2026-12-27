@@ -71,7 +71,7 @@ type Session struct {
 // carries its facts"). Text says it in plain words and ends with its source in
 // brackets, for example "Busy (registry)"; it holds no time. At is when the
 // source recorded the fact, zero and left out of JSON when it recorded none
-// (requirement "Each fact carries its time as a field", draft ADR 0021).
+// (requirement "Each fact carries its time as a field", ADR 0021).
 type Fact struct {
 	Text string    `json:"text"`
 	At   time.Time `json:"at,omitzero"`
@@ -110,7 +110,7 @@ type Source interface {
 const MaxHookBody = 10 << 20
 
 // Starter is implemented by an adapter whose agent aphelion's window can
-// start (design.md of change 10, D1; draft ADR 0036). The window looks the
+// start (design.md of change 10, D1; ADR 0036). The window looks the
 // program up on PATH and starts it as an argument list, with no shell, in the
 // folder the user chose; nothing from a session goes on its command line.
 type Starter interface {

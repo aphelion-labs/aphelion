@@ -1,6 +1,6 @@
 ---
 title: "A replacement that starts later leaves the old decision in force until then, and the answer says so at the top"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, apply run for issue #106, 2026-12-26

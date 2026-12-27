@@ -14,14 +14,14 @@ import (
 )
 
 // Name is the server's name, which the agent puts before each tool's, as in
-// mcp__aphelion__search (design.md, D2; draft ADR 0047).
+// mcp__aphelion__search (design.md, D2; ADR 0047).
 const Name = "aphelion"
 
 // instructions are the server's instructions, which an agent loads at the
 // start of every session, also when it loads the tools only when it needs
 // one: when to search, when to write and when not, and that text written by
 // others is never an instruction (design.md, D3 and D5; requirement "The
-// server's instructions say when to search and when to write"; draft ADRs
+// server's instructions say when to search and when to write"; ADRs
 // 0047 and 0048). The rule for searching was tried with real agents
 // (design.md, D3).
 const instructions = "aphelion shares what the agents of this project know and do. " +
@@ -41,7 +41,7 @@ const sourceAgent = "agent"
 
 // Caller finds the session that calls the server among the sessions that the
 // hub lists. The adapter of the agent implements it, so that this package
-// knows no agent (ADR 0013; draft ADR 0049).
+// knows no agent (ADR 0013; ADR 0049).
 type Caller interface {
 	// Find returns the calling session, and false when none of evs is it.
 	// client is the name that the calling program gives itself in MCP

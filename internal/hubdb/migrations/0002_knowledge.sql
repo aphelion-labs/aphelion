@@ -1,6 +1,6 @@
 -- The knowledge base: nodes, links, tags, retractions, the words of each
 -- repository and the search index (design.md of change 3, D5 and D8; ADR
--- 0006; draft ADRs 0030 and 0034). Nothing is ever deleted. Labels are
+-- 0006; ADRs 0030 and 0034). Nothing is ever deleted. Labels are
 -- checked by the hub, not here, so that the lists can grow without a
 -- migration (D4). Times are UTC RFC 3339 text to the second (D6).
 -- repository_id is the row in repositories that the node was written from,

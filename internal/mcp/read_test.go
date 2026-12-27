@@ -67,7 +67,7 @@ func TestKnowledgeAnswersAreTheHubs(t *testing.T) {
 
 // Same requirement, scenario "Default numbers": without count a search
 // answers the hub's 10 results and says how to get the rest, and a write
-// lists the hub's 5 similar nodes (draft ADR 0030).
+// lists the hub's 5 similar nodes (ADR 0030).
 func TestDefaultNumbers(t *testing.T) {
 	t.Parallel()
 	folder := realDir(t, t.TempDir())

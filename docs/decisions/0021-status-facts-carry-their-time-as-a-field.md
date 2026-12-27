@@ -1,6 +1,6 @@
 ---
 title: "Status facts carry their time as a field, inside aphelion.session.v0"
-status: proposed
+status: accepted
 date: 2026-12-25
 deciders: product owner
 consulted: Claude, propose run for issue #72, 2026-12-25

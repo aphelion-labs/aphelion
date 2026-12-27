@@ -21,7 +21,7 @@ import (
 )
 
 // socketName is the file name of the window's tmux socket in the hub's
-// folder, $XDG_RUNTIME_DIR/aphelion/ (design.md D1, draft ADR 0023).
+// folder, $XDG_RUNTIME_DIR/aphelion/ (design.md D1, ADR 0023).
 const socketName = "tmux.sock"
 
 // sessionName names the one tmux session that holds the window; a second
@@ -32,7 +32,7 @@ const sessionName = "aphelion"
 // escapeTime is how long the server waits after Esc for the rest of a key
 // such as alt-s, in milliseconds: tmux's own default from 3.5 on; before, it
 // is 500, in which Esc and a fast s are taken for alt-s (tmux CHANGES, "FROM
-// 3.4 TO 3.5"; draft ADR 0023, "Server"). It is not 0, because over a slow
+// 3.4 TO 3.5"; ADR 0023, "Server"). It is not 0, because over a slow
 // connection the two bytes of alt-s can arrive apart.
 const escapeTime = "10"
 
@@ -254,7 +254,7 @@ func (s Server) AwaitClients() error { return s.run("wait-for", clientsChannel) 
 // a colour into one of the terminal's own 16 or 8, whose contrast nobody
 // knows, so the window then draws no colour (colour_256to16 and tty_check_fg
 // of tmux; window-look requirement "With fewer than 256 colours the window
-// draws no colour"; draft ADR 0050, draft ADR 0051).
+// draws no colour"; ADR 0050, ADR 0051).
 func (s Server) Palette() (bool, error) {
 	out, err := s.Command("list-clients", "-t", sessionName, "-F", "#{client_termfeatures}").Output()
 	if err != nil {
@@ -404,7 +404,7 @@ func focusEdge(c Colours) string {
 	return "#{?#{&&:#{&&:" + bothShown + ",#{" + optSession + "}},#{==:#{window_zoomed_flag},0}}," + in(c.Border) + "," + in(c.Focus) + "}"
 }
 
-// Colours gives tmux the styles c (draft ADR 0051, draft ADR 0054).
+// Colours gives tmux the styles c (ADR 0051, draft ADR 0054).
 func (s Server) Colours(c Colours) error {
 	return s.run("set-option", "-g", "status-style", c.Status.tmux(), ";",
 		"set-option", "-g", optKeyStyle, c.Key.tmux(), ";",

@@ -97,7 +97,7 @@ var (
 	KeyPrev = Key{Names: []string{"k", "↑"}, Tea: []string{"k", "up"}, Help: "previous session"}
 	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open the session's code", List: Does{"open", Always}}
 	// KeyAgent asks for a folder and starts an agent there, in the list only
-	// (owner decision, issue #10, 2026-12-26, OD 2; draft ADR 0036).
+	// (owner decision, issue #10, 2026-12-26, OD 2; ADR 0036).
 	KeyAgent = Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start an agent in a folder", List: Does{"new", Always}}
 	KeyLeft  = Key{
 		Names: []string{"ctrl-h"}, Vim: "<C-h>", Split: "h", Edge: []string{"select-pane", "-t", listPane},

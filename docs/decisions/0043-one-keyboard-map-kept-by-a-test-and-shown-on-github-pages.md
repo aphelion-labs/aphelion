@@ -1,6 +1,6 @@
 ---
 title: "One keyboard map, kept in step with the keys by a test and shown on GitHub Pages"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, session of 2026-12-26

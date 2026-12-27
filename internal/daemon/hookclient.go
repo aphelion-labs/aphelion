@@ -28,7 +28,7 @@ const hookHost = "localhost"
 // folder of this user's with no access for group or others, and connects to
 // nothing else: no other folder, no TCP address and no proxy (requirements
 // "The hook command forwards each hook" and "The hook command sends only into
-// the user's own folder", draft ADR 0035). A body over session.MaxHookBody
+// the user's own folder", ADR 0035). A body over session.MaxHookBody
 // is not sent. The error says why nothing was sent or what the daemon
 // answered; `aphelion hook` drops it (requirement "The hook command never
 // decides").

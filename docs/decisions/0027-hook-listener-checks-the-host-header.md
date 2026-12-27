@@ -1,6 +1,6 @@
 ---
 title: "The hook listener accepts only requests addressed to its own loopback address"
-status: proposed
+status: accepted
 date: 2026-12-25
 deciders: product owner
 consulted: Claude, propose run for issue #45, 2026-12-25

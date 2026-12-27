@@ -8,7 +8,7 @@ import (
 )
 
 // The labels of nodes and links: aphelion's fixed list, the one place in the
-// code that holds it (draft ADR 0030; design.md of change 3, D4; requirement
+// code that holds it (ADR 0030; design.md of change 3, D4; requirement
 // "A label comes from a fixed list and a tag with # was made up by an
 // agent"). A label is on the list only if aphelion does something with it; a
 // word of an agent's own goes into the tags. A label is added by building
@@ -123,13 +123,13 @@ func normalTags(tags []string) ([]string, error) {
 }
 
 // showTag is how every tag is shown: with a leading #, while a label is shown
-// without (draft ADR 0030).
+// without (ADR 0030).
 func showTag(tag string) string { return "#" + tag }
 
 // checkText refuses a folder, file path, name, tag or repository that is not
 // valid UTF-8 or holds U+FFFD: JSON puts U+FFFD in place of each bad byte, so
 // it could stand for another one (requirement "A name that could stand for
-// another one is refused"; draft ADR 0029). what names the field.
+// another one is refused"; ADR 0029). what names the field.
 func checkText(what, text string) error {
 	if strings.ContainsRune(text, unicode.ReplacementChar) { // also finds bad bytes
 		return invalid("the %s %q is not valid UTF-8 or holds U+FFFD, so it could stand for another one. Nothing was saved.",

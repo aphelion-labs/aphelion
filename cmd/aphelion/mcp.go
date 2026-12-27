@@ -19,7 +19,7 @@ import (
 // over stdio"). It finds the hub's socket as callHub does, and reads the
 // folder once, here, so that nothing the agent does later moves it
 // (design.md of change 7, D6). Claude Code's adapter finds the calling
-// session; it is the only adapter with tools so far (D6, draft ADR 0049).
+// session; it is the only adapter with tools so far (D6, ADR 0049).
 func runMCP(ctx context.Context, args []string) error {
 	cmd := flag.NewFlagSet("mcp", flag.ExitOnError)
 	cmd.Usage = func() {

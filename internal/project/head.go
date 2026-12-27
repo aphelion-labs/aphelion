@@ -18,7 +18,7 @@ const (
 )
 
 // Head returns the branch and the commit of stop, the folder where the
-// search of Recognise stopped (design.md of change 3, D10; draft ADR 0034).
+// search of Recognise stopped (design.md of change 3, D10; ADR 0034).
 // It reads them only from a git directory that is the folder's own, and
 // starts no git, because git believes a .git file that names another
 // repository. Each is "" where there is none or it cannot be read so: in a

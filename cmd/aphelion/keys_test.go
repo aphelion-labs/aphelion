@@ -234,7 +234,7 @@ const betweenKeys = time.Second / 10
 // Esc and then s, typed fast in insert mode, are two keys: Neovim leaves
 // insert mode and s replaces a character, and the window does not go to
 // full screen, which alt-s still does (requirement "alt-s is full screen and
-// back"; draft ADR 0023, "Server").
+// back"; ADR 0023, "Server").
 func TestEscapeThenS(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)

@@ -1,6 +1,6 @@
 ---
 title: "Agent tools know their session, agent and folder from the agent's process, never from the model, and show only their project's sessions"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, propose run for issue #7, 2026-12-26
@@ -16,7 +16,7 @@ Every knowledge call names its folder, and a write names its agent and session; 
 
 - The model cannot choose its folder, session or agent.
 - Agent-specific knowledge stays in the agent's adapter (ADR 0013).
-- The boundary of the knowledge base holds for sessions too (draft ADR 0029).
+- The boundary of the knowledge base holds for sessions too (ADR 0029).
 - A write records the session that made it, also after the session's id changed.
 
 ## Considered options

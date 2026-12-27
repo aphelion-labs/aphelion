@@ -1,6 +1,6 @@
 ---
 title: "The hub asks GitHub only while a client looks, with a client that can only read"
-status: proposed
+status: accepted
 date: 2026-12-25
 deciders: product owner
 consulted: Claude, propose run for issue #8 and its revision, 2026-12-25

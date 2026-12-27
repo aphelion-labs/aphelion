@@ -14,7 +14,7 @@ import (
 // maxAnswer is the most bytes of UTF-8 that an answer has, an error too, as
 // the agent receives it: under Claude Code's warning above 10,000 tokens,
 // which 10,000 bytes stayed below for every text measured (owner, issue #7,
-// 2026-12-26; design.md, D4; draft ADR 0048; requirement "Answers stay
+// 2026-12-26; design.md, D4; ADR 0048; requirement "Answers stay
 // within 10,000 bytes").
 const maxAnswer = 10_000
 

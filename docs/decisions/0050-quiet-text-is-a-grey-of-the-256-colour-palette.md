@@ -1,6 +1,6 @@
 ---
 title: "Quiet text is a grey of the 256-colour palette, chosen by the terminal's background and sent as that palette colour"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, fix run and rework for issue #123, 2026-12-26; review of pull request #124
@@ -12,7 +12,7 @@ consulted: Claude, fix run and rework for issue #123, 2026-12-26; review of pull
 
 ## Context and problem statement
 
-Since issue #84 the grey for quiet text was a mix of the terminal's text colour and its background, computed to one of 16 million colours, and drawn only where the list found 24-bit colour; with 256 colours quiet text was normal text. In aphelion's window the list runs in aphelion's own tmux server (draft ADR 0023), where it always finds 256 colours, so the grey never appeared there, nor in tmux's key line, titles and borders (issue #123).
+Since issue #84 the grey for quiet text was a mix of the terminal's text colour and its background, computed to one of 16 million colours, and drawn only where the list found 24-bit colour; with 256 colours quiet text was normal text. In aphelion's window the list runs in aphelion's own tmux server (ADR 0023), where it always finds 256 colours, so the grey never appeared there, nor in tmux's key line, titles and borders (issue #123).
 
 The first way tried, in pull request #124, asked aphelion's tmux whether each terminal has 24-bit colour. The review found that nobody can know this inside the user's own tmux, which is how the owner works. That tmux says "24-bit colour" whatever its terminal has: 3.6 sets `COLORTERM=truecolor` in every pane, and aphelion's tmux takes any tmux for a terminal with `RGB`. When its terminal has only 256 colours it rounds each 24-bit colour to the nearest of them, which can fall below the contrast of 4.5:1 that the grey promises. How can quiet text be grey with a known contrast, whatever stands between aphelion and the screen?
 
@@ -39,7 +39,7 @@ Chosen option: 1, because a palette colour passes every tmux as it is, so nobody
 
 - **The grey.** (Replaced by ADR 0051.) Of the palette's colours 232 to 255, `#080808` to `#EEEEEE` in steps of 10, quiet text gets the one with the least contrast with the terminal's background that is at least 4.5:1 and less than the text colour's. When none qualifies, or the terminal has not reported both colours, quiet text is normal text. It is sent as `38;5;n`, and to tmux for its own lines as `colourn`.
 - **Fewer than 256 colours.** In the window the list's own terminal is tmux, which always has 256 colours, and for a terminal with fewer tmux turns a grey into the theme's bright black or into black, which can be the background (`colour_256to16`, `tty_check_fg`). So `aphelion tui` gives its tmux client `-2` when the environment of its terminal says 256 colours or more, as `colorprofile` reads it, and the list asks tmux with `client_termfeatures` whether every terminal that shows the window has the feature `256`. Without it no colour is drawn, in the list and in tmux's lines (ADR 0051; before, only quiet text was normal text).
-- **Another terminal.** tmux's hooks `client-attached` and `client-detached` tell the list that a terminal came or left. It then forgets what was reported, asks again, and draws by the new answer; until then the background counts as dark (draft ADR 0020).
+- **Another terminal.** tmux's hooks `client-attached` and `client-detached` tell the list that a terminal came or left. It then forgets what was reported, asks again, and draws by the new answer; until then the background counts as dark (ADR 0020).
 - **An answer that comes late.** tmux answers the list for the terminal, from what the terminal answered when it was attached; asked before that, as over a slow connection, it says nothing. No waiting time settles this, but two events do:
   - From 3.6 on, tmux reports to a pane that asked for it (mode 2031) that it has learned the background, which the terminal sends after its text colour. The list asks for this report and asks for both colours again on it. The report also comes when the user's own tmux moves to a terminal with a different background while aphelion runs in it.
   - A key press in the list, while a colour is missing, asks again. The terminal sent its answers before any key pressed on the screen tmux drew after asking, and tmux reads both in that order, so it knows the colours by then.
@@ -125,13 +125,13 @@ The grey is as quiet as before, at most 5.23:1 over all 1,329 themes, but it is 
 
 ### Faint, or bright black
 
-- Rejected in draft ADR 0020, "Grey": terminals draw faint in different ways, and themes use bright black for other things.
+- Rejected in ADR 0020, "Grey": terminals draw faint in different ways, and themes use bright black for other things.
 
 ## More information
 
 - Issues #123, #84 and #125; pull request #124 and its review.
 - Requirements "The terminal's background chooses the scheme" and "With fewer than 256 colours the window draws no colour" of the capability `window-look`, which took the place of those on the grey.
-- Draft ADRs 0020, 0023, 0024 and 0025.
+- ADRs 0020 and 0023, draft ADRs 0024 and 0025.
 - Sources read 2026-12-26 on the main branch of each terminal's repository: ThomasDickey/xterm-snapshots, GNOME/vte, kovidgoyal/kitty (also `docs/changelog.rst` and `kitty/options/definition.py`), alacritty/alacritty, wezterm/wezterm, ghostty-org/ghostty (also `src/config/Config.zig`), gnachman/iTerm2, microsoft/terminal.
 - tmux at tags 3.2a, 3.4, 3.6, 3.7b and 3.8: `colour.c`, `tty.c`, `tty-features.c`, `tty-keys.c`, `input.c`, `window.c`, `server-client.c`, `environ.c`, `options-table.c`, `tmux.c`, and `CHANGES` (read 2026-12-26).
 - charmbracelet/colorprofile v0.4.3, `env.go`; Bubble Tea v2.4.1, `input.go` (read 2026-12-26).

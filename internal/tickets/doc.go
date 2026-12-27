@@ -1,6 +1,6 @@
 // Package tickets serves the open GitHub issues and pull requests of the
 // repositories that sessions run in, with their check runs and the sessions
-// that work each one (draft ADR 0031, draft ADR 0032). It asks GitHub only
+// that work each one (ADR 0031, ADR 0032). It asks GitHub only
 // while a client waits or follows, through a client that can only send GET,
 // keeps what it learned in memory only, and logs nothing (ADR 0033).
 //

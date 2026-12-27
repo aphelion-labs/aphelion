@@ -9,8 +9,8 @@ package tui
 // (window-look requirement "A scheme is a table with its source and
 // licence").
 
-// surface is a background that a part of the window lies on (draft ADR
-// 0051, "The schemes"; draft ADR 0053, "Surfaces and title bars").
+// surface is a background that a part of the window lies on (ADR
+// 0051, "The schemes"; ADR 0053, "Surfaces and title bars").
 type surface int
 
 const (
@@ -27,7 +27,7 @@ const (
 )
 
 // kind is a kind of text, the quietest first, so that the kind after one is
-// the next louder (draft ADR 0053, "Loudness").
+// the next louder (ADR 0053, "Loudness").
 type kind int
 
 const (
@@ -38,7 +38,7 @@ const (
 	kinds                  // the number of kinds of text
 )
 
-// meaning is one of the six colours that each mean one thing (draft ADR
+// meaning is one of the six colours that each mean one thing (ADR
 // 0053, "One meaning for each colour"; window-look requirement "Each colour
 // has one meaning").
 type meaning int
@@ -57,7 +57,7 @@ const (
 // there.
 type swatch struct{ hex, name string }
 
-// scheme is a table of colours with its source and licence (draft ADR 0051).
+// scheme is a table of colours with its source and licence (ADR 0051).
 type scheme struct {
 	name      string // as its project calls it
 	project   string // where it comes from
@@ -74,7 +74,7 @@ type scheme struct {
 }
 
 // moonfly is the scheme on a dark background, and while the background is
-// not known (draft ADR 0051; owner, OD 2 of change 125's design.md). Its
+// not known (ADR 0051; owner, OD 2 of change 125's design.md). Its
 // colours are those of lua/moonfly/init.lua at that commit.
 var moonfly = scheme{
 	name:      "Moonfly",
@@ -112,7 +112,7 @@ var moonfly = scheme{
 	waitBadge: swatch{"#E3C78A", "yellow"},
 }
 
-// githubLight is the scheme on a light background (draft ADR 0051). Its
+// githubLight is the scheme on a light background (ADR 0051). Its
 // colours are those of src/tokens/base/color/light/light.json5 at that
 // commit, and its cyan of display-light.json5 beside it; the selection
 // surfaces are the lighter ones the owner chose (OD 6 of change 125's

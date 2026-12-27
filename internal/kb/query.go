@@ -17,7 +17,7 @@ import (
 
 // commonWords are left out of a query, so that they do not count as words a
 // node lacks: the 65 words of PoC 03 (owner decision 9, issue #3,
-// 2026-12-25; draft ADR 0030; D5, "Common words"; requirement "Common
+// 2026-12-25; ADR 0030; D5, "Common words"; requirement "Common
 // English words are left out of the query").
 var commonWords = func() map[string]bool {
 	m := map[string]bool{}
@@ -362,7 +362,7 @@ type ending struct {
 // pluralS is the one ending that a typed word may lose too.
 var pluralS = ending{end: "s"}
 
-// endings are those that a word of a note may lose (D5; draft ADR 0030;
+// endings are those that a word of a note may lose (D5; ADR 0030;
 // requirement "A slip counts between the forms of a word").
 var endings = []ending{
 	pluralS,
