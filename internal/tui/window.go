@@ -64,6 +64,9 @@ type Window interface {
 	// SetListBar the list's pane.
 	SetBar(pane string, b window.Bar) error
 	SetListBar(b window.Bar) error
+	// SetGround gives the agent's pane with the id pane the style st for
+	// the cells the agent gives no colour of its own.
+	SetGround(pane string, st window.Style) error
 	// FocusCode moves the focus to the code beside the list.
 	FocusCode() error
 	// Colours draws tmux's own parts of the window in the styles c; the

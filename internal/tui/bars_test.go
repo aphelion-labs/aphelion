@@ -10,6 +10,7 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
+	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
 // tmuxStyle matches a style of tmux in a format, such as #[fg=#e3c78a].
@@ -193,6 +194,33 @@ func TestPaneBars(t *testing.T) {
 		case !strings.Contains(style, "fg="+tmuxHex(moonfly.text(textQuiet, surfaceBar))):
 			t.Errorf("%q is drawn in %q, want quiet text", word, style)
 		}
+	}
+}
+
+// An agent's pane gets the scheme's pane surface and normal text: Moonfly's
+// while the background is not known, GitHub Light's once a light one is
+// reported, and none without colour; a pane of code gets none (window-look
+// requirements "The agent's pane takes the scheme's background", "Until the
+// background is known the window is drawn in Moonfly" and "The insides of
+// Neovim and the agent stay as they are").
+func TestAgentGround(t *testing.T) {
+	ground := func(s *scheme) window.Style {
+		return window.Style{Fg: s.text(textNormal, surfacePane).colour(), Bg: s.surfaces[surfacePane].colour()}
+	}
+	f := &fakeWindow{width: largeW, code: true, editors: []window.Editor{editorA}, agents: []window.Agent{hubDocsAgent}}
+	m := inWindow(f, smallW, smallH, drawn()...)
+	m = update(m, paletteMsg(true))
+	if got := f.grounds[hubDocsAgent.Pane]; got != ground(&moonfly) || len(f.grounds) != 1 {
+		t.Errorf("with the background not known the panes have the styles %+v, want only the agent's in Moonfly", f.grounds)
+	}
+	m = reported(m, latte)
+	if got := f.grounds[hubDocsAgent.Pane]; got != ground(&githubLight) {
+		t.Errorf("on a light terminal the agent's pane has the style %+v, want GitHub Light's", got)
+	}
+	m.noColor = true
+	update(m, paletteMsg(true))
+	if got := f.grounds[hubDocsAgent.Pane]; got != (window.Style{}) {
+		t.Errorf("with NO_COLOR the agent's pane has the style %+v, want none", got)
 	}
 }
 

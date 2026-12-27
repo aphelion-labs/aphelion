@@ -247,6 +247,13 @@ func quietWindow(t *testing.T, e *windowEnv, tmux string) tmuxServer {
 // anySGR matches an SGR sequence and its parameters.
 var anySGR = regexp.MustCompile(`\x1b\[([0-9;]*)m`)
 
+// basicFg and basicBg match an SGR parameter that sets one of the
+// terminal's own 16 colours as the text colour and as the background.
+var (
+	basicFg = regexp.MustCompile(`^(3|9)[0-7]$`)
+	basicBg = regexp.MustCompile(`^(4[0-7]|10[0-7])$`)
+)
+
 // sgrColours is the text colour and background in effect after the SGR
 // parameters params, from fg and bg before them, each as the parameters
 // that set it, "" for the default.
@@ -272,6 +279,10 @@ func sgrColours(params, fg, bg string) (string, string) {
 				bg = strings.Join(ps[i:i+n], ";")
 			}
 			i += n - 1
+		case basicFg.MatchString(p):
+			fg = p
+		case basicBg.MatchString(p):
+			bg = p
 		}
 	}
 	return fg, bg
@@ -435,5 +446,87 @@ func TestSchemeOverSlowConnection(t *testing.T) {
 		}
 		looksLike(t, term, githubLight256)
 		term.run("kill-server")
+	}
+}
+
+// ownColours is a script for onStart: the stand-in prints, before its
+// question, a word in its own red and one on its own blue background.
+const ownColours = `printf '\033[31mown-red\033[0m \033[44mown-ground\033[0m\n'` + "\n"
+
+// The ground of an agent's pane as a terminal with 256 colours gets it, as
+// tmux rounds the scheme's pane surface and normal text: the background, then
+// the text colour, each as SGR parameters (design.md of change 125, D 6).
+var (
+	moonflyGround256     = [2]string{"48;5;232", "38;5;251"}
+	githubLightGround256 = [2]string{"48;5;231", "38;5;235"}
+)
+
+// firstCell is the cell where text starts on screen, and whether it is there.
+func firstCell(screen [][]cell, text string) (cell, bool) {
+	for y, line := range screen {
+		for x := range line {
+			if strings.HasPrefix(string(runes(screen, x, len(line), y)), text) {
+				return line[x], true
+			}
+		}
+	}
+	return cell{}, false
+}
+
+// agentGround says whether term shows the stand-in's question, which has no
+// colour of its own, on the background and in the text colour of ground,
+// and its own red and its own background as it wrote them.
+func agentGround(term tmuxServer, ground [2]string) (bool, string) {
+	screen := screenCells(term)
+	question, ok := firstCell(screen, standInQuestion)
+	red, _ := firstCell(screen, "own-red")
+	own, _ := firstCell(screen, "own-ground")
+	got := fmt.Sprintf("the question in %q on %q, own-red in %q, own-ground on %q", question.fg, question.bg, red.fg, own.bg)
+	return ok && question.bg == ground[0] && question.fg == ground[1] && red.fg == "31" && own.bg == "44", got
+}
+
+// The agent's pane has the scheme's pane surface and normal text where the
+// agent gives no colour of its own, and the agent's own red and background
+// reach the terminal as it wrote them: Moonfly on a dark terminal, and on a
+// light one GitHub Light once tmux tells the list the background, Moonfly
+// while it does not, as tmux 3.2a to 3.3a never do (window-look requirements
+// "The agent's pane takes the scheme's background" and "Until the background
+// is known the window is drawn in Moonfly"; AC4).
+func TestAgentPaneGround(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	a := withStandIn(t, e)
+	onStart(t, e, ownColours)
+	priv := quietWindow(t, e, tmux)
+	dark := openTerminal(t, e, tmux, "dark", darkStyle, with256, aphelionBinary(t), "tui")
+	waitUntil(t, "the list", dark.shows(userPane, "quiet-b"))
+	startAgentIn(t, a, dark, priv, e.folder(t, "app"))
+	waitUntil(t, "the agent on Moonfly's ground", func() (bool, string) { return agentGround(dark, moonflyGround256) })
+	dark.run("kill-server")
+
+	light := openTerminal(t, e, tmux, "light", lightStyle, with256, aphelionBinary(t), "tui")
+	want := moonflyGround256
+	if relaysColours(t, tmux) {
+		lightReported(t, priv)
+		want = githubLightGround256
+	}
+	waitUntil(t, "the agent on the light terminal's ground", func() (bool, string) { return agentGround(light, want) })
+}
+
+// With NO_COLOR the agent's pane has no style, and what the agent gives no
+// colour of its own has none (window-look requirement "The agent's pane
+// takes the scheme's background", scenario "No colour").
+func TestAgentPaneWithoutColour(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	e.tuiEnv = []string{"NO_COLOR=1"}
+	a := withStandIn(t, e)
+	onStart(t, e, ownColours)
+	serveHub(t, e)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, noSessions)
+	startAgentIn(t, a, user, priv, e.folder(t, "app"))
+	waitUntil(t, "the agent without a ground", func() (bool, string) { return agentGround(user, [2]string{"", ""}) })
+	if got, _ := priv.try("show-options", "-pqv", "-t", agentPane, "window-style"); got != "" && got != "default" {
+		t.Errorf("with NO_COLOR the agent's pane has the style %q, want none", got)
 	}
 }

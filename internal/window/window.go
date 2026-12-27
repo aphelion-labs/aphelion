@@ -325,6 +325,14 @@ func (s Server) SetBar(pane string, b Bar) error {
 // SetListBar gives the list's pane its title bar b.
 func (s Server) SetListBar(b Bar) error { return s.SetBar(listPane, b) }
 
+// SetGround gives pane, an agent's pane, the style st for the cells to which
+// the agent gives no colour of its own, as tmux's window-style of that pane;
+// the zero Style gives it none (window-look requirement "The agent's pane
+// takes the scheme's background").
+func (s Server) SetGround(pane string, st Style) error {
+	return s.run("set-option", "-p", "-t", pane, "window-style", st.tmux())
+}
+
 // Literal is text from a session as tmux draws it in a format: each #
 // doubled, which tmux draws as one #, so that the text is never a format, a
 // style or a command (requirement "Text from sessions is only text to tmux").

@@ -264,8 +264,24 @@ func barState(status string) *row {
 // the window.
 const listBarKey = ""
 
+// ground is the style of an agent's pane: the scheme's pane surface and
+// normal text, Moonfly's while the terminal's background is not known (look),
+// and none without colour, so that what the agent draws without a colour of
+// its own has the window's look and its own colours stay as they are
+// (window-look requirements "The agent's pane takes the scheme's background"
+// and "Until the background is known the window is drawn in Moonfly";
+// design.md of change 125, OD 2).
+func (m Model) ground() window.Style {
+	s := m.look()
+	if s == nil {
+		return window.Style{}
+	}
+	return window.Style{Fg: s.text(textNormal, surfacePane).colour(), Bg: s.surfaces[surfacePane].colour()}
+}
+
 // dress gives the window the title bars of the list and of each pane of code
-// and of an agent that changed since it last did.
+// and of an agent, and each agent's pane its ground, that changed since it
+// last did.
 func (m *Model) dress() {
 	if m.win == nil {
 		return
@@ -291,4 +307,18 @@ func (m *Model) dress() {
 		given[pane] = b
 	}
 	m.dressed = given
+	grounds, st := map[string]window.Style{}, m.ground()
+	for _, p := range m.bars {
+		if !p.agent {
+			continue
+		}
+		if m.grounds[p.pane] != st {
+			if err := m.win.SetGround(p.pane, st); err != nil {
+				m.note = err.Error()
+				continue
+			}
+		}
+		grounds[p.pane] = st
+	}
+	m.grounds = grounds
 }

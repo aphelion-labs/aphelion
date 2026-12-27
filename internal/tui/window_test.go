@@ -47,6 +47,7 @@ type fakeWindow struct {
 	// barCalls the calls of SetBar and SetListBar.
 	bars     map[string]window.Bar
 	barCalls int
+	grounds  map[string]window.Style // the style of each agent's pane (SetGround)
 	agents   []window.Agent
 	starts   []startCall // each call of StartAgent
 	evened   int         // calls of EvenAgent
@@ -214,6 +215,14 @@ func (f *fakeWindow) SetBar(pane string, b window.Bar) error {
 }
 
 func (f *fakeWindow) SetListBar(b window.Bar) error { return f.SetBar(listBarKey, b) }
+
+func (f *fakeWindow) SetGround(pane string, st window.Style) error {
+	if f.grounds == nil {
+		f.grounds = map[string]window.Style{}
+	}
+	f.grounds[pane] = st
+	return nil
+}
 
 func (f *fakeWindow) Unsaved(ctx context.Context, sock string) ([]string, error) {
 	if files, ok := f.unsaved[sock]; ok {

@@ -190,9 +190,10 @@ type Model struct {
 	shown string
 	// bars are what the title bars of the code and the agents name, as the
 	// list last looked (matchCode), and dressed the bars the window has from
-	// the list, by pane (dress).
+	// the list, by pane, and grounds the styles of the agents' panes (dress).
 	bars    []paneBar
 	dressed map[string]window.Bar
+	grounds map[string]window.Style
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when
