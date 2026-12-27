@@ -20,8 +20,10 @@ import (
 )
 
 // sentIndexed matches a mark '#' drawn in a colour of the 256-colour palette,
-// as tmux writes it with xterm-256color's setaf.
-var sentIndexed = regexp.MustCompile(`\x1b\[38;5;(\d+)m#`)
+// as tmux writes it with xterm-256color's setaf, and the number after it
+// without colour. Where tmux draws the whole screen at once, it moves the
+// cursor between the colour and the mark.
+var sentIndexed = regexp.MustCompile(`\x1b\[38;5;(\d+)m(?:\r|\n|\x1b\[[\d;]*H)*#(?:\x1b\(B|\x1b\[[\d;]*m)+(\d+)\|`)
 
 // onTestPty starts cmd on a new pseudo terminal of rows lines, which answers
 // none of tmux's questions, so that tmux knows of it only what TERM and
@@ -101,13 +103,14 @@ func TestTmuxRoundsAsComputed(t *testing.T) {
 		}
 	}
 	slices.SortFunc(colours, func(a, b swatch) int { return bytes.Compare([]byte(a.hex), []byte(b.hex)) })
-	// One line for each colour, its mark followed by one without colour, so
-	// that tmux sends the colour again where two in a row round alike; the
+	// One line for each colour, its mark followed by the colour's number
+	// without colour, so that tmux sends the colour again where two in a row
+	// round alike, and a mark is known however often tmux draws it; the
 	// screen has room for all of them and the line of the dead pane.
 	var text bytes.Buffer
-	for _, c := range colours {
+	for i, c := range colours {
 		rgb := c.rgba()
-		fmt.Fprintf(&text, "\x1b[38;2;%d;%d;%dm#\x1b[m|\n", rgb.R, rgb.G, rgb.B)
+		fmt.Fprintf(&text, "\x1b[38;2;%d;%d;%dm#\x1b[m%d|\n", rgb.R, rgb.G, rgb.B, i)
 	}
 	dir, err := os.MkdirTemp("", "aphr") // short: a socket path has at most 108 bytes (man 7 unix)
 	if err != nil {
@@ -126,9 +129,11 @@ func TestTmuxRoundsAsComputed(t *testing.T) {
 	t.Cleanup(func() { _ = exec.Command(tmux, "-S", sock, "kill-server").Run() })
 	received := onTestPty(t, cmd, uint16(len(colours)+3))
 
-	var got [][]byte
+	got := map[string]string{} // the palette colour sent for each colour, by its number
 	for {
-		got = sentIndexed.FindAll(received(), -1)
+		for _, m := range sentIndexed.FindAllStringSubmatch(string(received()), -1) {
+			got[m[2]] = m[1]
+		}
 		if len(got) >= len(colours) {
 			break
 		}
@@ -139,9 +144,8 @@ func TestTmuxRoundsAsComputed(t *testing.T) {
 		}
 	}
 	for i, c := range colours {
-		sent, _ := strconv.Atoi(string(sentIndexed.FindSubmatch(got[i])[1]))
-		if want := tmuxIndex(c.rgba()); sent != want {
-			t.Errorf("tmux sends %d for %s (%s), want %d", sent, c.hex, c.name, want)
+		if sent, want := got[strconv.Itoa(i)], strconv.Itoa(tmuxIndex(c.rgba())); sent != want {
+			t.Errorf("tmux sends %q for %s (%s), want %s", sent, c.hex, c.name, want)
 		}
 	}
 }
