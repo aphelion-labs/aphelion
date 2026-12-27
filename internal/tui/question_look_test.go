@@ -58,10 +58,16 @@ func TestQuestionsLook(t *testing.T) {
 		}
 		m, _ = enter(typeIn(press(m, "ctrl+u"), "/no/such/folder"))
 		wrong := lineWith(t, strings.Split(m.screen(), "\n"), folderMissing)
-		for _, text := range []string{iconLoss, folderMissing} {
-			if got := lookAt(t, wrong, text).fg; got != fgOf(s.word(meaningLoss, surfaceQuestion)) {
-				t.Errorf("%s: %q drawn in %s, want red", s.name, text, got)
+		// The icon keeps red where it has an icon's contrast, also where the
+		// words fall short of a text's and go strong, as Moonfly's red on
+		// its question surface (design.md of change 125, D 5).
+		for text, want := range map[string]swatch{iconLoss: s.icon(meaningLoss, surfaceQuestion), folderMissing: s.word(meaningLoss, surfaceQuestion)} {
+			if got := lookAt(t, wrong, text).fg; got != fgOf(want) {
+				t.Errorf("%s: %q drawn in %s, want %s", s.name, text, got, fgOf(want))
 			}
+		}
+		if s == &moonfly && s.icon(meaningLoss, surfaceQuestion) != s.meanings[meaningLoss] {
+			t.Errorf("Moonfly's red has no icon's contrast on the question's surface; the check above no longer tells icon and word apart")
 		}
 
 		q, _ := askedWithAgent(t, []window.Editor{editorA}, hubDocsAgent)

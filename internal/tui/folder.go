@@ -296,7 +296,7 @@ func (m Model) folderParts(w int) []folderPart {
 		why := para(f.why, w, "", m.ink(textNormal, surfaceQuestion))
 		if f.wrong {
 			loss := m.word(meaningLoss, surfaceQuestion)
-			why = para(f.why, w, loss.Render(iconLoss)+iconGap, loss)
+			why = para(f.why, w, m.icon(meaningLoss, surfaceQuestion).Render(iconLoss)+iconGap, loss)
 		}
 		parts = append(parts, folderPart{why, rankWhy}, gap)
 	}
