@@ -24,9 +24,9 @@ const standInQuestion = "Allow edit of main.go? [y/n]"
 
 // The quit question's part with the running agents, and the item of an
 // agent not ended yet, as the list draws them.
-const askedAgents = "Agents running"
+const askedAgents = "Agents that would end"
 
-func agentNotEnded(name string) string { return name + " · agent" }
+func agentNotEnded(name string) string { return name + "  agent" }
 
 // onStart makes each stand-in that starts from now on run script first in
 // its own shell (withStandIn).
@@ -137,7 +137,7 @@ func TestQuitAgentEndsByItself(t *testing.T) {
 	rowReads(t, priv, "agent-a", "working")
 
 	asksFromTerminal(t, user, priv)
-	waitUntil(t, "the question names the agent working", lineAfter(priv, askedAgents, "agent-a · working"))
+	waitUntil(t, "the question names the agent working", lineAfter(priv, askedAgents, "agent-a  working"))
 	typeKeys(user, "n")
 	waitUntil(t, "n closes the question", func() (bool, string) {
 		ok, saw := priv.shows(listPane, askedYes)()
@@ -175,7 +175,7 @@ func TestQuitAgentThatDoesNotEnd(t *testing.T) {
 	waitUntil(t, "the agent asks", user.shows(userPane, standInQuestion))
 
 	asksFromTerminal(t, user, priv)
-	waitUntil(t, "the question names the agent", lineAfter(priv, askedAgents, "app · agent open"))
+	waitUntil(t, "the question names the agent", lineAfter(priv, askedAgents, "app  agent open"))
 	typeKeys(user, "y")
 	waitUntil(t, "only the agent is not ended yet", partHas(priv, notEnded, []string{agentNotEnded("app")}, []string{"  app\n"}))
 	waitUntil(t, "the agent got SIGTERM", func() (bool, string) {
@@ -217,10 +217,10 @@ func TestQuitAgentAndHangingNeovim(t *testing.T) {
 	hangs(t, user, dirA)
 
 	asksFromTerminal(t, user, priv)
-	waitUntil(t, "the question names only session-a as not answering", priv.shows(listPane, askedNoAnswer+"\n  session-a\n\n"))
+	waitUntil(t, "the question names only session-a as not answering", priv.shows(listPane, askedNoAnswer+"\n   session-a\n\n"))
 	typeKeys(user, "y")
 	waitUntil(t, "session-a and the agent b are not ended yet",
-		partHas(priv, notEnded, []string{"session-a", agentNotEnded("b")}, []string{"  b\n"}))
+		partHas(priv, notEnded, []string{"session-a", agentNotEnded("b")}, []string{"   b\n"}))
 	waitUntil(t, "the agent got SIGTERM", func() (bool, string) {
 		return exists(t, filepath.Join(a.records, pid+".term")), "no SIGTERM"
 	})
@@ -326,7 +326,7 @@ func listDrawn(t *testing.T, priv tmuxServer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "the list drawn across its pane", priv.shows(listPane, strings.Repeat("─", w)))
+	waitUntil(t, "the list drawn across its pane", headerAcross(priv, listPane, w))
 }
 
 // With the agent of session app ended, a and another folder start a new

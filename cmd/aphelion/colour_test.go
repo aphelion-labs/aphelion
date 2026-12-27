@@ -31,22 +31,24 @@ const (
 
 // looks is how a stand-in terminal shows the idle row and aphelion's key
 // line: the parameters of the escape sequences that set their colours, ""
-// for none.
+// for none, in the order the row and the line first use them.
 type looks struct{ row, key string }
 
 // How the schemes reach a terminal with 24-bit colour, as aphelion writes
 // them, and one with 256 colours, as tmux rounds them (TestTmuxRoundsAsComputed
-// of internal/tui checks that rounding): the idle row in quiet text, the key
-// line in quiet text on the bar surface, in GitHub Light in its soft text,
-// because its quiet text falls short on its bar (window-look requirements
-// "The window takes its colours from a scheme", "With 256 colours the scheme
-// keeps its contrast" and "Louder text where a colour falls short").
+// of internal/tui checks that rounding): the idle row's icon and word in
+// quiet text on the list's surface and its name in soft text, the key line in
+// quiet text on the bar surface, in GitHub Light in its soft text, because
+// its quiet text falls short on its bar (window-look requirements "The window
+// takes its colours from a scheme", "Each part of the window has a surface of
+// its own", "With 256 colours the scheme keeps its contrast" and "Louder text
+// where a colour falls short").
 var (
 	noColour       = looks{}
-	moonfly24      = looks{"38;2;158;158;158", "38;2;158;158;158 48;2;46;46;46"}
-	moonfly256     = looks{"38;5;247", "38;5;247 48;5;236"}
-	githubLight24  = looks{"38;2;89;99;110", "38;2;69;76;84 48;2;209;217;224"}
-	githubLight256 = looks{"38;5;241", "38;5;239 48;5;253"}
+	moonfly24      = looks{"38;2;158;158;158 48;2;33;33;33 38;2;178;178;178", "38;2;158;158;158 48;2;46;46;46"}
+	moonfly256     = looks{"38;5;247 48;5;235 38;5;249", "38;5;247 48;5;236"}
+	githubLight24  = looks{"38;2;89;99;110 48;2;230;234;239 38;2;69;76;84", "38;2;69;76;84 48;2;209;217;224"}
+	githubLight256 = looks{"38;5;241 48;5;255 38;5;239", "38;5;239 48;5;253"}
 )
 
 // githubLightBlue is the line of the pane with the focus in GitHub Light,

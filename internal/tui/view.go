@@ -639,17 +639,30 @@ func (m Model) heading(text string, w int) []string {
 const keyGap = " "
 
 // keyLines are keys w cells wide on surface on, one below the other, each
-// key bold and blue in a column as wide as the widest, and what it does soft
-// beside it, wrapped under its words (window-look requirement "Each colour
-// has one meaning": blue for key names; design.md of change 125, D 8).
+// key bold and blue and what it does soft beside it, wrapped under its
+// words; the keys in a column as wide as the widest where what each does
+// then fits beside it, so that no word is split (window-look requirement
+// "Each colour has one meaning": blue for key names; design.md of change
+// 125, D 8).
 func (m Model) keyLines(w int, on surface, keys ...[2]string) []string {
 	keyW := 0
 	for _, k := range keys {
 		keyW = max(keyW, ansi.StringWidth(k[0]))
 	}
+	for _, k := range keys {
+		if keyW+len(keyGap)+ansi.StringWidth(k[1]) > w {
+			keyW = 0 // too narrow for a column
+		}
+	}
 	var lines []string
 	for _, k := range keys {
 		first := m.word(meaningKeys, on).Bold(true).Render(k[0]) + spaces(keyW-ansi.StringWidth(k[0])) + keyGap
+		for _, word := range strings.Fields(k[1]) {
+			if ansi.StringWidth(first+word) > w { // what it does goes below the key
+				lines, first = append(lines, first), ""
+				break
+			}
+		}
 		lines = append(lines, para(k[1], w, first, m.ink(textSoft, on))...)
 	}
 	return lines

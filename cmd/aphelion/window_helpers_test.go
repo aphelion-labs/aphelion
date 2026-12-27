@@ -14,12 +14,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/aphelion-labs/aphelion/internal/daemon"
 	"github.com/aphelion-labs/aphelion/internal/feed"
@@ -39,6 +41,55 @@ const termWidth, termHeight = "120", "36"
 // listShown is what the list shows while no daemon runs, which every window
 // test has: proof that the list runs in the window's first pane.
 const listShown = "No aphelion daemon is running"
+
+// The icons of the Nerd Fonts' Material Design set, from which every icon of
+// the list comes, and those of a waiting state (draft ADR 0053, "Icons").
+const (
+	firstIcon, lastIcon = '\U000F0001', '\U000F1AF0'
+	iconsOfWaiting      = "\U000F033E\U000F0186\U000F009A"
+)
+
+// headerAcross says whether the first line of pane is w cells wide: the
+// list's header ends with its key hint at the pane's right edge, or with …
+// where it is cut there, once the list has drawn itself w cells wide.
+func headerAcross(priv tmuxServer, pane string, w int) func() (bool, string) {
+	return func() (bool, string) {
+		out, _ := priv.try("capture-pane", "-p", "-t", pane)
+		head, _, _ := strings.Cut(out, "\n")
+		return utf8.RuneCountInString(strings.TrimRight(head, " ")) == w, out
+	}
+}
+
+// shownRow is a row of the list as its pane shows it: its state's icon, and
+// its name and status joined by one space.
+type shownRow struct {
+	icon rune
+	text string
+}
+
+// colGaps parts a row: the list puts two spaces or more between a name and
+// its status and between a status and the details beside the list.
+var colGaps = regexp.MustCompile(` {2,}`)
+
+// shownRows are the rows of the list in out, a capture of its pane: each
+// line whose second cell holds an icon, after the selection's mark or the
+// space in its place, and a status after its name. The details' first line,
+// the selected session's icon and its name alone, ends the list.
+func shownRows(out string) []shownRow {
+	var rows []shownRow
+	for _, l := range strings.Split(out, "\n") {
+		r := []rune(l)
+		if len(r) < 2 || r[1] < firstIcon || r[1] > lastIcon {
+			continue
+		}
+		parts := colGaps.Split(strings.TrimSpace(string(r[2:])), -1)
+		if len(parts) < 2 {
+			break
+		}
+		rows = append(rows, shownRow{r[1], parts[0] + " " + parts[1]})
+	}
+	return rows
+}
 
 // built is aphelion, built once for all tests that run the binary.
 var built struct {

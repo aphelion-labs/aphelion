@@ -234,16 +234,8 @@ func (c *act) hubSays(what string) {
 func (c *act) rows() []string {
 	out, _ := c.priv.try("capture-pane", "-p", "-t", listPane)
 	var rows []string
-	for i, l := range strings.Split(out, "\n") {
-		l, _, _ = strings.Cut(l, "│") // the details, when no code is shown
-		f := strings.Fields(strings.TrimLeft(l, "▸! "))
-		if i < 2 { // the header and the line under it
-			continue
-		}
-		if len(f) < 2 || strings.HasPrefix(l, "─") || strings.Contains(l, listShown) {
-			break
-		}
-		rows = append(rows, strings.Join(f, " "))
+	for _, r := range shownRows(out) {
+		rows = append(rows, r.text)
 	}
 	return rows
 }

@@ -45,14 +45,14 @@ func agentShown(t *testing.T, priv tmuxServer, pid string) {
 	focusIs(t, priv, "2")
 }
 
-// waitingRow waits until a row, marked ! as waiting, reads name and then
-// status, the list's short words for a wait.
+// waitingRow waits until a row, marked with an icon of waiting, reads name
+// and then status, the list's short words for a wait.
 func waitingRow(t *testing.T, priv tmuxServer, name, status string) {
 	t.Helper()
 	waitUntil(t, "a waiting row "+name+" that reads "+status, func() (bool, string) {
 		out, _ := priv.try("capture-pane", "-p", "-t", listPane)
-		for l := range strings.SplitSeq(out, "\n") {
-			if strings.Join(strings.Fields(strings.TrimLeft(l, "▸ ")), " ") == "! "+name+" "+status {
+		for _, r := range shownRows(out) {
+			if strings.ContainsRune(iconsOfWaiting, r.icon) && r.text == name+" "+status {
 				return true, out
 			}
 		}

@@ -20,12 +20,13 @@ import (
 )
 
 // The sessions of drawing A of the change's design.md whose rows need the
-// most: the longest name and the widest status, `? compacting`. With the
-// marks and the gap the widest row needs 41 columns, and the list's pane 42.
+// most: the longest name and the widest status, `compacting`. With the
+// selection's mark, the icon and the gaps the widest row needs 39 columns,
+// and the list's pane 40.
 const (
 	nightly     = "Nightly dependency audit"
 	compacting  = "compacting"
-	widestPane  = 42
+	widestPane  = 40
 	longRowNeed = 70 // the long name's row in the scenarios "A long name"
 )
 
@@ -70,14 +71,14 @@ func rowOf(priv tmuxServer, name string) string {
 // 3.2).
 func TestListBesideCodeWidths(t *testing.T) {
 	tmux := needWindowPrograms(t)
-	long := strings.Repeat("y", longRowNeed-len("   "+"  "+"? "+compacting))
+	long := strings.Repeat("y", longRowNeed-len("   "+"  "+compacting))
 	for _, c := range []struct {
 		width, height string
 		listW, longW  int
 		nightlyCut    bool
 		windowW       int
 	}{
-		{"120", "36", 40, 40, true, 120},
+		{"120", "36", 40, 40, false, 120},
 		{"200", "50", widestPane, 66, false, 200},
 	} {
 		t.Run(c.width+"x"+c.height, func(t *testing.T) {
@@ -93,12 +94,12 @@ func TestListBesideCodeWidths(t *testing.T) {
 			if got, want := paneWidth(t, priv, codePane), c.windowW-c.listW-1; got != want {
 				t.Errorf("the code is %d columns, want %d", got, want)
 			}
-			// The selected session's name starts a line once the list draws
-			// its details below itself, beside code.
-			waitUntil(t, "the details below the list", priv.shows(listPane, "\nsquash-fix\n"))
+			// The selected session's name stands alone after its icon once
+			// the list draws its details below itself, beside code.
+			waitUntil(t, "the details below the list", priv.shows(listPane, " squash-fix\n"))
 			waitUntil(t, nightly+" cut with …: "+strconv.FormatBool(c.nightlyCut), func() (bool, string) {
 				row := rowOf(priv, nightly)
-				return strings.HasSuffix(row, "…  idle 60s+") == c.nightlyCut && strings.Contains(row, nightly) != c.nightlyCut,
+				return strings.HasSuffix(row, "…   idle 60s+") == c.nightlyCut && strings.Contains(row, nightly) != c.nightlyCut,
 					priv.run("capture-pane", "-p", "-t", listPane)
 			})
 
@@ -303,9 +304,10 @@ func TestSessionTextEndsNoCommand(t *testing.T) {
 		})
 	}
 	asks(t, priv)
-	_, open, _ := strings.Cut(priv.run("capture-pane", "-p", "-t", listPane), "Code open\n")
+	open, _ := afterLabel(priv.run("capture-pane", "-p", "-t", listPane), "Code that would close")
 	for _, text := range oddTexts {
-		if !strings.Contains(open, "\n  "+text+"\n") && !strings.HasPrefix(open, "  "+text+"\n") {
+		// Each item stands after the question's margin and two spaces.
+		if !strings.Contains(open, "\n   "+text+"\n") && !strings.HasPrefix(open, "   "+text+"\n") {
 			t.Errorf("the quit question does not name %q:\n%s", text, open)
 		}
 	}

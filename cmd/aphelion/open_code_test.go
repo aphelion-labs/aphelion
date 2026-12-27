@@ -20,9 +20,8 @@ func rowReads(t *testing.T, priv tmuxServer, name, status string) {
 	waitUntil(t, "one row "+name+" that reads "+status, func() (bool, string) {
 		out, _ := priv.try("capture-pane", "-p", "-t", listPane)
 		rows := 0
-		for _, l := range strings.Split(out, "\n") {
-			f := strings.Fields(strings.TrimLeft(l, "▸ "))
-			if len(f) > 1 && f[0] == name && strings.Join(f[1:], " ") == status {
+		for _, r := range shownRows(out) {
+			if r.text == name+" "+status {
 				rows++
 			}
 		}
@@ -225,7 +224,7 @@ func TestRenamedSession(t *testing.T) {
 	publish(t, h, a)
 	titleReads(t, user, "new;name;")
 	asks(t, priv)
-	waitUntil(t, "the question names new;name;", lineAfter(priv, "Code open", "new;name;"))
+	waitUntil(t, "the question names new;name;", lineAfter(priv, "Code that would close", "new;name;"))
 }
 
 // A list that arrives while the code is full screen sets the width of the

@@ -158,7 +158,7 @@ func backWithList(t *testing.T, e *windowEnv, user, priv tmuxServer, sock, nvim 
 		return w <= 40, strconv.Itoa(w)
 	})
 	asks(t, priv)
-	waitUntil(t, "the question names hub.go", lineAfter(priv, "Unsaved", "hub.go"))
+	waitUntil(t, "the question names hub.go", lineAfter(priv, "Not saved, would be lost", "hub.go"))
 	priv.run("send-keys", "-t", listPane, "y")
 	tuiExits(t, user)
 	e.nothingRuns(t)
