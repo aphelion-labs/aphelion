@@ -142,6 +142,10 @@ func (m Model) chip(icon, kind string, focus bool) barItem {
 	return barItem{st.Format(text) + end + m.barText(barGap, on, false, textOf(textNormal)), ansi.StringWidth(text + chipEnd + barGap)}
 }
 
+// barPad ends a title bar on surface on, so that tmux's line, which goes on
+// after it without colour, does not touch its last item.
+func (m Model) barPad(on surface) string { return m.barText(barGap, on, false, textOf(textNormal)) }
+
 // barLine is chip and after it items, with itemGap between them, on surface
 // on; an item without a width is left out.
 func (m Model) barLine(on surface, chip barItem, items ...barItem) barItem {
@@ -195,12 +199,15 @@ func (m Model) listBar(focus bool) string {
 	if t, ok := troubles[m.state]; ok {
 		badge = m.barBadge(t, lossBadge)
 	}
-	line := m.barLine(on, chip, count, badge)
+	line, room := m.barLine(on, chip, count, badge), m.width-titleEdges
 	for _, less := range []barItem{m.barLine(on, chip, badge), m.barLine(on, m.chip(icon, "", focus), badge), badge, {}} {
-		if line.w <= m.width-titleEdges {
+		if line.w <= room {
 			break
 		}
 		line = less
+	}
+	if line.w > 0 && line.w < room {
+		line.text += m.barPad(on)
 	}
 	return m.barFill(on) + line.text
 }
@@ -223,20 +230,21 @@ func (m Model) bar(p paneBar) window.Bar {
 		}
 		where := barItem{}
 		if p.folder != "" {
+			// After the bar's end, the rest of itemGap.
 			where = barItem{
-				m.barText(itemGap, on, false, textOf(textNormal)) + m.barText(iconFolder+iconGap, on, false, iconOf(meaningPlace)) +
-					m.barText(window.Literal(p.folder), on, false, wordOf(meaningPlace)),
-				ansi.StringWidth(itemGap + iconFolder + iconGap + p.folder),
+				m.barPad(on) + m.barText(iconFolder+iconGap, on, false, iconOf(meaningPlace)) +
+					m.barText(window.Literal(p.folder), on, false, wordOf(meaningPlace)) + m.barPad(on),
+				ansi.StringWidth(barGap + iconFolder + iconGap + p.folder + barGap),
 			}
 		}
 		line := m.barLine(on, m.chip(icon, kind, focus), items...)
-		text := m.barFill(on) + line.text
+		text := m.barFill(on) + line.text + m.barPad(on)
 		if focus {
 			b.On, b.WhereOn = text, where.text
 		} else {
 			b.Off, b.WhereOff = text, where.text
 		}
-		b.Room = line.w + where.w + titleEdges
+		b.Room = line.w + ansi.StringWidth(barGap) + where.w + titleEdges
 	}
 	return b
 }

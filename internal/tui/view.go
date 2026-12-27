@@ -263,18 +263,19 @@ func (m Model) sideWidth() int {
 	return min(rowWidth(nameW, statusW), m.width/halves)
 }
 
-// listRows draws the list w cells wide on its surface, in at most n rows; the
-// names give way first (requirement "Each session takes one line").
+// listRows draws the list w cells wide on its surface, in at most n rows, the
+// rows as wide as the widest needs or as w allows; the names give way first
+// (requirement "Each session takes one line").
 func (m Model) listRows(w, n int) []string {
 	list, nameW, statusW := m.visible(n)
-	nameW = max(min(nameW, w-rowWidth(0, statusW)), 0)
+	rowW := min(rowWidth(nameW, statusW), w)
 	rows := make([]string, 0, len(list))
 	for _, i := range list {
 		on := surfaceList
 		if i == m.sel {
 			on = m.selection()
 		}
-		rows = append(rows, m.on(on, w, m.listRow(i, nameW, statusW, on)))
+		rows = append(rows, m.on(on, w, m.listRow(i, rowW, on)))
 	}
 	return rows
 }
@@ -419,11 +420,12 @@ func (m Model) stateLook(r row, on surface) (icon, word lipgloss.Style) {
 	return m.ink(textQuiet, on), m.ink(textQuiet, on)
 }
 
-// listRow draws row i of the list, or a sign for signRow, with the name
-// column nameW wide and the status at the right of a column statusW wide, as
-// in the pictures the owner chose (issue #125): the selection's mark, the
-// state's icon, the name and the state's word, on surface on.
-func (m Model) listRow(i, nameW, statusW int, on surface) string {
+// listRow draws row i of the list, w cells wide, or a sign for signRow: the
+// selection's mark, the state's icon, the name and at the right the state's
+// word, on surface on, as in the pictures the owner chose (issue #125). The
+// name is cut only where its own status needs the room (requirement "Each
+// session takes one line").
+func (m Model) listRow(i, w int, on surface) string {
 	switch i {
 	case signRow:
 		return markNone + spaces(ansi.StringWidth(iconWorking+iconGap)) + m.ink(textQuiet, on).Render(tail)
@@ -431,6 +433,8 @@ func (m Model) listRow(i, nameW, statusW int, on surface) string {
 		return ""
 	}
 	r := m.rows[i]
+	status := listStatus(r)
+	nameW := w - rowWidth(0, ansi.StringWidth(status))
 	name := cut(r.name, nameW)
 	nameStyle := m.ink(textNormal, on)
 	switch {
@@ -454,9 +458,8 @@ func (m Model) listRow(i, nameW, statusW int, on surface) string {
 		}
 		nameStyle = m.ink(textStrong, on).Bold(r.need == needWaiting)
 	}
-	status := listStatus(r)
 	return sel + iconStyle.Render(stateIcon(r)) + iconGap + nameStyle.Render(name) + spaces(nameW-ansi.StringWidth(name)) +
-		colGap + spaces(statusW-ansi.StringWidth(status)) + statusStyle.Render(status)
+		colGap + statusStyle.Render(status)
 }
 
 // details draws the details of the selected session w cells wide in exactly

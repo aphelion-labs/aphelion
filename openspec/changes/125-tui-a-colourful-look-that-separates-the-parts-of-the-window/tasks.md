@@ -54,7 +54,7 @@ Acceptance criteria (AC) in the order issue #125 lists them: AC1 the drafts' sit
 - [x] 7a.1 Leave an empty row under the list's title bar, after its last session, at the top of the details and at the end of a question, going before the rows between the groups; verify with tests of window-look "Empty rows set the parts apart" at every height from 12 rows on, side by side and stacked, and with golden files
 - [x] 7a.2 Draw the edge of the focus in the focus surface's colour, and none for code above an agent; verify on the screen of a real tmux, 3.2a, 3.4 and 3.6, with the focus in the list, the code and the agent, that the edge and the cells before each title have the right colour (window-look "The area with the focus is marked")
 - [x] 7a.3 End each chip in a slant and set the items of a title bar as far apart as in the pictures; verify with a test that the glyph has the advance of one cell in a "Mono" and a normal variant, and on the screen of a real tmux (window-look "A chip ends in a slant")
-- [x] 7a.4 Compare every chosen picture with the built one and bring back what else was lost: the quieter selected row while a question is shown, and the colours of the marks in the key help; verify with tests of window-look "The selected row has a background and a mark" and "Each colour has one meaning"
+- [x] 7a.4 Compare every chosen picture with the built one and bring back what else was lost: the quieter selected row while a question is shown, names in a narrow list cut only where their own status needs the room, and the colours of the marks in the key help; verify with tests of window-look "The selected row has a background and a mark", tui "Each session takes one line" and window-look "Each colour has one meaning"
 
 ## 8. Verification
 

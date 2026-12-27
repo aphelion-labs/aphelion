@@ -64,20 +64,21 @@ func waitingOf(n, m int) []feed.Event {
 // scenarios "The list's title bar" and "A narrow list").
 func TestListBarCounts(t *testing.T) {
 	m := reported(listed(60, smallH, waitingOf(3, 5)...), nord)
-	if got, want := listBarText(m), " "+iconList+" Sessions "+chipEnd+" 8   3 waiting "; got != want {
+	whole := " " + iconList + " Sessions " + chipEnd + " 8   3 waiting "
+	if got, want := listBarText(m), whole+barGap; got != want {
 		t.Errorf("at 60 columns the bar reads %q, want %q", got, want)
 	}
 	f := m.listBar(false)
 	if got, want := styleOf(t, f, " 3 waiting "), "fg="+tmuxHex(moonfly.badgeText(moonfly.waitBadge))+",bg="+tmuxHex(moonfly.waitBadge)+",bold"; got != want {
 		t.Errorf("the waiting badge is drawn in %q, want %q", got, want)
 	}
-	full := ansi.StringWidth(listBarText(m))
+	full := ansi.StringWidth(whole)
 	for _, c := range []struct {
 		w    int
 		want string
 	}{
-		{full + titleEdges, " " + iconList + " Sessions " + chipEnd + " 8   3 waiting "},
-		{full + titleEdges - 1, " " + iconList + " Sessions " + chipEnd + "  3 waiting "},
+		{full + titleEdges, whole},
+		{full + titleEdges - 1, " " + iconList + " Sessions " + chipEnd + "  3 waiting " + barGap},
 		{ansi.StringWidth(" "+iconList+" "+chipEnd+"  3 waiting ") + titleEdges, " " + iconList + " " + chipEnd + "  3 waiting "},
 		{ansi.StringWidth(" 3 waiting ") + titleEdges, " 3 waiting "},
 		{titleEdges + 1, ""},
@@ -96,7 +97,7 @@ func TestListBarTrouble(t *testing.T) {
 	for st, words := range troubles {
 		m := reported(update(listed(smallW, smallH), stateMsg(st)), nord)
 		f := m.listBar(false)
-		if got, want := barPlain(f), " "+iconList+" Sessions "+chipEnd+"  "+words+" "; got != want {
+		if got, want := barPlain(f), " "+iconList+" Sessions "+chipEnd+"  "+words+" "+barGap; got != want {
 			t.Errorf("%s: the bar reads %q, want %q", words, got, want)
 		}
 		if got, want := styleOf(t, f, words), "fg="+tmuxHex(moonfly.badgeText(moonfly.meanings[meaningLoss]))+",bg="+tmuxHex(moonfly.meanings[meaningLoss])+",bold"; got != want {
@@ -164,13 +165,13 @@ func TestBarFocus(t *testing.T) {
 func TestPaneBars(t *testing.T) {
 	m := reported(listed(smallW, smallH), nord)
 	code := m.bar(paneBar{pane: "%1", name: "#(touch x)y", folder: "~/src/#[fg=red]"})
-	if got, want := barPlain(code.Off), " "+iconCode+" Code "+chipEnd+" #(touch x)y"; got != want {
+	if got, want := barPlain(code.Off), " "+iconCode+" Code "+chipEnd+" #(touch x)y"+barGap; got != want {
 		t.Errorf("the code's bar reads %q, want %q", got, want)
 	}
 	if !strings.Contains(code.Off, "##(touch x)y") || !strings.Contains(code.WhereOff, "##[fg=red]") {
 		t.Errorf("a # of a name or folder is not doubled: %q %q", code.Off, code.WhereOff)
 	}
-	if got, want := barPlain(code.WhereOff), "  "+iconFolder+" ~/src/#[fg=red]"; got != want {
+	if got, want := barPlain(code.WhereOff), " "+iconFolder+" ~/src/#[fg=red]"+barGap; got != want {
 		t.Errorf("the code's folder reads %q, want %q", got, want)
 	}
 	if got, want := styleOf(t, code.WhereOff, "~/src/"), "fg="+tmuxHex(moonfly.word(meaningPlace, surfaceBar))+",bg="+tmuxHex(moonfly.surfaces[surfaceBar]); got != want {
@@ -189,7 +190,7 @@ func TestPaneBars(t *testing.T) {
 		{paneBar{agent: true, name: "review-53"}, ""},
 	} {
 		b := m.bar(c.p)
-		if got, want := barPlain(b.Off), " "+iconAgent+" Agent "+chipEnd+" review-53"+c.want; got != want {
+		if got, want := barPlain(b.Off), " "+iconAgent+" Agent "+chipEnd+" review-53"+c.want+barGap; got != want {
 			t.Errorf("the agent's bar reads %q, want %q", got, want)
 		}
 		if c.want == "" {

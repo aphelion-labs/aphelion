@@ -123,6 +123,23 @@ func TestListWidth(t *testing.T) {
 	}
 }
 
+// In a list too narrow for its widest row, a name is cut only where its own
+// status needs the room: beside a wide status of another session it stays
+// whole, and every status ends in the same column (requirement "Each session
+// takes one line": a name is cut only in its own row).
+func TestNameCutForItsOwnStatus(t *testing.T) {
+	fits := feed.Event{SessionID: "a", Name: "holiday-banner", Status: session.StatusExited}
+	w := rowWidth(ansi.StringWidth(fits.Name), ansi.StringWidth(fits.Status))
+	m := listed(w, narrowH, fits, feed.Event{SessionID: "b", Name: "fix-login-redirect", Status: session.StatusWaitingPermission})
+	rows := listRows(m)
+	if want := markNone + iconExited + iconGap + "holiday-banner" + colGap + "exited"; rows[1] != want {
+		t.Errorf("row %q, want %q", rows[1], want)
+	}
+	if !strings.Contains(rows[0], tail) || !strings.HasSuffix(rows[0], "permission") || ansi.StringWidth(rows[0]) != ansi.StringWidth(rows[1]) {
+		t.Errorf("row %q, want its name cut and its status whole, ending where that of %q ends", rows[0], rows[1])
+	}
+}
+
 // surfaceRuns are the parts of line i of screen, each drawn on one
 // background, in order.
 func surfaceRuns(screen string, i int) []string {
