@@ -104,13 +104,14 @@ type cell struct {
 	fg, bg string
 }
 
-// screenCells is what the user's terminal shows, as lines of cells. The
-// colours go on from one line to the next, as capture-pane may set them on a
-// line before (shownIn).
+// screenCells is what the user's terminal shows, as lines of cells, also the
+// spaces at the end of a line, whose background counts. The colours go on
+// from one line to the next, as capture-pane may set them on a line before
+// (shownIn).
 func screenCells(user tmuxServer) [][]cell {
 	var lines [][]cell
 	fg, bg := "", ""
-	for l := range strings.SplitSeq(user.run("capture-pane", "-p", "-e", "-t", userPane), "\n") {
+	for l := range strings.SplitSeq(user.run("capture-pane", "-p", "-e", "-N", "-t", userPane), "\n") {
 		var line []cell
 		for len(l) > 0 {
 			if loc := anySGR.FindStringSubmatchIndex(l); loc != nil && loc[0] == 0 {
@@ -126,10 +127,11 @@ func screenCells(user tmuxServer) [][]cell {
 	return lines
 }
 
-// at is the cell in column x of line y of screen, or an empty one.
+// at is the cell in column x of line y of screen, or a space without colour
+// where capture-pane left out the end of the line.
 func at(screen [][]cell, x, y int) cell {
 	if y < 0 || y >= len(screen) || x < 0 || x >= len(screen[y]) {
-		return cell{}
+		return cell{r: ' '}
 	}
 	return screen[y][x]
 }

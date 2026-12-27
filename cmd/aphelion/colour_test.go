@@ -530,3 +530,65 @@ func TestAgentPaneWithoutColour(t *testing.T) {
 		t.Errorf("with NO_COLOR the agent's pane has the style %q, want none", got)
 	}
 }
+
+// usersColours is a colour scheme of the user's own Neovim configuration:
+// line numbers and the ~ of lines after the end in colours of its own, and
+// the background left to the terminal, where a style of the pane would show;
+// without the intro, whose last line Neovim before 0.10 picks at random.
+const usersColours = "vim.o.termguicolors = true\nvim.o.number = true\nvim.opt.shortmess:append('I')\n" +
+	"vim.api.nvim_set_hl(0, 'Normal', {})\n" +
+	"vim.api.nvim_set_hl(0, 'LineNr', { fg = '#d75f00' })\n" +
+	"vim.api.nvim_set_hl(0, 'NonText', { fg = '#5f87af' })\n"
+
+// codeAsShown is the code's pane as the user's terminal shows it, as lines of
+// cells, once its Neovim has drawn the ~ of its configuration's colours and
+// the pane looks the same twice in a row, so that Neovim has done drawing.
+func codeAsShown(t *testing.T, user, priv tmuxServer) [][]cell {
+	t.Helper()
+	var shown [][]cell
+	waitUntil(t, "the code drawn in its own colours", func() (bool, string) {
+		left, right, top, bottom, _, err := place(priv, codePane)
+		if err != nil {
+			return false, err.Error()
+		}
+		screen, before := screenCells(user), shown
+		shown = nil
+		for y := top; y <= bottom; y++ {
+			var line []cell
+			for x := left; x <= right; x++ {
+				line = append(line, at(screen, x, y))
+			}
+			shown = append(shown, line)
+		}
+		tilde, ok := firstCell(shown, "~")
+		same := slices.EqualFunc(before, shown, slices.Equal)
+		return ok && tilde.fg != "" && same, user.run("capture-pane", "-p", "-t", userPane)
+	})
+	return shown
+}
+
+// A Neovim with a colour scheme of the user's configuration draws the same
+// cells with the scheme's styles of the window as without them, with
+// NO_COLOR: the window sets no style on its pane (window-look requirement
+// "The insides of Neovim and the agent stay as they are"; AC4).
+func TestNeovimUnstyled(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	var shown [2][][]cell
+	for i, env := range [][]string{nil, {"NO_COLOR=1"}} {
+		e := newWindowEnv(t)
+		e.tuiEnv, e.nvimInit = env, usersColours
+		serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
+		user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+		keysMapped(t, e, openCode(t, e, priv))
+		shown[i] = codeAsShown(t, user, priv)
+		if got, _ := priv.try("show-options", "-pqv", "-t", codePane, "window-style"); got != "" && got != "default" {
+			t.Errorf("with %q the code's pane has the style %q, want none", env, got)
+		}
+	}
+	for y := range max(len(shown[0]), len(shown[1])) {
+		a, b := shown[0][min(y, len(shown[0])-1)], shown[1][min(y, len(shown[1])-1)]
+		if !slices.Equal(a, b) || len(shown[0]) != len(shown[1]) {
+			t.Fatalf("line %d of the code differs with the window's styles and without:\n%v\n%v", y, a, b)
+		}
+	}
+}
