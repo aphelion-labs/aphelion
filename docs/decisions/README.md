@@ -55,6 +55,7 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0054](0054-the-key-line-names-only-keys-that-do-something-there.md) | The key line keeps one short text for every width, tells keys from words, and names only keys that do something there (amends 0024 and 0037) | proposed |
 | [0055](0055-no-search-by-meaning-until-measured-again.md) | Search by meaning is not built now: on agents' own searches a small model found nothing more (amends 0006 and 0030) | proposed |
 | [0056](0056-a-search-answer-without-a-count-is-filled-up-to-10.md) | A search answer without a count is filled with partial matches up to 10 (amends 0030) | proposed |
+| [0057](0057-the-panes-keep-drawing-while-the-window-says-something.md) | The panes keep drawing while the window says something: -C from tmux 3.6 on, and a new Neovim draws the window again once it has drawn its first screen | proposed |
 
 ## Process
 

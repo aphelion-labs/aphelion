@@ -60,3 +60,21 @@ function Aphelion.record(cmd)
   table.insert(cmd, tostring(vim.fn.getpid()))
   vim.fn.system(cmd)
 end
+
+-- drawn runs the tmux command cmd, which draws the window again, once
+-- Neovim has drawn its first screen, after every other VimEnter handler.
+-- tmux before 3.6 draws no pane's output while it shows a message, so
+-- without it a Neovim that starts while the message of alt-n stands would
+-- stay blank until the next key (requirement "alt-n on a session started
+-- elsewhere says where it is answered"; draft ADR 0057).
+function Aphelion.drawn(cmd)
+  vim.api.nvim_create_autocmd("VimEnter", {
+    once = true,
+    callback = function()
+      vim.schedule(function()
+        vim.cmd("redraw")
+        vim.fn.system(cmd)
+      end)
+    end,
+  })
+end

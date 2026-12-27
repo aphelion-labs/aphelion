@@ -368,13 +368,14 @@ func (s Server) editorStart(pane string, ses Session) ([]string, error) {
 }
 
 // editorCmd is the command line that Neovim runs with --cmd in pane:
-// editorLua, a call that maps the keys of Keys that Neovim takes, and a
-// call that records Neovim's process id in the pane's option optPid. Their
-// tmux commands name this server with -S, so they reach no other tmux
-// server (design.md D1 and D3). --cmd takes one command line, and Neovim
-// 0.7's help of :lua says nothing about line breaks in it, so the Lua goes
-// in as one Lua string on one line, which Lua 5.1's loadstring runs (draft
-// ADR 0025).
+// editorLua, a call that maps the keys of Keys that Neovim takes, a call
+// that records Neovim's process id in the pane's option optPid, and a call
+// that draws the window again once Neovim has drawn its first screen
+// (Aphelion.drawn of editor.lua; draft ADR 0057). Their tmux commands name
+// this server with -S, so they reach no other tmux server (design.md D1 and
+// D3). --cmd takes one command line, and Neovim 0.7's help of :lua says
+// nothing about line breaks in it, so the Lua goes in as one Lua string on
+// one line, which Lua 5.1's loadstring runs (draft ADR 0025).
 func (s Server) editorCmd(pane string) string {
 	var maps []string
 	for _, k := range Keys {
@@ -391,12 +392,16 @@ func (s Server) editorCmd(pane string) string {
 		}
 		maps = append(maps, m+"}")
 	}
-	var record []string
+	var record, redraw []string
 	for _, a := range []string{"tmux", "-S", s.Socket, "set-option", "-p", "-t", pane, optPid} {
 		record = append(record, luaString(a))
 	}
+	for _, a := range []string{"tmux", "-S", s.Socket, "refresh-client"} {
+		redraw = append(redraw, luaString(a))
+	}
 	chunk := editorLua + "\nAphelion.keys({" + strings.Join(maps, ",") + "})\n" +
-		"Aphelion.record({" + strings.Join(record, ",") + "})\n"
+		"Aphelion.record({" + strings.Join(record, ",") + "})\n" +
+		"Aphelion.drawn({" + strings.Join(redraw, ",") + "})\n"
 	return `lua assert(loadstring(` + luaString(chunk) + `, "=aphelion"))()`
 }
 

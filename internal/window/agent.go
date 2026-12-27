@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -242,10 +243,16 @@ const optMessage = "@aphelion_message"
 // Say shows text, which may hold a session's name, in place of the key line
 // of the terminal used last until its next key: display-message -d 0 sets
 // no time (requirement "alt-n on a session started elsewhere says where it
-// is answered"; ADR 0001; design.md of change 10, D4).
+// is answered"; ADR 0001; design.md of change 10, D4). tmux draws no pane's
+// output while it shows a message, unless -C asks it to, from tmux 3.6 on;
+// an older tmux refuses -C, and Say then shows the message without it
+// (draft ADR 0057).
 func (s Server) Say(text string) error {
-	return s.run("set-option", "-s", optMessage, drawn(text), ";",
-		"display-message", "-d", "0", "#{"+optMessage+"}")
+	set := []string{"set-option", "-s", optMessage, drawn(text), ";", "display-message", "-d", "0"}
+	if s.run(slices.Concat(set, []string{"-C", "#{" + optMessage + "}"})...) == nil {
+		return nil
+	}
+	return s.run(slices.Concat(set, []string{"#{" + optMessage + "}"})...)
 }
 
 // halves: the code and the agent share the height above the key line
