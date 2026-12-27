@@ -491,10 +491,11 @@ func TestFitWhileZoomed(t *testing.T) {
 // The window gets the styles of its key line and lines from the list's
 // scheme, GitHub Light on a light terminal: the key line in quiet text on
 // the bar surface, louder where quiet text falls short there, the lines in
-// quiet text and the line of the focus in blue; and no colour with NO_COLOR
-// (window-look requirements "The window takes its colours from a scheme",
-// "Louder text where a colour falls short", scenario "Quiet text on a bar",
-// and "Without colour the icons and words carry everything").
+// the bar's colour on it and the line of the focus in blue on it; and no
+// colour with NO_COLOR (window-look requirements "The window takes its
+// colours from a scheme", "Louder text where a colour falls short", scenario
+// "Quiet text on a bar", "The area with the focus is marked over its whole
+// length" and "Without colour the icons and words carry everything").
 func TestWindowColours(t *testing.T) {
 	for _, noColor := range []bool{false, true} {
 		f := &fakeWindow{width: largeW}
@@ -505,8 +506,8 @@ func TestWindowColours(t *testing.T) {
 		if !noColor {
 			want = window.Colours{
 				Status: window.Style{Fg: lipgloss.Color("#454C54"), Bg: lipgloss.Color("#D1D9E0")},
-				Border: window.Style{Fg: lipgloss.Color("#59636E")},
-				Focus:  window.Style{Fg: lipgloss.Color("#0550AE")},
+				Border: window.Style{Fg: lipgloss.Color("#D1D9E0"), Bg: lipgloss.Color("#D1D9E0")},
+				Focus:  window.Style{Fg: lipgloss.Color("#0550AE"), Bg: lipgloss.Color("#D1D9E0")},
 			}
 		}
 		if got := f.colours[len(f.colours)-1]; got != want {

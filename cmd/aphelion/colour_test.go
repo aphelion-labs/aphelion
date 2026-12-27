@@ -51,9 +51,9 @@ var (
 	githubLight256 = looks{"38;5;241 48;5;255 38;5;239", "38;5;239 48;5;253"}
 )
 
-// githubLightBlue is the line of the pane with the focus in GitHub Light,
-// as aphelion gives it to its tmux.
-const githubLightBlue = "fg=#0550ae"
+// githubLightBlue is the line of the pane with the focus in GitHub Light, on
+// its bar surface, as aphelion gives it to its tmux.
+const githubLightBlue = "fg=#0550ae,bg=#d1d9e0"
 
 // What a terminal's environment says of its colours. TERM=xterm stands for
 // one with fewer than 256: its terminfo entry has 8, and is one of the few

@@ -288,7 +288,7 @@ func TestKeyLine(t *testing.T) {
 	keyLineIs(t, user, listKeys)
 
 	// The scheme's blue: Moonfly's or GitHub Light's, by the background.
-	if got := priv.run("show-options", "-gv", "pane-active-border-style"); got != "fg=#80a0ff" && got != githubLightBlue {
+	if got := priv.run("show-options", "-gv", "pane-active-border-style"); got != "fg=#80a0ff,bg=#2e2e2e" && got != githubLightBlue {
 		t.Errorf("the line of the pane with the focus is drawn %q, want the scheme's blue", got)
 	}
 

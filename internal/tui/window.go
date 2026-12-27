@@ -140,9 +140,11 @@ func (m *Model) focusCode() {
 
 // paint gives the window the styles of tmux's own parts in the scheme the
 // list now draws in, or none without colour: the key line in quiet text on
-// the bar surface, the lines between the panes in quiet text and the line of
-// the pane with the focus in blue (window-look requirement "The window takes
-// its colours from a scheme"; draft ADR 0051).
+// the bar surface, the lines between the panes in the bar's colour on it, so
+// that no line shows, and the edge of the pane with the focus in blue on it
+// (window-look requirements "The window takes its colours from a scheme" and
+// "The area with the focus is marked over its whole length"; draft ADR 0051;
+// design.md of change 125, D 3).
 func (m *Model) paint() {
 	if m.win == nil {
 		return
@@ -159,10 +161,11 @@ func (m Model) tmuxColours() window.Colours {
 	if s == nil {
 		return window.Colours{}
 	}
+	bar := s.surfaces[surfaceBar].colour()
 	return window.Colours{
-		Status: window.Style{Fg: s.text(textQuiet, surfaceBar).colour(), Bg: s.surfaces[surfaceBar].colour()},
-		Border: window.Style{Fg: s.texts[textQuiet].colour()},
-		Focus:  window.Style{Fg: s.meanings[meaningKeys].colour()},
+		Status: window.Style{Fg: s.text(textQuiet, surfaceBar).colour(), Bg: bar},
+		Border: window.Style{Fg: bar, Bg: bar},
+		Focus:  window.Style{Fg: s.meanings[meaningKeys].colour(), Bg: bar},
 	}
 }
 

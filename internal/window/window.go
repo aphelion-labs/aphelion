@@ -172,7 +172,12 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // line, with the text of the kind of pane with the focus (requirement "The
 // key line names the keys of the pane with the focus"); both are cut with …
 // where they do not fit, as tmux cuts a list. Until the list sends its
-// colours (Colours), tmux draws them all without colour.
+// colours (Colours), tmux draws them all without colour. The edge of the
+// pane with the focus is coloured over its whole length also where the
+// window has two panes, where tmux from 3.3 on colours only half of it
+// unless pane-border-indicators is off; tmux 3.2a has no such option and
+// colours all of it beside a title bar (screen_redraw_pane_border; window-look
+// requirement "The area with the focus is marked over its whole length").
 func settings() [][]string {
 	set := [][]string{
 		{"set-option", "-g", "prefix", "None"},
@@ -195,6 +200,7 @@ func settings() [][]string {
 		[]string{"set-hook", "-g", "client-attached", "wait-for -S " + clientsChannel},
 		[]string{"set-hook", "-g", "client-detached", "wait-for -S " + clientsChannel},
 		[]string{"set-option", "-g", "pane-border-status", "top"},
+		[]string{"set-option", "-gq", "pane-border-indicators", "off"},
 		[]string{"set-option", "-g", "pane-border-format", cutList(barFormat)},
 		[]string{"set-option", "-g", optKeysList, keyLine(func(k Key) string { return k.List })},
 		[]string{"set-option", "-g", optKeysCode, keyLine(func(k Key) string { return k.Code })},
