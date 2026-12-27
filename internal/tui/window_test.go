@@ -389,7 +389,7 @@ func TestDetailsBelowBesideCode(t *testing.T) {
 	if besideList(m) {
 		t.Errorf("details beside the list, want them below:\n%s", plain(m))
 	}
-	if below(m)[len(drawn())] != margin+iconPermission+iconGap+"9-tui-list" {
+	if below(m)[listCount(m)] != margin+iconPermission+iconGap+"9-tui-list" {
 		t.Errorf("want the details of 9-tui-list right below the list:\n%s", plain(m))
 	}
 }

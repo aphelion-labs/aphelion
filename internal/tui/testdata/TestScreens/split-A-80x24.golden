@@ -1,12 +1,12 @@
  aphelion  6 sessions · 2 waiting                                ? keys · q quit
 ▌󰌾 9-tui-list                permission  󰌾 9-tui-list
  󰆆 review-53                   question  Waiting for your permission
- 󰒓 hub-docs                     working
- 󰔟 squash-fix                compacting  Latest action, no result yet
- 󰤄 Nightly dependency audit   idle 60s+    14:02  Bash go test
- 󰅖 old-port-test                 exited           ./internal/tui/... -run
-                                                  TestScreens -count=1
 
+ 󰒓 hub-docs                     working  Latest action, no result yet
+ 󰔟 squash-fix                compacting    14:02  Bash go test
+                                                  ./internal/tui/... -run
+ 󰤄 Nightly dependency audit   idle 60s+           TestScreens -count=1
+ 󰅖 old-port-test                 exited
                                          Why
                                            14:02  Asked to use Bash (hook)
                                            14:02  Waiting for permission prompt

@@ -1,8 +1,10 @@
  aphelion  6 sessions · 2 waiting ? key…
  󰌾 9-tui-list                permission
 ▌󰆆 review-53                   question
+
  󰒓 hub-docs                     working
  󰔟 squash-fix                compacting
+
  󰤄 Nightly dependency audit   idle 60s+
  󰅖 old-port-test                 exited
  Start an agent in
@@ -11,8 +13,6 @@
  There is no such folder.
 
  enter start · esc cancel
-
-
 
 
 

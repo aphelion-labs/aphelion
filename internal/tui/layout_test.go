@@ -29,8 +29,8 @@ func trimEnd(lines []string) []string {
 // listCount is the number of rows the list takes with the details below it.
 func listCount(m Model) int { return len(m.listRows(m.width, m.stackRows())) }
 
-// listRows are the rows of the list on m's screen, without styles and
-// trailing spaces.
+// listRows are the rows of the list on m's screen, without styles, trailing
+// spaces and the empty rows between its groups.
 func listRows(m Model) []string {
 	lines := below(m)
 	if m.stacked() {
@@ -41,9 +41,11 @@ func listRows(m Model) []string {
 		if !m.stacked() {
 			l = ansi.Cut(l, 0, m.sideWidth())
 		}
-		rows = append(rows, strings.TrimRight(l, " "))
+		if l = strings.TrimRight(l, " "); l != "" {
+			rows = append(rows, l)
+		}
 	}
-	return trimEnd(rows)
+	return rows
 }
 
 // detailLines are the lines of the details on m's screen, without styles,
@@ -303,21 +305,26 @@ func TestStacked(t *testing.T) {
 		t.Errorf("at %d columns the first row %q does not hold the details' first line", splitWidth, below(m)[0])
 	}
 	m = update(m, tea.WindowSizeMsg{Width: splitWidth - 1, Height: smallH})
-	if strings.HasSuffix(below(m)[0], "9-tui-list") || below(m)[len(drawn())] != margin+iconPermission+iconGap+"9-tui-list" {
+	if strings.HasSuffix(below(m)[0], "9-tui-list") || below(m)[listCount(m)] != margin+iconPermission+iconGap+"9-tui-list" {
 		t.Errorf("at %d columns the details are not below the list:\n%s", splitWidth-1, plain(m))
 	}
 
+	var six []feed.Event // six sessions of one group
+	for i := range len(drawn()) {
+		six = append(six, feed.Event{SessionID: fmt.Sprint(i), Name: fmt.Sprint("s", i), Status: session.StatusWorking})
+	}
 	for _, c := range []struct {
 		h    int
 		evs  []feed.Event
 		rows int
 	}{
-		{narrowH, drawn(), len(drawn())},     // drawing C
+		{narrowH, six, len(six)},             // scenario "A short list takes only its rows"
+		{narrowH, drawn(), len(drawn()) + 2}, // drawing C, with an empty row between each two of its three groups
 		{shortH, twelve(), (shortH - 1) / 2}, // drawing D: half of the 19 rows below the header
 	} {
 		m := listed(narrowW, c.h, c.evs...)
 		lines := below(m)
-		if got := len(listRows(m)); got != c.rows || lines[c.rows] != margin+stateIcon(m.rows[m.sel])+iconGap+m.rows[m.sel].name {
+		if got := listCount(m); got != c.rows || lines[c.rows] != margin+stateIcon(m.rows[m.sel])+iconGap+m.rows[m.sel].name {
 			t.Errorf("%d sessions at %dx%d: %d list rows, want %d, then the details:\n%s",
 				len(c.evs), narrowW, c.h, got, c.rows, plain(m))
 		}

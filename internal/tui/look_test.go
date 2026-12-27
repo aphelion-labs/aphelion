@@ -7,7 +7,11 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/teatest/v2"
+
+	"github.com/aphelion-labs/aphelion/internal/feed"
+	"github.com/aphelion-labs/aphelion/internal/session"
 )
 
 // The sizes of the surface goldens: the widths of the acceptance criterion
@@ -82,7 +86,7 @@ func TestListAndDetailsSurfaces(t *testing.T) {
 		t.Errorf("side by side a row lies on %q, want the list's %s and then the details' %s", runs, list, details)
 	}
 	below := reported(listed(narrowW, narrowH, drawn()...), nord)
-	rows := len(drawn())
+	rows := listCount(below)
 	if runs := surfaceBackgrounds(below.screen(), rows); len(runs) != 1 || runs[0] != list {
 		t.Errorf("the list's last row lies on %q, want %s", runs, list)
 	}
@@ -124,7 +128,8 @@ func TestSelectedRow(t *testing.T) {
 					m = update(update(m, tea.BlurMsg{}), tea.FocusMsg{})
 				}
 				r := m.rows[m.sel]
-				row := strings.Split(m.screen(), "\n")[len(m.header("", ""))+m.sel]
+				lines := strings.Split(m.screen(), "\n")
+				row := lines[slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, markSelected) })]
 				name := fmt.Sprintf("%s, %s selected, blurred %t", s.name, r.name, blurred)
 				if got := surfaceBackgrounds(row, 0); len(got) == 0 || got[0] != bgOf(s.surfaces[on]) {
 					t.Errorf("%s: the row lies on %q, want %s", name, got, s.surfaces[on].name)
@@ -151,6 +156,42 @@ func TestSelectedRow(t *testing.T) {
 	}
 	if moonfly.word(meaningWait, surfaceSelected) != moonfly.texts[textStrong] || moonfly.icon(meaningWait, surfaceSelected) != moonfly.meanings[meaningWait] {
 		t.Error("on Moonfly's focus surface the waiting word is not strong or its icon not yellow")
+	}
+}
+
+// The list leaves one empty row between the sessions that wait, those that
+// work and those that rest only where every session and every empty row fit
+// in the rows it may take; otherwise none (window-look requirement "Groups
+// of the list are set apart", scenarios "Room for the groups" and "No
+// room").
+func TestGroupsApart(t *testing.T) {
+	var evs []feed.Event
+	for i, s := range []string{
+		session.StatusWaitingQuestion, session.StatusWaitingPermission, session.StatusWorking, session.StatusWorking,
+		session.StatusIdle, session.StatusIdle, session.StatusIdle,
+	} {
+		evs = append(evs, feed.Event{SessionID: fmt.Sprint(i), Name: fmt.Sprint("s", i), Status: s})
+	}
+	for _, c := range []struct {
+		room int
+		want []string // each row of the list, by the name it shows, "" for an empty row
+	}{
+		{12, []string{"s0", "s1", "", "s2", "s3", "", "s4", "s5", "s6"}},
+		{7, []string{"s0", "s1", "s2", "s3", "s4", "s5", "s6"}},
+	} {
+		m := listed(smallW, c.room+len(listed(smallW, smallH).header("", "")), evs...)
+		var got []string
+		for _, l := range below(m)[:len(c.want)] {
+			name := ""
+			if f := strings.Fields(ansi.Cut(l, 0, m.sideWidth())); len(f) > 1 {
+				name = f[1]
+			}
+			got = append(got, name)
+		}
+		rest := slices.Concat(below(m)[len(c.want):], []string{""})[0]
+		if !slices.Equal(got, c.want) || strings.TrimSpace(ansi.Cut(rest, 0, m.sideWidth())) != "" {
+			t.Errorf("the list may take %d rows: it shows %q, want %q and no more", c.room, got, c.want)
+		}
 	}
 }
 

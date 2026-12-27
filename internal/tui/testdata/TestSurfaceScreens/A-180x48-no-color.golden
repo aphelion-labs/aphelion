@@ -1,12 +1,12 @@
  aphelion  6 sessions · [1m2 waiting[m                                                                                                                                    ? keys · q quit
 ▌[1m󰌾[m [1m9-tui-list[m                [1mpermission[m  [1m󰌾[m 9-tui-list
  [1m󰆆[m [1mreview-53[m                   [1mquestion[m  [1mWaiting for your permission[m
- 󰒓 hub-docs                     working
- 󰔟 squash-fix                compacting  Latest action, no result yet
- 󰤄 Nightly dependency audit   idle 60s+    14:02  Bash go test ./internal/tui/... -run TestScreens -count=1
- 󰅖 old-port-test                 exited
-                                         Why
-                                           14:02  Asked to use Bash (hook)
+
+ 󰒓 hub-docs                     working  Latest action, no result yet
+ 󰔟 squash-fix                compacting    14:02  Bash go test ./internal/tui/... -run TestScreens -count=1
+
+ 󰤄 Nightly dependency audit   idle 60s+  Why
+ 󰅖 old-port-test                 exited    14:02  Asked to use Bash (hook)
                                            14:02  Waiting for permission prompt (registry)
 
                                          Folder

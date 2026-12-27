@@ -264,8 +264,15 @@ func (m Model) listLines() []string {
 // stackRows is the number of rows the list may take with the details below
 // it: the rows it needs, at most half of the rows below the header, and
 // always one for the selected session (requirement "On a narrow terminal the
-// details go below the list").
-func (m Model) stackRows() int { return max(min(len(m.rows), m.room()/halves), 1) }
+// details go below the list"). The empty rows between its groups count as
+// needed only when they fit too (spaced).
+func (m Model) stackRows() int {
+	most, need := m.room()/halves, len(m.rows)+m.gaps()
+	if need > most {
+		need = len(m.rows)
+	}
+	return max(min(need, most), 1)
+}
 
 // rowWidth is the width of a row of the list with a name nameW cells wide
 // and a status statusW cells wide, and the space after it.
@@ -307,13 +314,44 @@ func (m Model) selection() surface {
 	return surfaceSelected
 }
 
-// signRow stands in the list for the sessions it hides.
-const signRow = -1
+// signRow stands in the list for the sessions it hides, and gapRow between
+// two of its groups.
+const (
+	signRow = -1
+	gapRow  = -2
+)
+
+// group is the group of row r that the list sets apart: the sessions that
+// wait, those that work or are busy, and those that rest (window-look
+// requirement "Groups of the list are set apart").
+func group(r row) int {
+	switch {
+	case r.need == needWaiting:
+		return needWaiting
+	case quiet(r):
+		return needIdle
+	}
+	return needWorking
+}
+
+// gaps is the number of empty rows that set the groups of the list apart.
+func (m Model) gaps() int {
+	n := 0
+	for i := 1; i < len(m.rows); i++ {
+		if group(m.rows[i]) != group(m.rows[i-1]) {
+			n++
+		}
+	}
+	return n
+}
 
 // visible returns the rows of a list with room for n rows: the index of each
 // session shown, or signRow where sessions are hidden, and the widths of the
 // longest name and status among the sessions shown (requirement "Hidden
-// sessions leave a sign"; design.md, "Rules the drawings follow").
+// sessions leave a sign"; design.md, "Rules the drawings follow"). Only
+// where every session and every empty row between the groups fit, gapRow
+// stands between the groups, so that an empty row never hides a session
+// (window-look requirement "Groups of the list are set apart").
 func (m Model) visible(n int) (list []int, nameW, statusW int) {
 	total := len(m.rows)
 	one := n - 1   // sessions beside one sign
@@ -338,7 +376,11 @@ func (m Model) visible(n int) (list []int, nameW, statusW int) {
 	if above {
 		list = append(list, signRow)
 	}
+	spaced := total+m.gaps() <= n
 	for i := first; i < last; i++ {
+		if spaced && i > 0 && group(m.rows[i]) != group(m.rows[i-1]) {
+			list = append(list, gapRow)
+		}
 		list = append(list, i)
 		nameW = max(nameW, ansi.StringWidth(m.rows[i].name))
 		statusW = max(statusW, ansi.StringWidth(listStatus(m.rows[i])))
@@ -386,8 +428,11 @@ func (m Model) stateLook(r row, on surface) (icon, word lipgloss.Style) {
 // in the pictures the owner chose (issue #125): the selection's mark, the
 // state's icon, the name and the state's word, on surface on.
 func (m Model) listRow(i, nameW, statusW int, on surface) string {
-	if i == signRow {
+	switch i {
+	case signRow:
 		return markNone + spaces(ansi.StringWidth(iconWorking+iconGap)) + m.ink(textQuiet, on).Render(tail)
+	case gapRow:
+		return ""
 	}
 	r := m.rows[i]
 	name := cut(r.name, nameW)

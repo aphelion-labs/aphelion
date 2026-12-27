@@ -1,8 +1,10 @@
  aphelion  6 sessions · 2 waiting                                ? keys · q quit
 ▌󰌾 9-tui-list                permission
  󰆆 review-53                   question
+
  󰒓 hub-docs                     working
  󰔟 squash-fix                compacting
+
  󰤄 Nightly dependency audit   idle 60s+
  󰅖 old-port-test                 exited
  󰌾 9-tui-list
@@ -20,4 +22,3 @@
 
  Branch
    9-tui-live-list-of-the-sessions-on-this-machine
-

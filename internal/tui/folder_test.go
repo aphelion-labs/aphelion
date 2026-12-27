@@ -249,9 +249,9 @@ func TestFolderCursor(t *testing.T) {
 		t.Error("a runs something, such as a blinking cursor")
 	}
 	cur := m.View().Cursor
-	// Below the header and the six rows, and the question's first line, after
-	// the end of the folder.
-	want := tea.Position{X: ansi.StringWidth(fieldLine(t, m)), Y: 8}
+	// Below the header, the list and the question's first line, after the
+	// end of the folder.
+	want := tea.Position{X: ansi.StringWidth(fieldLine(t, m)), Y: len(m.header("", "")) + listCount(m) + 1}
 	if cur == nil || cur.Position != want || !strings.HasSuffix(fieldLine(t, m), "/53-review") {
 		t.Fatalf("the cursor is at %+v, want %+v:\n%s", cur, want, plain(m))
 	}
