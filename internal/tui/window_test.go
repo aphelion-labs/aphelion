@@ -287,8 +287,8 @@ func inWindow(f *fakeWindow, w, h int, evs ...feed.Event) Model {
 }
 
 // longName makes its row need 70 columns beside the widest status of
-// drawn(), `? compacting`: marks, name, gap and status.
-var longName = strings.Repeat("x", 70-ansi.StringWidth(markNone+markNone+markGap+colGap+markCustom+"compacting"))
+// drawn(), `compacting`: mark, icon, name, gap and status.
+var longName = strings.Repeat("x", 70-ansi.StringWidth(markNone+iconBusy+iconGap+colGap+"compacting"))
 
 // Beside code the list's pane is as wide as its rows need and one space, at
 // most a third of the window rounded down; past that, names give way and
@@ -304,9 +304,9 @@ func TestListWidthBesideCode(t *testing.T) {
 		listW int
 		cut   []string // the names that end in …
 	}{
-		{"120x36", largeW, largeH, drawn(), 40, []string{"Nightly dependency audit"}},
-		{"200x50", 200, 50, drawn(), 42, nil},
-		{"long name at 120", largeW, largeH, append(drawn(), long), 40, []string{"Nightly dependency audit", longName}},
+		{"120x36", largeW, largeH, drawn(), 40, nil},
+		{"200x50", 200, 50, drawn(), 40, nil},
+		{"long name at 120", largeW, largeH, append(drawn(), long), 40, []string{longName}},
 		{"long name at 200", 200, 50, append(drawn(), long), 66, []string{longName}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -348,11 +348,15 @@ func TestLongerNameArrives(t *testing.T) {
 	m = update(m, tea.WindowSizeMsg{Width: f.lastFit(), Height: 49})
 	longer := "a-session-name-longer-than-every-other"
 	update(m, listMsg(hub.List{Sessions: append(drawn(), feed.Event{SessionID: "f000", Name: longer, Status: session.StatusWorking})}))
-	want := ansi.StringWidth(markNone + markNone + markGap + longer + colGap + markCustom + "compacting" + sidePad)
+	want := ansi.StringWidth(markNone + iconWorking + iconGap + longer + colGap + "compacting" + sidePad)
 	if got := f.fits; len(got) != 2 || got[1] != want {
-		t.Errorf("list's pane set to %v, want 42 and then %d", got, want)
+		t.Errorf("list's pane set to %v, want 40 and then %d", got, want)
 	}
 }
+
+// besideList says whether the details of drawn()'s first session stand
+// beside the list's first row.
+func besideList(m Model) bool { return strings.HasSuffix(below(m)[0], "9-tui-list") }
 
 // Without code the list keeps its own layout over the whole window and sets
 // no width; when the code closes, the list takes the whole window again
@@ -364,14 +368,14 @@ func TestNoCodeWholeWindow(t *testing.T) {
 	if f.fits != nil {
 		t.Errorf("list's pane set to %v without code, want nothing", f.fits)
 	}
-	if !strings.Contains(below(m)[0], lineV) {
+	if !besideList(m) {
 		t.Errorf("no code open: want the details beside the list, got\n%s", plain(m))
 	}
 	f.code = true
 	m = update(m, tea.WindowSizeMsg{Width: 40, Height: largeH - 1})
 	f.code = false // the Neovim ended and tmux gave the list the whole window
 	m = update(m, tea.WindowSizeMsg{Width: largeW, Height: largeH})
-	if m.code || !strings.Contains(below(m)[0], lineV) {
+	if m.code || !besideList(m) {
 		t.Errorf("code closed: want the details beside the list again, got\n%s", plain(m))
 	}
 }
@@ -382,11 +386,11 @@ func TestNoCodeWholeWindow(t *testing.T) {
 func TestDetailsBelowBesideCode(t *testing.T) {
 	f := &fakeWindow{width: 240, code: true}
 	m := inWindow(f, splitWidth, 50, drawn()...)
-	if l := below(m)[0]; strings.Contains(l, lineV) {
+	if besideList(m) {
 		t.Errorf("details beside the list, want them below:\n%s", plain(m))
 	}
-	if !strings.Contains(plain(m), "\n"+strings.Repeat(lineH, splitWidth)+"\n9-tui-list") {
-		t.Errorf("want a line and then the details of 9-tui-list below the list:\n%s", plain(m))
+	if below(m)[len(drawn())] != margin+iconPermission+iconGap+"9-tui-list" {
+		t.Errorf("want the details of 9-tui-list right below the list:\n%s", plain(m))
 	}
 }
 
@@ -406,7 +410,7 @@ func TestEnterShowsCode(t *testing.T) {
 	if len(f.shown) != 1 || f.shown[0] != want {
 		t.Fatalf("ShowCode called %v, want %v", f.shown, want)
 	}
-	if !m.code || strings.Contains(below(m)[0], lineV) {
+	if !m.code || besideList(m) {
 		t.Errorf("code open: want the details below the list, got\n%s", plain(m))
 	}
 }

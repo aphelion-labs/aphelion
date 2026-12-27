@@ -122,7 +122,7 @@ func TestRowOrder(t *testing.T) {
 	}
 	got := rowStatuses(listed(smallW, smallH, evs...))
 	want := []string{
-		session.StatusWaitingQuestion, session.StatusWorking, markCustom + "compacting",
+		session.StatusWaitingQuestion, session.StatusWorking, "compacting",
 		session.StatusIdleLong, session.StatusIdle, session.StatusExited,
 	}
 	if !slices.Equal(got, want) {
@@ -152,12 +152,13 @@ func rowNames(m Model) []string {
 	return out
 }
 
-// selected is the name of the selected session, read from the ▸ mark.
+// selected is the name of the selected session, read from the selection's
+// mark.
 func selected(t *testing.T, m Model) string {
 	t.Helper()
 	for l := range strings.SplitSeq(plain(m), "\n") {
 		if rest, ok := strings.CutPrefix(l, markSelected); ok {
-			return strings.Fields(rest[len(markNone):])[0]
+			return strings.Fields(rest)[1] // after the state's icon
 		}
 	}
 	t.Fatalf("no selected session on screen:\n%s", plain(m))
@@ -183,7 +184,7 @@ func TestSelectionFollowsSession(t *testing.T) {
 	if got := selected(t, m); got != "b" || m.sel != 0 {
 		t.Errorf("selected %q on row %d, want b on the first row", got, m.sel)
 	}
-	if d := detailLines(m); d[0] != "b" || d[1] != "Waiting for your answer" {
+	if d := detailLines(m); d[0] != iconQuestion+iconGap+"b" || d[1] != "Waiting for your answer" {
 		t.Errorf("the details of b are not shown:\n%s", plain(m))
 	}
 
@@ -201,43 +202,44 @@ func TestSelectionFollowsSession(t *testing.T) {
 	}
 }
 
-// Waiting sessions carry ! and custom statuses ? , both without colour, and
-// the header counts the waiting ones (requirements "Sessions waiting for the
-// user stand out without colour" and "Statuses aphelion does not know are
-// marked as custom", AC4, AC5).
+// Each row starts with the icon of its state, followed by a space, without
+// colour: the waiting statuses with theirs and every status aphelion does not
+// know with its own; no row shows ! or ? ; and the header counts the waiting
+// ones (requirements "Sessions waiting for the user stand out without
+// colour" and "Statuses aphelion does not know are marked as custom";
+// window-look requirements "Each state has an icon beside its word",
+// scenarios "States without colour" and "A status aphelion does not know").
 func TestMarks(t *testing.T) {
-	cases := []struct {
-		status          string
-		waiting, custom bool
-	}{
-		{session.StatusWaitingPermission, true, false},
-		{"waiting: input needed", true, false},
-		{"waiting", true, false},
-		{session.StatusWaitingQuestion, true, false},
-		{"compacting", false, true},
-		{"unknown", false, true},
-		{session.StatusWorking, false, false},
-		{session.StatusIdle, false, false},
-		{session.StatusIdleLong, false, false},
-		{session.StatusExited, false, false},
+	cases := []struct{ status, icon string }{
+		{session.StatusWaitingPermission, iconPermission},
+		{"waiting: input needed", iconWaiting},
+		{"waiting", iconWaiting},
+		{session.StatusWaitingQuestion, iconQuestion},
+		{"compacting", iconBusy},
+		{"unknown", iconBusy},
+		{session.StatusWorking, iconWorking},
+		{session.StatusIdle, iconIdle},
+		{session.StatusIdleLong, iconIdleLong},
+		{session.StatusExited, iconExited},
 	}
 	var evs []feed.Event
 	for i, c := range cases {
 		evs = append(evs, feed.Event{SessionID: fmt.Sprint(i), Name: fmt.Sprint("s", i), Status: c.status})
 	}
 	m := listed(smallW, smallH*2, evs...)
+	m.noColor = true
 	if h := strings.Split(plain(m), "\n")[0]; !strings.HasPrefix(h, " aphelion  10 sessions · 4 waiting ") {
 		t.Errorf("header %q, want it to count 4 waiting", h)
 	}
 	rows := listRows(m)
 	for i, c := range cases {
 		row := rows[slices.IndexFunc(m.rows, func(r row) bool { return r.name == fmt.Sprint("s", i) })]
-		// The waiting mark is the second cell, after the selection mark.
-		if got := []rune(row)[1] == []rune(markWaiting)[0]; got != c.waiting {
-			t.Errorf("%q row %q: waiting mark %t, want %t", c.status, row, got, c.waiting)
+		// The icon is the second cell, after the selection's mark.
+		if got := string([]rune(row)[1:3]); got != c.icon+iconGap {
+			t.Errorf("%q row %q: icon %q, want %q and a space", c.status, row, got, c.icon)
 		}
-		if got := strings.Contains(row, markCustom+c.status); got != c.custom {
-			t.Errorf("%q row %q: custom mark %t, want %t", c.status, row, got, c.custom)
+		if strings.ContainsAny(row, "!?▸") {
+			t.Errorf("%q row %q shows a mark of before", c.status, row)
 		}
 		if !strings.Contains(row, strings.TrimPrefix(c.status, session.StatusWaitingPrefix)) {
 			t.Errorf("%q row %q does not show the status", c.status, row)
@@ -375,7 +377,7 @@ func TestQuit(t *testing.T) {
 // each line up to the gap before its description.
 func helpLabels(m Model) []string {
 	var out []string
-	for _, l := range strings.Split(plain(m), "\n")[2:] { // below the header
+	for _, l := range below(m) {
 		if strings.TrimSpace(l) == "Marks" {
 			break
 		}

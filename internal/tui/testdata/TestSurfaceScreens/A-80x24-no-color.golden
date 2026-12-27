@@ -1,0 +1,23 @@
+ aphelion  6 sessions · [1m2 waiting[m                                ? keys · q quit
+▌[1m󰌾[m [1m9-tui-list[m                [1mpermission[m  [1m󰌾[m 9-tui-list
+ [1m󰆆[m [1mreview-53[m                   [1mquestion[m  [1mWaiting for your permission[m
+ 󰒓 hub-docs                     working
+ 󰔟 squash-fix                compacting  Latest action, no result yet
+ 󰤄 Nightly dependency audit   idle 60s+    14:02  Bash go test
+ 󰅖 old-port-test                 exited           ./internal/tui/... -run
+                                                  TestScreens -count=1
+
+                                         Why
+                                           14:02  Asked to use Bash (hook)
+                                           14:02  Waiting for permission prompt
+                                                  (registry)
+
+                                         Folder
+                                           …work/aphelion/.worktrees/9-tui-list
+
+                                         Branch
+                                           9-tui-live-list-of-the-sessions-on-…
+
+
+
+

@@ -162,7 +162,7 @@ func TestFolderOneLine(t *testing.T) {
 	t.Run("a long folder", func(t *testing.T) {
 		m := press(first(folderOf(paneW, smallH, "", inFolder("a", long))), "a")
 		field := fieldLine(t, m)
-		if !strings.HasPrefix(field, itemIndent+tail) || !strings.HasSuffix(field, "/end-of-it") {
+		if !strings.HasPrefix(field, margin+itemIndent+tail) || !strings.HasSuffix(field, "/end-of-it") {
 			t.Errorf("the line reads %q, want … and the end of the folder", field)
 		}
 		widest(t, m, paneW)
@@ -249,10 +249,10 @@ func TestFolderCursor(t *testing.T) {
 		t.Error("a runs something, such as a blinking cursor")
 	}
 	cur := m.View().Cursor
-	// Below the header, the six rows and the line, and the question's first
-	// line.
-	want := tea.Position{X: ansi.StringWidth(itemIndent + "~/work/aphelion/.worktrees/53-review"), Y: 10}
-	if cur == nil || cur.Position != want {
+	// Below the header and the six rows, and the question's first line, after
+	// the end of the folder.
+	want := tea.Position{X: ansi.StringWidth(fieldLine(t, m)), Y: 8}
+	if cur == nil || cur.Position != want || !strings.HasSuffix(fieldLine(t, m), "/53-review") {
 		t.Fatalf("the cursor is at %+v, want %+v:\n%s", cur, want, plain(m))
 	}
 	for _, k := range []string{"left", "x", "ctrl+v"} {
@@ -285,7 +285,7 @@ func TestFolderDoubleWidth(t *testing.T) {
 			}
 			m = update(m, tea.KeyPressMsg{Code: tea.KeyLeft})
 		}
-		if got := fieldLine(t, m); !strings.HasPrefix(got, itemIndent+"/src/") || !strings.HasSuffix(got, tail) {
+		if got := fieldLine(t, m); !strings.HasPrefix(got, margin+itemIndent+"/src/") || !strings.HasSuffix(got, tail) {
 			t.Errorf("at %d columns, with the cursor at the start, the line reads %q", w, got)
 		}
 	}
@@ -296,16 +296,16 @@ func TestFolderDoubleWidth(t *testing.T) {
 // way (design.md of change 10, D9).
 func TestFolderSmallPane(t *testing.T) {
 	for h, want := range map[int][]string{
-		1: {"  /src/app"},
-		2: {"  /src/app", "There is no such folder."},
-		3: {folderTitle, "  /src/app", "There is no such folder."},
+		1: {margin + "  /src/app"},
+		2: {margin + "  /src/app", margin + "There is no such folder."},
+		3: {margin + folderTitle, margin + "  /src/app", margin + "There is no such folder."},
 	} {
 		m := typeIn(press(first(folderOf(paneW, smallH, "", drawn()...)), "a", "ctrl+u"), "/src/app")
 		m, _ = enter(update(m, tea.WindowSizeMsg{Width: paneW, Height: h}))
 		if got := strings.Split(plain(m), "\n"); !slices.Equal(got, want) {
 			t.Errorf("%d lines high, the pane reads %q, want %q", h, got, want)
 		}
-		if cur := m.View().Cursor; cur == nil || cur.Y != slices.Index(want, "  /src/app") {
+		if cur := m.View().Cursor; cur == nil || cur.Y != slices.Index(want, margin+"  /src/app") {
 			t.Errorf("%d lines high, the cursor is at %+v", h, cur)
 		}
 	}

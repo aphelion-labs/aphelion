@@ -240,10 +240,8 @@ func (m Model) clientsChanged() (Model, tea.Cmd) {
 // with the details below them, and one space, at most a third of the
 // window (requirement "The list stands beside the code").
 func (m Model) listWidth() int {
-	room := m.height - len(m.header("", "", 0))
-	_, nameW, statusW := m.visible(max(min(len(m.rows), room/halves), 1))
-	need := ansi.StringWidth(markNone+markNone+markGap+colGap+sidePad) + statusW + nameW
-	return min(need, m.windowW/thirds)
+	_, nameW, statusW := m.visible(m.stackRows())
+	return min(rowWidth(nameW, statusW), m.windowW/thirds)
 }
 
 // noCode is why no Neovim can start for the session of row r, or "": it runs

@@ -276,11 +276,11 @@ func (m Model) folderParts(w int) []folderPart {
 	return append(parts, folderPart{wrap(folderPrompt, w, "", ""), rankPrompt})
 }
 
-// folderPane is the folder question over the list's whole pane, for a pane
-// too small to show it in the place of the details: the parts that fit,
-// the line with the folder first.
-func (m Model) folderPane() []string {
-	parts := m.folderParts(m.width)
+// folderPane is the folder question w cells wide over the list's whole
+// pane, for a pane too small to show it in the place of the details: the
+// parts that fit, the line with the folder first.
+func (m Model) folderPane(w int) []string {
+	parts := m.folderParts(w)
 	order := make([]int, len(parts))
 	for i := range parts {
 		order[i] = i

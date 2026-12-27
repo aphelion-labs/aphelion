@@ -254,7 +254,7 @@ func (m Model) quitKey() (Model, tea.Cmd) {
 // itself"). When a kill fails, the list quits and then closes the window
 // (Run), which kills those not ended yet.
 func (m Model) answerKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
-	switch _, asks := m.paneQuestion(); {
+	switch _, asks := m.paneQuestion(m.inner(m.width)); {
 	case m.closing && k.String() == yes:
 		var errs []error
 		if len(m.asking.left) > 0 {
@@ -343,7 +343,7 @@ func (m Model) statusOf(id string) string {
 func (m Model) labelled(text string, w int) []string {
 	lines := wrap(text, w, "", "")
 	for i, l := range lines {
-		lines[i] = m.ink(textQuiet, surfaceDetails).Render(l)
+		lines[i] = m.ink(textQuiet, surfaceQuestion).Render(l)
 	}
 	return lines
 }
@@ -408,22 +408,22 @@ func (m Model) prompt() (last, small string) {
 // something that the question neither named nor counted; a pane too small
 // even for the numbers says so instead of asking (requirement "The quit
 // question leaves nothing out").
-func (m Model) paneQuestion() (lines []string, asks bool) {
-	if all := m.wholeQuestion(m.width); len(all) <= m.height {
+func (m Model) paneQuestion(w int) (lines []string, asks bool) {
+	if all := m.wholeQuestion(w); len(all) <= m.height {
 		return all, true
 	}
 	last, small := m.prompt()
-	parts, prompt := m.questionParts(m.width), wrap(last, m.width, "", "")
+	parts, prompt := m.questionParts(w), wrap(last, w, "", "")
 	room, least := m.height-len(prompt), 0 // least: the lines the parts still to draw take in short
 	for _, p := range parts {
-		least += len(m.count(p, m.width))
+		least += len(m.count(p, w))
 	}
 	if least > room {
-		return wrap(small, m.width, "", ""), false
+		return wrap(small, w, "", ""), false
 	}
 	for _, p := range parts {
-		least -= len(m.count(p, m.width))
-		drawn := m.draw(p, m.width, room-least)
+		least -= len(m.count(p, w))
+		drawn := m.draw(p, w, room-least)
 		room -= len(drawn)
 		lines = append(lines, drawn...)
 	}
@@ -438,17 +438,24 @@ func (m Model) questionOver(w, room int) []string {
 		return nil
 	}
 	if m.folder != nil {
-		return m.folderPane()
+		return m.asked(m.width, m.folderPane(m.inner(m.width)))
 	}
-	lines, _ := m.paneQuestion()
-	return lines
+	lines, _ := m.paneQuestion(m.inner(m.width))
+	return m.asked(m.width, lines)
 }
 
 // inPlace is the question that is shown, w cells wide, in the place of the
 // details.
 func (m Model) inPlace(w int) []string {
 	if m.folder != nil {
-		return m.folderLines(w)
+		return m.asked(w, m.folderLines(m.inner(w)))
 	}
-	return m.wholeQuestion(w)
+	return m.asked(w, m.wholeQuestion(m.inner(w)))
+}
+
+// asked is lines of a question, w cells wide with its margins, on the
+// question's surface (window-look requirement "Questions stand on a surface
+// of their own").
+func (m Model) asked(w int, lines []string) []string {
+	return m.onEach(surfaceQuestion, w, m.inMargin(w, lines))
 }

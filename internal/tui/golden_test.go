@@ -36,16 +36,16 @@ func TestScreens(t *testing.T) {
 		code bool         // the list runs in a window with code beside it
 	}{
 		{name: "split-A-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, want: "Waiting for your permission"},
-		{name: "split-B-120x36", w: largeW, h: largeH, hub: drawn(), sock: true, then: "jjjj", want: "▸  Nightly"},
+		{name: "split-B-120x36", w: largeW, h: largeH, hub: drawn(), sock: true, then: "jjjj", want: markSelected + iconIdleLong + iconGap + "Nightly"},
 		{name: "stacked-C-43x36", w: narrowW, h: narrowH, hub: drawn(), sock: true, want: "Waiting for your permission"},
-		{name: "stacked-D-43x20", w: narrowW, h: shortH, hub: twelve(), sock: true, then: "jjjjjjjj", want: "▸  hook-port"},
+		{name: "stacked-D-43x20", w: narrowW, h: shortH, hub: twelve(), sock: true, then: "jjjjjjjj", want: markSelected + iconIdle + iconGap + "hook-port"},
 		{name: "D-80x24", w: smallW, h: smallH, sock: true, want: "no daemon"},
 		{name: "E-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, then: "stop", want: "daemon stopped"},
 		{name: "F-80x24", w: smallW, h: smallH, want: "hub off"},
 		{name: "G-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, then: "?", want: "Marks"},
 		{name: "H-80x24", w: smallW, h: smallH, sock: true, then: "empty", want: "0 sessions"},
 		// The details' name starts a line only below the list.
-		{name: "beside-code-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, want: "\n9-tui-list", code: true},
+		{name: "beside-code-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, want: "\n" + margin + iconPermission + iconGap + "9-tui-list", code: true},
 		// The key help in the window names every key with its full words
 		// (task 4.5 of change 10).
 		{name: "G-window-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, then: "?", want: "Marks", code: true},

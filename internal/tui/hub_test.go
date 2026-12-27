@@ -133,8 +133,8 @@ func TestListFollowsHub(t *testing.T) {
 	evs[docs].Status = session.StatusWaitingQuestion
 	h.publish(t, evs...)
 	screen := shot.waitText(t, "6 sessions · 3 waiting")
-	if line := lineOf(screen, "hub-docs"); !strings.Contains(line, " ! hub-docs") || !strings.Contains(line, "question") {
-		t.Errorf("hub-docs row %q, want it to read question with the waiting mark", line)
+	if line := lineOf(screen, "hub-docs"); !strings.Contains(line, " "+iconQuestion+iconGap+"hub-docs") || !strings.Contains(line, "question") {
+		t.Errorf("hub-docs row %q, want it to read question with the icon of waiting", line)
 	}
 
 	exited := indexOf(evs, "old-port-test")

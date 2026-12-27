@@ -9,28 +9,23 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aphelion-labs/aphelion/internal/session"
 )
 
-// Marks of the list (owner decision 7, issue #9, 2026-12-25), and the
-// separators and indents that the drawings of issue #72 draw (design.md of
-// change 72, "The screen"; draft ADR 0020).
+// The mark of the selected row (draft ADR 0053, "Focus and selection"), and
+// the separators and indents that the drawings of issue #72 draw (design.md
+// of change 72, "The screen"; draft ADR 0020).
 const (
-	markSelected = "▸"
-	markWaiting  = "!"
-	markCustom   = "? "
-	markNone     = " "  // a mark column without its mark
-	markGap      = " "  // between the marks and the name
+	markSelected = "▌"
+	markNone     = " "  // the mark's column without the mark: the list's own margin
 	colGap       = "  " // between the name and status columns, and between a time and its text
 	tail         = "…"  // ends a shortened field, and stands where content is hidden (draft ADR 0020)
 	markHome     = "~"  // stands for the home folder
 	itemIndent   = "  " // a time, or a text without one, stands two columns in (design.md, "Rules the drawings follow")
-	lineH        = "─"  // the line under the header, and above stacked details
-	lineV        = "│"  // between the list and the details side by side
-	lineT        = "┬"  // where the two lines meet
-	sidePad      = " "  // before the vertical line and after it (drawing A)
+	sidePad      = " "  // after the widest status, before the details (requirement "The two sides share the width")
 	textIndent   = "  " // starts each line of the help and the screens without a list
 	title        = "aphelion"
 	titleLead    = " "   // before the title (owner's drawing, issue #72)
@@ -116,8 +111,8 @@ var bodies = map[state][]string{
 // marks are explained in the help of the list (drawing G of issue #9).
 var marks = [][2]string{
 	{markSelected, "the selected session"},
-	{markWaiting, "waits for you"},
-	{markCustom + "word", "a status aphelion does not know, shown as the agent reported it"},
+	{iconPermission + iconGap + iconQuestion + iconGap + iconWaiting + iconGap, "waits for you"},
+	{iconBusy + iconGap + "word", "a status aphelion does not know, shown as the agent reported it"},
 }
 
 // View draws the whole screen in the alternate screen, with the terminal's
@@ -162,22 +157,23 @@ func (m Model) lines() []string {
 	case m.hasList():
 		lines = m.listLines()
 	case m.asking != nil || m.folder != nil: // no list, so the question takes the body's place
-		head := m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
+		head := m.header(m.stateText(), m.hint())
 		if lines = m.questionOver(m.width, m.height-len(head)); lines == nil {
 			lines = slices.Concat(head, m.inPlace(m.width))
 		}
 	default:
-		lines = m.header(m.stateText(), keys.help.Keys()[0]+" keys"+titleSep+keys.quit.Keys()[0]+" quit", 0)
-		lines = append(lines, m.body(m.width)...)
+		lines = append(m.header(m.stateText(), m.hint()), m.onEach(surfaceDetails, m.width, m.body(m.width))...)
 	}
-	lines = lines[:min(len(lines), m.height)]
+	lines = m.filled(lines[:min(len(lines), m.height)], surfaceDetails, m.width, m.height)
 	for i, l := range lines {
 		lines[i] = ansi.Truncate(strings.TrimRight(l, " "), m.width, tail)
 	}
-	for len(lines) < m.height {
-		lines = append(lines, "")
-	}
 	return lines
+}
+
+// hint is the key hint at the right of the header.
+func (m Model) hint() string {
+	return keys.help.Keys()[0] + " keys" + titleSep + keys.quit.Keys()[0] + " quit"
 }
 
 // body is the text of the screen without a list, w cells wide.
@@ -195,11 +191,11 @@ func (m Model) body(w int) []string {
 func (m Model) stateText() string {
 	switch m.state {
 	case hubOff:
-		return m.word(meaningLoss, surfaceList).Render("hub off")
+		return m.badge(lossBadge, "hub off")
 	case noDaemon:
-		return m.word(meaningLoss, surfaceList).Render("no daemon")
+		return m.badge(lossBadge, "no daemon")
 	case stopped:
-		return m.word(meaningLoss, surfaceList).Render("daemon stopped")
+		return m.badge(lossBadge, "daemon stopped")
 	case listing:
 		s := fmt.Sprintf("%d sessions", len(m.evs))
 		if len(m.evs) == 1 {
@@ -212,71 +208,88 @@ func (m Model) stateText() string {
 			}
 		}
 		if waiting > 0 {
-			s += titleSep + m.word(meaningWait, surfaceList).Render(fmt.Sprintf("%d waiting", waiting))
+			s += titleSep + m.badge(waitBadge, fmt.Sprintf("%d waiting", waiting))
 		}
 		return s
 	}
 	return ""
 }
 
-// header is the header line, with the title and state at its left and the
-// key hint at its right, and the line under it, which meets the vertical
-// line at column split when split is above 0 (draft ADR 0020, "Layout").
-func (m Model) header(state, hint string, split int) []string {
-	left := titleLead + m.ink(textStrong, surfaceList).Render(title) + titleGap + state
+// header is the header line on the bar surface, with the title and state at
+// its left and the key hint at its right (draft ADR 0020, "Layout"; draft
+// ADR 0053, "Surfaces and title bars").
+func (m Model) header(state, hint string) []string {
+	left := titleLead + m.ink(textStrong, surfaceBar).Render(title) + titleGap + state
 	gap := max(m.width-ansi.StringWidth(left)-ansi.StringWidth(hint), 1)
-	line := strings.Repeat(lineH, m.width)
-	if split > 0 {
-		line = strings.Repeat(lineH, split) + lineT + strings.Repeat(lineH, max(m.width-split-1, 0))
-	}
-	return []string{left + spaces(gap) + m.ink(textQuiet, surfaceList).Render(hint), m.ink(textQuiet, surfaceList).Render(line)}
+	return []string{m.on(surfaceBar, m.width, left+spaces(gap)+m.ink(textQuiet, surfaceBar).Render(hint))}
 }
 
+// stacked says whether the details stand below the list: below splitWidth
+// columns and beside code (requirements "The list and the selected session
+// sit side by side" and "On a narrow terminal the details go below the
+// list").
+func (m Model) stacked() bool { return m.width < splitWidth || m.code }
+
+// room is the number of rows below the header.
+func (m Model) room() int { return m.height - len(m.header("", "")) }
+
 // listLines draws the header, the list and the details of the selected
-// session: side by side from splitWidth columns without code beside the
-// list, else the details below the list (requirements "The list and the
-// selected session sit side by side" and "On a narrow terminal the details
-// go below the list"), or the quit question alone when it does not fit in
-// the place of the details.
+// session, each on its surface and with no line between them, side by side
+// or the details below the list (stacked), or the question alone when it
+// does not fit in the place of the details (window-look requirement "Each
+// part of the window has a surface of its own").
 func (m Model) listLines() []string {
-	hint := keys.help.Keys()[0] + " keys" + titleSep + keys.quit.Keys()[0] + " quit"
-	room := m.height - len(m.header("", "", 0)) // the rows below the header
-	if m.width < splitWidth || m.code {
-		n := max(min(len(m.rows), room/halves), 1)
-		list, nameW, statusW := m.visible(n)
-		if q := m.questionOver(m.width, room-len(list)-1); q != nil {
+	head, room := m.header(m.stateText(), m.hint()), m.room()
+	if m.stacked() {
+		list := m.listRows(m.width, m.stackRows())
+		if q := m.questionOver(m.width, room-len(list)); q != nil {
 			return q
 		}
-		nameW = max(min(nameW, m.width-ansi.StringWidth(markNone+markNone+markGap+colGap)-statusW), 0)
-		lines := m.header(m.stateText(), hint, 0)
-		for _, r := range list {
-			lines = append(lines, m.listRow(r, nameW))
-		}
-		lines = append(lines, m.ink(textQuiet, surfaceList).Render(strings.Repeat(lineH, m.width)))
-		return append(lines, m.details(m.width, room-len(list)-1)...)
+		return slices.Concat(head, list, m.details(m.width, room-len(list)))
 	}
-	list, nameW, statusW := m.visible(max(room, 1))
-	fixed := ansi.StringWidth(markNone+markNone+markGap+colGap+sidePad) + statusW
-	listW := min(fixed+nameW, m.width/halves)
-	nameW = max(min(nameW, listW-fixed), 0)
-	detailsW := m.width - listW - ansi.StringWidth(lineV+sidePad)
+	listW := m.sideWidth()
+	detailsW := m.width - listW
 	if q := m.questionOver(detailsW, room); q != nil {
 		return q
 	}
-	details := m.details(detailsW, room)
-	lines := m.header(m.stateText(), hint, listW)
+	list, details := m.filled(m.listRows(listW, max(room, 1)), surfaceList, listW, room), m.details(detailsW, room)
+	lines := head
 	for i := range room {
-		left := ""
-		if i < len(list) {
-			left = cut(m.listRow(list[i], nameW), listW-ansi.StringWidth(sidePad))
-		}
-		l := left + spaces(listW-ansi.StringWidth(left)) + m.ink(textQuiet, surfaceList).Render(lineV)
-		if i < len(details) {
-			l += sidePad + details[i]
-		}
-		lines = append(lines, l)
+		lines = append(lines, list[i]+details[i])
 	}
 	return lines
+}
+
+// stackRows is the number of rows the list may take with the details below
+// it: the rows it needs, at most half of the rows below the header, and
+// always one for the selected session (requirement "On a narrow terminal the
+// details go below the list").
+func (m Model) stackRows() int { return max(min(len(m.rows), m.room()/halves), 1) }
+
+// rowWidth is the width of a row of the list with a name nameW cells wide
+// and a status statusW cells wide, and the space after it.
+func rowWidth(nameW, statusW int) int {
+	return ansi.StringWidth(markNone+iconWorking+iconGap+colGap+sidePad) + nameW + statusW
+}
+
+// sideWidth is the width of the list side by side: as wide as its rows on
+// screen need, at most half the screen (requirement "The two sides share the
+// width").
+func (m Model) sideWidth() int {
+	_, nameW, statusW := m.visible(max(m.room(), 1))
+	return min(rowWidth(nameW, statusW), m.width/halves)
+}
+
+// listRows draws the list w cells wide on its surface, in at most n rows; the
+// names give way first (requirement "Each session takes one line").
+func (m Model) listRows(w, n int) []string {
+	list, nameW, statusW := m.visible(n)
+	nameW = max(min(nameW, w-rowWidth(0, statusW)), 0)
+	rows := make([]string, 0, len(list))
+	for _, i := range list {
+		rows = append(rows, m.on(surfaceList, w, m.listRow(i, nameW, statusW)))
+	}
+	return rows
 }
 
 // signRow stands in the list for the sessions it hides.
@@ -322,7 +335,7 @@ func (m Model) visible(n int) (list []int, nameW, statusW int) {
 }
 
 // listStatus is the status in the list: a waiting status without its
-// "waiting: " prefix, because the ! mark says it (requirement "Each row shows
+// "waiting: " prefix, because the icon of waiting says it (requirement "Each row shows
 // the session as the hub serves it").
 func listStatus(r row) string {
 	if r.need == needWaiting {
@@ -337,38 +350,54 @@ func quiet(r row) bool {
 	return r.need == needIdle || r.need == needIdleLong || r.need == needExited || r.need == needCode
 }
 
+// stateLook is how row r's state is drawn on surface on: its icon and its
+// word in the colour of their meaning, bold when it waits, and quiet when it
+// rests (window-look requirements "Each colour has one meaning" and "Each
+// state has an icon beside its word").
+func (m Model) stateLook(r row, on surface) (icon, word lipgloss.Style) {
+	switch r.need {
+	case needWaiting:
+		return m.icon(meaningWait, on).Bold(true), m.waiting(on)
+	case needWorking:
+		return m.icon(meaningWork, on), m.word(meaningWork, on)
+	case needCustom:
+		return m.icon(meaningBusy, on), m.word(meaningBusy, on)
+	}
+	return m.ink(textQuiet, on), m.ink(textQuiet, on)
+}
+
 // listRow draws row i of the list, or a sign for signRow, with the name
-// column nameW wide; the name gives way first (requirement "Each session
-// takes one line").
-func (m Model) listRow(i, nameW int) string {
+// column nameW wide and the status at the right of a column statusW wide, as
+// in the pictures the owner chose (issue #125): the selection's mark, the
+// state's icon, the name and the state's word.
+func (m Model) listRow(i, nameW, statusW int) string {
 	if i == signRow {
-		return markNone + markNone + markGap + tail
+		return markNone + spaces(ansi.StringWidth(iconWorking+iconGap)) + m.ink(textQuiet, surfaceList).Render(tail)
 	}
 	r := m.rows[i]
+	on := surfaceList
 	name := cut(r.name, nameW)
-	nameStyle, statusStyle := plainStyle, plainStyle
+	nameStyle := m.ink(textNormal, on)
 	switch {
 	case r.need == needWaiting:
 		// The whole row of a waiting session is bold (owner decision 7,
-		// issue #9), its status in the scheme's yellow (window-look
-		// requirement "Each colour has one meaning").
-		nameStyle, statusStyle = bold, m.waiting(surfaceList)
+		// issue #9).
+		nameStyle = nameStyle.Bold(true)
 	case quiet(r):
-		nameStyle, statusStyle = m.ink(textQuiet, surfaceList), m.ink(textQuiet, surfaceList)
+		nameStyle = m.ink(textSoft, on)
 	}
-	sel, wait := markNone, markNone
+	iconStyle, statusStyle := m.stateLook(r, on)
+	sel := markNone
 	if i == m.sel {
 		// A selected row keeps the look of its status, but its mark is
-		// blue and its name strong, never quiet (window-look requirement
+		// blue and its name strong, never soft (window-look requirement
 		// "The selected row has a background and a mark").
-		sel = m.icon(meaningKeys, surfaceList).Render(markSelected)
-		nameStyle = m.ink(textStrong, surfaceList).Bold(r.need == needWaiting)
+		sel = m.icon(meaningKeys, on).Render(markSelected)
+		nameStyle = m.ink(textStrong, on).Bold(r.need == needWaiting)
 	}
-	if r.need == needWaiting {
-		wait = m.icon(meaningWait, surfaceList).Bold(true).Render(markWaiting)
-	}
-	return sel + wait + markGap + nameStyle.Render(name) + spaces(nameW-ansi.StringWidth(name)) +
-		colGap + statusStyle.Render(listStatus(r))
+	status := listStatus(r)
+	return sel + iconStyle.Render(stateIcon(r)) + iconGap + nameStyle.Render(name) + spaces(nameW-ansi.StringWidth(name)) +
+		colGap + spaces(statusW-ansi.StringWidth(status)) + statusStyle.Render(status)
 }
 
 // details draws the details of the selected session w cells wide in at most
@@ -384,18 +413,39 @@ func (m Model) details(w, room int) []string {
 		return nil
 	}
 	if m.asking != nil || m.folder != nil { // it fits, or it has the whole pane (questionOver)
-		return m.inPlace(w)
+		return m.filled(m.inPlace(w), surfaceDetails, w, room)
 	}
+	return m.filled(m.onEach(surfaceDetails, w, m.inMargin(w, m.detailText(m.inner(w), room))), surfaceDetails, w, room)
+}
+
+// margin stands at the left and the right of the details and the questions:
+// as wide as the list's own margin, the column of the selection mark, so that
+// the details and the list line up (window-look requirement "The details
+// line up with the list"; owner, OD 8 of change 125's design.md).
+var margin = spaces(ansi.StringWidth(markNone))
+
+// inner is the width of the text of a part w cells wide, inside its margins.
+func (m Model) inner(w int) int { return max(w-2*ansi.StringWidth(margin), 0) }
+
+// inMargin is each of lines after the margin at the left.
+func (m Model) inMargin(w int, lines []string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = margin + cut(l, m.inner(w))
+	}
+	return out
+}
+
+// detailText is the text of the details, w cells wide, in at most room
+// lines.
+func (m Model) detailText(w, room int) []string {
 	if m.note != "" { // a note stands in place of the details
 		return wrap(m.note, w, "", "")
 	}
 	r := m.rows[m.sel]
-	statusStyle := plainStyle
-	if r.need == needWaiting {
-		statusStyle = m.waiting(surfaceDetails)
-	}
+	iconStyle, statusStyle := m.stateLook(r, surfaceDetails)
 	lines := []string{
-		m.ink(textStrong, surfaceDetails).Render(cut(r.name, w)),
+		iconStyle.Render(stateIcon(r)) + iconGap + m.ink(textStrong, surfaceDetails).Render(cut(r.name, w-ansi.StringWidth(stateIcon(r)+iconGap))),
 		statusStyle.Render(cut(cmp.Or(phrases[r.status], r.status), w)),
 	}
 	group := func(label string, items []string) {
@@ -472,7 +522,7 @@ func (m Model) helpLines() []string {
 	draw := func(e [2]string) string {
 		return textIndent + e[0] + spaces(labelW-ansi.StringWidth(e[0])) + colGap + e[1]
 	}
-	lines := append(m.header("keys", keys.help.Keys()[0]+" close"+titleSep+keys.quit.Keys()[0]+" quit", 0), "")
+	lines := []string{""}
 	for _, e := range entries {
 		lines = append(lines, draw(e))
 	}
@@ -482,7 +532,8 @@ func (m Model) helpLines() []string {
 			lines = append(lines, draw(e))
 		}
 	}
-	return lines
+	return append(m.header("keys", keys.help.Keys()[0]+" close"+titleSep+keys.quit.Keys()[0]+" quit"),
+		m.onEach(surfaceDetails, m.width, lines)...)
 }
 
 // Clean replaces every control character (Unicode category Cc) and every

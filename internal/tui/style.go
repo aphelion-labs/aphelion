@@ -3,9 +3,11 @@ package tui
 import (
 	"image/color"
 	"math"
+	"strings"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Styles without a colour (draft ADR 0020, "Colour roles"). Bold only ever
@@ -116,3 +118,58 @@ func (m Model) icon(mn meaning, on surface) lipgloss.Style {
 // on: bold, in the scheme's yellow (draft ADR 0053, "One meaning for each
 // colour").
 func (m Model) waiting(on surface) lipgloss.Style { return m.word(meaningWait, on).Bold(true) }
+
+// badge draws text bold on a badge of the colour that pick takes from the
+// scheme, such as the waiting count on the yellow of waitBadge, in the text
+// that keeps minContrast there; without colour only bold (draft ADR 0053,
+// "Surfaces and title bars").
+func (m Model) badge(pick func(*scheme) swatch, text string) string {
+	if s := m.look(); s != nil {
+		bg := pick(s)
+		return bold.Foreground(s.badgeText(bg).colour()).Background(bg.colour()).Render(text)
+	}
+	return bold.Render(text)
+}
+
+// waitBadge and lossBadge are the colours of the badges of waiting and of
+// trouble (design.md of change 125, D 2 and D 5).
+func waitBadge(s *scheme) swatch { return s.waitBadge }
+func lossBadge(s *scheme) swatch { return s.meanings[meaningLoss] }
+
+// reset ends every style that lipgloss draws.
+const reset = "\x1b[m"
+
+// on is text drawn w cells wide on surface s: cut with … where it is wider,
+// filled with spaces where it is narrower, and in a scheme with s's
+// background and normal text under every cell, also after each part of text
+// that sets a style of its own, so that no cell shows the terminal's own
+// colours (window-look requirement "Each part of the window has a surface of
+// its own"; draft ADR 0053, "Surfaces and title bars").
+func (m Model) on(s surface, w int, text string) string {
+	text = cut(text, w)
+	text += spaces(w - ansi.StringWidth(text))
+	sc := m.look()
+	if sc == nil {
+		return text
+	}
+	ground := ansi.Style{}.ForegroundColor(sc.text(textNormal, s).colour()).BackgroundColor(sc.surfaces[s].colour()).String()
+	return ground + strings.ReplaceAll(text, reset, reset+ground) + reset
+}
+
+// onEach is each of lines drawn w cells wide on surface s (on).
+func (m Model) onEach(s surface, w int, lines []string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = m.on(s, w, l)
+	}
+	return out
+}
+
+// filled is lines with empty lines w cells wide on surface s added until
+// there are n.
+func (m Model) filled(lines []string, s surface, w, n int) []string {
+	for len(lines) < n {
+		lines = append(lines, m.on(s, w, ""))
+	}
+	return lines
+}

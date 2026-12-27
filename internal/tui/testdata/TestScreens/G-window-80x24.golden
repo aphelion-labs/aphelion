@@ -1,5 +1,4 @@
  aphelion  keys                                                 ? close · q quit
-────────────────────────────────────────────────────────────────────────────────
 
   j  ↓       next session
   k  ↑       previous session
@@ -14,9 +13,10 @@
   q  ctrl+c  quit
 
   Marks
-  ▸          the selected session
-  !          waits for you
-  ? word     a status aphelion does not know, shown as the agent reported it
+  ▌          the selected session
+  󰌾 󰆆 󰂚      waits for you
+  󰔟 word     a status aphelion does not know, shown as the agent reported it
+
 
 
 

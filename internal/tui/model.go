@@ -91,7 +91,7 @@ func binding(k window.Key) key.Binding {
 // string from the hub already cleaned.
 type row struct {
 	id                     string
-	name, status, activity string    // status carries the custom mark
+	name, status, activity string
 	activityAt             time.Time // zero when the hub sent none
 	running                bool      // the latest action has no result yet
 	folder, branch         string
@@ -446,9 +446,6 @@ func (m Model) newRow(ev feed.Event) row {
 	}
 	if r.need != needExited {
 		r.pid = ev.PID
-	}
-	if r.need == needCustom {
-		r.status = markCustom + r.status
 	}
 	if ev.Activity != nil {
 		r.activity = ev.Activity.Action

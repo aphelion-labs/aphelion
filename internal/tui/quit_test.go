@@ -370,7 +370,7 @@ func TestQuitQuestionPlace(t *testing.T) {
 		t.Errorf("a short question hides the list:\n%s", screen)
 	}
 	many, _ := manyAsked(t, smallW/thirds, smallH)
-	if screen := plain(many); strings.Contains(screen, title) || !strings.HasPrefix(screen, labelUnsaved) {
+	if screen := stripRight(plain(many)); strings.Contains(screen, title) || !strings.HasPrefix(screen, labelUnsaved) {
 		t.Errorf("a long question does not take the whole pane:\n%s", screen)
 	}
 }
@@ -410,11 +410,12 @@ func TestNoClock(t *testing.T) {
 	}
 }
 
-// stripRight is s without the spaces at the end of each line.
+// stripRight is s without the margin at the start of each line, where a
+// question has it, and the spaces at its end.
 func stripRight(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
-		lines[i] = strings.TrimRight(l, " ")
+		lines[i] = strings.TrimRight(strings.TrimPrefix(l, margin), " ")
 	}
 	return strings.Join(lines, "\n")
 }

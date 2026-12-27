@@ -24,6 +24,25 @@ func fgOf(c swatch) string {
 	return fmt.Sprintf("38;2;%d;%d;%d", rgb.R, rgb.G, rgb.B)
 }
 
+// bgOf is the parameters with which the screen sets c as the background.
+func bgOf(c swatch) string {
+	rgb := c.rgba()
+	return fmt.Sprintf("48;2;%d;%d;%d", rgb.R, rgb.G, rgb.B)
+}
+
+// drawnOn are the texts of screen drawn on the background bg in a style of
+// their own, sorted.
+func drawnOn(screen, bg string) []string {
+	var out []string
+	for _, s := range segments(screen) {
+		if s.bg == bg {
+			out = append(out, s.text)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // fgsOf are the parameters of every colour of s as a text colour.
 func fgsOf(s *scheme) []string {
 	var out []string
@@ -43,7 +62,31 @@ var (
 // look is how a text is drawn.
 type look struct {
 	fg          string // the foreground colour's parameters, or "" for none
+	bg          string // the background's, or "" for none
 	bold, faint bool
+}
+
+// sgrPart is a part of a line: an SGR sequence's parameters, or text.
+type sgrPart struct {
+	text string
+	sgr  bool
+}
+
+// splitSGR is line cut into its SGR sequences and the texts between them.
+func splitSGR(line string) []sgrPart {
+	var parts []sgrPart
+	last := 0
+	for _, loc := range sgr.FindAllStringSubmatchIndex(line, -1) {
+		if loc[0] > last {
+			parts = append(parts, sgrPart{text: line[last:loc[0]]})
+		}
+		parts = append(parts, sgrPart{text: line[loc[2]:loc[3]], sgr: true})
+		last = loc[1]
+	}
+	if last < len(line) {
+		parts = append(parts, sgrPart{text: line[last:]})
+	}
+	return parts
 }
 
 // lookOf reads the parameters of one SGR sequence.
@@ -62,6 +105,9 @@ func lookOf(params string) look {
 		case p == "38": // 38;5;n
 			l.fg = strings.Join(ps[i:i+3], ";")
 			i += 2
+		case p == "48" && i+1 < len(ps) && ps[i+1] == "2": // 48;2;r;g;b
+			l.bg = strings.Join(ps[i:i+5], ";")
+			i += 4
 		case len(p) == 2 && (p[0] == '3' || p[0] == '9') && p != "39":
 			l.fg = p
 		}
@@ -137,19 +183,19 @@ func reported(m Model, th theme) Model {
 	return update(m, tea.BackgroundColorMsg{Color: th.background})
 }
 
-// The quiet texts of drawing A with no row selected: idle, idle 60s+ and
-// exited rows, and the labels, the folder, the branch and the key hint of the
+// The quiet texts of drawing A with no row selected: the states of the idle
+// 60s+ and exited rows, and the labels, the folder and the branch of the
 // details of the first row.
 var (
-	quietRows  = []string{"Nightly dependency au…", "idle 60s+", "old-port-test", "exited"}
-	quietWords = []string{labelRunning, labelWhy, labelFolder, labelBranch, "…work/aphelion/.worktrees/9-tui-list", "9-tui-live-list-of-the-sessions-on-…", "? keys · q quit"}
+	quietRows  = []string{"idle 60s+", "exited"}
+	quietWords = []string{labelRunning, labelWhy, labelFolder, labelBranch, "…work/aphelion/.worktrees/9-tui-list", "9-tui-live-list-of-the-sessions-on-…"}
 )
 
-// checkQuiet fails unless every quiet text of drawing A, and the lines, are
-// on scr, drawn in fg ("" for the normal text colour) and not bold.
+// checkQuiet fails unless every quiet text of drawing A is on scr, drawn in
+// fg ("" for the normal text colour) and not bold.
 func checkQuiet(t *testing.T, scr, fg string) {
 	t.Helper()
-	for _, text := range append(append([]string{lineV}, quietRows...), quietWords...) {
+	for _, text := range append(slices.Clone(quietRows), quietWords...) {
 		if !strings.Contains(ansi.Strip(scr), text) {
 			t.Errorf("%q is not on screen", text)
 			continue
@@ -191,6 +237,12 @@ func TestSchemeByBackground(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			scr := c.m.screen()
 			checkQuiet(t, scr, fgOf(c.want.texts[textQuiet]))
+			if got, want := lookAt(t, scr, c.m.hint()).fg, fgOf(c.want.text(textQuiet, surfaceBar)); got != want {
+				t.Errorf("the key hint on the bar is drawn in %s, want %s", got, want)
+			}
+			if got, want := lookAt(t, scr, "old-port-test").fg, fgOf(c.want.texts[textSoft]); got != want {
+				t.Errorf("the name of a resting session is drawn in %s, want soft text %s", got, want)
+			}
 			for _, s := range segments(scr) {
 				if s.fg != "" && !slices.Contains(fgsOf(c.want), s.fg) {
 					t.Errorf("%q is drawn in %s, not a colour of %s", s.text, s.fg, c.want.name)
@@ -253,9 +305,12 @@ func TestMeanings(t *testing.T) {
 	for name, m := range map[string]Model{"dark": reported(list, nord), "light": reported(list, latte)} {
 		t.Run(name, func(t *testing.T) {
 			s, scr := m.look(), m.screen()
-			want := slices.Sorted(slices.Values(append([]string{markWaiting, markWaiting, "2 waiting"}, waitingWords...)))
+			want := slices.Sorted(slices.Values(append([]string{iconPermission, iconQuestion, iconPermission}, waitingWords...)))
 			if got := drawnIn(scr, fgOf(s.meanings[meaningWait])); !slices.Equal(got, want) {
 				t.Errorf("yellow %q, want %q", got, want)
+			}
+			if got := drawnOn(scr, bgOf(s.waitBadge)); !slices.Equal(got, []string{"2 waiting"}) {
+				t.Errorf("on yellow %q, want only the waiting count", got)
 			}
 			for _, w := range waitingWords {
 				if !lookAt(t, scr, w).bold {
@@ -272,8 +327,8 @@ func TestMeanings(t *testing.T) {
 	}
 	for st, words := range map[state]string{noDaemon: "no daemon", stopped: "daemon stopped", hubOff: "hub off"} {
 		m := update(update(Model{}, tea.WindowSizeMsg{Width: smallW, Height: smallH}), stateMsg(st))
-		if got := drawnIn(m.screen(), fgOf(moonfly.meanings[meaningLoss])); !slices.Equal(got, []string{words}) {
-			t.Errorf("red %q, want only %q", got, words)
+		if got := drawnOn(m.screen(), bgOf(moonfly.meanings[meaningLoss])); !slices.Equal(got, []string{words}) {
+			t.Errorf("on red %q, want only %q", got, words)
 		}
 	}
 }
@@ -382,7 +437,7 @@ func TestNoColor(t *testing.T) {
 		if got := coloured(scr); got != (v == "") {
 			t.Errorf("NO_COLOR=%q: colour drawn %t, want %t", v, got, v == "")
 		}
-		if ansi.Strip(scr) != ansi.Strip(withColour) {
+		if chars(scr) != chars(withColour) {
 			t.Errorf("NO_COLOR=%q: characters differ from the screen with colour", v)
 		}
 		if l := lookAt(t, scr, "permission"); v != "" && !l.bold {
@@ -396,7 +451,7 @@ func TestNoColor(t *testing.T) {
 		if got := coloured(scr); got != want {
 			t.Errorf("%v: colour drawn %t, want %t", p, got, want)
 		}
-		if ansi.Strip(scr) != ansi.Strip(withColour) {
+		if chars(scr) != chars(withColour) {
 			t.Errorf("%v: characters differ from the screen with colour", p)
 		}
 		if !lookAt(t, scr, "permission").bold {
@@ -433,7 +488,7 @@ func TestColourScreens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if coloured(noColour.screen()) || ansi.Strip(noColour.screen()) != string(layout) {
+	if coloured(noColour.screen()) || chars(noColour.screen()) != string(layout) {
 		t.Errorf("the NO_COLOR screen has colour or other characters than the layout golden")
 	}
 }

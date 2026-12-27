@@ -199,8 +199,19 @@ func keyPress(n string) tea.KeyPressMsg {
 }
 
 // plain is the screen of m without styles, as a terminal without colour
-// shows it.
-func plain(m Model) string { return ansi.Strip(m.screen()) }
+// shows it, with no spaces at the end of a line.
+func plain(m Model) string { return chars(m.screen()) }
+
+// chars are the characters of screen, with no spaces at the end of a line:
+// a surface fills its lines with spaces, which a screen without colour
+// leaves out.
+func chars(screen string) string {
+	lines := strings.Split(ansi.Strip(screen), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " ")
+	}
+	return strings.Join(lines, "\n")
+}
 
 // screenShot holds the newest screen of a running program, without and with
 // its styles.
@@ -213,7 +224,7 @@ func (s *screenShot) set(m Model) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.withStyles = m.screen()
-	s.now = ansi.Strip(s.withStyles)
+	s.now = chars(s.withStyles)
 }
 
 func (s *screenShot) get() string {
