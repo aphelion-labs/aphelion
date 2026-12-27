@@ -195,11 +195,11 @@ func (m Model) body(w int) []string {
 func (m Model) stateText() string {
 	switch m.state {
 	case hubOff:
-		return m.red().Render("hub off")
+		return m.word(meaningLoss, surfaceList).Render("hub off")
 	case noDaemon:
-		return m.red().Render("no daemon")
+		return m.word(meaningLoss, surfaceList).Render("no daemon")
 	case stopped:
-		return m.red().Render("daemon stopped")
+		return m.word(meaningLoss, surfaceList).Render("daemon stopped")
 	case listing:
 		s := fmt.Sprintf("%d sessions", len(m.evs))
 		if len(m.evs) == 1 {
@@ -212,7 +212,7 @@ func (m Model) stateText() string {
 			}
 		}
 		if waiting > 0 {
-			s += titleSep + m.amber().Render(fmt.Sprintf("%d waiting", waiting))
+			s += titleSep + m.word(meaningWait, surfaceList).Render(fmt.Sprintf("%d waiting", waiting))
 		}
 		return s
 	}
@@ -223,13 +223,13 @@ func (m Model) stateText() string {
 // key hint at its right, and the line under it, which meets the vertical
 // line at column split when split is above 0 (draft ADR 0020, "Layout").
 func (m Model) header(state, hint string, split int) []string {
-	left := titleLead + m.teal().Render(title) + titleGap + state
+	left := titleLead + m.ink(textStrong, surfaceList).Render(title) + titleGap + state
 	gap := max(m.width-ansi.StringWidth(left)-ansi.StringWidth(hint), 1)
 	line := strings.Repeat(lineH, m.width)
 	if split > 0 {
 		line = strings.Repeat(lineH, split) + lineT + strings.Repeat(lineH, max(m.width-split-1, 0))
 	}
-	return []string{left + spaces(gap) + m.grey().Render(hint), m.grey().Render(line)}
+	return []string{left + spaces(gap) + m.ink(textQuiet, surfaceList).Render(hint), m.ink(textQuiet, surfaceList).Render(line)}
 }
 
 // listLines draws the header, the list and the details of the selected
@@ -252,7 +252,7 @@ func (m Model) listLines() []string {
 		for _, r := range list {
 			lines = append(lines, m.listRow(r, nameW))
 		}
-		lines = append(lines, m.grey().Render(strings.Repeat(lineH, m.width)))
+		lines = append(lines, m.ink(textQuiet, surfaceList).Render(strings.Repeat(lineH, m.width)))
 		return append(lines, m.details(m.width, room-len(list)-1)...)
 	}
 	list, nameW, statusW := m.visible(max(room, 1))
@@ -270,7 +270,7 @@ func (m Model) listLines() []string {
 		if i < len(list) {
 			left = cut(m.listRow(list[i], nameW), listW-ansi.StringWidth(sidePad))
 		}
-		l := left + spaces(listW-ansi.StringWidth(left)) + m.grey().Render(lineV)
+		l := left + spaces(listW-ansi.StringWidth(left)) + m.ink(textQuiet, surfaceList).Render(lineV)
 		if i < len(details) {
 			l += sidePad + details[i]
 		}
@@ -352,20 +352,20 @@ func (m Model) listRow(i, nameW int) string {
 		// The whole row of a waiting session is bold (owner decision 7,
 		// issue #9), its status amber on dark (requirement "Amber is only
 		// for waiting").
-		nameStyle, statusStyle = bold, m.waiting()
+		nameStyle, statusStyle = bold, m.waiting(surfaceList)
 	case quiet(r):
-		nameStyle, statusStyle = m.grey(), m.grey()
+		nameStyle, statusStyle = m.ink(textQuiet, surfaceList), m.ink(textQuiet, surfaceList)
 	}
 	sel, wait := markNone, markNone
 	if i == m.sel {
 		// A selected row keeps the look of its status, but its mark and
 		// name are teal and never grey (requirement "Grey is for what is
 		// quiet", scenario "Grey on a selected row").
-		sel = m.teal().Render(markSelected)
-		nameStyle = m.teal().Bold(r.need == needWaiting)
+		sel = m.icon(meaningKeys, surfaceList).Render(markSelected)
+		nameStyle = m.ink(textStrong, surfaceList).Bold(r.need == needWaiting)
 	}
 	if r.need == needWaiting {
-		wait = m.amber().Bold(true).Render(markWaiting)
+		wait = m.icon(meaningWait, surfaceList).Bold(true).Render(markWaiting)
 	}
 	return sel + wait + markGap + nameStyle.Render(name) + spaces(nameW-ansi.StringWidth(name)) +
 		colGap + statusStyle.Render(listStatus(r))
@@ -392,15 +392,15 @@ func (m Model) details(w, room int) []string {
 	r := m.rows[m.sel]
 	statusStyle := plainStyle
 	if r.need == needWaiting {
-		statusStyle = m.waiting()
+		statusStyle = m.waiting(surfaceDetails)
 	}
 	lines := []string{
-		m.teal().Render(cut(r.name, w)),
+		m.ink(textStrong, surfaceDetails).Render(cut(r.name, w)),
 		statusStyle.Render(cut(cmp.Or(phrases[r.status], r.status), w)),
 	}
 	group := func(label string, items []string) {
 		if len(items) > 0 {
-			lines = append(append(lines, "", m.grey().Render(label)), items...)
+			lines = append(append(lines, "", m.ink(textQuiet, surfaceDetails).Render(label)), items...)
 		}
 	}
 	if r.activity != "" {
@@ -419,7 +419,7 @@ func (m Model) details(w, room int) []string {
 		if s == "" {
 			return nil
 		}
-		return []string{itemIndent + m.grey().Render(s)}
+		return []string{itemIndent + m.ink(textQuiet, surfaceDetails).Render(s)}
 	}
 	fieldW := w - ansi.StringWidth(itemIndent)
 	group(labelFolder, field(cutLeft(r.folder, fieldW)))

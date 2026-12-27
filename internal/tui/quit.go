@@ -343,7 +343,7 @@ func (m Model) statusOf(id string) string {
 func (m Model) labelled(text string, w int) []string {
 	lines := wrap(text, w, "", "")
 	for i, l := range lines {
-		lines[i] = m.grey().Render(l)
+		lines[i] = m.ink(textQuiet, surfaceDetails).Render(l)
 	}
 	return lines
 }

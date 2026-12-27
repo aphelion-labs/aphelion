@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"image/color"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -11,6 +10,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
@@ -33,8 +33,8 @@ type fakeWindow struct {
 	zoomed  bool
 	fits    []int
 	shown   []shownCode
-	focused int             // calls of FocusCode
-	colours [][]color.Color // grey and teal of each call of Colours
+	focused int              // calls of FocusCode
+	colours []window.Colours // the styles of each call of Colours
 	editors []window.Editor
 	// unsaved is each Neovim's answer by socket; one without an answer is
 	// held in a prompt and answers only when the question closes.
@@ -244,8 +244,8 @@ func (f *fakeWindow) Palette() (bool, error) { return f.palette, nil }
 
 func (f *fakeWindow) AwaitClients() error { return errors.New("no window") }
 
-func (f *fakeWindow) Colours(grey, teal color.Color) error {
-	f.colours = append(f.colours, []color.Color{grey, teal})
+func (f *fakeWindow) Colours(c window.Colours) error {
+	f.colours = append(f.colours, c)
 	return nil
 }
 
@@ -475,27 +475,29 @@ func TestFitWhileZoomed(t *testing.T) {
 	}
 }
 
-// The window gets the list's own grey and teal for its lines and key line,
-// and no colour with NO_COLOR (requirements "The pane with the focus is
-// marked" and "Colours follow the style guide", scenario "Teal marks the
-// focus"; task 4.4).
+// The window gets the styles of its key line and lines from the list's
+// scheme, GitHub Light on a light terminal: the key line in quiet text on
+// the bar surface, louder where quiet text falls short there, the lines in
+// quiet text and the line of the focus in blue; and no colour with NO_COLOR
+// (window-look requirements "The window takes its colours from a scheme",
+// "Louder text where a colour falls short", scenario "Quiet text on a bar",
+// and "Without colour the icons and words carry everything").
 func TestWindowColours(t *testing.T) {
 	for _, noColor := range []bool{false, true} {
 		f := &fakeWindow{width: largeW}
 		m := inWindow(f, largeW, largeH, drawn()...)
 		m.noColor = noColor
 		m = reported(m, latte)
-		var want []color.Color
+		want := window.Colours{}
 		if !noColor {
-			want = []color.Color{greyOf(latte.text, latte.background), tealLight}
-		} else {
-			want = []color.Color{nil, nil}
-		}
-		got := f.colours[len(f.colours)-1]
-		for i := range want {
-			if got[i] != want[i] {
-				t.Errorf("NO_COLOR %v: colour %d is %v, want %v", noColor, i, got[i], want[i])
+			want = window.Colours{
+				Status: window.Style{Fg: lipgloss.Color("#454C54"), Bg: lipgloss.Color("#D1D9E0")},
+				Border: window.Style{Fg: lipgloss.Color("#59636E")},
+				Focus:  window.Style{Fg: lipgloss.Color("#0550AE")},
 			}
+		}
+		if got := f.colours[len(f.colours)-1]; got != want {
+			t.Errorf("NO_COLOR %v: the window got %+v, want %+v", noColor, got, want)
 		}
 	}
 }

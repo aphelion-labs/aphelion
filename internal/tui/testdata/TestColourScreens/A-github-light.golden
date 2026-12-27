@@ -1,0 +1,24 @@
+ [38;2;31;35;40maphelion[m  6 sessions · [38;2;125;78;0m2 waiting[m                                [38;2;89;99;110m? keys · q quit[m
+[38;2;89;99;110m────────────────────────────────────────┬───────────────────────────────────────[m
+[38;2;5;80;174m▸[m[1;38;2;125;78;0m![m [1;38;2;31;35;40m9-tui-list[m              [1;38;2;125;78;0mpermission[m   [38;2;89;99;110m│[m [38;2;31;35;40m9-tui-list[m
+ [1;38;2;125;78;0m![m [1mreview-53[m               [1;38;2;125;78;0mquestion[m     [38;2;89;99;110m│[m [1;38;2;125;78;0mWaiting for your permission[m
+   hub-docs                working      [38;2;89;99;110m│[m
+   squash-fix              ? compacting [38;2;89;99;110m│[m [38;2;89;99;110mLatest action, no result yet[m
+   [38;2;89;99;110mNightly dependency au…[m  [38;2;89;99;110midle 60s+[m    [38;2;89;99;110m│[m   14:02  Bash go test
+   [38;2;89;99;110mold-port-test[m           [38;2;89;99;110mexited[m       [38;2;89;99;110m│[m          ./internal/tui/... -run
+                                        [38;2;89;99;110m│[m          TestScreens -count=1
+                                        [38;2;89;99;110m│[m
+                                        [38;2;89;99;110m│[m [38;2;89;99;110mWhy[m
+                                        [38;2;89;99;110m│[m   14:02  Asked to use Bash (hook)
+                                        [38;2;89;99;110m│[m   14:02  Waiting for permission prompt
+                                        [38;2;89;99;110m│[m          (registry)
+                                        [38;2;89;99;110m│[m
+                                        [38;2;89;99;110m│[m [38;2;89;99;110mFolder[m
+                                        [38;2;89;99;110m│[m   [38;2;89;99;110m…work/aphelion/.worktrees/9-tui-list[m
+                                        [38;2;89;99;110m│[m
+                                        [38;2;89;99;110m│[m [38;2;89;99;110mBranch[m
+                                        [38;2;89;99;110m│[m   [38;2;89;99;110m9-tui-live-list-of-the-sessions-on-…[m
+                                        [38;2;89;99;110m│[m
+                                        [38;2;89;99;110m│[m
+                                        [38;2;89;99;110m│[m
+                                        [38;2;89;99;110m│[m

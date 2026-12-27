@@ -12,7 +12,10 @@ import (
 const minIconContrast = 3
 
 // rgba is the colour of s.
-func (s swatch) rgba() color.RGBA { return rgbaOf(lipgloss.Color(s.hex)) }
+func (s swatch) rgba() color.RGBA { return rgbaOf(s.colour()) }
+
+// colour is s as lipgloss draws it, in 24-bit colour.
+func (s swatch) colour() color.Color { return lipgloss.Color(s.hex) }
 
 // readable says whether fg keeps at least need with bg as written and after
 // tmux rounds both to the 256-colour palette, because aphelion cannot know

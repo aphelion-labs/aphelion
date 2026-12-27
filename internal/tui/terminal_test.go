@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"image/color"
 	"slices"
 	"testing"
 
@@ -12,6 +11,7 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
+	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
 // told are the messages that cmd ends in, those of a batch one by one.
@@ -50,57 +50,60 @@ func colours(m Model, th theme) Model {
 	return update(update(m, tea.ForegroundColorMsg{Color: th.text}), tea.BackgroundColorMsg{Color: th.background})
 }
 
-// quietIs fails unless the list in f and the window's own lines draw what is
-// quiet in want, nil for the normal text colour.
-func quietIs(t *testing.T, f *fakeWindow, m Model, want color.Color) {
+// drawnWith fails unless the list draws in the scheme want, nil for none,
+// and the window last got the styles of tmux's parts in it.
+func drawnWith(t *testing.T, f *fakeWindow, m Model, want *scheme) {
 	t.Helper()
-	if got := f.colours[len(f.colours)-1][0]; got != want {
-		t.Errorf("the key line is drawn in %v, want %v", got, want)
+	if got := m.look(); got != want {
+		t.Errorf("the list draws in %v, want %v", got, want)
 	}
-	if got := foreground(m.grey()); got != want {
-		t.Errorf("quiet text is drawn in %v, want %v", got, want)
+	if got, w := f.colours[len(f.colours)-1], m.tmuxColours(); got != w || (want == nil) != (got == window.Colours{}) {
+		t.Errorf("the window got %+v, want %+v", got, w)
 	}
 }
 
-// In the window the list always finds itself in a terminal with 256 colours,
-// tmux; quiet text is grey only once the window has said that every terminal
-// that shows it has as many, in whichever order that and the terminal's
-// colours arrive (requirement "Quiet text falls back to the normal text
-// colour", scenario "Sixteen colours"; issue #123).
+// In the window the list always finds itself in a terminal with 256
+// colours, tmux; it draws a scheme only once the window has said that every
+// terminal that shows it has as many, in whichever order that and the
+// terminal's colours arrive, and no colour while one has fewer (window-look
+// requirement "With fewer than 256 colours the window draws no colour";
+// design.md of change 125, OD 3).
 func TestWindowSixteenColours(t *testing.T) {
-	grey := greyOf(nord.text, nord.background)
 	f := &fakeWindow{width: largeW}
-	m := colours(besideCode(f), nord)
-	quietIs(t, f, m, nil)
-	quietIs(t, f, update(m, paletteMsg(false)), nil)
+	m := colours(besideCode(f), latte)
+	drawnWith(t, f, m, nil)
+	drawnWith(t, f, update(m, paletteMsg(false)), nil)
 	m = update(m, paletteMsg(true))
-	quietIs(t, f, m, grey)
-	quietIs(t, f, update(m, paletteMsg(false)), nil)
+	drawnWith(t, f, m, &githubLight)
+	drawnWith(t, f, update(m, paletteMsg(false)), nil)
 
 	m = update(besideCode(f), paletteMsg(true))
-	quietIs(t, f, m, nil)
-	quietIs(t, f, colours(m, nord), grey)
+	drawnWith(t, f, m, &moonfly)
+	drawnWith(t, f, colours(m, latte), &githubLight)
 }
 
 // When a terminal shows the window or leaves it, the list forgets what the
-// one before reported, is drawn as before any answer, and asks again; then it
-// is drawn by the new answer (requirement "The colours follow the terminal
-// that shows the window").
+// one before reported, draws without colour until the window says the
+// terminals have 256 colours, then in Moonfly until the background is
+// known, asks again, and draws by the new answer (window-look requirements
+// "The terminal's background chooses the scheme", scenario "Opened in
+// another terminal", and "Until the background is known the window is drawn
+// in Moonfly").
 func TestWindowOtherTerminal(t *testing.T) {
 	f := &fakeWindow{width: largeW, palette: true}
 	m := colours(update(besideCode(f), paletteMsg(true)), latte)
-	quietIs(t, f, m, greyOf(latte.text, latte.background))
+	drawnWith(t, f, m, &githubLight)
 
 	next, cmd := m.Update(clientsMsg{})
 	m = next.(Model)
-	quietIs(t, f, m, nil)
-	if got := foreground(m.teal()); got != tealDark {
-		t.Errorf("the teal is %v, want %v until the terminal reports a background", got, tealDark)
-	}
+	drawnWith(t, f, m, nil)
 	if !asksColours(cmd) || !slices.Contains(told(cmd), tea.Msg(paletteMsg(true))) {
 		t.Errorf("the list does not ask the terminal again: %v", told(cmd))
 	}
-	quietIs(t, f, colours(update(m, paletteMsg(true)), nord), greyOf(nord.text, nord.background))
+	m = update(m, paletteMsg(true))
+	drawnWith(t, f, m, &moonfly)
+	drawnWith(t, f, colours(m, nord), &moonfly)
+	drawnWith(t, f, colours(m, latte), &githubLight)
 }
 
 // Over a slow connection tmux may not know the terminal's colours yet when

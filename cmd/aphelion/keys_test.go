@@ -287,9 +287,9 @@ func TestKeyLine(t *testing.T) {
 	typeKeys(user, "M-w")
 	keyLineIs(t, user, listKeys)
 
-	// The list's teal: for a dark or for a light background.
-	if got := priv.run("show-options", "-gv", "pane-active-border-style"); got != "fg=#26ceb4" && got != "fg=#167969" {
-		t.Errorf("the line of the pane with the focus is drawn %q, want teal", got)
+	// The scheme's blue: Moonfly's or GitHub Light's, by the background.
+	if got := priv.run("show-options", "-gv", "pane-active-border-style"); got != "fg=#80a0ff" && got != githubLightBlue {
+		t.Errorf("the line of the pane with the focus is drawn %q, want the scheme's blue", got)
 	}
 
 	const narrow = 40

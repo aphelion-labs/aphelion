@@ -15,7 +15,6 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aphelion-labs/aphelion/internal/notmux"
 )
@@ -291,27 +290,51 @@ func cutList(f string) string {
 	return "#[align=left list=on]" + f + "#[list=right-marker]…#[nolist]"
 }
 
-// Colours draws the key line and the lines between the panes in grey and
-// the line of the pane with the focus in teal, the list's own colours;
-// nil draws without colour (requirement "The pane with the focus is
-// marked"; draft ADR 0024).
-func (s Server) Colours(grey, teal color.Color) error {
-	return s.run("set-option", "-g", "status-style", style(grey), ";",
-		"set-option", "-g", "pane-border-style", style(grey), ";",
-		"set-option", "-g", "pane-active-border-style", style(teal))
+// Style is a style of tmux: a text colour and a background, each tmux's
+// default when nil, and bold.
+type Style struct {
+	Fg, Bg color.Color
+	Bold   bool
 }
 
-// style is tmux's style for text in colour c, or without colour when c is
-// nil.
-func style(c color.Color) string {
-	if c == nil {
+// Colours are the styles in which tmux draws its own parts of the window,
+// from the list's colour scheme; the zero Colours draws them without colour
+// (window-look requirements "The window takes its colours from a scheme" and
+// "Without colour the icons and words carry everything").
+type Colours struct {
+	Status Style // the key line
+	Border Style // the lines between the panes
+	Focus  Style // the line of the pane with the focus
+}
+
+// Colours gives tmux the styles c (draft ADR 0051).
+func (s Server) Colours(c Colours) error {
+	return s.run("set-option", "-g", "status-style", c.Status.tmux(), ";",
+		"set-option", "-g", "pane-border-style", c.Border.tmux(), ";",
+		"set-option", "-g", "pane-active-border-style", c.Focus.tmux())
+}
+
+// tmux is st as tmux writes a style, each colour as #RRGGBB, which tmux
+// rounds by its own rule where a terminal has only 256 colours (design.md
+// of change 125, D 6), or "default" for a style without colour or bold.
+func (st Style) tmux() string {
+	var parts []string
+	for _, c := range []struct {
+		key string
+		c   color.Color
+	}{{"fg", st.Fg}, {"bg", st.Bg}} {
+		if c.c != nil {
+			rgba := color.RGBAModel.Convert(c.c).(color.RGBA)
+			parts = append(parts, fmt.Sprintf("%s=#%02x%02x%02x", c.key, rgba.R, rgba.G, rgba.B))
+		}
+	}
+	if st.Bold {
+		parts = append(parts, "bold")
+	}
+	if len(parts) == 0 {
 		return "default"
 	}
-	if i, ok := c.(ansi.IndexedColor); ok { // as it is, so that no tmux rounds it (draft ADR 0050)
-		return fmt.Sprintf("fg=colour%d", i)
-	}
-	rgba := color.RGBAModel.Convert(c).(color.RGBA)
-	return fmt.Sprintf("fg=#%02x%02x%02x", rgba.R, rgba.G, rgba.B)
+	return strings.Join(parts, ",")
 }
 
 // startArgs starts the server without reading any configuration file

@@ -22,15 +22,36 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/session"
 )
 
-// The colours of two stand-in terminals, those of the spec's scenarios "Grey
-// on a dark background" (Nord) and "Grey on a light background" (Catppuccin
-// Latte), as tmux's window-style, and the grey on each as the parameters of
-// its escape sequence: the palette's 247 and 242 (TestGreyOf of internal/tui
-// measures their contrast).
+// The colours of two stand-in terminals, a dark one (Nord) and a light one
+// (Catppuccin Latte), as tmux's window-style.
 const (
-	darkStyle, darkGrey   = "fg=#D8DEE9,bg=#2E3440", "38;5;247"
-	lightStyle, lightGrey = "fg=#4C4F69,bg=#EFF1F5", "38;5;242"
+	darkStyle  = "fg=#D8DEE9,bg=#2E3440"
+	lightStyle = "fg=#4C4F69,bg=#EFF1F5"
 )
+
+// looks is how a stand-in terminal shows the idle row and aphelion's key
+// line: the parameters of the escape sequences that set their colours, ""
+// for none.
+type looks struct{ row, key string }
+
+// How the schemes reach a terminal with 24-bit colour, as aphelion writes
+// them, and one with 256 colours, as tmux rounds them (TestTmuxRoundsAsComputed
+// of internal/tui checks that rounding): the idle row in quiet text, the key
+// line in quiet text on the bar surface, in GitHub Light in its soft text,
+// because its quiet text falls short on its bar (window-look requirements
+// "The window takes its colours from a scheme", "With 256 colours the scheme
+// keeps its contrast" and "Louder text where a colour falls short").
+var (
+	noColour       = looks{}
+	moonfly24      = looks{"38;2;158;158;158", "38;2;158;158;158 48;2;46;46;46"}
+	moonfly256     = looks{"38;5;247", "38;5;247 48;5;236"}
+	githubLight24  = looks{"38;2;89;99;110", "38;2;69;76;84 48;2;209;217;224"}
+	githubLight256 = looks{"38;5;241", "38;5;239 48;5;253"}
+)
+
+// githubLightBlue is the line of the pane with the focus in GitHub Light,
+// as aphelion gives it to its tmux.
+const githubLightBlue = "fg=#0550ae"
 
 // What a terminal's environment says of its colours. TERM=xterm stands for
 // one with fewer than 256: its terminfo entry has 8, and is one of the few
@@ -181,10 +202,34 @@ func atLeast(t *testing.T, tmux string, major, minor int) bool {
 // relaysColours says whether tmux gives a pane the colours of the terminal
 // that shows it, from 3.4 on, and announces says whether it reports to a pane
 // that it has learned them, from 3.6 on (draft ADR 0025). Before 3.4 the
-// list never learns the colours, and quiet text stays in the normal text
-// colour (requirement "Quiet text falls back to the normal text colour").
+// list never learns the background, and draws in Moonfly (window-look
+// requirement "Until the background is known the window is drawn in
+// Moonfly").
 func relaysColours(t *testing.T, tmux string) bool { t.Helper(); return atLeast(t, tmux, 3, 4) }
 func announces(t *testing.T, tmux string) bool     { t.Helper(); return atLeast(t, tmux, 3, 6) }
+
+// expected is how a stand-in terminal with the variables env and a light or
+// dark background shows the window with tmux: without colour with fewer
+// than 256 colours; else GitHub Light on a light one once tmux tells the list
+// the background, Moonfly otherwise; in 24-bit colour where COLORTERM says
+// the terminal has it, which tmux reads from 3.6 on ("Set and check
+// COLORTERM as a hint for RGB colour", tmux's CHANGES), else as tmux rounds
+// it to 256 colours.
+func expected(t *testing.T, tmux string, env []string, light bool) looks {
+	t.Helper()
+	full := slices.Equal(env, with24Bit) && atLeast(t, tmux, 3, 6)
+	switch {
+	case slices.Equal(env, with16):
+		return noColour
+	case light && relaysColours(t, tmux) && full:
+		return githubLight24
+	case light && relaysColours(t, tmux):
+		return githubLight256
+	case full:
+		return moonfly24
+	}
+	return moonfly256
+}
 
 // quietWindow serves an idle and a working session, so that the idle row,
 // quiet-b, is not the selected one, and returns aphelion's tmux.
@@ -197,145 +242,193 @@ func quietWindow(t *testing.T, e *windowEnv, tmux string) tmuxServer {
 	return e.privateServer(t, tmux)
 }
 
-// quietIn are the colours in which term shows the idle row and aphelion's
-// key line, "" for a line without colour, and all it shows.
-func quietIn(term tmuxServer) (row, key, all string) {
-	all, _ = term.try("capture-pane", "-p", "-e", "-t", userPane)
-	row, key = "no such line", "no such line"
-	for l := range strings.SplitSeq(all, "\n") {
-		colours := strings.Join(colourSGR.FindAllString(l, -1), " ")
-		switch {
-		case strings.Contains(l, "quiet-b"):
-			row = colours
-		case strings.Contains(l, listKeys):
-			key = colours
+// anySGR matches an SGR sequence and its parameters.
+var anySGR = regexp.MustCompile(`\x1b\[([0-9;]*)m`)
+
+// sgrColours is the text colour and background in effect after the SGR
+// parameters params, from fg and bg before them, each as the parameters
+// that set it, "" for the default.
+func sgrColours(params, fg, bg string) (string, string) {
+	ps := strings.Split(params, ";")
+	for i := 0; i < len(ps); i++ {
+		switch p := ps[i]; {
+		case p == "" || p == "0":
+			fg, bg = "", ""
+		case p == "39":
+			fg = ""
+		case p == "49":
+			bg = ""
+		case (p == "38" || p == "48") && i+2 < len(ps):
+			n := 3 // 38;5;n
+			if ps[i+1] == "2" {
+				n = 5 // 38;2;r;g;b
+			}
+			n = min(n, len(ps)-i)
+			if p == "38" {
+				fg = strings.Join(ps[i:i+n], ";")
+			} else {
+				bg = strings.Join(ps[i:i+n], ";")
+			}
+			i += n - 1
 		}
 	}
-	return row, key, all
+	return fg, bg
 }
 
-// quietLooks waits until term shows the idle row and the key line in the
-// colour want, the parameters of an escape sequence, and in no other, or
-// without any when want is "".
-func quietLooks(t *testing.T, term tmuxServer, want string) {
-	t.Helper()
-	is := func(colours string) bool {
-		if want == "" {
-			return colours == ""
+// shownIn is how term shows the idle row and aphelion's key line, and all it
+// shows: the colours in effect where each prints something other than
+// spaces, which capture-pane may have set on a line before (tmux 3.3a does).
+func shownIn(term tmuxServer) (shown looks, all string) {
+	all, _ = term.try("capture-pane", "-p", "-e", "-t", userPane)
+	shown = looks{"no such line", "no such line"}
+	fg, bg := "", ""
+	for l := range strings.SplitSeq(all, "\n") {
+		var colours []string
+		seqs := anySGR.FindAllStringSubmatchIndex(l, -1)
+		for i := 0; i <= len(seqs); i++ {
+			start, end := 0, len(l)
+			if i > 0 {
+				start = seqs[i-1][1]
+			}
+			if i < len(seqs) {
+				end = seqs[i][0]
+			}
+			if strings.TrimSpace(l[start:end]) != "" {
+				for _, c := range []string{fg, bg} {
+					if c != "" && !slices.Contains(colours, c) {
+						colours = append(colours, c)
+					}
+				}
+			}
+			if i < len(seqs) {
+				fg, bg = sgrColours(l[seqs[i][2]:seqs[i][3]], fg, bg)
+			}
 		}
-		return colours != "" && strings.ReplaceAll(strings.ReplaceAll(colours, "\x1b["+want+"m", ""), " ", "") == ""
+		switch {
+		case strings.Contains(l, "quiet-b"):
+			shown.row = strings.Join(colours, " ")
+		case strings.Contains(l, listKeys):
+			shown.key = strings.Join(colours, " ")
+		}
 	}
-	waitUntil(t, fmt.Sprintf("quiet text drawn in %q", want), func() (bool, string) {
-		row, key, all := quietIn(term)
-		return is(row) && is(key), fmt.Sprintf("%q", all)
+	return shown, all
+}
+
+// looksLike waits until term shows the idle row and the key line as want.
+func looksLike(t *testing.T, term tmuxServer, want looks) {
+	t.Helper()
+	waitUntil(t, fmt.Sprintf("the idle row and the key line drawn %q", want), func() (bool, string) {
+		shown, all := shownIn(term)
+		return shown == want, fmt.Sprintf("%q in %q", shown, all)
 	})
 }
 
 // lightReported waits until the list has the answer of a terminal with a
-// light background: it then gives the window the teal for one.
+// light background: it then gives the window GitHub Light's blue for the line
+// of the focus.
 func lightReported(t *testing.T, priv tmuxServer) {
 	t.Helper()
 	waitUntil(t, "the list knows of the light background", func() (bool, string) {
 		got, _ := priv.try("show-options", "-gv", "pane-active-border-style")
-		return got == "fg=#167969", got
+		return got == githubLightBlue, got
 	})
 }
 
-// The grey for what is quiet, in the list and in tmux's key line, is the same
-// colour of the palette in a terminal with 24-bit colour and in one with 256
-// colours, on a dark and on a light background; a terminal with fewer
-// colours shows the normal text colour. Closing the window's terminal and
-// opening the window from another changes it to that one's (requirements
-// "Grey is for what is quiet", "Quiet text falls back to the normal text
-// colour" and "The colours follow the terminal that shows the window"; issue
-// #123).
-func TestGreyFollowsTerminal(t *testing.T) {
+// The scheme follows the terminal that shows the window: Moonfly on a dark
+// one, GitHub Light on a light one once tmux tells the list its background,
+// and Moonfly while it does not, as tmux 3.2a to 3.3a never do; in 24-bit
+// colour where the terminal has it, else as tmux rounds it to 256 colours; no
+// colour where the terminal has fewer, and the scheme again in the next one.
+// Closing the window's terminal and opening the window from another changes
+// it to that one's (window-look requirements "The terminal's background
+// chooses the scheme", scenario "Opened in another terminal", "Until the
+// background is known the window is drawn in Moonfly", "With 256 colours the
+// scheme keeps its contrast" and "With fewer than 256 colours the window
+// draws no colour", scenario "Back to 256").
+func TestSchemeFollowsTerminal(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	priv := quietWindow(t, e, tmux)
-	knows := relaysColours(t, tmux)
 	for i, c := range []struct {
-		name, style string
-		env         []string
-		grey        string
+		name  string
+		env   []string
+		light bool
 	}{
-		{"256 colours, dark", darkStyle, with256, darkGrey},
-		{"24-bit colour, light", lightStyle, with24Bit, lightGrey},
-		{"16 colours, light", lightStyle, with16, ""},
-		{"24-bit colour, dark", darkStyle, with24Bit, darkGrey},
-		{"256 colours, light", lightStyle, with256, lightGrey},
+		{"256 colours, dark", with256, false},
+		{"24-bit colour, light", with24Bit, true},
+		{"16 colours, light", with16, true},
+		{"24-bit colour, dark", with24Bit, false},
+		{"256 colours, light", with256, true},
 	} {
 		t.Log(c.name)
-		term := openTerminal(t, e, tmux, fmt.Sprint("term", i), c.style, c.env, aphelionBinary(t), "tui")
-		if !knows {
-			quietLooks(t, term, "")
-		} else {
-			if c.style == lightStyle {
-				lightReported(t, priv) // also before the check that no grey follows
-			}
-			quietLooks(t, term, c.grey)
+		style := darkStyle
+		if c.light {
+			style = lightStyle
 		}
+		term := openTerminal(t, e, tmux, fmt.Sprint("term", i), style, c.env, aphelionBinary(t), "tui")
+		want := expected(t, tmux, c.env, c.light)
+		if want == githubLight24 || want == githubLight256 {
+			lightReported(t, priv) // also before the check that Moonfly is gone
+		}
+		looksLike(t, term, want)
 		term.run("kill-server")
 	}
 }
 
 // Inside the user's own tmux, which tells every program that it has 24-bit
 // colour and rounds such a colour where its terminal has only 256, the
-// terminal behind it gets the grey as the same colour of the palette, so
-// its contrast is the one chosen (review of pull request #124). When the
-// user's tmux moves to a terminal with another background while aphelion
-// runs in it, the grey follows, from tmux 3.6 on.
-func TestGreyInsideUsersTmux(t *testing.T) {
+// terminal behind it gets the scheme's colours as tmux rounds them, so their
+// contrast is the one tested. When the user's tmux moves to a terminal with
+// another background while aphelion runs in it, the scheme follows, from tmux
+// 3.6 on (window-look requirements "With 256 colours the scheme keeps its
+// contrast", scenario "Inside the user's own tmux", and "The terminal's
+// background chooses the scheme", scenario "The user's tmux moves").
+func TestSchemeInsideUsersTmux(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	quietWindow(t, e, tmux)
-	dark, light := "", ""
-	if relaysColours(t, tmux) {
-		dark, light = darkGrey, lightGrey
-	}
 	users := newServer(t, e, tmux, filepath.Join(e.base, "users-own.sock"))
 	first := openTerminal(t, e, tmux, "first", darkStyle, with256,
 		tmux, "-S", users.sock, "new-session", "-s", "own", "--", aphelionBinary(t), "tui")
-	quietLooks(t, first, dark)
+	looksLike(t, first, expected(t, tmux, with256, false))
 	first.run("kill-server")
 	if announces(t, tmux) {
 		moved := openTerminal(t, e, tmux, "moved", lightStyle, with256, tmux, "-S", users.sock, "attach-session")
-		quietLooks(t, moved, light)
+		looksLike(t, moved, expected(t, tmux, with256, true))
 		moved.run("kill-server")
 	}
 	users.run("kill-server")
 
 	second := openTerminal(t, e, tmux, "second", lightStyle, with24Bit,
 		tmux, "-S", users.sock, "new-session", "-s", "own", "--", aphelionBinary(t), "tui")
-	quietLooks(t, second, light)
+	looksLike(t, second, expected(t, tmux, with24Bit, true))
 }
 
-// Over a slow connection the list asks for the terminal's colours before
-// tmux knows them, and draws quiet text in the normal colour. Once the
-// answer has come it is drawn in the grey: from tmux 3.6 on by itself, before
-// with the next key press (requirement "The colours follow the terminal that
-// shows the window", scenario "A slow connection"; review of pull request
-// #124).
-func TestGreyOverSlowConnection(t *testing.T) {
+// Over a slow connection the list asks for the terminal's background before
+// tmux knows it, and draws in Moonfly. Once the answer has come it draws in
+// GitHub Light: from tmux 3.6 on by itself, before with the next key press
+// (window-look requirement "The terminal's background chooses the scheme",
+// scenario "A slow connection"; review of pull request #124).
+func TestSchemeOverSlowConnection(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	if !relaysColours(t, tmux) {
-		t.Skip("skipped: this tmux never tells the list the terminal's colours")
+		t.Skip("skipped: this tmux never tells the list the terminal's background")
 	}
 	e := newWindowEnv(t)
 	priv := quietWindow(t, e, tmux)
 	for i := range 2 { // the window starts, and it is opened again
 		arrives := filepath.Join(e.base, fmt.Sprint("arrives", i))
-		term := openTerminal(t, e, tmux, fmt.Sprint("slow", i), darkStyle, append(slices.Clone(with256), heldEnv+"="+arrives), aphelionBinary(t), "tui")
-		quietLooks(t, term, "")
+		term := openTerminal(t, e, tmux, fmt.Sprint("slow", i), lightStyle, append(slices.Clone(with256), heldEnv+"="+arrives), aphelionBinary(t), "tui")
+		looksLike(t, term, moonfly256)
 		priv.run("send-keys", "-t", listPane, "k") // the list asks again, and tmux still has no answer
-		quietLooks(t, term, "")
+		looksLike(t, term, moonfly256)
 		if err := os.WriteFile(arrives, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if !announces(t, tmux) {
 			term.run("send-keys", "-t", userPane, "k") // arrives after the answer
 		}
-		quietLooks(t, term, darkGrey)
+		looksLike(t, term, githubLight256)
 		term.run("kill-server")
 	}
 }

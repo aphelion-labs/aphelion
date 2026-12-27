@@ -66,10 +66,9 @@ type Window interface {
 	HideTitle() error
 	// FocusCode moves the focus to the code beside the list.
 	FocusCode() error
-	// Colours draws the key line and the lines between the panes in grey
-	// and the line of the pane with the focus in teal; nil draws without
-	// colour.
-	Colours(grey, teal color.Color) error
+	// Colours draws tmux's own parts of the window in the styles c; the
+	// zero Colours draws them without colour.
+	Colours(c window.Colours) error
 	// Palette says whether at least one terminal shows the window and every
 	// one that does has 256 colours.
 	Palette() (bool, error)
@@ -143,15 +142,31 @@ func (m *Model) focusCode() {
 	}
 }
 
-// paint gives the window the list's grey and teal, as the list now draws
-// them, for the key line and the lines between the panes (requirement "The
-// pane with the focus is marked"; draft ADR 0024).
+// paint gives the window the styles of tmux's own parts in the scheme the
+// list now draws in, or none without colour: the key line in quiet text on
+// the bar surface, the lines between the panes in quiet text and the line of
+// the pane with the focus in blue (window-look requirement "The window takes
+// its colours from a scheme"; draft ADR 0051).
 func (m *Model) paint() {
 	if m.win == nil {
 		return
 	}
-	if err := m.win.Colours(foreground(m.grey()), foreground(m.teal())); err != nil {
+	if err := m.win.Colours(m.tmuxColours()); err != nil {
 		m.note = err.Error()
+	}
+}
+
+// tmuxColours are the styles of tmux's own parts in the scheme the list now
+// draws in, or none without colour (paint).
+func (m Model) tmuxColours() window.Colours {
+	s := m.look()
+	if s == nil {
+		return window.Colours{}
+	}
+	return window.Colours{
+		Status: window.Style{Fg: s.text(textQuiet, surfaceBar).colour(), Bg: s.surfaces[surfaceBar].colour()},
+		Border: window.Style{Fg: s.texts[textQuiet].colour()},
+		Focus:  window.Style{Fg: s.meanings[meaningKeys].colour()},
 	}
 }
 
