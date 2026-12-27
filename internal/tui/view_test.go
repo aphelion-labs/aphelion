@@ -91,7 +91,7 @@ func TestNoLineWiderThanTerminal(t *testing.T) {
 	for w := 1; w <= largeW; w++ {
 		for _, h := range []int{1, 3, smallH} {
 			for _, sel := range []int{0, len(evs) - 1} {
-				m := listed(w, h, evs...)
+				m := listed(w, h+titleRow, evs...)
 				m = press(m, slices.Repeat([]string{"j"}, sel)...)
 				for _, scr := range []string{m.screen(), press(m, "?").screen()} {
 					lines := strings.Split(scr, "\n")
@@ -204,8 +204,8 @@ func TestSelectionFollowsSession(t *testing.T) {
 
 // Each row starts with the icon of its state, followed by a space, without
 // colour: the waiting statuses with theirs and every status aphelion does not
-// know with its own; no row shows ! or ? ; and the header counts the waiting
-// ones (requirements "Sessions waiting for the user stand out without
+// know with its own; no row shows ! or ? ; and the list's title bar counts
+// the waiting ones (requirements "Sessions waiting for the user stand out without
 // colour" and "Statuses aphelion does not know are marked as custom";
 // window-look requirements "Each state has an icon beside its word",
 // scenarios "States without colour" and "A status aphelion does not know").
@@ -228,8 +228,8 @@ func TestMarks(t *testing.T) {
 	}
 	m := listed(smallW, smallH*2, evs...)
 	m.noColor = true
-	if h := strings.Split(plain(m), "\n")[0]; !strings.HasPrefix(h, " aphelion  10 sessions · 4 waiting ") {
-		t.Errorf("header %q, want it to count 4 waiting", h)
+	if b := listBarText(m); !strings.Contains(b, "Sessions  10  4 waiting ") {
+		t.Errorf("the list's title bar %q, want it to count 4 waiting", b)
 	}
 	rows := listRows(m)
 	for i, c := range cases {

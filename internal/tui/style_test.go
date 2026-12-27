@@ -237,9 +237,6 @@ func TestSchemeByBackground(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			scr := c.m.screen()
 			checkQuiet(t, scr, fgOf(c.want.texts[textQuiet]))
-			if got, want := lookAt(t, scr, c.m.hint()).fg, fgOf(c.want.text(textQuiet, surfaceBar)); got != want {
-				t.Errorf("the key hint on the bar is drawn in %s, want %s", got, want)
-			}
 			if got, want := lookAt(t, scr, "old-port-test").fg, fgOf(c.want.texts[textSoft]); got != want {
 				t.Errorf("the name of a resting session is drawn in %s, want soft text %s", got, want)
 			}
@@ -316,8 +313,11 @@ func TestMeanings(t *testing.T) {
 			if got := drawnIn(scr, fgOf(s.meanings[meaningWait])); !slices.Equal(got, want) {
 				t.Errorf("yellow %q, want %q", got, want)
 			}
-			if got := drawnOn(scr, bgOf(s.waitBadge)); !slices.Equal(got, []string{"2 waiting"}) {
-				t.Errorf("on yellow %q, want only the waiting count", got)
+			if got := drawnOn(scr, bgOf(s.waitBadge)); len(got) > 0 {
+				t.Errorf("on yellow %q, want nothing: the waiting count is in the list's title bar", got)
+			}
+			if got := styleOf(t, m.listBar(false), " 2 waiting "); !strings.Contains(got, "bg="+tmuxHex(s.waitBadge)) {
+				t.Errorf("the waiting count is drawn in %q, want it on yellow", got)
 			}
 			for _, w := range waitingWords {
 				if !lookAt(t, scr, w).bold {
@@ -338,8 +338,11 @@ func TestMeanings(t *testing.T) {
 	}
 	for st, words := range map[state]string{noDaemon: "no daemon", stopped: "daemon stopped", hubOff: "hub off"} {
 		m := update(update(Model{}, tea.WindowSizeMsg{Width: smallW, Height: smallH}), stateMsg(st))
-		if got := drawnOn(m.screen(), bgOf(moonfly.meanings[meaningLoss])); !slices.Equal(got, []string{words}) {
-			t.Errorf("on red %q, want only %q", got, words)
+		if got := drawnOn(m.screen(), bgOf(moonfly.meanings[meaningLoss])); len(got) > 0 {
+			t.Errorf("on red %q, want nothing: the trouble is in the list's title bar", got)
+		}
+		if got := styleOf(t, m.listBar(false), words); !strings.Contains(got, "bg="+tmuxHex(moonfly.meanings[meaningLoss])) {
+			t.Errorf("%q is drawn in %q, want it on red", words, got)
 		}
 	}
 }
@@ -442,7 +445,7 @@ func TestNoColor(t *testing.T) {
 		t.Setenv("NO_COLOR", v)
 		m := New(t.Context(), "", home)
 		m.clock = clockAt(now)
-		m = update(update(m, tea.WindowSizeMsg{Width: smallW, Height: smallH}), listMsg{Sessions: drawn()})
+		m = update(update(m, paneOf(smallW, smallH)), listMsg{Sessions: drawn()})
 		m = reported(m, nord)
 		scr := m.screen()
 		if got := coloured(scr); got != (v == "") {
@@ -499,7 +502,7 @@ func TestColourScreens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if coloured(noColour.screen()) || chars(noColour.screen()) != string(layout) {
+	if coloured(noColour.screen()) || listBarText(noColour)+"\n"+chars(noColour.screen()) != string(layout) {
 		t.Errorf("the NO_COLOR screen has colour or other characters than the layout golden")
 	}
 }

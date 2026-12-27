@@ -29,8 +29,8 @@ func looks(m Model) map[string]Model {
 }
 
 // TestSurfaceScreens compares drawing A at 180x48, 100x30 and 80x24 in both
-// schemes and without colour with golden files in testdata: the header, the
-// list and the details each on a surface of its own and no line between them
+// schemes and without colour with golden files in testdata: the list and the
+// details each on a surface of its own and no line between them
 // (task 4.1 of change 125; window-look requirement "Each part of the window
 // has a surface of its own"). Run go test ./internal/tui -update to rewrite
 // them, and look at them drawn.
@@ -88,10 +88,10 @@ func TestListAndDetailsSurfaces(t *testing.T) {
 	}
 	below := reported(listed(narrowW, narrowH, drawn()...), nord)
 	rows := listCount(below)
-	if runs := surfaceBackgrounds(below.screen(), rows); len(runs) != 1 || runs[0] != list {
+	if runs := surfaceBackgrounds(below.screen(), rows-1); len(runs) != 1 || runs[0] != list {
 		t.Errorf("the list's last row lies on %q, want %s", runs, list)
 	}
-	if runs := surfaceBackgrounds(below.screen(), rows+1); len(runs) != 1 || runs[0] != details {
+	if runs := surfaceBackgrounds(below.screen(), rows); len(runs) != 1 || runs[0] != details {
 		t.Errorf("the details' first line lies on %q, want %s", runs, details)
 	}
 }
@@ -180,7 +180,7 @@ func TestGroupsApart(t *testing.T) {
 		{12, []string{"s0", "s1", "", "s2", "s3", "", "s4", "s5", "s6"}},
 		{7, []string{"s0", "s1", "s2", "s3", "s4", "s5", "s6"}},
 	} {
-		m := listed(smallW, c.room+len(listed(smallW, smallH).header("", "")), evs...)
+		m := listed(smallW, c.room+titleRow, evs...)
 		var got []string
 		for _, l := range below(m)[:len(c.want)] {
 			name := ""

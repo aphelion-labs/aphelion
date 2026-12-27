@@ -181,13 +181,13 @@ func TestFullScreen(t *testing.T) {
 	typeKeys(user, "M-s")
 	fills(listPane)
 	// The list draws itself at the new size and keeps full screen: it sets
-	// the widths when it takes the new size, before it draws its header
-	// across the whole window.
+	// the widths when it takes the new size, before it draws itself across
+	// the whole window.
 	whole, err := strconv.Atoi(priv.format(listPane, "#{window_width}"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "the list draws itself across the window", headerAcross(priv, listPane, whole))
+	waitUntil(t, "the list draws itself across the window", drawnAcross(priv, listPane, whole))
 	fills(listPane)
 	typeKeys(user, "M-s")
 	back()

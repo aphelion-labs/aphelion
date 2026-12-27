@@ -1,4 +1,4 @@
- aphelion  hub off                                               ? keys · q quit
+ 󰕲 Sessions   hub off  
 
   XDG_RUNTIME_DIR is not set, so the aphelion daemon cannot open its hub
   and this screen cannot reach it (docs/daemon.md, "The hub").

@@ -128,7 +128,7 @@ func TestQuitAgentEndsByItself(t *testing.T) {
 	a := withStandIn(t, e)
 	onStart(t, e, endsOnTerm(a))
 	h := serveHub(t, e)
-	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "0 sessions")
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, noSessions)
 	keepDeadPanes(user)
 	folder := e.folder(t, "app")
 	pid := startAgentIn(t, a, user, priv, folder)
@@ -279,7 +279,7 @@ func TestEndedAgentStartedAgain(t *testing.T) {
 	a := withStandIn(t, e)
 	onStart(t, e, byeFirst(a))
 	h := serveHub(t, e)
-	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "0 sessions")
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, noSessions)
 	folder := e.folder(t, "app")
 	pid := startAgentIn(t, a, user, priv, folder)
 	place, nvim, sock := priv.format(agentPane, "#{pane_id}"), priv.format(codePane, "#{pane_pid}"), codeSocket(e, priv)
@@ -296,7 +296,7 @@ func TestEndedAgentStartedAgain(t *testing.T) {
 			t.Errorf("the ended agent's pane shows %q, want only bye", got)
 		}
 	}
-	agentTitleLine(t, user, " review · agent ended ")
+	agentTitleLine(t, user, agentTitle("review")+iconExited+" ended ")
 	ses.Status = session.StatusExited
 	publish(t, h, ses)
 	rowReads(t, priv, "review", "exited")
@@ -326,7 +326,7 @@ func listDrawn(t *testing.T, priv tmuxServer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "the list drawn across its pane", headerAcross(priv, listPane, w))
+	waitUntil(t, "the list drawn across its pane", drawnAcross(priv, listPane, w))
 }
 
 // With the agent of session app ended, a and another folder start a new
@@ -345,7 +345,7 @@ func TestEndedAgentElsewhereAndPutAway(t *testing.T) {
 	a := withStandIn(t, e)
 	onStart(t, e, byeFirst(a))
 	serveHub(t, e)
-	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "0 sessions")
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, noSessions)
 	pid := startAgentIn(t, a, user, priv, e.folder(t, "app"))
 	place, nvim := priv.format(agentPane, "#{pane_id}"), priv.format(codePane, "#{pane_pid}")
 	byeNow(t, priv, pid)

@@ -188,6 +188,11 @@ type Model struct {
 	// waiting session is answered (design.md of change 125, D 7).
 	mine  map[string]bool
 	shown string
+	// bars are what the title bars of the code and the agents name, as the
+	// list last looked (matchCode), and dressed the bars the window has from
+	// the list, by pane (dress).
+	bars    []paneBar
+	dressed map[string]window.Bar
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when
@@ -283,6 +288,7 @@ func (m Model) next() tea.Msg {
 // is no timer (owner decision 5, issue #9, 2026-12-25).
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.handle(msg)
+	next.dress()
 	cmds := append(slices.Clip(next.waits), cmd)
 	next.waits = nil
 	if _, pressed := msg.(tea.KeyPressMsg); pressed && next.unanswered() {

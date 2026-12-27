@@ -62,7 +62,7 @@ func TestTUIWritesOnlyItsSockets(t *testing.T) {
 		"--",
 	}, tuiInShell(t, env)...)...)
 	keepDeadPanes(user)
-	waitUntil(t, "the list shows two sessions", priv.shows(listPane, "2 sessions"))
+	waitUntil(t, "the list shows two sessions", priv.listShows("Sessions  2"))
 	publish(t, h, evs[1:]...)
 	waitUntil(t, "the list shows one session", priv.shows(listPane, "1 session "))
 	priv.run("send-keys", "-t", listPane, "?")
@@ -124,7 +124,7 @@ func TestStartingAgentWritesNothing(t *testing.T) {
 		"--",
 	}, tuiInShell(t, env)...)...)
 	keepDeadPanes(user)
-	waitUntil(t, "the list shows no session", priv.shows(listPane, "0 sessions"))
+	waitUntil(t, "the list shows no session", priv.listShows(noSessions))
 	typeKeys(user, "a")
 	waitUntil(t, "the folder question", priv.shows(listPane, "Start an agent in"))
 	typeKeys(user, "Enter")

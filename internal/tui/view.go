@@ -28,10 +28,6 @@ const (
 	itemIndent   = "  " // a time, or a text without one, stands two columns in (design.md, "Rules the drawings follow")
 	sidePad      = " "  // after the widest status, before the details (requirement "The two sides share the width")
 	textIndent   = "  " // starts each line of the help and the screens without a list
-	title        = "aphelion"
-	titleLead    = " "   // before the title (owner's drawing, issue #72)
-	titleGap     = "  "  // between the title and the screen's state (owner's drawing, issue #72)
-	titleSep     = " · " // between the parts of the state and of the key hint
 )
 
 // splitWidth is the narrowest terminal with the list and the details side by
@@ -162,23 +158,17 @@ func (m Model) lines() []string {
 	case m.hasList():
 		lines = m.listLines()
 	case m.asking != nil || m.folder != nil: // no list, so the question takes the body's place
-		head := m.header(m.stateText(), m.hint())
-		if lines = m.questionOver(m.width, m.height-len(head)); lines == nil {
-			lines = slices.Concat(head, m.inPlace(m.width))
+		if lines = m.questionOver(m.width, m.height); lines == nil {
+			lines = m.inPlace(m.width)
 		}
 	default:
-		lines = append(m.header(m.stateText(), m.hint()), m.onEach(surfaceDetails, m.width, m.body(m.width))...)
+		lines = m.onEach(surfaceDetails, m.width, m.body(m.width))
 	}
 	lines = m.filled(lines[:min(len(lines), m.height)], surfaceDetails, m.width, m.height)
 	for i, l := range lines {
 		lines[i] = ansi.Truncate(strings.TrimRight(l, " "), m.width, tail)
 	}
 	return lines
-}
-
-// hint is the key hint at the right of the header.
-func (m Model) hint() string {
-	return keys.help.Keys()[0] + " keys" + titleSep + keys.quit.Keys()[0] + " quit"
 }
 
 // body is the text of the screen without a list, w cells wide.
@@ -192,65 +182,29 @@ func (m Model) body(w int) []string {
 	return lines
 }
 
-// stateText is what the header says about the screen's state.
-func (m Model) stateText() string {
-	switch m.state {
-	case hubOff:
-		return m.badge(lossBadge, "hub off")
-	case noDaemon:
-		return m.badge(lossBadge, "no daemon")
-	case stopped:
-		return m.badge(lossBadge, "daemon stopped")
-	case listing:
-		s := fmt.Sprintf("%d sessions", len(m.evs))
-		if len(m.evs) == 1 {
-			s = strings.TrimSuffix(s, "s")
-		}
-		waiting := 0
-		for _, r := range m.rows {
-			if r.need == needWaiting {
-				waiting++
-			}
-		}
-		if waiting > 0 {
-			s += titleSep + m.badge(waitBadge, fmt.Sprintf("%d waiting", waiting))
-		}
-		return s
-	}
-	return ""
-}
-
-// header is the header line on the bar surface, with the title and state at
-// its left and the key hint at its right (draft ADR 0020, "Layout"; draft
-// ADR 0053, "Surfaces and title bars").
-func (m Model) header(state, hint string) []string {
-	left := titleLead + m.ink(textStrong, surfaceBar).Render(title) + titleGap + state
-	gap := max(m.width-ansi.StringWidth(left)-ansi.StringWidth(hint), 1)
-	return []string{m.on(surfaceBar, m.width, left+spaces(gap)+m.ink(textQuiet, surfaceBar).Render(hint))}
-}
-
 // stacked says whether the details stand below the list: below splitWidth
 // columns and beside code (requirements "The list and the selected session
 // sit side by side" and "On a narrow terminal the details go below the
 // list").
 func (m Model) stacked() bool { return m.width < splitWidth || m.code }
 
-// room is the number of rows below the header.
-func (m Model) room() int { return m.height - len(m.header("", "")) }
+// room is the number of rows of the list's pane, below its title bar, which
+// tmux draws (window-look requirement "Each area has a title bar").
+func (m Model) room() int { return m.height }
 
-// listLines draws the header, the list and the details of the selected
-// session, each on its surface and with no line between them, side by side
-// or the details below the list (stacked), or the question alone when it
-// does not fit in the place of the details (window-look requirement "Each
-// part of the window has a surface of its own").
+// listLines draws the list and the details of the selected session, each on
+// its surface and with no line between them, side by side or the details
+// below the list (stacked), or the question alone when it does not fit in
+// the place of the details (window-look requirement "Each part of the window
+// has a surface of its own").
 func (m Model) listLines() []string {
-	head, room := m.header(m.stateText(), m.hint()), m.room()
+	room := m.room()
 	if m.stacked() {
 		list := m.listRows(m.width, m.stackRows())
 		if q := m.questionOver(m.width, room-len(list)); q != nil {
 			return q
 		}
-		return slices.Concat(head, list, m.details(m.width, room-len(list)))
+		return slices.Concat(list, m.details(m.width, room-len(list)))
 	}
 	listW := m.sideWidth()
 	detailsW := m.width - listW
@@ -258,7 +212,7 @@ func (m Model) listLines() []string {
 		return q
 	}
 	list, details := m.filled(m.listRows(listW, max(room, 1)), surfaceList, listW, room), m.details(detailsW, room)
-	lines := head
+	lines := make([]string, 0, room)
 	for i := range room {
 		lines = append(lines, list[i]+details[i])
 	}
@@ -722,8 +676,7 @@ func (m Model) helpLines() []string {
 			lines = append(lines, draw(e))
 		}
 	}
-	return append(m.header("keys", keys.help.Keys()[0]+" close"+titleSep+keys.quit.Keys()[0]+" quit"),
-		m.onEach(surfaceDetails, m.width, lines)...)
+	return m.onEach(surfaceDetails, m.width, lines)
 }
 
 // Clean replaces every control character (Unicode category Cc) and every

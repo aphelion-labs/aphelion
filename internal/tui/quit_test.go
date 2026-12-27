@@ -396,11 +396,11 @@ func TestQuitNamesOrCountsAll(t *testing.T) {
 func TestQuitQuestionPlace(t *testing.T) {
 	small, _ := asked(t)
 	small = update(small, tea.WindowSizeMsg{Width: smallW, Height: largeH})
-	if screen := plain(small); !strings.Contains(screen, title) || !strings.Contains(screen, "squash-fix") {
+	if screen := plain(small); !strings.Contains(screen, "review-53") || !strings.Contains(screen, "squash-fix") {
 		t.Errorf("a short question hides the list:\n%s", screen)
 	}
 	many, _ := manyAsked(t, smallW/thirds, smallH)
-	if screen := stripRight(plain(many)); strings.Contains(screen, title+"  ") || !strings.HasPrefix(screen, chipPad+iconLoss+iconGap) {
+	if screen := stripRight(plain(many)); !strings.HasPrefix(screen, chipPad+iconLoss+iconGap) {
 		t.Errorf("a long question does not take the whole pane:\n%s", screen)
 	}
 }

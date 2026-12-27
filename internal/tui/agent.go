@@ -263,9 +263,13 @@ func (m *Model) matchAgents(evs []feed.Event, agents []window.Agent, eds []windo
 		if !a.Dead {
 			m.mine[ses.ID] = true
 		}
-		if _, ok := listed[ses.ID]; !ok {
+		b := paneBar{pane: a.Pane, agent: true, ended: a.Dead, name: Clean(ses.Name), folder: m.shortFolder(ses.Folder)}
+		if ev, ok := listed[ses.ID]; ok {
+			b.state = barState(ev.Status)
+		} else {
 			rows = append(rows, m.agentRow(ses, a.Dead))
 		}
+		m.bars = append(m.bars, b)
 	}
 	return ids, rows
 }

@@ -84,7 +84,7 @@ func TestAltN(t *testing.T) {
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
 	h := serveHub(t, e)
-	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "0 sessions")
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, noSessions)
 	dirA, dirB, dirC := e.folder(t, "a"), e.folder(t, "b"), e.folder(t, "c")
 	pidA := startAgentIn(t, s, user, priv, dirA)
 	sockA := codeSocket(e, priv)

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/colorprofile"
@@ -165,14 +166,13 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // lets Neovim notice files that change on disk, and `set-clipboard on`
 // passes a copy that a program makes with OSC 52 on to the terminal (owner
 // decision, issue #79, 2026-12-25, OD 5). tmux binds the keys of Keys that
-// it handles in every pane. The line above the panes, which ShowCode turns
-// on for the window with the list, shows the title of the pane option
-// optTitle, which only the code has (requirement "The code's title names
-// its session"), and the status line is the key line, with the
-// text of the kind of pane with the focus (requirement "The key line names
-// the keys of the pane with the focus"); both are cut with … where they do
-// not fit, as tmux cuts a list. Until the list sends its colours (Colours),
-// tmux draws them all without colour.
+// it handles in every pane. Every pane has a title bar at its top, the list's
+// too, which shows the bar the list made for it (SetBar; window-look
+// requirement "Each area has a title bar"), and the status line is the key
+// line, with the text of the kind of pane with the focus (requirement "The
+// key line names the keys of the pane with the focus"); both are cut with …
+// where they do not fit, as tmux cuts a list. Until the list sends its
+// colours (Colours), tmux draws them all without colour.
 func settings() [][]string {
 	set := [][]string{
 		{"set-option", "-g", "prefix", "None"},
@@ -194,7 +194,8 @@ func settings() [][]string {
 		[]string{"set-hook", "-g", "pane-exited", "wait-for -S " + exitedChannel},
 		[]string{"set-hook", "-g", "client-attached", "wait-for -S " + clientsChannel},
 		[]string{"set-hook", "-g", "client-detached", "wait-for -S " + clientsChannel},
-		[]string{"set-option", "-g", "pane-border-format", cutList(titleFormat)},
+		[]string{"set-option", "-g", "pane-border-status", "top"},
+		[]string{"set-option", "-g", "pane-border-format", cutList(barFormat)},
 		[]string{"set-option", "-g", optKeysList, keyLine(func(k Key) string { return k.List })},
 		[]string{"set-option", "-g", optKeysCode, keyLine(func(k Key) string { return k.Code })},
 		[]string{"set-option", "-g", optKeysAgent, keyLine(func(k Key) string { return k.Agent })},
@@ -266,12 +267,62 @@ func paletteFlag() []string {
 	return []string{"-2"}
 }
 
-// titleFormat is the line above a pane: the code's title, or the agent's,
-// which adds that it is the agent and, once it has ended, that too
-// (requirements "The code's title names its session" and "The agent's title
-// names its session"; design.md of change 10, "Rules the drawings follow").
-const titleFormat = "#{?" + optSession + ", #{" + optTitle + "} ," +
-	"#{?" + optAgent + ", #{" + optTitle + "} · #{?pane_dead,agent ended,agent} ,}}"
+// Pane options of each pane's title bar, which the list makes (Bar).
+const (
+	optBarOn    = "@aphelion_bar_on"
+	optBarOff   = "@aphelion_bar_off"
+	optWhereOn  = "@aphelion_where_on"
+	optWhereOff = "@aphelion_where_off"
+	optRoom     = "@aphelion_room"
+)
+
+// barFormat is the title bar at the top of a pane: the bar the list made for
+// it with or without the focus, and its folder where the pane is at least
+// as wide as the bar needs with it, so that the folder goes before the
+// session's name is cut (window-look requirements "Each area has a title
+// bar" and "The area with the focus is marked over its whole length";
+// requirements "The code's title names its session" and "The agent's title
+// names its session").
+const barFormat = "#{?pane_active,#{" + optBarOn + "}" + whereFormat + "#{" + optWhereOn + "},}," +
+	"#{" + optBarOff + "}" + whereFormat + "#{" + optWhereOff + "},}}"
+
+// whereFormat starts a condition that holds where the pane has room for the
+// folder; an empty optRoom, as the list's, counts as no width.
+const whereFormat = "#{?#{e|>=:#{pane_width},#{" + optRoom + "}},"
+
+// Bar is a pane's title bar as the list draws it, each part a format of
+// tmux in which text from sessions went through Literal.
+type Bar struct {
+	On, Off           string // the bar with and without the focus, without the folder
+	WhereOn, WhereOff string // the folder, after On and after Off
+	Room              int    // the narrowest pane that shows the folder
+}
+
+// SetBar gives pane, a pane's id, its title bar b.
+func (s Server) SetBar(pane string, b Bar) error {
+	var cmds []string
+	for _, o := range [][2]string{
+		{optBarOn, b.On},
+		{optBarOff, b.Off},
+		{optWhereOn, b.WhereOn},
+		{optWhereOff, b.WhereOff},
+		{optRoom, strconv.Itoa(b.Room)},
+	} {
+		if cmds != nil {
+			cmds = append(cmds, ";")
+		}
+		cmds = append(cmds, "set-option", "-p", "-t", pane, o[0], argument(o[1]))
+	}
+	return s.run(cmds...)
+}
+
+// SetListBar gives the list's pane its title bar b.
+func (s Server) SetListBar(b Bar) error { return s.SetBar(listPane, b) }
+
+// Literal is text from a session as tmux draws it in a format: each #
+// doubled, which tmux draws as one #, so that the text is never a format, a
+// style or a command (requirement "Text from sessions is only text to tmux").
+func Literal(s string) string { return strings.ReplaceAll(s, "#", "##") }
 
 // Global options with the key line's text for each kind of pane
 // (requirement "The key line names the keys of the pane with the focus";
@@ -313,6 +364,10 @@ func (s Server) Colours(c Colours) error {
 		"set-option", "-g", "pane-border-style", c.Border.tmux(), ";",
 		"set-option", "-g", "pane-active-border-style", c.Focus.tmux())
 }
+
+// Format is text, a format of tmux, drawn in the style st and nothing of the
+// style before it.
+func (st Style) Format(text string) string { return "#[default]#[" + st.tmux() + "]" + text }
 
 // tmux is st as tmux writes a style, each colour as #RRGGBB, which tmux
 // rounds by its own rule where a terminal has only 256 colours (design.md

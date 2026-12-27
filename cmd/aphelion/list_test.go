@@ -126,7 +126,7 @@ func TestKilledListComesBack(t *testing.T) {
 				priv.run("kill-pane", "-t", listPane) // session-b's code, now the first pane
 			}
 			openAgain(t, e, user)
-			waitUntil(t, "the list shows again", priv.shows(listPane, "2 sessions"))
+			waitUntil(t, "the list shows again", priv.listShows("Sessions  2"))
 			if !shown {
 				if got := priv.format(listPane, "#{window_panes}"); got != "1" {
 					t.Errorf("the list shares its window with %s other panes, want none", got)

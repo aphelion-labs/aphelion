@@ -15,8 +15,8 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/session"
 )
 
-// below are the lines of m's screen without styles below the header.
-func below(m Model) []string { return strings.Split(plain(m), "\n")[len(m.header("", "")):] }
+// below are the lines of m's screen without styles.
+func below(m Model) []string { return strings.Split(plain(m), "\n") }
 
 // trimEnd drops the empty lines at the end of lines.
 func trimEnd(lines []string) []string {

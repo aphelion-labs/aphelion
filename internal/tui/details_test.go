@@ -104,7 +104,7 @@ func TestDetailsMargin(t *testing.T) {
 		}
 		side := reported(listed(smallW, smallH, append(drawn(), ev)...), th)
 		side = press(side, slices.Repeat([]string{"j"}, slices.IndexFunc(side.rows, func(r row) bool { return r.id == "a" }))...)
-		raw := strings.Split(side.screen(), "\n")[len(side.header("", "")):]
+		raw := strings.Split(side.screen(), "\n")
 		for i, l := range below(side) {
 			d := []rune(ansi.Cut(l+spaces(smallW), side.sideWidth(), smallW))
 			if strings.TrimSpace(string(d[:markW])) != "" || strings.TrimSpace(string(d[len(d)-markW:])) != "" {

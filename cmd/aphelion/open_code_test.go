@@ -43,12 +43,13 @@ func codeIs(t *testing.T, priv tmuxServer, nvim string, focus bool) {
 	})
 }
 
-// titleReads waits until the line above the panes shows name.
+// titleReads waits until the code's title bar, in the first line of the
+// window, names name.
 func titleReads(t *testing.T, user tmuxServer, name string) {
 	t.Helper()
 	waitUntil(t, "the title "+name, func() (bool, string) {
 		top, _, _ := strings.Cut(user.run("capture-pane", "-p", "-t", userPane), "\n")
-		return strings.Contains(top, "─ "+name+" ─"), top
+		return strings.Contains(top, codeTitle(name)), top
 	})
 }
 
@@ -86,13 +87,13 @@ func TestCtrlLAlwaysReachesCode(t *testing.T) {
 		{"key help", "Marks", func() { typeKeys(user, "?") }},
 		{"key help closed", "session-a", func() { typeKeys(user, "?") }},
 		{"quit question", askedYes, func() { typeKeys(user, "q") }},
-		{"no sessions", "0 sessions", func() { publish(t, h) }},
-		{"no daemon", "daemon sto", e.stopHub},
+		{"no sessions", noSessions, func() { publish(t, h) }},
+		{"no daemon", "daemon stopped", e.stopHub},
 	} {
 		typeKeys(user, "C-h")
 		focusIs(t, priv, "0")
 		c.do()
-		waitUntil(t, c.name, priv.shows(listPane, c.shows))
+		waitUntil(t, c.name, priv.listShows(c.shows))
 		typeKeys(user, "C-l")
 		codeIs(t, priv, nvim, true)
 	}
@@ -128,7 +129,7 @@ func TestOpenCodeKeepsRow(t *testing.T) {
 	waitUntil(t, "the details say why", priv.shows(listPane, "The daemon no"))
 
 	e.stopHub()
-	waitUntil(t, "the daemon stopped", priv.shows(listPane, "daemon sto"))
+	waitUntil(t, "the daemon stopped", priv.listShows("daemon stopped"))
 	rowReads(t, priv, "session-b", "code open")
 	priv.run("send-keys", "-t", listPane, "j", "Enter")
 	codeIs(t, priv, other, true)

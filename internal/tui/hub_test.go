@@ -66,7 +66,7 @@ func TestLeftoverSocketThenDaemon(t *testing.T) {
 		t.Errorf("screen does not say that no daemon runs:\n%s", screen)
 	}
 	serve(t, sock, drawn()[:2]...)
-	shot.waitText(t, "2 sessions")
+	shot.waitText(t, "Sessions  2")
 	quit(t, tm)
 }
 
@@ -76,7 +76,7 @@ func TestSocketBeforeList(t *testing.T) {
 	sock := sockIn(shortDir(t))
 	serve(t, sock, drawn()...)
 	tm, shot := run(t, sock, smallW, smallH)
-	shot.waitText(t, "6 sessions")
+	shot.waitText(t, "Sessions  6")
 	quit(t, tm)
 }
 
@@ -95,7 +95,7 @@ func TestSocketBeforeFolderWatch(t *testing.T) {
 	if err := os.Rename(filepath.Dir(staged), filepath.Dir(sock)); err != nil {
 		t.Fatal(err)
 	}
-	shot.waitText(t, "6 sessions")
+	shot.waitText(t, "Sessions  6")
 	quit(t, tm)
 }
 
@@ -106,7 +106,7 @@ func TestHubStopsAndComesBack(t *testing.T) {
 	sock := sockIn(shortDir(t))
 	h := serve(t, sock, drawn()...)
 	tm, shot := run(t, sock, smallW, smallH)
-	shot.waitText(t, "6 sessions")
+	shot.waitText(t, "Sessions  6")
 
 	h.stop()
 	screen := shot.waitText(t, "daemon stopped")
@@ -115,7 +115,7 @@ func TestHubStopsAndComesBack(t *testing.T) {
 	}
 
 	serve(t, sock, drawn()[:3]...)
-	shot.waitText(t, "3 sessions")
+	shot.waitText(t, "Sessions  3")
 	quit(t, tm)
 }
 
@@ -127,19 +127,19 @@ func TestListFollowsHub(t *testing.T) {
 	evs := drawn()
 	h := serve(t, sock, evs...)
 	tm, shot := run(t, sock, smallW, smallH)
-	shot.waitText(t, "6 sessions · 2 waiting")
+	shot.waitText(t, "Sessions  6  2 waiting")
 
 	docs := indexOf(evs, "hub-docs")
 	evs[docs].Status = session.StatusWaitingQuestion
 	h.publish(t, evs...)
-	screen := shot.waitText(t, "6 sessions · 3 waiting")
+	screen := shot.waitText(t, "Sessions  6  3 waiting")
 	if line := lineOf(screen, "hub-docs"); !strings.Contains(line, " "+iconQuestion+iconGap+"hub-docs") || !strings.Contains(line, "question") {
 		t.Errorf("hub-docs row %q, want it to read question with the icon of waiting", line)
 	}
 
 	exited := indexOf(evs, "old-port-test")
 	h.publish(t, append(evs[:exited:exited], evs[exited+1:]...)...)
-	screen = shot.waitText(t, "5 sessions")
+	screen = shot.waitText(t, "Sessions  5")
 	if strings.Contains(screen, "old-port-test") {
 		t.Errorf("the session that left is still shown:\n%s", screen)
 	}

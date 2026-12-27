@@ -300,7 +300,7 @@ func TestSessionTextEndsNoCommand(t *testing.T) {
 		}
 		waitUntil(t, fmt.Sprintf("the title shows %q", text), func() (bool, string) {
 			top, _, _ := strings.Cut(user.run("capture-pane", "-p", "-t", userPane), "\n")
-			return strings.Contains(top, "─ "+text+" ─") || strings.HasSuffix(top, "─ "+text), top
+			return strings.Contains(top, codeTitle(text)), top
 		})
 	}
 	asks(t, priv)

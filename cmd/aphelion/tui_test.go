@@ -46,16 +46,28 @@ func (p probe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // waitText waits until the screen shows text.
 func (s *shownScreen) waitText(t *testing.T, text string) {
 	t.Helper()
+	s.wait(t, fmt.Sprintf("show %q", text), func(now string) bool { return strings.Contains(now, text) })
+}
+
+// waitRows waits until the screen shows n rows of sessions.
+func (s *shownScreen) waitRows(t *testing.T, n int) {
+	t.Helper()
+	s.wait(t, fmt.Sprintf("show %d rows", n), func(now string) bool { return len(shownRows(now)) == n })
+}
+
+// wait waits until the screen meets ok.
+func (s *shownScreen) wait(t *testing.T, what string, ok func(string) bool) {
+	t.Helper()
 	deadline := time.Now().Add(waitFor)
 	for {
 		s.mu.Lock()
 		now := s.now
 		s.mu.Unlock()
-		if strings.Contains(now, text) {
+		if ok(now) {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("screen does not show %q within %s; it shows:\n%s", text, waitFor, now)
+			t.Fatalf("screen does not %s within %s; it shows:\n%s", what, waitFor, now)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -95,7 +107,7 @@ func TestTUIShowsDaemonStartedLater(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	daemonDone := make(chan error, 1)
 	go func() { daemonDone <- runDaemon(ctx, nil, io.Discard, env) }()
-	shown.waitText(t, fmt.Sprintf("aphelion  %d sessions", recordedSessions))
+	shown.waitRows(t, recordedSessions)
 
 	p.Quit()
 	stop()

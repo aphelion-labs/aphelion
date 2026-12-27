@@ -43,13 +43,16 @@ type fakeWindow struct {
 	kills   []window.Editor // each call of Kill
 	killErr error           // what Kill and KillAgent return
 	closed  int             // calls of Close
-	hidden  int             // calls of HideTitle
-	agents  []window.Agent
-	starts  []startCall // each call of StartAgent
-	evened  int         // calls of EvenAgent
-	agentAt []string    // the session of each call of ShowAgent
-	wholes  int         // calls of Whole
-	said    []string    // each text of Say
+	// bars: the title bar each pane has, the list's under listBarKey, and
+	// barCalls the calls of SetBar and SetListBar.
+	bars     map[string]window.Bar
+	barCalls int
+	agents   []window.Agent
+	starts   []startCall // each call of StartAgent
+	evened   int         // calls of EvenAgent
+	agentAt  []string    // the session of each call of ShowAgent
+	wholes   int         // calls of Whole
+	said     []string    // each text of Say
 	// agentEnds and agentKills: each call of EndAgent and of KillAgent.
 	agentEnds, agentKills []window.Agent
 	// restarts: each call of RestartAgent; putAway: the pane of each call
@@ -201,10 +204,16 @@ func (f *fakeWindow) Assign(e window.Editor, ses window.Session) error {
 	return nil
 }
 
-func (f *fakeWindow) HideTitle() error {
-	f.hidden++
+func (f *fakeWindow) SetBar(pane string, b window.Bar) error {
+	if f.bars == nil {
+		f.bars = map[string]window.Bar{}
+	}
+	f.bars[pane] = b
+	f.barCalls++
 	return nil
 }
+
+func (f *fakeWindow) SetListBar(b window.Bar) error { return f.SetBar(listBarKey, b) }
 
 func (f *fakeWindow) Unsaved(ctx context.Context, sock string) ([]string, error) {
 	if files, ok := f.unsaved[sock]; ok {
@@ -278,11 +287,11 @@ func answered(m Model) Model {
 	return m
 }
 
-// inWindow is the model of the list in the window f, in a pane w by h,
-// after the hub sent evs.
+// inWindow is the model of the list in the window f, in a pane w wide below
+// its title bar in a terminal h high, after the hub sent evs.
 func inWindow(f *fakeWindow, w, h int, evs ...feed.Event) Model {
 	m := answered(Model{home: home, clock: clockAt(now), win: f})
-	m = update(m, tea.WindowSizeMsg{Width: w, Height: h})
+	m = update(m, paneOf(w, h))
 	return update(m, listMsg(hub.List{Sessions: evs}))
 }
 

@@ -176,9 +176,9 @@ func TestNothingStartsByItself(t *testing.T) {
 	a := withStandIn(t, e)
 	s := codeSession(t, "s1", "session-one", e.folder(t, "one"))
 	h := serveHub(t, e)
-	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "0 sessions")
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, noSessions)
 	openAgain(t, e, user)
-	waitUntil(t, "the window again", user.shows(userPane, "0 sessions"))
+	waitUntil(t, "the window again", user.shows(userPane, noSessions))
 	waiting, ended := s, exited(s)
 	waiting.Status = "waiting: question"
 	for _, ev := range []feed.Event{s, waiting, ended} {
@@ -228,7 +228,7 @@ func TestStartAgentWithoutSessions(t *testing.T) {
 		hub         bool
 	}{
 		{"no daemon", listShown, false},
-		{"empty list", "0 sessions", true},
+		{"empty list", noSessions, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tmux := needWindowPrograms(t)

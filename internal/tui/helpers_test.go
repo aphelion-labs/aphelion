@@ -157,10 +157,19 @@ func twelve() []feed.Event {
 	)
 }
 
-// listed is the model at w by h after the hub sent evs, as one list.
+// titleRow is the row of the title bar that tmux draws above the list's
+// pane, so that in a terminal h rows high the list's pane has h - titleRow
+// (window-look requirement "Each area has a title bar").
+const titleRow = 1
+
+// paneOf is the size of the list's pane in a terminal w by h.
+func paneOf(w, h int) tea.WindowSizeMsg { return tea.WindowSizeMsg{Width: w, Height: h - titleRow} }
+
+// listed is the model in a terminal w by h after the hub sent evs, as one
+// list.
 func listed(w, h int, evs ...feed.Event) Model {
 	m := Model{home: home, clock: clockAt(now)}
-	m = update(m, tea.WindowSizeMsg{Width: w, Height: h})
+	m = update(m, paneOf(w, h))
 	return update(m, listMsg(hub.List{Sessions: evs}))
 }
 
@@ -213,8 +222,8 @@ func chars(screen string) string {
 	return strings.Join(lines, "\n")
 }
 
-// screenShot holds the newest screen of a running program, without and with
-// its styles.
+// screenShot holds the newest screen of a running program, without its
+// styles below the text of its title bar, and with its styles.
 type screenShot struct {
 	mu              sync.Mutex
 	now, withStyles string
@@ -224,7 +233,7 @@ func (s *screenShot) set(m Model) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.withStyles = m.screen()
-	s.now = chars(s.withStyles)
+	s.now = listBarText(m) + "\n" + chars(s.withStyles)
 }
 
 func (s *screenShot) get() string {
@@ -275,8 +284,9 @@ func (p probe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return p, cmd
 }
 
-// run runs the list of the hub at sock on a w by h terminal with no colour
-// (design.md, "Tests"), with its clock at now, until the test ends.
+// run runs the list of the hub at sock in its pane below its title bar in a
+// w by h terminal with no colour (design.md, "Tests"), with its clock at
+// now, until the test ends.
 func run(t *testing.T, sock string, w, h int) (*teatest.TestModel, *screenShot) {
 	t.Helper()
 	return runIn(t, nil, sock, w, h)
@@ -289,16 +299,18 @@ func runIn(t *testing.T, win Window, sock string, w, h int) (*teatest.TestModel,
 	shot := &screenShot{}
 	m := New(t.Context(), sock, home)
 	m.clock, m.win = clockAt(now), win
-	tm := teatest.NewTestModel(t, probe{m, shot}, teatest.WithInitialTermSize(w, h))
+	pane := paneOf(w, h)
+	tm := teatest.NewTestModel(t, probe{m, shot}, teatest.WithInitialTermSize(pane.Width, pane.Height))
 	return tm, shot
 }
 
-// quit presses q and returns the final screen without styles.
+// quit presses q and returns the final screen without styles below the text
+// of its title bar.
 func quit(t *testing.T, tm *teatest.TestModel) string {
 	t.Helper()
 	tm.Type("q")
-	final := tm.FinalModel(t, teatest.WithFinalTimeout(waitFor))
-	return plain(final.(probe).Model)
+	final := tm.FinalModel(t, teatest.WithFinalTimeout(waitFor)).(probe).Model
+	return listBarText(final) + "\n" + plain(final)
 }
 
 // shortDir returns a new empty folder whose path is short enough for a Unix

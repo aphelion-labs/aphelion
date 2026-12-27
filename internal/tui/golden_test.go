@@ -17,10 +17,10 @@ const (
 )
 
 // TestScreens drives the program with teatest at a fixed size and compares
-// its final screen, without colour, with the golden files in testdata (AC1,
-// ADR 0007 confirmation): split-A to stacked-D are drawings A to D of
-// design.md of change 72, and D-80x24 to H-80x24 the screens without a list
-// of design.md of issue #9, with the header of issue #72, and beside-code
+// its final screen, without colour, below the text of the list's title bar,
+// with the golden files in testdata (AC1, ADR 0007 confirmation): split-A to
+// stacked-D are drawings A to D of design.md of change 72, and D-80x24 to
+// H-80x24 the screens without a list of design.md of issue #9, and beside-code
 // the list's pane beside code, with the details below the list at 80
 // columns (task 3.1 of change 79). Run
 // go test ./internal/tui -update to rewrite them, and compare them with the
@@ -43,7 +43,7 @@ func TestScreens(t *testing.T) {
 		{name: "E-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, then: "stop", want: "daemon stopped"},
 		{name: "F-80x24", w: smallW, h: smallH, want: "hub off"},
 		{name: "G-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, then: "?", want: "Marks"},
-		{name: "H-80x24", w: smallW, h: smallH, sock: true, then: "empty", want: "0 sessions"},
+		{name: "H-80x24", w: smallW, h: smallH, sock: true, then: "empty", want: "Sessions  0"},
 		// The details' name starts a line only below the list.
 		{name: "beside-code-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, want: "\n" + margin + iconPermission + iconGap + "9-tui-list", code: true},
 		// The key help in the window names every key with its full words
@@ -70,7 +70,7 @@ func TestScreens(t *testing.T) {
 				win = &fakeWindow{width: 240, code: true}
 			}
 			tm, shot := runIn(t, win, sock, c.w, c.h)
-			listed := fmt.Sprintf("%d sessions", len(c.hub))
+			listed := fmt.Sprintf("Sessions  %d", len(c.hub))
 			switch c.then {
 			case "", "empty":
 			case "stop":

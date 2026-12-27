@@ -60,8 +60,10 @@ type Window interface {
 	// AwaitAgent returns once the process of the agent a has ended, whose
 	// pane stays; the error says that the window no longer answers.
 	AwaitAgent(a window.Agent) error
-	// HideTitle removes the line above the panes once no code is shown.
-	HideTitle() error
+	// SetBar gives the pane with the id pane its title bar b, and
+	// SetListBar the list's pane.
+	SetBar(pane string, b window.Bar) error
+	SetListBar(b window.Bar) error
 	// FocusCode moves the focus to the code beside the list.
 	FocusCode() error
 	// Colours draws tmux's own parts of the window in the styles c; the
@@ -103,16 +105,12 @@ const thirds = 3
 // list from the hub and each new size, never on a timer (requirement "The
 // widths follow the list and the window"). While one pane fills the window
 // the list gets no new size when that ends, so it then hands the width to
-// the window at once, also when it is the one the list has. When the code
-// has closed, the line with its title goes.
+// the window at once, also when it is the one the list has.
 func (m *Model) arrange() {
 	if m.win == nil {
 		return
 	}
 	w, code, zoomed, err := m.win.Layout()
-	if err == nil && m.code && !code {
-		err = m.win.HideTitle()
-	}
 	if err != nil {
 		m.note = err.Error()
 		return

@@ -310,7 +310,7 @@ func TestStories(t *testing.T) {
 			c.lines, _ = strconv.Atoi(termHeight)
 			first := listShown
 			if !strings.HasSuffix(story.name, "no daemon") {
-				c.h, first = serveHub(t, e), "0 sessions"
+				c.h, first = serveHub(t, e), noSessions
 			}
 			c.user, c.priv = openWindow(t, e, tmux, termWidth, termHeight, first)
 			for i, s := range story.steps {

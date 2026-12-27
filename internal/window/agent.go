@@ -10,8 +10,8 @@ import (
 
 // optAgent is the pane option that marks an agent's pane and holds its
 // session's id in hex. An agent's pane has no optSession, so Editors never
-// takes it for a Neovim; it shares optName, optCodeIn and optTitle with the
-// code's pane (design.md of change 10, D1).
+// takes it for a Neovim; it shares optName and optCodeIn with the code's
+// pane (design.md of change 10, D1).
 const optAgent = "@aphelion_agent"
 
 // Agent is one agent that the window started (design.md of change 10, D1;
@@ -77,15 +77,13 @@ func (s Server) Agents() ([]Agent, error) {
 }
 
 // agentOptions are the tmux commands that write ses into the options of the
-// agent's pane, its title among them (requirement "The agent's title names
-// its session").
+// agent's pane.
 func agentOptions(pane string, ses Session) []string {
 	var cmds []string
 	for _, o := range [][]string{
 		{optAgent, inHex(ses.ID)},
 		{optName, inHex(ses.Name)},
 		{optCodeIn, inHex(ses.Folder)},
-		{optTitle, drawn(ses.Name)},
 	} {
 		if cmds != nil {
 			cmds = append(cmds, ";")
