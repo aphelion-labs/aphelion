@@ -10,7 +10,7 @@ consulted: Claude, propose run for issue #4, 2026-12-27
 
 ## Context and problem statement
 
-Draft ADR 0030 says that an answer without an asked-for number holds at most 10 results and stops after the nodes that hold all the words, so that partial matches do not fill it up (owner, issue #3, 2026-12-25). Since #7, agents ask in several phrasings in one call, as the search tool's description tells them. The measurement for #4 found that in 32 of 330 agents' searches the answer missed the right note, and in 31 of them word search had it at place 2 to 4 of its own order: one phrasing's full matches ended the answer before the best partial match of another. No session lost the decision; each found it in another call. Where should an answer without a count end?
+Draft ADR 0030 said that an answer without an asked-for number holds at most 10 results and stops after the nodes that hold all the words, so that partial matches do not fill it up (owner, issue #3, 2026-12-25). Since #7, agents ask in several phrasings in one call, as the search tool's description tells them. The measurement for #4 found that in 32 of 330 agents' searches the answer missed the right note, and in 31 of them word search had it at place 2 to 4 of its own order: one phrasing's full matches ended the answer before the best partial match of another. No session lost the decision; each found it in another call. Where should an answer without a count end?
 
 ## Decision drivers
 

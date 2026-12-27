@@ -78,5 +78,5 @@ Chosen option: 1, because it closes the attack and keeps hooks working where `XD
 - Issue #45, item 1, and the owner's comment of 2026-12-25 (checked 2026-12-25).
 - Code on main at c04e9e6: `internal/adapter/claudecode/hooklog.go`, `DefaultHookDir` and `appendHookRecord`.
 - XDG Base Directory specification, `$XDG_RUNTIME_DIR`: https://specifications.freedesktop.org/basedir-spec/latest/ (mode 0700, owned by the user).
-- Change folder: `openspec/changes/45-pin-hook-port/design.md`, D1.
+- Change folder: `openspec/changes/archive/2026-12-25-45-pin-hook-port/design.md`, D1.
 - Issue #94, item 1, from the review of pull request #86 (checked 2026-12-26).

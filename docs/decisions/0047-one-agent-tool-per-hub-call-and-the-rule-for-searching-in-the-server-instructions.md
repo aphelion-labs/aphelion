@@ -56,7 +56,7 @@ Chosen by the owner on issue #7, 2026-12-26: tools 1, and the rule in the server
 
 - A test lists exactly the nine tools and checks that the instructions and each description are at most 4,096 characters, and golden files hold every text.
 - A test checks that `search` and `get`, and `supersede` and `retract`, name each other, that `link` names `supersede`, and that `link` refuses `replaces`.
-- The owner checks with a real agent before the merge of #7.
+- Checked with real agents before the merge of #7 (issue #7, 2026-12-26): they searched and saved a decision without being told to.
 
 ## Pros and cons of the options
 
@@ -82,4 +82,4 @@ Chosen by the owner on issue #7, 2026-12-26: tools 1, and the rule in the server
 
 - https://code.claude.com/docs/en/mcp, sections on tool search and on limits of descriptions and instructions, checked 2026-12-26.
 - opencode puts server instructions into the system prompt: https://opencode.ai/docs/mcp-servers/, checked 2026-12-26.
-- Experiments 1 and 5: stub servers with go-sdk v1.9.1, sizes of compact JSON; change folder `openspec/changes/7-mcp-mcp-server-exposing-sessions-ask-and-knowledge-tools-to-agents/design.md`, D2 and D3.
+- Experiments 1 and 5: stub servers with go-sdk v1.9.1, sizes of compact JSON; change folder `openspec/changes/archive/2026-12-26-7-mcp-mcp-server-exposing-sessions-ask-and-knowledge-tools-to-agents/design.md`, D2 and D3.

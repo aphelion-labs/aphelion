@@ -109,7 +109,7 @@ The table lists every tmux and Neovim feature the window of #79 uses (design.md 
 Three features are used only where tmux has them, so they raise no version:
 
 - `remain-on-exit-format` set empty for an agent's pane (3.3, `CHANGES` "FROM 3.2a TO 3.3", "Add remain-on-exit-format"), so that tmux's own line about the ended pane does not push its first line out. It is set with `set-option -q`, which tmux 3.2a ignores; there that one line is lost (issue #10, design.md D5 of its change).
-- tmux's answer to the list's questions for the terminal's text colour and background, OSC 10 and 11, with those of the terminal that shows the window (3.4, `CHANGES` "FROM 3.3a TO 3.4", "Query the client terminal for foreground and background colours"). Before, the list never learns them, and quiet text stays in the normal text colour (requirement "Quiet text falls back to the normal text colour"; draft ADR 0050).
+- tmux's answer to the list's questions for the terminal's text colour and background, OSC 10 and 11, with those of the terminal that shows the window (3.4, `CHANGES` "FROM 3.3a TO 3.4", "Query the client terminal for foreground and background colours"). Before, the list never learns them, and the window is drawn in Moonfly (draft ADR 0051).
 - tmux's report to a pane that it has learned the terminal's background, mode 2031 (3.6, `CHANGES` "FROM 3.5a TO 3.6", "Add mode 2031 support"). Before, over a slow connection, the list learns the colours with the next key press (draft ADR 0050).
 
 ### What tests with several versions showed
@@ -162,7 +162,7 @@ When the implementation uses a feature that is not in the table, or does not use
 
 - ADR 0022, "Open decisions"; ADR 0001.
 - Issue #79, "Open decisions".
-- Change folder `openspec/changes/79-tui-one-window-with-the-sessions-and-your-code-in-neovim/design.md`, OD 3.
+- Change folder `openspec/changes/archive/2026-12-26-79-tui-one-window-with-the-sessions-and-your-code-in-neovim/design.md`, OD 3.
 - tmux `CHANGES`: https://raw.githubusercontent.com/tmux/tmux/master/CHANGES, and tmux's source files at the tags named in the table (read 2026-12-25).
 - Neovim release notes: https://github.com/neovim/neovim/releases (v0.4.0 to v0.11.0), `runtime/doc/news-0.9.txt` to `news-0.11.txt`, and the help files at the tags named in the table (read 2026-12-25).
 - libutempter 1.2.1, `iface.c`, and Ubuntu's source package of tmux 3.4-1ubuntu0.3, `debian/rules` (read 2026-12-26).

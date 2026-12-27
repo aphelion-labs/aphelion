@@ -50,7 +50,7 @@ Chosen by the owner on issue #7, 2026-12-26, as recommended: each adapter says h
 - No tool schema holds a folder, a session or an agent.
 - The hub answers `GET /sessions?folder=` with the sessions of that folder's project; without `folder` it answers as before. The tool leaves out `raw` (ADR 0009).
 
-Tried with Claude Code 2.1.358 (owner, issue #7, 2026-12-26): the server is a direct child of the `claude` process, its working folder is the session's folder, and `CLAUDE_CODE_SESSION_ID` is the id of the session. Not tried: `/clear`.
+Tried with Claude Code 2.1.358 (owner, issue #7, 2026-12-26): the server is a direct child of the `claude` process, its working folder is the session's folder, and `CLAUDE_CODE_SESSION_ID` is the id of the session. After `/clear` the same process saved a note, which was recorded with the session's new id.
 
 ### Consequences
 
@@ -65,7 +65,7 @@ Tried with Claude Code 2.1.358 (owner, issue #7, 2026-12-26): the server is a di
 - Tests with a fake session list cover the parent's `pid`, an ended session with the same `pid`, the environment, and no session.
 - A test lists the session with another `cwd` than the server's folder and checks that nothing outside the server's project is read or changed.
 - A test lets an agent in a downloaded folder send `folder` and a path into another project, and reads nothing of it.
-- The owner tries `/clear` with a real agent before the merge of #7.
+- `/clear` was tried with a real agent before the merge of #7 (issue #7, 2026-12-26).
 
 ## Pros and cons of the options
 
@@ -100,5 +100,5 @@ Tried with Claude Code 2.1.358 (owner, issue #7, 2026-12-26): the server is a di
 ## More information
 
 - https://code.claude.com/docs/en/env-vars (`CLAUDE_CODE_SESSION_ID` in stdio MCP servers), https://code.claude.com/docs/en/hooks (`cwd` follows Claude), https://opencode.ai/docs/mcp-servers/ (`_meta` session id, servers per folder), https://modelcontextprotocol.io/specification/2026-07-28 (roots deprecated), checked 2026-12-26.
-- #10, design D1 on its branch: the window's agent is the session of this machine with its pane's `pid` that has not ended.
-- Change folder: `openspec/changes/7-mcp-mcp-server-exposing-sessions-ask-and-knowledge-tools-to-agents/design.md`, D6 and D7.
+- #10, design D1: the window's agent is the session of this machine with its pane's `pid` that has not ended.
+- Change folder: `openspec/changes/archive/2026-12-26-7-mcp-mcp-server-exposing-sessions-ask-and-knowledge-tools-to-agents/design.md`, D6 and D7.

@@ -10,7 +10,7 @@ consulted: Claude, propose run for issue #7, 2026-12-26
 
 ## Context and problem statement
 
-aphelion serves agent tools over MCP with `aphelion mcp` (issue #7). An agent only uses an MCP server that it has been told about, and it asks its user before a tool call as its permission settings say. How does an agent get the tools without the user setting anything up, how does a session that was started elsewhere get them without aphelion changing the user's settings unasked, and which tools ask first (owner, issue #7, 2026-12-26)? #10 starts agents inside aphelion with aphelion's hooks on the command line, and its owner decision OD 5 says "nothing but the hooks" (draft ADR 0036 on #10's branch).
+aphelion serves agent tools over MCP with `aphelion mcp` (issue #7). An agent only uses an MCP server that it has been told about, and it asks its user before a tool call as its permission settings say. How does an agent get the tools without the user setting anything up, how does a session that was started elsewhere get them without aphelion changing the user's settings unasked, and which tools ask first (owner, issue #7, 2026-12-26)? #10 starts agents inside aphelion with aphelion's hooks on the command line, and its owner decision OD 5 says "nothing but the hooks" (ADR 0036).
 
 ## Decision drivers
 
@@ -42,7 +42,7 @@ Chosen by the owner on issue #7, 2026-12-26: 1 and 4 now for getting the tools, 
 
 - A Claude Code session that aphelion starts gets `--mcp-config` with the server `aphelion`, beside its hooks. Nothing is written to a file of the user. This widens #10's "nothing but the hooks" (OD 5, draft ADR 0036) by the server and the rule for its tools.
 - The JSON of `--settings` also gets `permissions.allow` with the full names of the nine tools. No wildcard, no other rule and no permission mode. Tried with Claude Code 2.1.358 on 2026-12-26: such a rule lets an MCP tool run without a question in the modes `default` and `auto`.
-- Claude Code combines the rules of all settings and the command line and evaluates deny, then ask, then allow (read, not tried). So a rule of the user's or an organisation's that denies a tool wins, and so does one that asks. aphelion reads none of them.
+- Claude Code combines the rules of all settings and the command line and evaluates deny, then ask, then allow (read; that a `deny` rule wins was also tried on 2026-12-26, an `ask` rule was not). So a rule of the user's or an organisation's that denies a tool wins, and so does one that asks. aphelion reads none of them.
 - For agents started elsewhere, `docs/agent-tools.md` gives the line for Claude Code (`claude mcp add --scope user aphelion -- aphelion mcp`) and for opencode (`mcp.servers.aphelion`), and the same permission lines for Claude Code; opencode allows every tool by default. aphelion writes none of them.
 
 ### Consequences
@@ -58,7 +58,7 @@ Chosen by the owner on issue #7, 2026-12-26: 1 and 4 now for getting the tools, 
 
 - A test of the Claude Code start command finds `--mcp-config` with `<aphelion> mcp` and exactly this rule, and checks that no file of the user is written.
 - A test compares the rule with the tools that the server lists, and the lines in `docs/agent-tools.md` with the start command.
-- The owner checks with a real agent, before the merge of #7, that all nine run without a question and that a rule that denies wins.
+- Checked with real agents before the merge of #7 (issue #7, 2026-12-26): the tools run without a question, and a rule that denies wins.
 
 ## Pros and cons of the options
 
@@ -108,4 +108,4 @@ Chosen by the owner on issue #7, 2026-12-26: 1 and 4 now for getting the tools, 
 
 - Claude Code: https://code.claude.com/docs/en/cli-reference (`--mcp-config`, `--settings`), https://code.claude.com/docs/en/mcp (scopes, project approval, plugin servers), https://code.claude.com/docs/en/permissions (order of rules, MCP names, settings precedence), https://code.claude.com/docs/en/settings-reference (`permissions.allow`, `permissions.ask`, `allowManagedPermissionRulesOnly`), checked 2026-12-26.
 - opencode: https://opencode.ai/docs/mcp-servers/ and https://opencode.ai/docs/permissions/ (every tool is allowed by default), checked 2026-12-26.
-- Change folder: `openspec/changes/7-mcp-mcp-server-exposing-sessions-ask-and-knowledge-tools-to-agents/design.md`, D1 and P.
+- Change folder: `openspec/changes/archive/2026-12-26-7-mcp-mcp-server-exposing-sessions-ask-and-knowledge-tools-to-agents/design.md`, D1 and P.

@@ -71,7 +71,7 @@ A replacement can also start later: a write may set `valid_from` in the future, 
 
 A search takes one or more phrasings of a question, one `q` each, and finds the decisions and notes of the project that hold their words, in the title, the body, the tags, or the names of the things they are about.
 
-1. Each phrasing is split at spaces, punctuation around a word is dropped, and so are 65 common English words such as `the`, `how` and `with` (the list is in draft ADR 0030).
+1. Each phrasing is split at spaces, punctuation around a word is dropped, and so are 65 common English words such as `the`, `how` and `with` (draft ADR 0030; the list is in `internal/kb/query.go`).
 2. Each word is looked up in steps, and the first step that finds it in a note of the project counts:
    - **whole**: the word itself, also with another English ending (`payment` finds `payments`), without accents, and in any case.
    - **beginning**: the words that begin with it, so `chec` finds `checkout`. In a name of several parts only the last part may be unfinished, as in `clean_resp`.

@@ -46,14 +46,14 @@ Who may close a node:
 
 ## Decision outcome
 
-Names 3 and closing 1 (owner, issue #3, 2026-12-25). A name in two repositories 1 (owner, 2026-12-26). Branch and commit 1 follows from draft ADR 0029 and is proposed here.
+Names 3 and closing 1 (owner, issue #3, 2026-12-25). A name in two repositories 1 (owner, 2026-12-26). Branch and commit 1 follows from ADR 0029.
 
 - Every thing that a link leads to carries its repository, added by the hub. A thing of another repository is reached by its id, or by a file path that leads there.
 - This holds for every name and not only for files, because the two mistakes do not cost the same. When names are kept apart wrongly, a search still finds the notes of both repositories, and a write shows the similar name. When they are joined wrongly, an agent gets false information.
 - File paths are tidied: relative to the call's folder, cleaned, and then relative to the top of the repository that holds the file. The same function finds that repository and the one of the call's folder, by reading the folders as draft ADR 0029 says. A file outside the project keeps its full path. The file does not have to exist.
 - So a downloaded folder that names a file of another project, by its path or through a symbolic link, gets a thing of its own. A node of another project is answered like one that does not exist.
 - Every other name is stored exactly as given. A path or name that is not valid UTF-8 or holds U+FFFD is refused, as in draft ADR 0029. New names come back with the similar ones that exist, and nothing is merged.
-- Any caller may supersede or retract any decision or note of its project. The *replaces* link and the retraction record carry the call's provenance.
+- Any caller may supersede or retract any decision or note of its project; one that has not started can only be retracted (ADR 0045). The *replaces* link and the retraction record carry the call's provenance.
 - Provenance (this amends ADR 0006): there is no `ticket` field, because a ticket is a thing that a note is about. The caller gives `agent`, `source`, and `session` unless the source is `import`; the hub adds machine, repository, branch and commit.
 - Branch and commit are read only from a git directory that is the folder's own: the `.git` folder in it, a bare repository itself, or one elsewhere that names the folder back, as those of a worktree and a submodule do. A commit counts only if it is a full object name in a file inside that repository's git directory. Whatever cannot be read this way stays empty.
 
@@ -101,4 +101,4 @@ Names 3 and closing 1 (owner, issue #3, 2026-12-25). A name in two repositories 
 - ADR 0006, open decisions on the key normaliser and on who may supersede or retract; ADR 0033.
 - Tests on 2026-12-26 with git 2.53: `git rev-parse HEAD` and `--abbrev-ref HEAD` in a folder whose `.git` file names another repository; `HEAD` of a repository made with `--ref-format=reftable` holds `ref: refs/heads/.invalid`.
 - PoC 03: `~/DEV/aphelion-poc/03-knowledge-graph/internal/kb/write.go` (`normalizeRef`), 2026-10-15.
-- Change folder: `openspec/changes/3-knowledge-graph-schema-write-link-supersede-retract-and-keyword-search/design.md`, D3 and D10, owner decisions 4 to 6 and 12.
+- Change folder: `openspec/changes/archive/2026-12-26-3-knowledge-graph-schema-write-link-supersede-retract-and-keyword-search/design.md`, D3 and D10, owner decisions 4 to 6 and 12.

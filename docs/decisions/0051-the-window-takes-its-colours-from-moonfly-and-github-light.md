@@ -57,7 +57,7 @@ A scheme is one table: surfaces, kinds of text, six meanings, its source and its
 | Works | `#8CC85F` green | `#116329` green.6 |
 | Busy with something else | `#CF87E8` violet | `#6639BA` purple.6 |
 | Where the keys go, and the keys | `#80A0FF` blue | `#0550AE` blue.6 |
-| Where the work is | `#79DAC8` turquoise | `#106E75` teal.6 |
+| Where the work is | `#79DAC8` turquoise | `#106E75` display.teal.6 |
 | Goes wrong or gets lost | `#FF5D5D` red | `#A40E26` red.6 |
 
 - Moonfly: github.com/bluz71/vim-moonfly-colors, commit 2b11ac6 of 2026-12-19, MIT, "Copyright (c) 2017-present vim-moonfly-colors authors".
@@ -102,7 +102,7 @@ While a scheme is drawn, tmux gives the agent's pane the scheme's pane surface a
 - A test reads both tables and checks every field and that the repository holds each project's notice (window-look requirement "A scheme is a table with its source and licence").
 - A test draws every situation of the drafts in both schemes, records every pair of text or icon colour and surface, and checks 4.5:1 for text and 3:1 for icons, exactly and after tmux's rounding to 256 colours (window-look requirement "Text and icons can be read on their surface").
 - The tests of draft ADR 0050 with a real tmux are kept and check the scheme in place of the grey, with tmux 3.2a and 3.6.
-- The owner sees the pictures of the finished program before the pull request of #125 is merged.
+- The owner saw the pictures of the finished program before the pull request of #125 was merged (2026-12-27).
 
 ## Pros and cons of the options
 

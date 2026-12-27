@@ -21,7 +21,7 @@ ADR 0006 planned vectors from an outside service, merged with the word search an
 
 ## Considered options
 
-1. Build it as decided in draft ADR 0030, with all-MiniLM-L6-v2.
+1. Build it as draft ADR 0030 described it, with all-MiniLM-L6-v2.
 2. Build it with a model for many languages.
 3. An outside service.
 4. Not now; measure again later.

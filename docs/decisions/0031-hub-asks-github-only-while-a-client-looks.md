@@ -58,7 +58,7 @@ What a check reads:
 
 Option 1 of each group. The owner decided the first three groups on 2026-12-25 (issue #8), and that open issues and pull requests are shown and closed ones are not.
 
-- `GET /tickets` checks with GitHub and then answers. `GET /tickets/watch` checks at once and then 60 seconds after each check, while at least one client follows. With no client, nothing is sent, and a running check stops when its last client leaves.
+- `GET /tickets` checks with GitHub and then answers. `GET /tickets/watch` checks at once and then 60 seconds after each check, while at least one client follows, and at once when a session appears in a repository that the answer does not hold yet. With no client, nothing is sent, and a running check stops when its last client leaves.
 - Clients that ask while a check runs share it. There is never more than one check, and within it one request at a time, as GitHub asks for avoiding secondary rate limits.
 - Each repository in the answer carries the time its last complete check began. When the hub cannot check, it answers at once with the last known entries, that time and the reason: `unreachable`, `error`, `rate_limited` or `no_credential`.
 - Every request is conditional. A `304` means that GitHub has just confirmed the kept page, and it is free. After the last page the entries are built anew from all pages, so a closed entry on any page is gone.
@@ -127,7 +127,7 @@ Option 1 of each group. The owner decided the first three groups on 2026-12-25 (
 
 ## More information
 
-- Issue #8 and the owner's answers of 2026-12-25. Change folder: `openspec/changes/8-tickets-read-only-cache-of-github-issues-and-prs-in-the-hub-with-the-agent-working-each/design.md`, D1 to D3 and "Owner decisions".
+- Issue #8 and the owner's answers of 2026-12-25. Change folder: `openspec/changes/archive/2026-12-26-8-tickets-read-only-cache-of-github-issues-and-prs-in-the-hub-with-the-agent-working-each/design.md`, D1 to D3 and "Owner decisions".
 - Conditional requests, and one request at a time: https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api (checked 2026-12-25).
 - Rate limits, their responses and waits: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api (checked 2026-12-25). It does not say whether a `304` counts against the secondary limits.
 - GitHub's 10 seconds: https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#timeouts (checked 2026-12-25).

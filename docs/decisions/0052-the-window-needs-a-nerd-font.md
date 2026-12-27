@@ -47,7 +47,7 @@ Chosen option: 1, because the owner decided it (comment on #125, 2026-12-26).
 ### Confirmation
 
 - `README.md` and `docs/tui.md` name the Nerd Font beside tmux and Neovim, with a link and what the window looks like without it; review checks this.
-- A test reads every icon the window draws from one table and fails when an icon is not in the Nerd Fonts' range of code points or has no advance of one cell in a "Mono" and in a normal variant of a Nerd Font (design.md of change 125, D 4).
+- A test reads every icon the window draws from one table and fails when an icon is missing or has no advance of one cell in the "Mono" or the normal variant of a Nerd Font installed on the machine (design.md of change 125, D 4). Without such a font it is skipped.
 
 ## Pros and cons of the options
 

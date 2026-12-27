@@ -8,6 +8,8 @@ consulted: Claude, propose run for issue #3, 2026-12-25
 
 # 0030 Knowledge base: a short fixed list of labels beside free #tags, and a word search in steps; search by meaning runs on the user's machine (amends 0006)
 
+> Amended by ADR 0055 (2026-12-27, issue #4): no search by meaning is built, and what this record says of it is only the frame for a later attempt. Amended by ADR 0056 (2026-12-27, issue #4): an answer without an asked-for number is filled with partial matches up to 10. The labels, the tags and the steps of the word search stay.
+
 ## Context and problem statement
 
 ADR 0006 left open the lists of node kinds and edge types, and it searches with whole words joined to vectors from an outside service, Voyage AI or Cloudflare. It took over PoC 03's retrieval numbers as open decisions. On 2026-12-25 the owner found three things missing: how an agent's own labels are kept apart from aphelion's, a word search that is robust against typos and partial names, and a way to search by meaning that does not send the notes away. Which labels are fixed, how does a search find words, and what comes after it?
@@ -45,7 +47,7 @@ Search by meaning:
 
 ## Decision outcome
 
-Labels 3, word search 4 and search by meaning 2 (owner, issue #3, 2026-12-25).
+Labels 3 and word search 4 (owner, issue #3, 2026-12-25). Search by meaning, if it comes, on the user's own machine and off until the user turns it on (owner, issue #4, 2026-12-25); the language model of option 2 is not decided (owner, issue #4, 2026-12-27).
 
 ### Labels and tags
 
@@ -53,7 +55,7 @@ Labels 3, word search 4 and search by meaning 2 (owner, issue #3, 2026-12-25).
 - **A label is on the list only if aphelion does something with it.** *note* and *related to* stand for everything else.
 - **A label without `#` comes from this fixed list. A tag with `#` was made up by an agent.** They are separate fields, they look different wherever aphelion shows them, and each tag records which agent added it. For example, a decision about payments has the label *decision* and the tags `#payments` and `#checkout`.
 - A new tag comes back with similar tags in use, so that an agent can reuse one. Nothing is merged.
-- The list is in one place in the code, which points to this record. Adding a label means adding what aphelion does with it, and amending this record.
+- The list is in one place in the code, which points to this record. Adding a label means adding what aphelion does with it, and a record that amends this one.
 - A trial with 101 notes from seven kinds of projects found no missing label. One candidate, *open question*, has no behaviour yet, so it stays a tag.
 
 ### Word search
@@ -62,7 +64,7 @@ Labels 3, word search 4 and search by meaning 2 (owner, issue #3, 2026-12-25).
 - A slip is one letter too many, missing, wrong, or swapped with its neighbour. Digits are never changed. A word of two characters gets no slip, because one slip is half of it; a single character is looked up as it is.
 - A slip also counts between two forms of a word: a word of a note counts without its plural, *-ing* or *-ed* ending too, and the typed word without a plural *s*. So `sesion` finds `sessions`, and `sesions` finds `session`. The typed word loses no other ending, because the rest is too often another word: with *-ing* and *-ed* gone too, an unrelated word of six letters found a wrong one in 18% of cases instead of 8% (5% before; design.md of change 3, D5, 2026-12-26).
 - The parts of names, paths, and pairs of characters in scripts without spaces are kept in a hidden column of the index.
-- Notes with all the words come first. If there are none, the answer says that it holds only partial matches. Without an asked-for number it stops after the notes with all the words.
+- Notes with all the words come first. If there are none, the answer says that it holds only partial matches. Without an asked-for number partial matches fill it up to 10 (ADR 0056; before, it stopped after the notes with all the words).
 - Several phrasings in one call are merged by the best place in any list. No constant is needed.
 - BM25 weighs every field the same. A note's age and use do not count: an old decision is valid until it is replaced.
 - 65 common English words are left out of a query.
@@ -70,9 +72,9 @@ Labels 3, word search 4 and search by meaning 2 (owner, issue #3, 2026-12-25).
 - 10 results and 5 similar notes unless the call asks for another number. The hub has no maximum; the size of an answer is limited by the agent's tool (#7).
 - The similar notes of a write share whole words with it: there each word is looked up whole only, without the beginning, the slip and the parts. Those steps run for every word that no other note holds, so the write of a note of 1,000 words in a project of 104,000 different words took far too long, and they matched wrong words, such as `events` for `even` and `post` for `host` (issue #3, task 4.6, 2026-12-26). Similar names and similar tags use every step, for as many new names and tags as the answer can list, the first ones: each look reads the words of the project, and one call can name thousands of files (review of #87, 2026-12-26).
 
-### Search by meaning (built in #4)
+### Search by meaning (not built: ADR 0055)
 
-- It runs with a small language model on the user's own machine and is off until the user turns it on. An outside service stays possible, only if the user chooses it. This replaces "Embeddings: Voyage AI and Cloudflare Workers AI" in ADR 0006.
+- If it comes, it runs on the user's own machine and is off until the user turns it on. An outside service stays possible, only if the user chooses it. This replaces "Embeddings: Voyage AI and Cloudflare Workers AI" in ADR 0006.
 - Merging by the best place in any list also takes the place of reciprocal rank fusion there, whose constant (k = 60) did no better in the experiment.
 
 ### Consequences
@@ -82,7 +84,7 @@ Labels 3, word search 4 and search by meaning 2 (owner, issue #3, 2026-12-25).
 - Good, because an agent sees which word was not found, and can ask again in other words.
 - Good, because by default no text of a note leaves the machine.
 - Bad, because a slip in a short word often leads to a different word. The answer names it, and it counts only when the word itself is in no note.
-- Bad, because a question in quite different words still finds nothing until #4, unless the agent asks in several wordings.
+- Bad, because a question in quite different words still finds nothing, unless the agent asks in several wordings.
 - Bad, because endings and common words are known for English only.
 - Bad, because a second list of all words is kept beside the index.
 
@@ -142,4 +144,4 @@ Labels 3, word search 4 and search by meaning 2 (owner, issue #3, 2026-12-25).
 - Scripts without spaces: Unicode UAX #29, section 4, https://www.unicode.org/reports/tr29/, and UAX #14, class SA, https://www.unicode.org/reports/tr14/ (checked 2026-12-25).
 - FTS5 `bm25()`, `unicode61`, `remove_diacritics` and `fts5vocab`: https://www.sqlite.org/fts5.html (checked 2026-12-25).
 - PoC 03: `~/DEV/aphelion-poc/03-knowledge-graph/internal/kb/` (2026-10-15). Research sketch: `research/2026-10-15-followup/knowledge-base.json`.
-- Change folder: `openspec/changes/3-knowledge-graph-schema-write-link-supersede-retract-and-keyword-search/design.md`, D4 and D5, owner decisions 7 to 10.
+- Change folder: `openspec/changes/archive/2026-12-26-3-knowledge-graph-schema-write-link-supersede-retract-and-keyword-search/design.md`, D4 and D5, owner decisions 7 to 10.

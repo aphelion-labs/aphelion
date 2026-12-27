@@ -132,4 +132,4 @@ Location 1, access 1, migrations 1 and unusable database 2 (owner, issue #3, 202
 - SQLite's unix VFS, `findCreateFileMode`, gives journal and WAL files the database file's permissions (SQLite source `os_unix.c`, checked 2026-12-25).
 - Scratch test on 2026-12-25 with `modernc.org/sqlite` v1.60.1 (SQLite 3.53.4): the WAL and shared-memory files of a 0600 file have mode 0600; `quick_check` reports a file with overwritten pages; a text file fails with "file is not a database (26)".
 - The earlier store record kept in issue #55, "Kept from the first proposal", proposed numbered migrations with `user_version` and the libc check.
-- Change folder: `openspec/changes/98-hub-a-database-and-projects/design.md`, D1 and D4, owner decisions 1 to 3 and 11.
+- Change folder: `openspec/changes/archive/2026-12-26-98-hub-a-database-and-projects/design.md`, D1 and D4, owner decisions 1 to 3 and 11.
