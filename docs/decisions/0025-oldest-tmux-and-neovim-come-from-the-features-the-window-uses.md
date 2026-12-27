@@ -8,6 +8,8 @@ consulted: Claude, propose run for issue #79, 2026-12-25
 
 # 0025 The oldest tmux and Neovim that aphelion accepts come from the features the window uses
 
+> Amended by draft ADRs 0051 and 0053 (2026-12-26, issue #125) in what two rows of the table say the features are for. The window no longer draws the teal line of the focus or the grey `colour247`: its colours come from Moonfly and GitHub Light and are sent as 24-bit colour (0051), and the focus is marked by its title bar and edge (0053). The rule, the oldest versions and the sources stay.
+
 ## Context and problem statement
 
 ADR 0022 makes tmux and Neovim required for aphelion's window and leaves open "the oldest versions of tmux and Neovim that work, taken from the features the window uses". Issue #79 asks `aphelion tui` to say what is missing and not start without them. A version that is too old is as good as missing, so the check needs the oldest versions that work, and they must not be numbers someone picks (ADR 0001).
