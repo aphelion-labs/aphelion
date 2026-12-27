@@ -295,41 +295,55 @@ Each icon SHALL have an advance of one cell in a Nerd Font's "Mono" variant and 
 
 ### Requirement: Groups of the list are set apart
 
-Where the list has rows to spare, it SHALL leave one empty row between the sessions that wait, those that work or are busy, and those that rest, in the order of the requirement "Rows are ordered by need". These rows SHALL count as rows the list needs only when every session and every one of them fit in the rows the list may take; otherwise the list SHALL leave none, so that an empty row never hides a session.
+Where the list has rows to spare, it SHALL leave one empty row between the sessions that wait, those that work or are busy, and those that rest, in the order of the requirement "Rows are ordered by need". These rows SHALL count as rows the list needs only when every session and every empty row of the list, also the two around it, fit in the rows the list may take; otherwise the list SHALL leave none between its groups.
 
 #### Scenario: Room for the groups
 
-- **WHEN** the list may take ten rows and the hub serves two waiting, two working and three idle sessions
-- **THEN** the list shows the three groups apart from each other by one empty row each, nine rows in all
+- **WHEN** the list may take eleven rows and the hub serves two waiting, two working and three idle sessions
+- **THEN** the list shows the three groups apart from each other by one empty row each
 
 #### Scenario: No room
 
-- **WHEN** the list may take seven rows and the hub serves the same seven sessions
-- **THEN** the list shows the seven sessions in seven rows, with no empty row
+- **WHEN** the list may take ten rows and the hub serves the same seven sessions
+- **THEN** the list shows the seven sessions in seven rows, one below the other
 
 ### Requirement: Empty rows set the parts apart
 
-The list SHALL leave an empty row under its title bar and one after its last session, the details one at their top, and a question one at its end, so that each surface reads as an area of its own, as in the pictures the owner chose (issue #125). They SHALL count like the rows between the groups and give way before those: the list's two where they do not fit with every session and the rows between the groups in the rows the list may take, the others where they would hide a line.
+The list SHALL leave an empty row under its title bar and one after its last session, the details one at their top, and a question one at its end, so that each surface reads as an area of its own, as in the pictures the owner chose (issue #125). Which of them go in a short window is in the requirement "Short of rows, the parts stay apart longest".
 
 #### Scenario: Room for every row
 
 - **WHEN** the list may take twelve rows and the hub serves two waiting, two working and three idle sessions
 - **THEN** the list shows an empty row, the three groups with an empty row between each two, and an empty row, eleven rows in all
 
-#### Scenario: The rows around the list go first
+### Requirement: Short of rows, the parts stay apart longest
 
-- **WHEN** the list may take ten rows and the hub serves the same seven sessions
-- **THEN** the first row shows the first session and the last row the last one, and the groups stay apart
+Where rows are short, the empty rows between the list's groups and under its title bar SHALL go first, together, and the rows that set list and details apart SHALL stay longer (owner, issue #125, 2026-12-27): the one after the last session goes only where it would hide a session, and the one at the top of the details only where it would hide a line above the facts. A question's last row SHALL go before a line of it, and the list's empty rows before the question hides the list.
+
+#### Scenario: The rows between the groups go first
+
+- **WHEN** the list may take ten rows and the hub serves two waiting, two working and three idle sessions
+- **THEN** the list takes eight rows, the seven sessions one below the other and an empty row after the last
+
+#### Scenario: Eight sessions at 80 by 24
+
+- **WHEN** the window is 80 by 24 and shows code and an agent, the hub serves eight sessions in three groups, and the selected session waits for an answer
+- **THEN** the list shows the eight sessions and an empty row, and the details an empty row and every line down to the folder and the branch
+
+#### Scenario: The facts go before the details' empty row
+
+- **WHEN** the selected session's details fit without their facts below the empty row, but not with them
+- **THEN** the details begin with the empty row and end in `…` in place of the facts that do not fit
 
 #### Scenario: The details need every row
 
-- **WHEN** the selected session's details need as many rows as there are for them
-- **THEN** they begin with the session's name and are shown whole
+- **WHEN** the empty row at the top of the details would hide the folder or the branch
+- **THEN** the details begin with the session's name
 
 #### Scenario: A question
 
 - **WHEN** a question fits below the sessions but not below the sessions and the list's empty rows
-- **THEN** the list gives up empty rows and stays on screen above the question
+- **THEN** the list gives up empty rows, the one after its last session last, and stays on screen above the question
 
 ### Requirement: The agent's pane takes the scheme's background
 

@@ -37,8 +37,9 @@ Chosen option: 1, because the owner chose it on 2026-12-26.
 - The list, the details, the title bars, the bottom line and a question each lie on a surface of their own (draft ADR 0051, "The schemes"); no two neighbours share one. aphelion draws no line between parts while a scheme is drawn; the edge that marks the focus is a surface too.
 - The list, the code and the agent each have a title bar of one line: the area's icon and kind (`Sessions`, `Code`, `Agent`) as a chip with a slanted end, then what the area shows, one space after the slant and two between its items. The slant is U+E0BC, the upper left triangle of the Nerd Fonts' Powerline Extra set, one cell wide like the icons, in the chip's colour on the bar. The list's bar replaces the header line and the line under it of draft ADR 0020. It holds the number of sessions and the number waiting as a yellow badge, or the trouble as a red badge (red text on Moonfly's bar has only 4.43:1 after rounding); when it is narrow, the number goes first, then `Sessions`, the waiting count last, and nothing is cut inside an item (critique problem 7). The code's and the agent's bars name the session and, where room is left, the folder; the agent's also shows the session's state, waiting as a yellow badge.
 - The details have a margin at their left and their right as wide as the list's own margin, the column at the start of each list row that holds the selection mark `▌`, at every width, so that the details and the list line up. It has no number and no threshold of its own (owner, OD 8 of change 125's design.md, 2026-12-26). This replaces the draft's two cells, one below 40 columns.
-- Between the groups of the list (waiting; working and busy; resting) stands an empty row when every session and every such row fit; otherwise none.
-- An empty row stands under the list's title bar, after its last session, at the top of the details and at the end of a question, so that each surface reads as an area of its own. They follow the rule of the rows between the groups and go before them, so none ever hides a session, a line of the details or the list behind a question. No number is needed.
+- Between the groups of the list (waiting; working and busy; resting) stands an empty row when every session and every empty row of the list fit; otherwise none.
+- An empty row stands under the list's title bar, after its last session, at the top of the details and at the end of a question, so that each surface reads as an area of its own.
+- Where the height is short, the rows between the groups and the one under the title bar go first, together, then the facts of the details, then the empty row at the details' top (owner, comment on #125, 2026-12-27). The row after the last session goes only where it would hide a session. No empty row ever hides a session, a line of the details above the facts, a line of a question or the list behind one. No number is needed.
 
 ### Focus and selection
 
@@ -111,8 +112,8 @@ With `NO_COLOR` and with fewer than 256 colours: no colour and no background, th
 - Good, because every state has a shape, so working, idle and exited no longer need to be read word by word.
 - Good, because quiet text makes room for what matters: a waiting session's request is the loudest thing in the details.
 - Good, because the list's title bar takes one row where the header and its line took two.
-- Bad, because the margin of the details costs room that names and facts had, and so do the empty rows between the groups on a short screen.
-- Bad, because on a short screen the parts lose their empty rows and meet with only their surfaces to tell them apart.
+- Bad, because the margin of the details costs room that names and facts had, and so does the empty row at their top.
+- Bad, because on a short screen the groups of the list stand together, and the facts are hidden before the list and the details lose the rows between them.
 - Bad, because icons must be learnt; the words stay beside them.
 - Bad, because the window looks right only with a Nerd Font (draft ADR 0052).
 
@@ -120,7 +121,7 @@ With `NO_COLOR` and with fewer than 256 colours: no colour and no background, th
 
 - Tests of the window-look requirements, and of the changed tui and agents requirements, of change 125.
 - A test reads every icon of the table and the slant of the chips from a "Mono" and a normal variant of a Nerd Font (draft ADR 0052).
-- The kit of the drafts takes the drafts' situations from the finished program in both schemes, at 180, 100 and 80 columns, with 256 colours and `NO_COLOR`, on tmux 3.2a and 3.6, and the owner sees them before the pull request is merged.
+- The kit of the drafts takes the drafts' situations from the finished program in both schemes, at 180, 100 and 80 columns, with 256 colours and `NO_COLOR`, on tmux 3.2a and 3.6, and the owner sees them (done on 2026-12-27) before the pull request is merged.
 
 ## Pros and cons of the options
 

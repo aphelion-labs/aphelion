@@ -2,12 +2,12 @@
 
 ### Requirement: The details say how a waiting session is answered
 
-For a session that waits, the details SHALL say how the user answers it (issue #125): `alt-g answer it below the code` when the session's agent of the window is shown beside the list, `enter show it, then alt-g answer it` when it has an agent of the window that is not shown, and `Answer it in the terminal it runs in.` when the window did not start it.
+For a session that waits, the details SHALL say how the user answers it (issue #125): `alt-g answer it` when the session's agent of the window is shown beside the list, `enter show it, then alt-g answer it` when it has an agent of the window that is not shown, and `Answer it in the terminal it runs in.` when the window did not start it.
 
 #### Scenario: The key that answers
 
 - **WHEN** session A, whose agent of the window is shown below its code, reads `waiting: question` and is selected
-- **THEN** the details show `alt-g answer it below the code` below A's latest activity, with `alt-g` in blue
+- **THEN** the details show `alt-g answer it` below A's latest activity, with `alt-g` in blue
 
 #### Scenario: Started elsewhere
 
@@ -197,7 +197,7 @@ When the details of the selected session are taller than the room for them, thei
 
 #### Scenario: Details that fit at 80x24
 
-- **WHEN** the terminal is 80 by 24 and the selected session's details need no more than the rows below the title bar
+- **WHEN** the terminal is 80 by 24 and the selected session's details need fewer rows than there are below the title bar
 - **THEN** all its fields of the requirement "Each row shows the session as the hub serves it" are shown, with no `…` line at the end
 
 ### Requirement: One line shows aphelion's keys
