@@ -210,7 +210,12 @@ func Run(sock, home string, win Window, agent session.Starter, aphelion string) 
 	// The window's tmux server started the list in the folder in which
 	// aphelion tui ran; without it, the folder question is filled in empty.
 	m.here, _ = os.Getwd()
-	final, err := tea.NewProgram(m).Run()
+	// The list writes each colour of its scheme in 24-bit colour, whatever
+	// profile its environment, tmux's, suggests, so that only tmux rounds it
+	// where a terminal has 256 colours, by the rule whose contrast is tested
+	// (design.md of change 125, D 6; window-look requirement "With 256
+	// colours the scheme keeps its contrast").
+	final, err := tea.NewProgram(m, tea.WithColorProfile(colorprofile.TrueColor)).Run()
 	if err != nil {
 		return err
 	}
