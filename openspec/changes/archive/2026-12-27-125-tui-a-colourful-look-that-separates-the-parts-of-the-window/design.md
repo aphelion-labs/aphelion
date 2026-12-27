@@ -143,14 +143,14 @@ The owner chose one short text for every width on #10, and ADR 0022 (accepted) k
 | **B. Today's words, only keys that do something there (recommended, chosen)** | As A, but a key that does nothing there is left out; every key that works stays at every width; a question's line names only its keys |
 | C. The draft | A chip with the area's kind, long words at 180 columns; at 100 and 80 columns `ctrl-l` and `alt-s` are left out of the list's line though they work, which needs ADR 0022 amended |
 
-Pictures in Moonfly, focus in the list, made with the draft's kit on 2026-12-26 (only the list's line differs between the options; at 180 columns code is shown without an agent, at 100 and 80 code and agent):
+Pictures in Moonfly, focus in the list, made with the draft's kit on 2026-12-26 (only the list's line differs between the options; at 180 columns code is shown without an agent, at 100 and 80 code and agent); the files are in `~/DEV/aphelion-poc/16-colourful-built/plan-pictures/`):
 
 | Width | A | B | C |
 |---|---|---|---|
-| 180 | ![A 180](pictures/keyline-A-180-strip.png) | ![B 180](pictures/keyline-B-180-strip.png) | ![C 180](pictures/keyline-C-180-strip.png) |
-| 100 | ![A 100](pictures/keyline-A-100-strip.png) | ![B 100](pictures/keyline-B-100-strip.png) | ![C 100](pictures/keyline-C-100-strip.png) |
-| 80 | ![A 80](pictures/keyline-A-80-strip.png) | ![B 80](pictures/keyline-B-80-strip.png) | ![C 80](pictures/keyline-C-80-strip.png) |
-| 100, list alone | ![A alone](pictures/keyline-A-100-list-alone-strip.png) | ![B alone](pictures/keyline-B-100-list-alone-strip.png) | ![C alone](pictures/keyline-C-100-list-alone-strip.png) |
+| 180 | `keyline-A-180-strip.png` | `keyline-B-180-strip.png` | `keyline-C-180-strip.png` |
+| 100 | `keyline-A-100-strip.png` | `keyline-B-100-strip.png` | `keyline-C-100-strip.png` |
+| 80 | `keyline-A-80-strip.png` | `keyline-B-80-strip.png` | `keyline-C-80-strip.png` |
+| 100, list alone | `keyline-A-100-list-alone-strip.png` | `keyline-B-100-list-alone-strip.png` | `keyline-C-100-list-alone-strip.png` |
 
 The text in each:
 
@@ -227,17 +227,17 @@ With the draft's selection surfaces of GitHub Light (blue.1 `#B6E3FF` with focus
 | C. A darker yellow, yellow.8 `#4D2D00` | Rounded to 256 colours it becomes `#5F0000`, a dark red, so waiting looks like trouble (pictures below) |
 | D. Accept less than 4.5:1 with 256 colours | Breaks the acceptance criterion |
 
-Pictures, light terminal, focus in the list at 80x24, list's top rows:
+Pictures, light terminal, focus in the list at 80x24, list's top rows (same folder as above):
 
 | | yellow.6, 24-bit colour | yellow.6, 256 colours | yellow.8, 256 colours |
 |---|---|---|---|
-| Draft's surfaces | ![](pictures/gh-wait-yellow6-focus-list-80x24-crop.png) | ![](pictures/gh256-wait-yellow6-focus-list-80x24-crop.png) | ![](pictures/gh256-wait-yellow8-focus-list-80x24-crop.png) |
+| Draft's surfaces | `gh-wait-yellow6-focus-list-80x24-crop.png` | `gh256-wait-yellow6-focus-list-80x24-crop.png` | `gh256-wait-yellow8-focus-list-80x24-crop.png` |
 
 | | 24-bit colour | 256 colours | 256 colours, a selected `compacting` row |
 |---|---|---|---|
-| Option A's surfaces, yellow.6 | ![](pictures/gh-lightsel-focus-list-80x24-crop.png) | ![](pictures/gh256-lightsel-focus-list-80x24-crop.png) | ![](pictures/gh256-lightsel-compacting-crop.png) |
+| Option A's surfaces, yellow.6 | `gh-lightsel-focus-list-80x24-crop.png` | `gh256-lightsel-focus-list-80x24-crop.png` | `gh256-lightsel-compacting-crop.png` |
 
-The selection without focus, option A, 256 colours: ![](pictures/gh256-lightsel-crop.png)
+The selection without focus, option A, 256 colours: `gh256-lightsel-crop.png`
 
 Recommendation: A, because GitHub Light then keeps every meaning's colour on every row, as in the pictures the owner chose. Moonfly's focus surface keeps D 5's rule, as in the draft the owner saw.
 
