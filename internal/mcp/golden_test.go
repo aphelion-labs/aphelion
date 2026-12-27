@@ -70,6 +70,7 @@ func TestGoldenTools(t *testing.T) {
 // within 10,000 bytes"), and no field name names an agent product
 // (requirement "The tools reach the hub only", scenario "Field names").
 func TestGoldenAnswers(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, filepath.Join(t.TempDir(), "notes"))
 	h := newHub(t, session("s-1", folder))
 	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})

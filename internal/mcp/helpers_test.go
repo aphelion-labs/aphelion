@@ -3,21 +3,18 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"net"
-	"net/http"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
-	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
-	hubserver "github.com/aphelion-labs/aphelion/internal/hub"
 	"github.com/aphelion-labs/aphelion/internal/hubdb"
-	"github.com/aphelion-labs/aphelion/internal/kb"
-	"github.com/aphelion-labs/aphelion/internal/tickets"
 )
 
 const testMachine = "ana-laptop"
@@ -26,7 +23,7 @@ const testMachine = "ana-laptop"
 // find the agent's.
 type byID string
 
-func (id byID) Find(evs []feed.Event) (feed.Event, bool) {
+func (id byID) Find(_ string, evs []feed.Event) (feed.Event, bool) {
 	for _, ev := range evs {
 		if ev.SessionID == string(id) {
 			return ev, true
@@ -35,27 +32,70 @@ func (id byID) Find(evs []feed.Event) (feed.Event, bool) {
 	return feed.Event{}, false
 }
 
-// testHub is a hub with its database under a temporary folder, served on a
-// Unix socket as the daemon serves it.
-type testHub struct {
-	*hubserver.Hub
-	sock string
+// program is testdata/hub, built once for all tests.
+var program struct {
+	once sync.Once
+	dir  string
+	err  error
 }
 
-// serveHub serves a hub with the database at dbPath on the socket sock.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if program.dir != "" {
+		_ = os.RemoveAll(program.dir)
+	}
+	os.Exit(code)
+}
+
+// hubProgram returns the path of the built testdata/hub.
+func hubProgram(t *testing.T) string {
+	t.Helper()
+	program.once.Do(func() {
+		if program.dir, program.err = os.MkdirTemp("", "aph-hub"); program.err != nil {
+			return
+		}
+		if out, err := exec.Command("go", "build", "-o", program.dir, "./testdata/hub").CombinedOutput(); err != nil {
+			program.err = fmt.Errorf("go build: %w: %s", err, out)
+		}
+	})
+	if program.err != nil {
+		t.Fatal(program.err)
+	}
+	return filepath.Join(program.dir, "hub")
+}
+
+// testHub is a hub with its database under a temporary folder, served on a
+// Unix socket as the daemon serves it, by a process of its own (testdata/hub).
+type testHub struct {
+	hub               // calls it without the tools
+	in  *json.Encoder // the sessions that it is to list
+	out *json.Decoder // for each, why it could not
+}
+
+// serveHub starts a hub with the database at dbPath on the socket sock, which
+// can be called after the first publish.
 func serveHub(t *testing.T, dbPath, sock string) *testHub {
 	t.Helper()
-	db := hubdb.Open(dbPath)
-	t.Cleanup(func() { _ = db.Close() })
-	h := hubserver.New(tickets.New(tickets.Options{}), db, kb.New(db, testMachine, time.Now))
-	ln, err := net.Listen("unix", sock)
+	cmd := exec.Command(hubProgram(t), dbPath, sock, testMachine)
+	cmd.Stderr = os.Stderr
+	in, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: h.Handler()}
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close() })
-	return &testHub{Hub: h, sock: sock}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = in.Close() // which ends it
+		if err := cmd.Wait(); err != nil {
+			t.Errorf("the hub: %v", err)
+		}
+	})
+	return &testHub{hub: hub{sock}, in: json.NewEncoder(in), out: json.NewDecoder(out)}
 }
 
 // newHub serves a hub in a new temporary folder that lists sessions.
@@ -69,9 +109,27 @@ func newHub(t *testing.T, sessions ...feed.Event) *testHub {
 
 func (h *testHub) publish(t *testing.T, sessions ...feed.Event) {
 	t.Helper()
-	if err := h.Publish(sessions); err != nil {
+	if err := h.in.Encode(sessions); err != nil {
 		t.Fatal(err)
 	}
+	var problem string
+	if err := h.out.Decode(&problem); err != nil || problem != "" {
+		t.Fatalf("publish: %s (%v)", problem, err)
+	}
+}
+
+// decoded is the hub's answer b to the call of path, unless err says why there
+// is none.
+func decoded(t *testing.T, path string, b []byte, err error) map[string]any {
+	t.Helper()
+	var v map[string]any
+	if err == nil {
+		err = json.Unmarshal(b, &v)
+	}
+	if err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	return v
 }
 
 // session is a working Claude Code session of this machine in cwd.

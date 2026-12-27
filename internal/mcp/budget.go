@@ -140,13 +140,15 @@ func fit(v *value, self string) ([]byte, error) {
 	f := &fitting{root: v, self: self, notice: v.get("notice"), nodes: map[string]bool{}}
 	if f.notice != nil {
 		f.lines = strings.Split(f.notice.text, "\n")
+		each(v, part{}, false, func(p part) {
+			if p.key == "id" {
+				f.nodes[p.text] = true
+			}
+		})
 	}
 	each(v, part{}, false, func(p part) {
-		p.full = escapedLen(p.text)
+		p.full = fullLen(p.text)
 		p.size = p.full
-		if p.key == "id" {
-			f.nodes[p.text] = true
-		}
 		if p.kind == '"' && p.full <= len(goesOn) {
 			p.says = p.full // saying that it goes on always takes more
 			return
@@ -155,8 +157,10 @@ func fit(v *value, self string) ([]byte, error) {
 		all := len(p.items) + len(p.text)
 		s, how := f.say(p, all+p.more, p.before+all+1)
 		p.says = escapedLen(s+" "+how) + len(`"",`)
+		p.leaveOut()
 	})
-	if f.length() <= maxAnswer {
+	f.measure()
+	if length(f.now()) <= maxAnswer {
 		return f.encode(), nil
 	}
 	for _, all := range []bool{false, true} {
@@ -165,6 +169,36 @@ func fit(v *value, self string) ([]byte, error) {
 		}
 	}
 	return nil, errTooLarge
+}
+
+// leaveOut leaves out the items of a list that no answer can show, because
+// those before them take more than an answer. So a list of any length costs no
+// more to shorten than what an answer holds.
+func (v *value) leaveOut() {
+	n := 0
+	for i, e := range v.items {
+		if n > maxAnswer {
+			v.more += len(v.items) - (i + 1)
+			v.items = v.items[:i+1] // one that is not shown, so that the list counts as cut
+			v.shown = len(v.items)
+			return
+		}
+		n += e.atLeast()
+	}
+}
+
+// longestEscape is the most bytes that a character takes in JSON.
+const longestEscape = len(`\udb40\udc41`)
+
+// atLeast is how many bytes an item without its lists takes in every try of
+// showItems, at least: a text then shows as much as saying that it goes on
+// takes, but for one character that does not fit any more.
+func (v *value) atLeast() int {
+	n := len(v.raw) + min(len(v.text), len(goesOn)-longestEscape)
+	for i, k := range v.keys {
+		n += len(k) + v.vals[i].atLeast()
+	}
+	return n
 }
 
 // shorten shortens the lists and texts of the answer until it fits, and
@@ -187,10 +221,10 @@ func (f *fitting) shorten(all bool) bool {
 	// pushes no other item out.
 	each(f.root, part{}, false, func(p part) { p.keep, p.size = len(p.text), p.full })
 	showStart(texts)
-	f.root.measure()
+	f.measure()
 	f.showItems(lists, 0)
 	showStart(texts)
-	least := f.length()
+	least := length(f.now())
 	if !all && least > maxAnswer {
 		return false // what stays leaves no room for the start of the rest
 	}
@@ -199,25 +233,37 @@ func (f *fitting) shorten(all bool) bool {
 			t.keep, t.size = len(t.text), t.full
 		}
 	}
-	f.root.measure()
+	f.measure()
 	items := most(func(n int) bool {
 		f.showItems(lists, n)
-		return f.length() <= maxAnswer
+		return length(f.now()) <= maxAnswer
 	})
 	// If one item of each list is too much, every text gives, else only the
 	// long ones.
 	f.showItems(lists, items)
+	others, othersSaid := f.now() // without the texts that give
 	var give []part
 	each(f.root, part{}, true, func(p part) {
 		if p.kind == '"' && (all || !p.kept) && (items < 0 || p.long) {
 			give = append(give, p)
+			size, said := p.takes()
+			others, othersSaid = others-size, othersSaid-said
 		}
 	})
 	n := most(func(n int) bool {
-		showBytes(give, n)
-		return f.length() <= maxAnswer
+		now, said := others, othersSaid
+		for _, t := range give {
+			t.showText(n)
+			size, s := t.takes()
+			if now, said = now+size, said+s; length(now, said) > maxAnswer {
+				return false
+			}
+		}
+		return length(now, said) <= maxAnswer
 	})
-	showBytes(give, n)
+	for _, t := range give {
+		t.showText(n)
+	}
 	return n >= 0
 }
 
@@ -256,32 +302,56 @@ func showStart(texts []part) {
 	}
 }
 
-// showBytes shows of each text at most n bytes of JSON.
-func showBytes(texts []part, n int) {
-	for _, t := range texts {
-		t.showText(n)
+// neverWhole is full of a text that has more bytes than an answer. Such a
+// text is always cut, so it is not counted to its end: all that matters is
+// that an answer and a sentence of cut take less.
+const neverWhole = 3 * maxAnswer
+
+// fullLen is escapedLen of a text that may fit into an answer, and neverWhole
+// of a longer one.
+func fullLen(s string) int {
+	if len(s) > maxAnswer {
+		return neverWhole
 	}
+	return escapedLen(s)
 }
 
 // showText shows of a text at most n bytes of JSON, cut between two
 // characters (requirement "A long text comes in parts"), and all of it when
-// saying what is left out would take more.
+// saying what is left out would take more. In a text that is cut it goes on
+// from the cut, which the tries of most come closer to each time.
 func (v *value) showText(n int) {
+	keep, size := v.keep, v.size
+	if keep == len(v.text) {
+		keep, size = 0, 0
+	}
 	v.keep, v.size = len(v.text), v.full
 	if v.full <= n {
 		return
 	}
-	keep, size := 0, 0
-	for i, r := range v.text {
-		l := escapedRuneLen(r)
-		if size+l > n {
+	for size > n {
+		r, l := utf8.DecodeLastRuneInString(v.text[:keep])
+		keep, size = keep-l, size-escapedRuneLen(r)
+	}
+	for keep < len(v.text) {
+		r, l := utf8.DecodeRuneInString(v.text[keep:])
+		if size+escapedRuneLen(r) > n {
 			break
 		}
-		keep, size = i+utf8.RuneLen(r), size+l
+		keep, size = keep+l, size+escapedRuneLen(r)
 	}
 	if v.full-size > v.says {
 		v.keep, v.size = keep, size
 	}
+}
+
+// takes is how many bytes the characters of a text take as it is shown, and
+// how many the sentence of cut about it takes at most.
+func (v *value) takes() (size, said int) {
+	if v.keep < len(v.text) {
+		return v.size, v.says
+	}
+	return v.size, 0
 }
 
 // follow keeps of notice the lines about nodes that are still in the answer.
@@ -306,7 +376,7 @@ func (f *fitting) follow() {
 	}
 	n := f.notice
 	n.text, n.gone = strings.Join(lines, "\n"), len(lines) == 0
-	n.full = escapedLen(n.text)
+	n.full = fullLen(n.text)
 	n.keep, n.size = len(n.text), n.full
 	if n.long {
 		n.showText(n.says)
@@ -321,20 +391,38 @@ func (p part) inPart() bool {
 	return p.shown+p.keep < len(p.items)+len(p.text) || p.more > 0
 }
 
-// length is how many bytes encode writes: exactly when nothing was left out,
-// and else at most, as if noCall were in cut and every sentence had the
-// largest numbers.
-func (f *fitting) length() int {
+// noticeNow is what notice adds to now of the answer. It changes with each
+// try, as follow says, and so stands outside of what measure finds.
+func (f *fitting) noticeNow() (n, said int) {
+	if f.notice == nil || f.notice.gone {
+		return 0, 0
+	}
+	size, said := f.notice.takes()
+	return len(`"notice":"",`) + size, said
+}
+
+// measure is value.measure of the answer without its notice.
+func (f *fitting) measure() {
 	f.root.measure()
-	n := f.root.now - len(",")
-	cut := 0
-	each(f.root, part{}, true, func(p part) {
-		if p.inPart() {
-			cut += p.says
-		}
-	})
-	if cut > 0 {
-		n += len(`,"cut":[]`) + cut + len(`"",`) + len(noCall)
+	n, said := f.noticeNow()
+	f.root.own, f.root.said = f.root.own-n, f.root.said-said
+}
+
+// now is value.now of the answer with its notice.
+func (f *fitting) now() (n, said int) {
+	n, said = f.root.now()
+	noticeN, noticeSaid := f.noticeNow()
+	return n + noticeN, said + noticeSaid
+}
+
+// length is how many bytes encode writes of an answer of now bytes with
+// sentences of said bytes in cut: exactly when nothing was left out, and else
+// at most, as if noCall were in cut and every sentence had the largest
+// numbers.
+func length(now, said int) int {
+	n := now - len(",")
+	if said > 0 {
+		n += len(`,"cut":[]`) + said + len(`"",`) + len(noCall)
 	}
 	return n
 }

@@ -43,6 +43,7 @@ Which sessions are shown:
 Chosen by the owner on issue #7, 2026-12-26, as recommended: each adapter says how its calls name their session; for Claude Code 1, then 2; for opencode, when its adapter exists, 2. Sessions 2. The folder is option 1, because the model may be able to move the `cwd` of its session.
 
 - For the `pid`, only a session of this machine that has not ended counts: after `/clear` the hub lists the old session as `exited` with the same `pid`.
+- `CLAUDE_CODE_SESSION_ID` counts only when the calling program is Claude Code, by the name that it gives itself in MCP (`clientInfo.name`, `claude-code`). Every program started from a shell inside a Claude Code session inherits the variable, so an opencode there would else write as that session (issue #127). The name comes from the program and not from the model, and a process in between does not hide it.
 - The session found gives `agent` and `session`; `source` is `agent`.
 - Every call is made for the folder in which the agent's program started the server. It is set before the model says anything, and nothing the model does moves it.
 - Without a session, reading goes on and a write is refused: it would have no provenance.

@@ -56,8 +56,8 @@ type (
 func addWrite[In any](s *server, srv *sdk.Server, t *sdk.Tool, path string, edit func(map[string]*jsonschema.Schema),
 	build func(In, kb.Caller) any,
 ) {
-	add(srv, t, theKnowledge, edit, func(ctx context.Context, in In) ([]byte, error) {
-		c, err := s.callerOf(ctx)
+	add(srv, t, theKnowledge, edit, func(ctx context.Context, client string, in In) ([]byte, error) {
+		c, err := s.callerOf(ctx, client)
 		if err != nil {
 			return nil, err
 		}

@@ -44,7 +44,9 @@ const sourceAgent = "agent"
 // knows no agent (ADR 0013; draft ADR 0049).
 type Caller interface {
 	// Find returns the calling session, and false when none of evs is it.
-	Find(evs []feed.Event) (feed.Event, bool)
+	// client is the name that the calling program gives itself in MCP
+	// (clientInfo), "" when it gives none.
+	Find(client string, evs []feed.Event) (feed.Event, bool)
 }
 
 // Config is what the server is started with.
@@ -80,7 +82,7 @@ func New(c Config) *sdk.Server {
 // (requirement "No tool takes a folder, a session or an agent"); edit adds
 // what Go types cannot say, such as enumerations.
 func add[In any](srv *sdk.Server, t *sdk.Tool, what string, edit func(props map[string]*jsonschema.Schema),
-	call func(context.Context, In) ([]byte, error),
+	call func(ctx context.Context, client string, in In) ([]byte, error),
 ) {
 	s, err := jsonschema.For[In](nil)
 	if err != nil {
@@ -93,8 +95,12 @@ func add[In any](srv *sdk.Server, t *sdk.Tool, what string, edit func(props map[
 	t.InputSchema = s
 	// The answer is sent once, as text: an output of the typed handler would
 	// add the same JSON again as structured content (design.md, D4).
-	sdk.AddTool(srv, t, func(ctx context.Context, _ *sdk.CallToolRequest, in In) (*sdk.CallToolResult, any, error) {
-		b, err := call(ctx, in)
+	sdk.AddTool(srv, t, func(ctx context.Context, req *sdk.CallToolRequest, in In) (*sdk.CallToolResult, any, error) {
+		client := ""
+		if c := req.ClientInfo(); c != nil {
+			client = c.Name
+		}
+		b, err := call(ctx, client, in)
 		if err != nil {
 			return nil, nil, errors.New(say(err, what))
 		}
@@ -134,8 +140,9 @@ var atLeastOne = jsonschema.Ptr(1.0)
 
 // callerOf asks the hub for its sessions and returns who makes a call that
 // stores something: the calling session's agent and id, with source agent
-// (requirement "Without a known session writes are refused").
-func (s *server) callerOf(ctx context.Context) (kb.Caller, error) {
+// (requirement "Without a known session writes are refused"). client is the
+// name of the calling program.
+func (s *server) callerOf(ctx context.Context, client string) (kb.Caller, error) {
 	b, err := s.hub.get(ctx, "/sessions", nil)
 	if err != nil {
 		return kb.Caller{}, err
@@ -146,7 +153,7 @@ func (s *server) callerOf(ctx context.Context) (kb.Caller, error) {
 	if err := json.Unmarshal(b, &list); err != nil {
 		return kb.Caller{}, err
 	}
-	ev, ok := s.caller.Find(list.Sessions)
+	ev, ok := s.caller.Find(client, list.Sessions)
 	if !ok {
 		return kb.Caller{}, errNoSession
 	}

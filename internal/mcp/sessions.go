@@ -26,7 +26,7 @@ func (s *server) addSessions(srv *sdk.Server) {
 			"and when your user asks what is going on. For what the sessions decided or found out, use search.",
 	}, theSessions, func(p map[string]*jsonschema.Schema) {
 		p["start"].Minimum = atLeastOne
-	}, func(ctx context.Context, in sessionsIn) ([]byte, error) {
+	}, func(ctx context.Context, _ string, in sessionsIn) ([]byte, error) {
 		v, err := s.fetch(ctx, "/sessions", url.Values{"folder": {s.folder}})
 		if err != nil {
 			return nil, err

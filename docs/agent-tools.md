@@ -55,7 +55,7 @@ It writes the same as this entry under `mcp.servers` in opencode's configuration
 }
 ```
 
-opencode allows every tool unless its configuration says otherwise, so it needs no permission lines. aphelion has no adapter for opencode yet, so it cannot tell which opencode session calls: the four tools that read work, and the five that write are refused with the error below.
+opencode allows every tool unless its configuration says otherwise, so it needs no permission lines. aphelion has no adapter for opencode yet, so it cannot tell which opencode session calls: the four tools that read work, and the five that write are refused with the error below, also when you start opencode from a shell inside a Claude Code session.
 
 ## What runs without a question
 

@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"slices"
@@ -17,13 +15,8 @@ import (
 // direct is the hub's own answer to GET path with q, without the tool.
 func (h *testHub) direct(t *testing.T, path string, q url.Values) map[string]any {
 	t.Helper()
-	rec := httptest.NewRecorder()
-	h.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path+"?"+q.Encode(), nil))
-	var v map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil || rec.Code != http.StatusOK {
-		t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body)
-	}
-	return v
+	b, err := h.get(context.Background(), path, q)
+	return decoded(t, path, b, err)
 }
 
 // idOf is the id of the node of a write's answer.
@@ -47,6 +40,7 @@ func results(v map[string]any) []map[string]any {
 // Requirement "Knowledge answers are the hub's answers": search, get and
 // neighbors answer with the hub's fields and values.
 func TestKnowledgeAnswersAreTheHubs(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
@@ -75,6 +69,7 @@ func TestKnowledgeAnswersAreTheHubs(t *testing.T) {
 // answers the hub's 10 results and says how to get the rest, and a write
 // lists the hub's 5 similar nodes (draft ADR 0030).
 func TestDefaultNumbers(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
@@ -99,6 +94,7 @@ func TestDefaultNumbers(t *testing.T) {
 // scenario "Search with a coming replacement": the answer starts with the
 // hub's notice, and the result of the old decision holds its replacement.
 func TestNoticeFirst(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})

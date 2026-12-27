@@ -1,12 +1,9 @@
 package mcp
 
 import (
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
+	"context"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -17,12 +14,8 @@ import (
 // join makes folder a repository of the project name in h.
 func (h *testHub) join(t *testing.T, folder, name string) {
 	t.Helper()
-	b, _ := json.Marshal(map[string]string{"folder": folder, "project": name})
-	rec := httptest.NewRecorder()
-	h.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/projects/join", strings.NewReader(string(b))))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("join %s to %s: %d %s", folder, name, rec.Code, rec.Body)
-	}
+	b, err := h.post(context.Background(), "/projects/join", map[string]string{"folder": folder, "project": name})
+	decoded(t, "/projects/join", b, err)
 }
 
 // listed is the sessions of a sessions answer.
@@ -54,6 +47,7 @@ func ids(ss []map[string]any) []string {
 // project", scenario "Two projects": the two sessions of shop, with status,
 // status facts, folder, branch and activity, and not the one in notes.
 func TestSessionsOfTwoProjects(t *testing.T) {
+	t.Parallel()
 	root := realDir(t, t.TempDir())
 	web, api := gitRepo(t, filepath.Join(root, "shop-web")), gitRepo(t, filepath.Join(root, "shop-api"))
 	notes := realDir(t, filepath.Join(root, "notes"))
@@ -81,6 +75,7 @@ func TestSessionsOfTwoProjects(t *testing.T) {
 // Same requirement, scenario "No agent-specific data": a session whose
 // event has raw is answered without it.
 func TestSessionsWithoutRaw(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	ev := session("s-1", folder)
 	ev.Raw = map[string]any{"permission_mode": "default"}
@@ -98,6 +93,7 @@ func TestSessionsWithoutRaw(t *testing.T) {
 // Same requirement, scenario "Folder without git": the sessions of that
 // folder, without branch.
 func TestSessionsOfFolderWithoutGit(t *testing.T) {
+	t.Parallel()
 	root := realDir(t, t.TempDir())
 	notes, web := realDir(t, filepath.Join(root, "notes")), realDir(t, filepath.Join(root, "shop-web"))
 	h := newHub(t, session("s-1", notes), session("s-web", web))
@@ -114,6 +110,7 @@ func TestSessionsOfFolderWithoutGit(t *testing.T) {
 // sessions takes start, the place in the list from which to go on
 // (requirement "An answer that was cut says how to get the rest").
 func TestSessionsFromStart(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	var evs []feed.Event
 	for _, id := range []string{"s-1", "s-2", "s-3"} {

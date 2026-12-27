@@ -85,7 +85,7 @@ func (s *server) addReads(srv *sdk.Server) {
 		p["label"].Items.Enum = enum(kb.Decision, kb.Note, kb.Thing)
 		p["view"].Enum = enum(kb.ViewCurrent, kb.ViewAsOf, kb.ViewHistory)
 		p["count"].Minimum, p["start"].Minimum = atLeastOne, atLeastOne
-	}, func(ctx context.Context, in searchIn) ([]byte, error) {
+	}, func(ctx context.Context, _ string, in searchIn) ([]byte, error) {
 		q := url.Values{"folder": {s.folder}, "q": in.Q, "label": in.Label}
 		set(q, "view", in.View)
 		set(q, "at", in.At)
@@ -109,7 +109,7 @@ func (s *server) addReads(srv *sdk.Server) {
 			"To find something by words, use search; to see what is linked to it, use neighbors.",
 	}, theKnowledge, func(p map[string]*jsonschema.Schema) {
 		p["body_start"].Minimum, p["start"].Minimum = atLeastOne, atLeastOne
-	}, func(ctx context.Context, in getIn) ([]byte, error) {
+	}, func(ctx context.Context, _ string, in getIn) ([]byte, error) {
 		v, err := s.fetch(ctx, "/kb/node", s.query(in.nodeIn))
 		if err != nil {
 			return nil, err
@@ -132,7 +132,7 @@ func (s *server) addReads(srv *sdk.Server) {
 	}, theKnowledge, func(p map[string]*jsonschema.Schema) {
 		p["label"].Enum = enum(kb.Replaces, kb.Contradicts, kb.About, kb.DependsOn, kb.RelatedTo)
 		p["start"].Minimum = atLeastOne
-	}, func(ctx context.Context, in neighborsIn) ([]byte, error) {
+	}, func(ctx context.Context, _ string, in neighborsIn) ([]byte, error) {
 		q := s.query(in.nodeIn)
 		set(q, "label", in.Label)
 		v, err := s.fetch(ctx, "/kb/neighbors", q)
