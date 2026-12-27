@@ -37,6 +37,8 @@ const (
 	isGone    = "The folder of app is gone:"
 	sesIsGone = "The folder of ses is gone:"
 	elsewhere = "ses is answered in its own terminal."
+	isBelow   = "alt-g answer it below the code"
+	isHidden  = "enter show it, then alt-g answer it"
 )
 
 // stories are the situations, each reached as a user reaches it. A story
@@ -115,6 +117,13 @@ var stories = []struct {
 		{"alt-n", "new*", "ses question; ses agent open", elsewhere},
 		{"enter 2", "code* agent", "ses question; ses agent open", ""},
 		{"end", "code* ended", "ses question; ses agent ended", ""},
+	}},
+	{"an agent without code waits", []step{
+		{"agent app", "new agent*", "app agent open", ""},
+		{"hub waits", "code agent*", "ses question", isBelow},
+		{":q", "agent", "ses question", ""},
+		{"agent other", "new agent*", "ses question; other agent open", isHidden},
+		{"alt-n", "agent?*", "ses question; other agent open", isBelow},
 	}},
 	{"an agent takes over a session with code", []step{
 		{"hub other", "", "ses working", ""},

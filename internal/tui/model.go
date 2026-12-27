@@ -183,9 +183,9 @@ type Model struct {
 	// Neovim above them when the list last looked (matchAgents).
 	belowCode []string
 	// mine are the sessions with a running agent of the window, and shown
-	// the session whose code is beside the list while code is (m.code), as
-	// the list last looked (matchCode); the details say by them how a
-	// waiting session is answered (design.md of change 125, D 7).
+	// the one of them whose agent is beside the list, or "", as the list
+	// last looked (matchAgents); the details say by them how a waiting
+	// session is answered (design.md of change 125, D 7).
 	mine  map[string]bool
 	shown string
 	// bars are what the title bars of the code and the agents name, as the

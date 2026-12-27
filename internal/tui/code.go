@@ -89,10 +89,6 @@ func (m *Model) matchCode(evs []feed.Event) []row {
 	for _, e := range eds {
 		m.bars = append(m.bars, paneBar{pane: e.Pane, name: Clean(e.Name), folder: m.shortFolder(e.Folder)})
 	}
-	m.shown = ""
-	if len(eds) > 0 { // the one beside the list first (window.Server.Editors)
-		m.shown = eds[0].ID
-	}
 	return rows
 }
 

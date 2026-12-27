@@ -160,7 +160,13 @@ func (f *fakeWindow) PutAway(a window.Agent) error {
 	return nil
 }
 
-func (f *fakeWindow) Agents() ([]window.Agent, error) { return slices.Clone(f.agents), nil }
+func (f *fakeWindow) Agents() ([]window.Agent, error) {
+	agents := slices.Clone(f.agents)
+	for i, a := range agents {
+		agents[i].Shown = a.Pane == f.front.agent
+	}
+	return agents, nil
+}
 
 func (f *fakeWindow) AssignAgent(a window.Agent, ses window.Session) error {
 	i := slices.IndexFunc(f.agents, func(o window.Agent) bool { return o.Pane == a.Pane })

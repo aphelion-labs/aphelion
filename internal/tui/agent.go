@@ -150,6 +150,7 @@ func (m Model) showAgent(id string) Model {
 		return m
 	}
 	m.code = true
+	m.setList(m.evs) // another agent is beside the list (matchAgents)
 	return m
 }
 
@@ -219,7 +220,7 @@ func (m *Model) matchAgents(evs []feed.Event, agents []window.Agent, eds []windo
 	ids := make(map[string]bool, len(agents))
 	before := slices.Clone(eds) // whose code each was before any of it moves
 	was, selected := m.belowCode, m.selID
-	m.belowCode, m.mine = nil, map[string]bool{}
+	m.belowCode, m.mine, m.shown = nil, map[string]bool{}, ""
 	var rows []row
 	for _, a := range agents {
 		code := editorOf(before, a.ID)
@@ -262,6 +263,9 @@ func (m *Model) matchAgents(evs []feed.Event, agents []window.Agent, eds []windo
 		ids[ses.ID] = true
 		if !a.Dead {
 			m.mine[ses.ID] = true
+			if a.Shown {
+				m.shown = ses.ID
+			}
 		}
 		b := paneBar{pane: a.Pane, agent: true, ended: a.Dead, name: Clean(ses.Name), folder: m.shortFolder(ses.Folder)}
 		if ev, ok := listed[ses.ID]; ok {

@@ -22,12 +22,13 @@ type Agent struct {
 	Pane    string // its pane's number in tmux
 	Pid     int    // its process, the pane's first (pane_pid)
 	Dead    bool   // its process has ended and the pane stays
+	Shown   bool   // its pane is in the window with the list, beside it (shownWindow)
 }
 
 // agentFormat is what Agents reads of a pane, in agentFields fields.
 const (
-	agentFormat = "#{pane_id} #{pane_pid} #{pane_dead} #{" + optAgent + "} #{" + optName + "} #{" + optCodeIn + "}"
-	agentFields = 6
+	agentFormat = "#{pane_id} #{pane_pid} #{pane_dead} #{" + optAgent + "} #{" + optName + "} #{" + optCodeIn + "} #{==:#{window_index},0}"
+	agentFields = 7
 )
 
 // ownID starts the session ids of the window's own (InPane). The NUL byte
@@ -61,7 +62,7 @@ func (s Server) Agents() ([]Agent, error) {
 		if len(f) != agentFields || f[3] == "" { // only an agent's pane has optAgent
 			continue
 		}
-		a := Agent{Pane: f[0]}
+		a := Agent{Pane: f[0], Shown: f[6] == "1"}
 		a.Pid, _ = strconv.Atoi(f[1])
 		a.Dead = f[2] == "1" || hasEnded(a.Pid)
 		for i, field := range []*string{&a.ID, &a.Name, &a.Folder} {

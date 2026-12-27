@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -43,6 +44,7 @@ func TestDetailsAnswer(t *testing.T) {
 	shown := &fakeWindow{
 		width: largeW, code: true, agents: []window.Agent{agentA(pid)},
 		editors: []window.Editor{{Session: window.Session{ID: "a", Name: "session-a"}, Pane: "%1"}},
+		front:   beside{code: "%1", agent: "%2"},
 	}
 	notShown := &fakeWindow{width: largeW, agents: []window.Agent{agentA(pid)}}
 	for _, c := range []struct {
@@ -78,6 +80,66 @@ func TestDetailsAnswer(t *testing.T) {
 	working.Status = session.StatusWorking
 	if d := joined(detailLines(listed(largeW, largeH, working))); strings.Contains(d, "nswer") {
 		t.Errorf("the details of a working session say how to answer: %q", d)
+	}
+}
+
+// How to answer follows what stands beside the list at once, with no new
+// list from the hub, whatever brought it there: enter, alt-n, also from full
+// screen, a Neovim or an agent that ended, or an agent shown alone because
+// its folder is gone (requirement "The details say how a waiting session is
+// answered").
+func TestDetailsAnswerFollowsWindow(t *testing.T) {
+	const pidA, pidB = 4242, 4243
+	a, b, c := asking(pidA), asking(pidB), asking(0)
+	b.SessionID, b.Name = "b", "session-b"
+	c.SessionID, c.Name, c.Status = "c", "session-c", session.StatusWorking
+	a.CWD, b.CWD, c.CWD = t.TempDir(), t.TempDir(), t.TempDir()
+	agentB := window.Agent{Session: window.Session{ID: "b", Name: "session-b"}, Pane: "%4", Pid: pidB}
+	f := &fakeWindow{
+		width: largeW, agents: []window.Agent{agentA(pidA), agentB},
+		editors: []window.Editor{{Session: window.Session{ID: "a"}, Pane: "%1"}, {Session: window.Session{ID: "b"}, Pane: "%3"}},
+	}
+	m := inWindow(f, largeW, largeH, a, b, c)
+	enterOn := func(name string) { m = press(selectRow(t, m, name), "enter") }
+	nvimEnds := func(pane string) {
+		f.editors = slices.DeleteFunc(f.editors, func(e window.Editor) bool { return e.Pane == pane })
+		if f.front.code == pane {
+			f.front.code = ""
+			f.code = f.front.agent != ""
+		}
+		m = update(m, paneExitMsg{})
+	}
+	below, show := fmt.Sprintf(answerBelow, "alt-g"), fmt.Sprintf(answerShow, "enter", "alt-g")
+	for _, s := range []struct {
+		what string
+		do   func()
+		a, b string // how A and B are answered then; "" is not looked at
+	}{
+		{"nothing is shown", func() {}, show, show},
+		{"enter on A", func() { enterOn("session-a") }, below, show},
+		{"alt-n to B", func() { m = update(m, altN) }, show, below},
+		{"alt-n to A from full screen", func() { f.zoomed = true; m = update(m, altN) }, below, show},
+		{"enter on C, started elsewhere", func() { enterOn("session-c") }, show, show},
+		{"enter on B", func() { enterOn("session-b") }, show, below},
+		{"B's Neovim ends", func() { nvimEnds("%3") }, show, below},
+		{"alt-n to A", func() { m = update(m, altN) }, below, show},
+		{"alt-n to B, which has no code", func() { m = update(m, altN) }, show, below},
+		{"B's agent ends", func() { f.agents[1].Dead = true; m = update(m, agentExitMsg{"%4"}) }, show, ""},
+		{"A's Neovim ends out of sight", func() { nvimEnds("%1") }, show, ""},
+		{"enter on A, whose folder is gone", func() {
+			if err := os.Remove(a.CWD); err != nil {
+				t.Fatal(err)
+			}
+			enterOn("session-a")
+			m = press(m, "j") // takes away why no code opened, which stands in place of the details
+		}, below, ""},
+	} {
+		s.do()
+		for name, want := range map[string]string{"session-a": s.a, "session-b": s.b} {
+			if d := joined(detailLines(selectRow(t, m, name))); !strings.Contains(d, want) {
+				t.Errorf("%s: the details of %s do not say %q: %q", s.what, name, want, d)
+			}
+		}
 	}
 }
 

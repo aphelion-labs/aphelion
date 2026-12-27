@@ -587,7 +587,7 @@ func (m Model) detailRows(w int) []string {
 func (m Model) answer(r row, w int) []string {
 	open, swap := window.KeyOpen.Names[0], window.KeySwitch.Names[0]
 	switch {
-	case m.mine[r.id] && m.code && m.shown == r.id:
+	case m.mine[r.id] && m.shown == r.id:
 		return m.keyed(fmt.Sprintf(answerBelow, swap), w, surfaceDetails, swap)
 	case m.mine[r.id]:
 		return m.keyed(fmt.Sprintf(answerShow, open, swap), w, surfaceDetails, open, swap)
