@@ -286,21 +286,21 @@ func (p probe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // run runs the list of the hub at sock in its pane below its title bar in a
 // w by h terminal with no colour (design.md, "Tests"), with its clock at
-// now, until the test ends.
-func run(t *testing.T, sock string, w, h int) (*teatest.TestModel, *screenShot) {
+// now, until the test ends; opts are further options of the test's program.
+func run(t *testing.T, sock string, w, h int, opts ...teatest.TestOption) (*teatest.TestModel, *screenShot) {
 	t.Helper()
-	return runIn(t, nil, sock, w, h)
+	return runIn(t, nil, sock, w, h, opts...)
 }
 
 // runIn is run with the list in the window win, or outside a window when
 // win is nil.
-func runIn(t *testing.T, win Window, sock string, w, h int) (*teatest.TestModel, *screenShot) {
+func runIn(t *testing.T, win Window, sock string, w, h int, opts ...teatest.TestOption) (*teatest.TestModel, *screenShot) {
 	t.Helper()
 	shot := &screenShot{}
 	m := New(t.Context(), sock, home)
 	m.clock, m.win = clockAt(now), win
 	pane := paneOf(w, h)
-	tm := teatest.NewTestModel(t, probe{m, shot}, teatest.WithInitialTermSize(pane.Width, pane.Height))
+	tm := teatest.NewTestModel(t, probe{m, shot}, append(opts, teatest.WithInitialTermSize(pane.Width, pane.Height))...)
 	return tm, shot
 }
 

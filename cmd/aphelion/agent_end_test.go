@@ -85,6 +85,15 @@ func showsWrapped(priv tmuxServer, text string) (bool, string) {
 	return strings.Contains(strings.Join(strings.Fields(out), " "), text), out
 }
 
+// lastLineSays waits until the list's pane shows text. A test waits for it:
+// tmux tells a pane's program its new size at most every 250 ms
+// (server-client.c, server_client_check_pane_resize), and until then the
+// list draws for the width it had, which tmux wraps in the middle of a word.
+func lastLineSays(t *testing.T, priv tmuxServer, text string) {
+	t.Helper()
+	waitUntil(t, "the list's last line says "+text, func() (bool, string) { return showsWrapped(priv, text) })
+}
+
 // Closing the terminal while the agent waits on its question keeps the
 // agent's process; `aphelion tui` in a new terminal shows the question, and
 // y typed there reaches the same process (requirement "Closing the terminal
@@ -181,9 +190,7 @@ func TestQuitAgentThatDoesNotEnd(t *testing.T) {
 	waitUntil(t, "the agent got SIGTERM", func() (bool, string) {
 		return exists(t, filepath.Join(a.records, pid+".term")), "no SIGTERM"
 	})
-	if ok, saw := showsWrapped(priv, "y ends every agent now"); !ok {
-		t.Errorf("the list's last line does not say that y ends the agent:\n%s", saw)
-	}
+	lastLineSays(t, priv, "y ends every agent now")
 	if out, err := priv.try("has-session", "-t", "aphelion"); err != nil {
 		t.Fatalf("the window ended without a second y: %v: %s", err, out)
 	}
@@ -227,9 +234,7 @@ func TestQuitAgentAndHangingNeovim(t *testing.T) {
 	if out, err := priv.try("has-session", "-t", "aphelion"); err != nil {
 		t.Fatalf("the window ended while session-a's Neovim hangs: %v: %s", err, out)
 	}
-	if ok, saw := showsWrapped(priv, "y ends session-a and every agent now"); !ok {
-		t.Errorf("the list's last line does not say that y ends session-a and the agent:\n%s", saw)
-	}
+	lastLineSays(t, priv, "y ends session-a and every agent now")
 	typeKeys(user, "y")
 	tuiExits(t, user)
 	gone(t, pid)

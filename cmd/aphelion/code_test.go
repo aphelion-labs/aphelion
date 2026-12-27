@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
 )
@@ -49,6 +51,26 @@ func paneWidth(t *testing.T, priv tmuxServer, target string) int {
 		t.Fatal(err)
 	}
 	return w
+}
+
+// toldWidth says whether the program of pane target has been told that its
+// pane is w columns wide: tmux sets the size of the pane's terminal, which
+// signals the program, up to 250 ms after the pane changed
+// (server_client_check_pane_resize of tmux), and until then the program
+// draws for the width it had.
+func toldWidth(priv tmuxServer, target string, w int) func() (bool, string) {
+	return func() (bool, string) {
+		tty, err := os.OpenFile(priv.format(target, "#{pane_tty}"), os.O_RDONLY|unix.O_NOCTTY, 0)
+		if err != nil {
+			return false, err.Error()
+		}
+		defer func() { _ = tty.Close() }()
+		ws, err := unix.IoctlGetWinsize(int(tty.Fd()), unix.TIOCGWINSZ)
+		if err != nil {
+			return false, err.Error()
+		}
+		return int(ws.Col) == w, fmt.Sprintf("its terminal is %d columns wide", ws.Col)
+	}
 }
 
 // rowOf is the row of the list that starts name with its first ten

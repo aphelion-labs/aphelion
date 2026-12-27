@@ -355,8 +355,9 @@ func TestSchemeAnswerLater(t *testing.T) {
 	t.Setenv("NO_COLOR", "")
 	sock := sockIn(shortDir(t))
 	serve(t, sock, drawn()...)
-	tm, shot := run(t, sock, smallW, smallH)
-	tm.Send(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
+	// The profile as Run gives it (model.go), which the program itself
+	// sends once it runs, so that no message of the test comes before it.
+	tm, shot := run(t, sock, smallW, smallH, teatest.WithProgramOptions(tea.WithColorProfile(colorprofile.TrueColor)))
 	idleIn := func(s *scheme) func(string) bool {
 		return func(string) bool {
 			for _, seg := range segments(shot.styled()) {

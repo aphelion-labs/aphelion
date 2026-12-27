@@ -244,9 +244,9 @@ func TestWidthAfterFullScreen(t *testing.T) {
 				w := paneWidth(t, priv, listPane)
 				return w == widestPane, strconv.Itoa(w)
 			})
-			// The header's key hint is in view once the list has drawn itself
-			// at that width: no size is on its way to it any more.
-			waitUntil(t, "the list drawn at its width", priv.shows(listPane, "? key"))
+			// Once the list is told that width, no size is on its way to it
+			// any more.
+			waitUntil(t, "the list told its width", toldWidth(priv, listPane, widestPane))
 			typeKeys(user, "M-s")
 			zoomedIs(t, priv, true)
 			const longest = 66 // a third of 200 columns
@@ -271,9 +271,11 @@ func TestWidthAfterFullScreen(t *testing.T) {
 	}
 }
 
-// Without code the list's pane starts on the window's first line, before
-// code was opened and after it ended; beside code the first line shows the
-// title (requirement "Without code the list takes the whole window").
+// Without code the list's title bar is the window's first line and its pane
+// takes the rest down to the key line, before code was opened and after it
+// ended; beside code the first line shows the code's title too (requirement
+// "Without code the list takes the whole window"; window-look requirement
+// "Each area has a title bar").
 func TestNoLineAboveListAlone(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -281,13 +283,13 @@ func TestNoLineAboveListAlone(t *testing.T) {
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
 	whole := func() {
 		t.Helper()
-		waitUntil(t, "the list from the first line to the key line", func() (bool, string) {
-			out := priv.format(listPane, "#{pane_top} #{pane_height} #{window_height}")
-			return out == "0 "+priv.format(listPane, "#{window_height} #{window_height}"), out
+		waitUntil(t, "the list from below its title bar to the key line", func() (bool, string) {
+			out := priv.format(listPane, "#{pane_top} #{pane_width} #{e|+:#{pane_height},1}")
+			return out == "1 "+priv.format(listPane, "#{window_width} #{window_height}"), out
 		})
-		waitUntil(t, "the header on the first line", func() (bool, string) {
-			top, _, _ := strings.Cut(user.run("capture-pane", "-p", "-t", userPane), "\n")
-			return strings.HasPrefix(top, " aphelion"), top
+		waitUntil(t, "the list's title bar on the first line", func() (bool, string) {
+			top := topLine(user)
+			return strings.HasPrefix(top, "── "+iconList+" Sessions"), top
 		})
 	}
 	whole()
