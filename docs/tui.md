@@ -277,7 +277,7 @@ These keys are defined once, in `internal/window/keys.go`, and the key help, the
 
 ### alt-n
 
-`alt-n` goes through the sessions whose status begins with `waiting`, in the list's order, starting after the selected session and wrapping round, and selects the one it goes to. For a session with an agent of the window it shows the code and the agent and moves the focus to the agent. For a session started in another terminal it shows the code and says that the session is answered in its own terminal; with nobody waiting it says so. Its words stand in place of the key line until the next key. In full screen it first brings back the whole window.
+`alt-n` goes through the sessions whose status begins with `waiting`, in the list's order, starting after the selected session and wrapping round, and selects the one it goes to. For a session with an agent of the window it shows the code and the agent and moves the focus to the agent. For a session started in another terminal it shows the code and says that the session is answered in its own terminal; with nobody waiting it says so. Its words stand in place of the key line until the next key. In full screen it first brings back the whole window. With tmux older than 3.6, tmux draws nothing that a pane writes while the words stand, except the first screen of the code that `alt-n` opens; the rest shows at the next key.
 
 ### Key clashes
 
