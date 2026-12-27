@@ -16,8 +16,9 @@ import (
 
 // The sizes of the surface goldens: the widths of the acceptance criterion
 // of issue #125, 180, 100 and 80 columns (AC3), at the heights the drafts'
-// kit draws them.
-var surfaceSizes = [][2]int{{180, 48}, {100, 30}, {smallW, smallH}}
+// kit draws them, and drawing C of issue #72 with the details below the list
+// (task 4.7 of change 125).
+var surfaceSizes = [][2]int{{180, 48}, {100, 30}, {smallW, smallH}, {narrowW, narrowH}}
 
 // looks are m in Moonfly, on a dark terminal, in GitHub Light, on a light
 // one, and without colour.

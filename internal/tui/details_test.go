@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
 	"github.com/aphelion-labs/aphelion/internal/window"
@@ -76,6 +78,51 @@ func TestDetailsAnswer(t *testing.T) {
 	working.Status = session.StatusWorking
 	if d := joined(detailLines(listed(largeW, largeH, working))); strings.Contains(d, "nswer") {
 		t.Errorf("the details of a working session say how to answer: %q", d)
+	}
+}
+
+// The details keep a margin at their left and right as wide as the column of
+// the selection's mark, on their surface and with no text in it, beside the
+// list at 80x24 with a long folder and long facts, and below it at 43x36,
+// where their state icon stands in the column of the list's state icons
+// (window-look requirement "The details line up with the list", scenarios
+// "Details beside the list" and "Details below the list"; owner, OD 8 of
+// change 125's design.md).
+func TestDetailsMargin(t *testing.T) {
+	long := strings.TrimSpace(strings.Repeat("word ", smallW/len("word ")))
+	ev := feed.Event{
+		SessionID: "a", Name: "the-name", Status: session.StatusWaitingPermission,
+		CWD: home + "/" + strings.Repeat("deep/", 20) + "end", Branch: strings.Repeat("b", smallW),
+		Activity:    &session.Activity{Action: "Bash", Target: long, At: *at("2026-12-25T14:10:00Z"), Running: true},
+		StatusFacts: []session.Fact{fact(long+" (hook)", "2026-12-25T14:11:00Z")},
+	}
+	markW := ansi.StringWidth(markSelected)
+	for _, s := range schemes {
+		th := nord
+		if s.light {
+			th = latte
+		}
+		side := reported(listed(smallW, smallH, append(drawn(), ev)...), th)
+		side = press(side, slices.Repeat([]string{"j"}, slices.IndexFunc(side.rows, func(r row) bool { return r.id == "a" }))...)
+		raw := strings.Split(side.screen(), "\n")[len(side.header("", "")):]
+		for i, l := range below(side) {
+			d := []rune(ansi.Cut(l+spaces(smallW), side.sideWidth(), smallW))
+			if strings.TrimSpace(string(d[:markW])) != "" || strings.TrimSpace(string(d[len(d)-markW:])) != "" {
+				t.Errorf("%s: details line %d %q has text in its margin", s.name, i, string(d))
+			}
+			if runs := surfaceBackgrounds(raw[i], 0); runs[len(runs)-1] != bgOf(s.surfaces[surfaceDetails]) && runs[len(runs)-1] != bgOf(s.surfaces[surfaceList]) {
+				t.Errorf("%s: details line %d ends on %q, not on a surface of the details", s.name, i, runs)
+			}
+		}
+	}
+	stacked := listed(narrowW, narrowH, drawn()...)
+	lines := below(stacked)
+	icon := func(l string) int { // the cell the selected session's icon stands in
+		before, _, _ := strings.Cut(l, stateIcon(stacked.rows[stacked.sel]))
+		return ansi.StringWidth(before)
+	}
+	if row, details := lines[0], lines[listCount(stacked)]; icon(details) != icon(row) || icon(details) != markW {
+		t.Errorf("at 43x36 the details' icon stands at %d in %q, want the column of the list's icons in %q", icon(details), details, row)
 	}
 }
 
