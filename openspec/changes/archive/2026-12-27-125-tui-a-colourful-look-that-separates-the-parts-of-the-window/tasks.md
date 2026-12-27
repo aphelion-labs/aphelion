@@ -60,7 +60,7 @@ Acceptance criteria (AC) in the order issue #125 lists them: AC1 the drafts' sit
 
 - [x] 8.1 Take the drafts' situations from the finished program with the drafts' kit (`~/DEV/aphelion-poc/15-colour-schemes/kit/shoot.py`) in Moonfly and GitHub Light, at 180, 100 and 80 columns, with 256 colours and with `NO_COLOR`, on tmux 3.2a and 3.6, and link them in the pull request with, for each of the critique's eight problems, where it is solved (design.md, "The critique, point by point"); verify each picture by eye against the chosen one (AC1, AC3; window-look "The look is checked in pictures"). The owner has not looked at them yet: that happens on the pull request, before the merge
 - [x] 8.2 Run the contrast test of task 2.2 for each of the 16 themes of draft ADR 0050's `TestGreyOf` as the terminal's background and text, dark and light; verify each chooses the expected scheme and every pair passes (AC2)
-- [ ] 8.3 Run `make check`; verify it passes, with no file over 1,500 lines (ADR 0012), `openspec/specs/tui/spec.md` among them after the archive, and no unnamed number literal (ADR 0001)
+- [x] 8.3 Run `make check`; verify it passes, with no file over 1,500 lines (ADR 0012), `openspec/specs/tui/spec.md` among them after the archive, and no unnamed number literal (ADR 0001)
 
 ## Workflow follow-up
 
