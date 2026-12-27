@@ -8,6 +8,8 @@ consulted: Claude, propose run for issue #72, 2026-12-25
 
 # 0020 TUI style guide: a list beside its details, four colour roles, and marks that work without colour
 
+> Amended by draft ADRs 0051 and 0053 (2026-12-26, issue #125). The colour roles below are no longer drawn: no teal, no amber, no grey of the 256-colour palette, and none of the terminal's own colours. The window takes its colours from Moonfly on a dark background and GitHub Light on a light one, still chosen by the background and with Moonfly while it is not known (0051), with one meaning for each colour and four kinds of text (0053). The header line and the lines between the list and the details give way to title bars and surfaces; the marks `▸`, `!` and `? ` give way to `▌` and icons; the details have no labels and show the folder and the branch before the facts (0053). The widths of the layout, the text rules and marks that work without colour stay.
+
 ## Context and problem statement
 
 The first TUI screen, the session list of issue #9, shipped without colour and with two lines per session. Using it with real sessions showed that one long name takes the room from the activity in every row, and that the facts are hard to read. More screens are coming: the issues and pull requests panel (#60), the transcript (#61) and asking a session (#62). Issue #72 asks for the list's look and for a short style guide those screens can follow, so aphelion looks like one program. On 2026-12-25 the owner chose layout C of three drafts, gave the colour rules (issue #72 and its first comment) and answered the decisions that the first draft of this ADR had left open. This ADR records those rules and the few choices needed to build them.
