@@ -371,6 +371,9 @@ func TestSchemeFollowsTerminal(t *testing.T) {
 			lightReported(t, priv) // also before the check that Moonfly is gone
 		}
 		looksLike(t, term, want)
+		if all := term.run("capture-pane", "-p", "-e", "-t", userPane); want == noColour && colourSGR.MatchString(all) {
+			t.Errorf("with fewer than 256 colours the window holds %q:\n%q", colourSGR.FindString(all), all)
+		}
 		term.run("kill-server")
 	}
 }

@@ -307,11 +307,13 @@ func TestKeyLine(t *testing.T) {
 var colourSGR = regexp.MustCompile(`\x1b\[([0-9;]*;)?(3[0-8]|4[0-8]|9[0-7]|10[0-7])(;[0-9;]*)?m`)
 
 // With NO_COLOR=1 the window, the list and the code beside it, the lines
-// between them and the key line, holds no colour, and the key line shows
-// where the focus is (requirement "The pane with the focus is marked",
-// scenario "No colour"; task 4.4). The test's Neovim draws without colour,
-// as the user's own Neovim may draw with it. The terminal reports its
-// colours, by which quiet text would be grey.
+// between them and the key line, holds no colour, tmux's line stands between
+// the list and the code, and the key line shows where the focus is
+// (window-look requirements "Without colour the icons and words carry
+// everything" and "The area with the focus is marked over its whole length",
+// scenario "No colour"). The test's Neovim draws without colour, as the
+// user's own Neovim may draw with it. The terminal reports its colours, by
+// which a scheme would be chosen.
 func TestNoColour(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -326,6 +328,15 @@ func TestNoColour(t *testing.T) {
 	keyLineIs(t, user, codeKeys)
 	if got := user.run("capture-pane", "-p", "-e", "-t", userPane); colourSGR.MatchString(got) {
 		t.Errorf("with NO_COLOR the window holds %q:\n%q", colourSGR.FindString(got), got)
+	}
+	// tmux's line stands between the list and the code, below the code's
+	// title and above the key line (window-look requirement "Without colour
+	// the icons and words carry everything").
+	lines := strings.Split(user.run("capture-pane", "-p", "-t", userPane), "\n")
+	for i, l := range lines[1 : len(lines)-1] {
+		if !strings.Contains(l, "│") {
+			t.Errorf("with NO_COLOR line %d has no line between the list and the code: %q", i, l)
+		}
 	}
 	typeKeys(user, "C-h")
 	keyLineIs(t, user, listKeys)
