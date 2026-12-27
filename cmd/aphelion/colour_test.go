@@ -179,10 +179,8 @@ func openTerminal(t *testing.T, e *windowEnv, tmux, name, style string, env []st
 		t.Fatal(err)
 	}
 	term := newServer(t, e, tmux, filepath.Join(e.base, name+".sock"))
-	args := []string{
-		"start-server", ";", "set-option", "-g", "window-style", style, ";",
-		"new-session", "-d", "-s", "user", "-x", termWidth, "-y", termHeight, "--", "env", hideEnv + "=1",
-	}
+	args := slices.Concat([]string{"start-server", ";", "set-option", "-g", "window-style", style, ";"},
+		terminal("user", termWidth, termHeight), []string{"--", "env", hideEnv + "=1"})
 	term.run(slices.Concat(args, env, []string{self}, program)...)
 	return term
 }

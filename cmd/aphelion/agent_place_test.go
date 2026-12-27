@@ -273,6 +273,6 @@ func TestAgentHeightsFollowTerminal(t *testing.T) {
 		out, err := priv.try("list-clients")
 		return err == nil && out == "", out
 	})
-	user.run("new-session", "-d", "-s", "user", "-x", termWidth, "-y", "30", "--", aphelionBinary(t), "tui")
+	user.run(append(terminal("user", termWidth, "30"), "--", aphelionBinary(t), "tui")...)
 	heightsBecome(t, priv, 13, 14)
 }

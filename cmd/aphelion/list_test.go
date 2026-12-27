@@ -38,7 +38,7 @@ func openAgain(t *testing.T, e *windowEnv, user tmuxServer) {
 		out, err := user.try("has-session")
 		return err != nil, out
 	})
-	user.run(append([]string{"new-session", "-d", "-s", "user", "-x", termWidth, "-y", termHeight, "--"}, tuiInShell(t, e.tuiEnv)...)...)
+	user.run(append(append(terminal("user", termWidth, termHeight), "--"), tuiInShell(t, e.tuiEnv)...)...)
 	keepDeadPanes(user)
 }
 

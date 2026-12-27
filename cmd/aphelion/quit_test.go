@@ -169,7 +169,7 @@ func TestClosingTerminalKeepsWindow(t *testing.T) {
 		out, err := priv.try("list-clients")
 		return err == nil && out == "", out
 	})
-	user.run("new-session", "-d", "-s", "user", "-x", termWidth, "-y", termHeight, "--", aphelionBinary(t), "tui")
+	user.run(append(terminal("user", termWidth, termHeight), "--", aphelionBinary(t), "tui")...)
 	waitUntil(t, "the new terminal shows session-a's code", user.shows(userPane, "edited-line"))
 	if got := priv.format(codePane, "#{pane_pid}"); got != nvim {
 		t.Errorf("the code shown is process %s, want session-a's Neovim %s", got, nvim)
