@@ -278,18 +278,25 @@ var commonThemes = []struct {
 }
 
 // Each common theme's background chooses Moonfly when it is dark and GitHub
-// Light when it is light (window-look requirement "The terminal's
-// background chooses the scheme"; draft ADR 0051, "Choosing the scheme").
+// Light when it is light, and every pair of text and surface of the scheme it
+// chooses passes the checks of TestEveryPairReadable (window-look
+// requirements "The terminal's background chooses the scheme" and "Text and
+// icons can be read on their surface"; draft ADR 0051, "Choosing the scheme";
+// AC2).
 func TestSchemeOfCommonThemes(t *testing.T) {
 	list := listed(smallW, smallH, drawn()...)
 	for _, th := range commonThemes {
-		want := &moonfly
-		if th.light {
-			want = &githubLight
-		}
-		if got := reported(list, theme{lipgloss.Color(th.text), lipgloss.Color(th.background)}).look(); got != want {
-			t.Errorf("%s: drawn in %s, want %s", th.name, got.name, want.name)
-		}
+		t.Run(th.name, func(t *testing.T) {
+			want := &moonfly
+			if th.light {
+				want = &githubLight
+			}
+			got := reported(list, theme{lipgloss.Color(th.text), lipgloss.Color(th.background)}).look()
+			if got != want {
+				t.Fatalf("drawn in %v, want %s", got, want.name)
+			}
+			checkEveryPair(t, got)
+		})
 	}
 }
 

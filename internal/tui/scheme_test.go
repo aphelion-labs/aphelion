@@ -94,32 +94,36 @@ func keeps(t *testing.T, s *scheme, what string, c, bg swatch, need float64) {
 // short" and "With 256 colours the scheme keeps its contrast"; AC2).
 func TestEveryPairReadable(t *testing.T) {
 	for _, s := range schemes {
-		t.Run(s.name, func(t *testing.T) {
-			for on := range surfaces {
-				bg := s.surfaces[on]
-				for k := range kinds {
-					got := s.text(k, on)
-					keeps(t, s, fmt.Sprintf("text %d on surface %d", k, on), got, bg, minContrast)
-					if readable(s.texts[k].rgba(), bg.rgba(), minContrast) && got != s.texts[k] {
-						t.Errorf("text %d on surface %d is %s, though its own %s is readable", k, on, got.name, s.texts[k].name)
-					}
-					keeps(t, s, fmt.Sprintf("mark %d on surface %d", k, on), s.textIcon(k, on), bg, minIconContrast)
-				}
-				for m := range meanings {
-					word, icon := s.word(m, on), s.icon(m, on)
-					keeps(t, s, fmt.Sprintf("word %d on surface %d", m, on), word, bg, minContrast)
-					keeps(t, s, fmt.Sprintf("icon %d on surface %d", m, on), icon, bg, minIconContrast)
-					for got, need := range map[swatch]float64{word: minContrast, icon: minIconContrast} {
-						if got != s.meanings[m] && (got != s.texts[textStrong] || readable(s.meanings[m].rgba(), bg.rgba(), need)) {
-							t.Errorf("meaning %d on surface %d is %s, want %s or else strong", m, on, got.name, s.meanings[m].name)
-						}
-					}
+		t.Run(s.name, func(t *testing.T) { checkEveryPair(t, s) })
+	}
+}
+
+// checkEveryPair runs the checks of TestEveryPairReadable on s.
+func checkEveryPair(t *testing.T, s *scheme) {
+	t.Helper()
+	for on := range surfaces {
+		bg := s.surfaces[on]
+		for k := range kinds {
+			got := s.text(k, on)
+			keeps(t, s, fmt.Sprintf("text %d on surface %d", k, on), got, bg, minContrast)
+			if readable(s.texts[k].rgba(), bg.rgba(), minContrast) && got != s.texts[k] {
+				t.Errorf("text %d on surface %d is %s, though its own %s is readable", k, on, got.name, s.texts[k].name)
+			}
+			keeps(t, s, fmt.Sprintf("mark %d on surface %d", k, on), s.textIcon(k, on), bg, minIconContrast)
+		}
+		for m := range meanings {
+			word, icon := s.word(m, on), s.icon(m, on)
+			keeps(t, s, fmt.Sprintf("word %d on surface %d", m, on), word, bg, minContrast)
+			keeps(t, s, fmt.Sprintf("icon %d on surface %d", m, on), icon, bg, minIconContrast)
+			for got, need := range map[swatch]float64{word: minContrast, icon: minIconContrast} {
+				if got != s.meanings[m] && (got != s.texts[textStrong] || readable(s.meanings[m].rgba(), bg.rgba(), need)) {
+					t.Errorf("meaning %d on surface %d is %s, want %s or else strong", m, on, got.name, s.meanings[m].name)
 				}
 			}
-			for _, badge := range []swatch{s.waitBadge, s.meanings[meaningLoss], s.meanings[meaningKeys]} {
-				keeps(t, s, "text on the badge "+badge.name, s.badgeText(badge), badge, minContrast)
-			}
-		})
+		}
+	}
+	for _, badge := range []swatch{s.waitBadge, s.meanings[meaningLoss], s.meanings[meaningKeys]} {
+		keeps(t, s, "text on the badge "+badge.name, s.badgeText(badge), badge, minContrast)
 	}
 }
 
