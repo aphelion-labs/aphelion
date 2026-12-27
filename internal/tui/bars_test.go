@@ -64,7 +64,7 @@ func waitingOf(n, m int) []feed.Event {
 // scenarios "The list's title bar" and "A narrow list").
 func TestListBarCounts(t *testing.T) {
 	m := reported(listed(60, smallH, waitingOf(3, 5)...), nord)
-	if got, want := listBarText(m), " "+iconList+" Sessions  8  3 waiting  "; got != want {
+	if got, want := listBarText(m), " "+iconList+" Sessions "+chipEnd+" 8   3 waiting "; got != want {
 		t.Errorf("at 60 columns the bar reads %q, want %q", got, want)
 	}
 	f := m.listBar(false)
@@ -76,10 +76,10 @@ func TestListBarCounts(t *testing.T) {
 		w    int
 		want string
 	}{
-		{full + titleEdges, " " + iconList + " Sessions  8  3 waiting  "},
-		{full + titleEdges - 1, " " + iconList + " Sessions   3 waiting  "},
-		{ansi.StringWidth(" "+iconList+"  "+" 3 waiting  ") + titleEdges, " " + iconList + "   3 waiting  "},
-		{ansi.StringWidth(" 3 waiting  ") + titleEdges, " 3 waiting  "},
+		{full + titleEdges, " " + iconList + " Sessions " + chipEnd + " 8   3 waiting "},
+		{full + titleEdges - 1, " " + iconList + " Sessions " + chipEnd + "  3 waiting "},
+		{ansi.StringWidth(" "+iconList+" "+chipEnd+"  3 waiting ") + titleEdges, " " + iconList + " " + chipEnd + "  3 waiting "},
+		{ansi.StringWidth(" 3 waiting ") + titleEdges, " 3 waiting "},
 		{titleEdges + 1, ""},
 	} {
 		n := update(m, paneOf(c.w, smallH))
@@ -96,7 +96,7 @@ func TestListBarTrouble(t *testing.T) {
 	for st, words := range troubles {
 		m := reported(update(listed(smallW, smallH), stateMsg(st)), nord)
 		f := m.listBar(false)
-		if got, want := barPlain(f), " "+iconList+" Sessions   "+words+"  "; got != want {
+		if got, want := barPlain(f), " "+iconList+" Sessions "+chipEnd+"  "+words+" "; got != want {
 			t.Errorf("%s: the bar reads %q, want %q", words, got, want)
 		}
 		if got, want := styleOf(t, f, words), "fg="+tmuxHex(moonfly.badgeText(moonfly.meanings[meaningLoss]))+",bg="+tmuxHex(moonfly.meanings[meaningLoss])+",bold"; got != want {
@@ -110,10 +110,11 @@ func TestListBarTrouble(t *testing.T) {
 }
 
 // The bar of the area with the focus has a blue chip, bold, on the focus
-// surface, the others their chip on the chip surface on the bar surface;
-// without colour only bold tells them apart (window-look requirement "The
-// area with the focus is marked over its whole length", scenarios "The list
-// has the focus" and "No colour").
+// surface, the others their chip on the chip surface on the bar surface, each
+// with its slanted end in its own colour on the bar; without colour only
+// bold tells them apart, and a space stands in place of the end (window-look
+// requirements "The area with the focus is marked", scenarios "The list has
+// the focus" and "No colour", and "A chip ends in a slant").
 func TestBarFocus(t *testing.T) {
 	m := reported(listed(smallW, smallH, drawn()...), nord)
 	chip := " " + iconList + " Sessions "
@@ -124,12 +125,22 @@ func TestBarFocus(t *testing.T) {
 		t.Errorf("the chip without the focus is drawn in %q, want %q", got, want)
 	}
 	for _, focus := range []bool{false, true} {
-		if got, want := styleOf(t, m.listBar(focus), "6 "), tmuxHex(moonfly.surfaces[barSurface(focus)]); !strings.Contains(got, "bg="+want) {
+		if got, want := styleOf(t, m.listBar(focus), "6#["), tmuxHex(moonfly.surfaces[barSurface(focus)]); !strings.Contains(got, "bg="+want) {
 			t.Errorf("focus %v: the count lies on %q, want bg=%s", focus, got, want)
+		}
+		chip := moonfly.surfaces[surfaceChip]
+		if focus {
+			chip = moonfly.meanings[meaningKeys]
+		}
+		if got, want := styleOf(t, m.listBar(focus), chipEnd), "fg="+tmuxHex(chip)+",bg="+tmuxHex(moonfly.surfaces[barSurface(focus)]); got != want {
+			t.Errorf("focus %v: the chip's end is drawn in %q, want %q", focus, got, want)
 		}
 	}
 	plainM := m
 	plainM.noColor = true
+	if got, want := listBarText(plainM), strings.ReplaceAll(listBarText(m), chipEnd, " "); got != want {
+		t.Errorf("without colour the bar reads %q, want %q", got, want)
+	}
 	if got := styleOf(t, plainM.listBar(true), chip); got != "bold" {
 		t.Errorf("without colour the chip with the focus is drawn in %q, want bold", got)
 	}
@@ -153,13 +164,13 @@ func TestBarFocus(t *testing.T) {
 func TestPaneBars(t *testing.T) {
 	m := reported(listed(smallW, smallH), nord)
 	code := m.bar(paneBar{pane: "%1", name: "#(touch x)y", folder: "~/src/#[fg=red]"})
-	if got, want := barPlain(code.Off), " "+iconCode+" Code  #(touch x)y "; got != want {
+	if got, want := barPlain(code.Off), " "+iconCode+" Code "+chipEnd+" #(touch x)y"; got != want {
 		t.Errorf("the code's bar reads %q, want %q", got, want)
 	}
 	if !strings.Contains(code.Off, "##(touch x)y") || !strings.Contains(code.WhereOff, "##[fg=red]") {
 		t.Errorf("a # of a name or folder is not doubled: %q %q", code.Off, code.WhereOff)
 	}
-	if got, want := barPlain(code.WhereOff), " "+iconFolder+" ~/src/#[fg=red] "; got != want {
+	if got, want := barPlain(code.WhereOff), "  "+iconFolder+" ~/src/#[fg=red]"; got != want {
 		t.Errorf("the code's folder reads %q, want %q", got, want)
 	}
 	if got, want := styleOf(t, code.WhereOff, "~/src/"), "fg="+tmuxHex(moonfly.word(meaningPlace, surfaceBar))+",bg="+tmuxHex(moonfly.surfaces[surfaceBar]); got != want {
@@ -172,13 +183,13 @@ func TestPaneBars(t *testing.T) {
 		p    paneBar
 		want string
 	}{
-		{paneBar{agent: true, name: "review-53", state: barState(session.StatusWaitingQuestion)}, " " + iconQuestion + " question  "},
-		{paneBar{agent: true, name: "review-53", state: barState(session.StatusWorking)}, iconWorking + " working "},
-		{paneBar{agent: true, name: "review-53", ended: true, state: barState(session.StatusWorking)}, iconExited + " ended "},
+		{paneBar{agent: true, name: "review-53", state: barState(session.StatusWaitingQuestion)}, "   " + iconQuestion + " question "},
+		{paneBar{agent: true, name: "review-53", state: barState(session.StatusWorking)}, "  " + iconWorking + " working"},
+		{paneBar{agent: true, name: "review-53", ended: true, state: barState(session.StatusWorking)}, "  " + iconExited + " ended"},
 		{paneBar{agent: true, name: "review-53"}, ""},
 	} {
 		b := m.bar(c.p)
-		if got, want := barPlain(b.Off), " "+iconAgent+" Agent  review-53 "+c.want; got != want {
+		if got, want := barPlain(b.Off), " "+iconAgent+" Agent "+chipEnd+" review-53"+c.want; got != want {
 			t.Errorf("the agent's bar reads %q, want %q", got, want)
 		}
 		if c.want == "" {

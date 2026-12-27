@@ -116,13 +116,14 @@ func TestDetailsMargin(t *testing.T) {
 		}
 	}
 	stacked := listed(narrowW, narrowH, drawn()...)
-	lines := below(stacked)
-	icon := func(l string) int { // the cell the selected session's icon stands in
-		before, _, _ := strings.Cut(l, stateIcon(stacked.rows[stacked.sel]))
+	name := stacked.rows[stacked.sel].name
+	icon := func(lines []string) int { // the cell the selected session's icon stands in before its name
+		before, _, _ := strings.Cut(lineWith(t, lines, name), stateIcon(stacked.rows[stacked.sel]))
 		return ansi.StringWidth(before)
 	}
-	if row, details := lines[0], lines[listCount(stacked)]; icon(details) != icon(row) || icon(details) != markW {
-		t.Errorf("at 43x36 the details' icon stands at %d in %q, want the column of the list's icons in %q", icon(details), details, row)
+	lines, rows := below(stacked), listCount(stacked)
+	if row, details := icon(lines[:rows]), icon(lines[rows:]); details != row || details != markW {
+		t.Errorf("at 43x36 the details' icon stands at %d and the list's at %d, want both at %d:\n%s", details, row, markW, plain(stacked))
 	}
 }
 

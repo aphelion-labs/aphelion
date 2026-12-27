@@ -53,10 +53,17 @@ const (
 	iconFolder          = "\U000F024B"
 )
 
-// codeTitle is the start of the code's title bar of a session named name,
-// without the space after the name, which capture-pane leaves out at the end
-// of a line (requirement "The code's title names its session").
-func codeTitle(name string) string { return iconCode + " Code  " + name }
+// chipEnd is the slanted end of the chip in a title bar, for which a space
+// stands without colour, as before the terminal has said how many colours it
+// has; level is what a screen shows with that space in both cases, so that a
+// test waits for the same words (draft ADR 0053, "Surfaces and title bars").
+const chipEnd = "\ue0bc"
+
+func level(screen string) string { return strings.ReplaceAll(screen, chipEnd, " ") }
+
+// codeTitle is the start of the code's title bar of a session named name
+// (level; requirement "The code's title names its session").
+func codeTitle(name string) string { return iconCode + " Code   " + name }
 
 // drawnAcross says whether the first w cells of the first line of pane have
 // a background of their own: the list draws each cell of its lines on a
@@ -373,10 +380,11 @@ func (s tmuxServer) run(args ...string) string {
 	return out
 }
 
-// shows says whether the pane target shows text, and what it shows.
+// shows says whether the pane target shows text, and what it shows (level).
 func (s tmuxServer) shows(target, text string) func() (bool, string) {
 	return func() (bool, string) {
 		out, _ := s.try("capture-pane", "-p", "-t", target)
+		out = level(out)
 		return strings.Contains(out, text), out
 	}
 }
@@ -511,11 +519,11 @@ func openWindow(t *testing.T, e *windowEnv, tmux, width, height, first string) (
 var tmuxStyle = regexp.MustCompile(`#\[[^\]]*\]`)
 
 // listBar is the text of the list's title bar without the focus, as the list
-// gave it to its pane: without styles, each ## one #.
+// gave it to its pane: without styles, each ## one # (level).
 func (s tmuxServer) listBar() string {
 	out, _ := s.try("display-message", "-p", "-t", listPane, "#{@aphelion_bar_off}")
 	const hash = "\x00" // a doubled #, which starts no style
-	return strings.ReplaceAll(tmuxStyle.ReplaceAllString(strings.ReplaceAll(out, "##", hash), ""), hash, "#")
+	return level(strings.ReplaceAll(tmuxStyle.ReplaceAllString(strings.ReplaceAll(out, "##", hash), ""), hash, "#"))
 }
 
 // listShows says whether the list's pane or its title bar shows text, and
@@ -528,9 +536,12 @@ func (s tmuxServer) listShows(text string) func() (bool, string) {
 	}
 }
 
-// noSessions is what the list's title bar says while the hub serves no
-// session.
-const noSessions = "Sessions  0"
+// sessionsBar is what the list's title bar says before the number of
+// sessions, and noSessions what it says while the hub serves none (level).
+const (
+	sessionsBar = "Sessions   "
+	noSessions  = sessionsBar + "0"
+)
 
 // listPane and codePane are the list's pane and the code's pane of
 // aphelion's window.

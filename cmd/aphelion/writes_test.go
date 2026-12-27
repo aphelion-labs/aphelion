@@ -62,9 +62,9 @@ func TestTUIWritesOnlyItsSockets(t *testing.T) {
 		"--",
 	}, tuiInShell(t, env)...)...)
 	keepDeadPanes(user)
-	waitUntil(t, "the list shows two sessions", priv.listShows("Sessions  2"))
+	waitUntil(t, "the list shows two sessions", priv.listShows(sessionsBar+"2"))
 	publish(t, h, evs[1:]...)
-	waitUntil(t, "the list shows one session", priv.listShows("Sessions  1"))
+	waitUntil(t, "the list shows one session", priv.listShows(sessionsBar+"1"))
 	priv.run("send-keys", "-t", listPane, "?")
 	waitUntil(t, "the key help", priv.shows(listPane, "Marks"))
 	priv.run("send-keys", "-t", listPane, "?")

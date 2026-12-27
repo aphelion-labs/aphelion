@@ -161,10 +161,12 @@ func TestSelectedRow(t *testing.T) {
 }
 
 // The list leaves one empty row between the sessions that wait, those that
-// work and those that rest only where every session and every empty row fit
-// in the rows it may take; otherwise none (window-look requirement "Groups
-// of the list are set apart", scenarios "Room for the groups" and "No
-// room").
+// work and those that rest, one at its top and one after its last session,
+// only where every session and every empty row fit in the rows it may take;
+// the two around it go first, then those between the groups (window-look
+// requirements "Groups of the list are set apart", scenarios "Room for the
+// groups" and "No room", and "Empty rows set the parts apart", scenarios
+// "Room for every row" and "The rows around the list go first").
 func TestGroupsApart(t *testing.T) {
 	var evs []feed.Event
 	for i, s := range []string{
@@ -177,7 +179,8 @@ func TestGroupsApart(t *testing.T) {
 		room int
 		want []string // each row of the list, by the name it shows, "" for an empty row
 	}{
-		{12, []string{"s0", "s1", "", "s2", "s3", "", "s4", "s5", "s6"}},
+		{12, []string{"", "s0", "s1", "", "s2", "s3", "", "s4", "s5", "s6", ""}},
+		{10, []string{"s0", "s1", "", "s2", "s3", "", "s4", "s5", "s6"}},
 		{7, []string{"s0", "s1", "s2", "s3", "s4", "s5", "s6"}},
 	} {
 		m := listed(smallW, c.room+titleRow, evs...)
@@ -193,6 +196,69 @@ func TestGroupsApart(t *testing.T) {
 		if !slices.Equal(got, c.want) || strings.TrimSpace(ansi.Cut(rest, 0, m.sideWidth())) != "" {
 			t.Errorf("the list may take %d rows: it shows %q, want %q and no more", c.room, got, c.want)
 		}
+	}
+}
+
+// The details begin with an empty row on their surface where all of them fit
+// with it, and with their name where they need every row they have, side by
+// side and below the list; no line of theirs is hidden for it (window-look
+// requirement "Empty rows set the parts apart", scenario "The details need
+// every row").
+func TestDetailsTopRow(t *testing.T) {
+	for _, w := range []int{smallW, narrowW} {
+		full := false // the details needed every row at some height
+		for h := smallH / halves; h <= largeH*halves; h++ {
+			m := listed(w, h, drawn()...)
+			lines, x, rows := below(m), m.sideWidth(), m.height
+			if m.stacked() {
+				lines, x, rows = lines[listCount(m):], 0, m.height-listCount(m)
+			}
+			need := len(m.detailRows(w - x))
+			full = full || need == rows
+			if first := strings.TrimSpace(ansi.Cut(lines[0], x, w)); (first == "") != (need < rows) {
+				t.Errorf("%dx%d, the details need %d of %d rows: they begin with %q", w, h, need, rows, first)
+			}
+			if d := detailLines(m); (d[len(d)-1] == tail) != (need > rows) {
+				t.Errorf("%dx%d, the details need %d of %d rows, and end in %q", w, h, need, rows, d[len(d)-1])
+			}
+		}
+		if !full {
+			t.Errorf("%d columns: at no height do the details need every row", w)
+		}
+	}
+}
+
+// A question ends in an empty row on its surface where the room has one
+// left, and the empty rows of the list give way to it before it hides the
+// list: at the height at which it just fits below the bare list, every
+// session is still shown (window-look requirement "Empty rows set the parts
+// apart", scenario "A question").
+func TestQuestionRows(t *testing.T) {
+	bare := 0 // the least height at which the list stands above the question
+	for h := smallH / halves; h <= largeH; h++ {
+		m, _ := folderOf(narrowW, h, "", drawn()...)
+		m = reported(press(m, "a"), nord)
+		question := len(m.inPlace(m.width, 0))
+		fits := question <= m.height-len(m.rows)
+		if shown := strings.Contains(plain(m), "squash-fix"); shown != fits {
+			t.Errorf("height %d: the list is shown %v above a question of %d rows, want %v", m.height, shown, question, fits)
+		}
+		if !fits {
+			continue
+		}
+		if bare == 0 {
+			if bare = h; listCount(m) != len(m.rows) {
+				t.Errorf("height %d: the list takes %d rows, want its %d sessions alone", m.height, listCount(m), len(m.rows))
+			}
+		}
+		if after := listCount(m) + question; after < m.height {
+			if got := surfaceBackgrounds(m.screen(), after); len(got) != 1 || got[0] != bgOf(moonfly.surfaces[surfaceQuestion]) {
+				t.Errorf("height %d: the row after the question lies on %q, want the question's surface", m.height, got)
+			}
+		}
+	}
+	if bare == 0 {
+		t.Error("the list never stands above the question")
 	}
 }
 

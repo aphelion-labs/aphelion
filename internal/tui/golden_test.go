@@ -43,7 +43,7 @@ func TestScreens(t *testing.T) {
 		{name: "E-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, then: "stop", want: "daemon stopped"},
 		{name: "F-80x24", w: smallW, h: smallH, want: "hub off"},
 		{name: "G-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, then: "?", want: "Marks"},
-		{name: "H-80x24", w: smallW, h: smallH, sock: true, then: "empty", want: "Sessions  0"},
+		{name: "H-80x24", w: smallW, h: smallH, sock: true, then: "empty", want: sessionsBar + "0"},
 		// The details' name starts a line only below the list.
 		{name: "beside-code-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, want: "\n" + margin + iconPermission + iconGap + "9-tui-list", code: true},
 		// The key help in the window names every key with its full words
@@ -70,7 +70,7 @@ func TestScreens(t *testing.T) {
 				win = &fakeWindow{width: 240, code: true}
 			}
 			tm, shot := runIn(t, win, sock, c.w, c.h)
-			listed := fmt.Sprintf("Sessions  %d", len(c.hub))
+			listed := fmt.Sprint(sessionsBar, len(c.hub))
 			switch c.then {
 			case "", "empty":
 			case "stop":

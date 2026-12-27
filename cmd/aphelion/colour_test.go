@@ -53,9 +53,9 @@ var (
 	githubLight256 = looks{"38;5;241 48;5;255 38;5;239", "38;5;25 48;5;253 38;5;239"}
 )
 
-// githubLightBlue is the line of the pane with the focus in GitHub Light, on
-// its bar surface, as aphelion gives it to its tmux.
-const githubLightBlue = "fg=#0550ae,bg=#d1d9e0"
+// githubLightKeys is the style of the key line's keys in GitHub Light, blue
+// on its bar surface, as aphelion gives it to its tmux.
+const githubLightKeys = "fg=#0550ae,bg=#d1d9e0,bold"
 
 // What a terminal's environment says of its colours. TERM=xterm stands for
 // one with fewer than 256: its terminfo entry has 8, and is one of the few
@@ -339,13 +339,13 @@ func looksLike(t *testing.T, term tmuxServer, want looks) {
 }
 
 // lightReported waits until the list has the answer of a terminal with a
-// light background: it then gives the window GitHub Light's blue for the line
-// of the focus.
+// light background: it then gives the window GitHub Light's blue for the keys
+// of the key line.
 func lightReported(t *testing.T, priv tmuxServer) {
 	t.Helper()
 	waitUntil(t, "the list knows of the light background", func() (bool, string) {
-		got, _ := priv.try("show-options", "-gv", "pane-active-border-style")
-		return got == githubLightBlue, got
+		got, _ := priv.try("show-options", "-gv", "@aphelion_key_style")
+		return got == githubLightKeys, got
 	})
 }
 

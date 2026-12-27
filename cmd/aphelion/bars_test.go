@@ -18,10 +18,10 @@ import (
 const iconQuestion = "\U000F0186"
 
 // topLine is the first line of the user's terminal, which holds the title
-// bars of the list and of the code beside it.
+// bars of the list and of the code beside it (level).
 func topLine(user tmuxServer) string {
 	top, _, _ := strings.Cut(user.run("capture-pane", "-p", "-t", userPane), "\n")
-	return top
+	return level(top)
 }
 
 // topShows waits until the first line of the user's terminal holds each of
@@ -70,12 +70,12 @@ func TestTitleBars(t *testing.T) {
 	}
 	h := serveHub(t, e, evs...)
 	user, priv := openWindow(t, e, tmux, "60", termHeight, "session-0")
-	topShows(t, user, []string{"── " + iconList + " Sessions  8  3 waiting "})
+	topShows(t, user, []string{"── " + iconList + " Sessions   8   3 waiting "})
 
 	user.run("resize-window", "-t", "user", "-x", "30")
-	topShows(t, user, []string{iconList + " Sessions   3 waiting "}, " 8 ")
+	topShows(t, user, []string{iconList + " Sessions    3 waiting "}, " 8 ")
 	user.run("resize-window", "-t", "user", "-x", "20")
-	topShows(t, user, []string{iconList + "   3 waiting "}, "Sessions")
+	topShows(t, user, []string{iconList + "    3 waiting "}, "Sessions")
 
 	user.run("resize-window", "-t", "user", "-x", "200")
 	openCode(t, e, priv)
@@ -85,7 +85,7 @@ func TestTitleBars(t *testing.T) {
 
 	pid := startAgentIn(t, a, user, priv, e.folder(t, "agent"))
 	publish(t, h, append(evs, waitingSession(t, "ag", "the-agent", session.StatusWaitingQuestion, pid, long, 0))...)
-	agentTitleLine(t, user, agentTitle("the-agent")+" "+iconQuestion+" question ")
+	agentTitleLine(t, user, agentTitle("the-agent")+"   "+iconQuestion+" question")
 }
 
 // Moonfly's colours that mark the focus, as SGR parameters after 38 or 48
@@ -160,13 +160,13 @@ func barMarked(priv tmuxServer, screen [][]cell, a area, on bool) (bool, string)
 		if string(kind) != string(runes(screen, x, x+len(kind), y)) {
 			continue
 		}
-		chip, bar := at(screen, x, y).bg, at(screen, x+len(kind)+1, y).bg // after the kind the chip's pad, then the bar
+		chip, end := at(screen, x, y), at(screen, x+len(kind)+1, y) // after the kind the chip's pad, then its slanted end on the bar
 		want := moonflyBar
 		if on {
 			want = moonflyFocus
 		}
-		if chip == "48;"+moonflyBlue != on || bar != "48;"+want {
-			return false, fmt.Sprintf("%s's chip is on %q and its bar on %q, with the focus %v", a.kind, chip, bar, on)
+		if chip.bg == "48;"+moonflyBlue != on || end != (cell{[]rune(chipEnd)[0], "38;" + strings.TrimPrefix(chip.bg, "48;"), "48;" + want}) {
+			return false, fmt.Sprintf("%s's chip is on %q and ends in %q, with the focus %v", a.kind, chip.bg, end, on)
 		}
 		return true, ""
 	}
@@ -185,12 +185,33 @@ func runes(screen [][]cell, from, to, y int) []rune {
 
 // focusMarked says whether screen marks the area with the focus, focus, and
 // none of the others among areas (barMarked), and draws the edge right of the
-// list in blue beside the area with the focus, from the line of its title
-// bar to the line above the key line, and in the bar's colour elsewhere.
+// list and the two cells that tmux draws before each title bar without a
+// line to see: on the focus surface beside the area with the focus, from the
+// line of its title bar to the line above the key line, and before its title
+// bar, and on the bar surface elsewhere. With the code above an agent, whose
+// title bar's line tmux counts as the code's edge, the focus in the code
+// shows on neither.
 func focusMarked(priv tmuxServer, screen [][]cell, areas []area, focus area) (bool, string) {
+	line := func(x, y int, on bool) (bool, string) {
+		want := moonflyBar
+		if on && (focus.pane != codePane || len(areas) < 3) {
+			want = moonflyFocus
+		}
+		got := at(screen, x, y)
+		return got.fg == "38;"+want && got.bg == "48;"+want, fmt.Sprintf("the edge in column %d of line %d is %q, want it on %q", x, y, got, want)
+	}
 	for _, a := range areas {
 		if ok, why := barMarked(priv, screen, a, a == focus); !ok {
 			return false, why
+		}
+		left, _, top, _, _, err := place(priv, a.pane)
+		if err != nil {
+			return false, err.Error()
+		}
+		for x := left; x < left+2; x++ {
+			if ok, why := line(x, top-1, a == focus); !ok {
+				return false, why
+			}
 		}
 	}
 	_, edge, _, _, _, err := place(priv, listPane)
@@ -203,12 +224,8 @@ func focusMarked(priv tmuxServer, screen [][]cell, areas []area, focus area) (bo
 		return false, err.Error()
 	}
 	for y := range height {
-		want := moonflyBar
-		if y >= top-1 && y <= bottom+1 { // its title bar's line and the line below it, which is the next one's title bar or the key line
-			want = moonflyBlue
-		}
-		if got := at(screen, edge, y).fg; got != "38;"+want {
-			return false, fmt.Sprintf("the edge in line %d is %q, want %q", y, got, want)
+		if ok, why := line(edge, y, y >= top-1 && y <= bottom); !ok { // from its title bar's line
+			return false, why
 		}
 	}
 	return true, ""
@@ -216,12 +233,15 @@ func focusMarked(priv tmuxServer, screen [][]cell, areas []area, focus area) (bo
 
 // With the list, the code and the agent shown, the area with the focus, each
 // in turn, is the only one whose title bar is on the focus surface with its
-// chip on blue, and the edge beside it is blue from its title bar to the line
-// above the key line and in the bar's colour elsewhere; with the list and the
-// code alone the edge between them, which is beside both, is blue over its
-// whole height whichever has the focus (window-look requirement "The area
-// with the focus is marked over its whole length", scenarios "The agent has
-// the focus" and "The list has the focus").
+// chip on blue, and the edge beside the list or the agent is on the focus
+// surface from its title bar to the line above the key line and on the bar
+// surface elsewhere; the code above the agent has no edge, but its title bar
+// begins on the focus surface once it fills the window; with the list and
+// the code alone the edge between them, which is beside both, is on the
+// focus surface over its whole height whichever has the focus (window-look
+// requirement "The area with the focus is marked", scenarios "The agent has
+// the focus", "The list has the focus" and "The code above an agent", and
+// "A chip ends in a slant").
 func TestFocusMarked(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -243,5 +263,11 @@ func TestFocusMarked(t *testing.T) {
 	startAgentIn(t, a, user, priv, e.folder(t, "b"))
 	marked("M-w", list, list, code, agent)
 	marked("C-l", code, list, code, agent)
+	typeKeys(user, "M-s")
+	waitUntil(t, "the title bar of the code over the whole window on the focus surface", func() (bool, string) {
+		start := at(screenCells(user), 0, 0)
+		return start.bg == "48;"+moonflyFocus, fmt.Sprintf("%q", start)
+	})
+	typeKeys(user, "M-s")
 	marked("M-g", agent, list, code, agent)
 }

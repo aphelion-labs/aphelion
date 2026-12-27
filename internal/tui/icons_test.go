@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,13 +51,15 @@ func nerdFonts() [][2]string {
 	return pairs
 }
 
-// Each icon of the window is in a Nerd Font's "Mono" and normal variant with
-// the advance of one cell, the advance of the letter M in the same font,
-// and the list measures it as one cell (window-look requirement "Each icon
-// takes one cell and a space", scenario "Icons are one cell"; owner, OD 7 of
-// change 125's design.md). The fonts are read only here, in the test.
+// Each icon of the window, and the slanted end of its chips, is in a Nerd
+// Font's "Mono" and normal variant with the advance of one cell, the advance
+// of the letter M in the same font, and the list measures it as one cell
+// (window-look requirements "Each icon takes one cell and a space", scenario
+// "Icons are one cell", and "A chip ends in a slant"; owner, OD 7 of change
+// 125's design.md). The fonts are read only here, in the test.
 func TestIconsInNerdFont(t *testing.T) {
-	for _, icon := range icons {
+	glyphs := append(slices.Clone(icons), chipEnd)
+	for _, icon := range glyphs {
 		if w := ansi.StringWidth(icon); w != 1 {
 			t.Errorf("the list measures %U as %d cells, want 1", []rune(icon)[0], w)
 		}
@@ -90,7 +93,7 @@ func TestIconsInNerdFont(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s has no M", path)
 			}
-			for _, icon := range icons {
+			for _, icon := range glyphs {
 				r := []rune(icon)[0]
 				switch a, ok := advance(r); {
 				case !ok:

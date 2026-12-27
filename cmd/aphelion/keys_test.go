@@ -266,13 +266,11 @@ func TestEscapeThenS(t *testing.T) {
 // The key line names the keys that do something in the pane with the focus,
 // also in full screen, and is cut with … on a narrow window: with the list
 // alone, without alt-g, alt-s and ctrl-l, and beside the code of a session
-// started elsewhere without alt-g; the line of the pane with the focus is
-// the scheme's blue (requirements "One line shows aphelion's keys",
-// scenario "In full screen", "The key line names the keys of the pane with
-// the focus", scenarios "The list alone", "Focus in the list beside code",
-// "Focus in the code without an agent" and "80 columns"; window-look
-// requirement "The area with the focus is marked over its whole length";
-// task 4.4 of change 79, task 4.5 of change 10, task 6.1 of change 125).
+// started elsewhere without alt-g (requirements "One line shows aphelion's
+// keys", scenario "In full screen", "The key line names the keys of the pane
+// with the focus", scenarios "The list alone", "Focus in the list beside
+// code", "Focus in the code without an agent" and "80 columns"; task 4.4 of
+// change 79, task 4.5 of change 10, task 6.1 of change 125).
 func TestKeyLine(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -298,10 +296,6 @@ func TestKeyLine(t *testing.T) {
 	typeKeys(user, "M-w")
 	keyLineIs(t, user, listCodeKeys)
 
-	// The scheme's blue: Moonfly's or GitHub Light's, by the background.
-	if got := priv.run("show-options", "-gv", "pane-active-border-style"); got != "fg=#80a0ff,bg=#2e2e2e" && got != githubLightBlue {
-		t.Errorf("the line of the pane with the focus is drawn %q, want the scheme's blue", got)
-	}
 	keysAndWords(t, user, priv)
 
 	const narrow = 40
@@ -320,7 +314,7 @@ func TestKeyLine(t *testing.T) {
 // tells keys and words apart", scenario "Keys and words").
 func keysAndWords(t *testing.T, user, priv tmuxServer) {
 	t.Helper()
-	if got := priv.run("show-options", "-gv", "@aphelion_key_style"); got != "fg=#80a0ff,bg=#2e2e2e,bold" && got != "fg=#0550ae,bg=#d1d9e0,bold" {
+	if got := priv.run("show-options", "-gv", "@aphelion_key_style"); got != "fg=#80a0ff,bg=#2e2e2e,bold" && got != githubLightKeys {
 		t.Errorf("the key line's keys are drawn %q, want bold in the scheme's blue", got)
 	}
 	if got := priv.run("show-options", "-gv", "@aphelion_word_style"); got != "fg=#b2b2b2,bg=#2e2e2e" && got != "fg=#454c54,bg=#d1d9e0" {
@@ -421,7 +415,7 @@ var colourSGR = regexp.MustCompile(`\x1b\[([0-9;]*;)?(3[0-8]|4[0-8]|9[0-7]|10[0-
 // between them and the key line, holds no colour, tmux's line stands between
 // the list and the code, and the key line shows where the focus is
 // (window-look requirements "Without colour the icons and words carry
-// everything" and "The area with the focus is marked over its whole length",
+// everything" and "The area with the focus is marked",
 // scenario "No colour"). The test's Neovim draws without colour, as the
 // user's own Neovim may draw with it. The terminal reports its colours, by
 // which a scheme would be chosen.

@@ -505,28 +505,32 @@ func (m Model) paneQuestion(w int) (lines []string, asks bool) {
 // pane when it does not fit in the place of the details, w cells wide and
 // room lines high; nil when it fits there or is not shown.
 func (m Model) questionOver(w, room int) []string {
-	if m.asking == nil && m.folder == nil || len(m.inPlace(w)) <= room {
+	if !m.hasQuestion() || len(m.inPlace(w, 0)) <= room {
 		return nil
 	}
 	if m.folder != nil {
-		return m.asked(m.width, m.folderPane(m.inner(m.width)))
+		return m.asked(m.width, m.height, m.folderPane(m.inner(m.width)))
 	}
 	lines, _ := m.paneQuestion(m.inner(m.width))
-	return m.asked(m.width, lines)
+	return m.asked(m.width, m.height, lines)
 }
 
 // inPlace is the question that is shown, w cells wide, in the place of the
-// details.
-func (m Model) inPlace(w int) []string {
+// details, room lines high.
+func (m Model) inPlace(w, room int) []string {
 	if m.folder != nil {
-		return m.asked(w, m.folderLines(m.inner(w)))
+		return m.asked(w, room, m.folderLines(m.inner(w)))
 	}
-	return m.asked(w, m.wholeQuestion(m.inner(w)))
+	return m.asked(w, room, m.wholeQuestion(m.inner(w)))
 }
 
 // asked is lines of a question, w cells wide with its margins, on the
-// question's surface (window-look requirement "Questions stand on a surface
-// of their own").
-func (m Model) asked(w int, lines []string) []string {
+// question's surface, with an empty row after them where room has one left
+// (window-look requirements "Questions stand on a surface of their own" and
+// "Empty rows set the parts apart").
+func (m Model) asked(w, room int, lines []string) []string {
+	if len(lines) < room {
+		lines = append(lines, "")
+	}
 	return m.onEach(surfaceQuestion, w, m.inMargin(w, lines))
 }

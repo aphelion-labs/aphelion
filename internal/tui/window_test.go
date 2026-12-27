@@ -379,8 +379,8 @@ func TestLongerNameArrives(t *testing.T) {
 }
 
 // besideList says whether the details of drawn()'s first session stand
-// beside the list's first row.
-func besideList(m Model) bool { return strings.HasSuffix(below(m)[0], "9-tui-list") }
+// beside the list's first session, under the empty row at the top of both.
+func besideList(m Model) bool { return strings.HasSuffix(below(m)[1], "9-tui-list") }
 
 // Without code the list keeps its own layout over the whole window and sets
 // no width; when the code closes, the list takes the whole window again
@@ -413,7 +413,7 @@ func TestDetailsBelowBesideCode(t *testing.T) {
 	if besideList(m) {
 		t.Errorf("details beside the list, want them below:\n%s", plain(m))
 	}
-	if below(m)[listCount(m)] != margin+iconPermission+iconGap+"9-tui-list" {
+	if detailLines(m)[0] != iconPermission+iconGap+"9-tui-list" {
 		t.Errorf("want the details of 9-tui-list right below the list:\n%s", plain(m))
 	}
 }
@@ -507,12 +507,12 @@ func TestFitWhileZoomed(t *testing.T) {
 // scheme, GitHub Light on a light terminal and Moonfly on a dark one: the
 // key line in quiet text on the bar surface, louder where quiet text falls
 // short there, its keys bold in blue and their words in soft text, the lines
-// in the bar's colour on it and the line of the focus in blue on it; and no
-// colour with NO_COLOR, the keys still bold (window-look requirements "The
-// window takes its colours from a scheme", "Louder text where a colour falls
-// short", scenario "Quiet text on a bar", "The key line tells keys and words
-// apart", scenario "Keys and words", "The area with the focus is marked over
-// its whole length" and "Without colour the icons and words carry
+// in the bar's colour on it and the edge of the focus in the focus surface's
+// on it; and no colour with NO_COLOR, the keys still bold (window-look
+// requirements "The window takes its colours from a scheme", "Louder text
+// where a colour falls short", scenario "Quiet text on a bar", "The key line
+// tells keys and words apart", scenario "Keys and words", "The area with the
+// focus is marked" and "Without colour the icons and words carry
 // everything"); what the window says in place of the key line looks like the
 // key line's words, and not like the terminal's yellow that tmux draws it
 // in by itself ("The window takes its colours from a scheme").
@@ -531,7 +531,7 @@ func TestWindowColours(t *testing.T) {
 			Key:     style("#0550AE", lightBar, true),
 			Word:    style("#454C54", lightBar, false),
 			Border:  style(lightBar, lightBar, false),
-			Focus:   style("#0550AE", lightBar, false),
+			Focus:   style("#80CCFF", "#80CCFF", false),
 			Message: style("#454C54", lightBar, false),
 		}},
 		{nord, false, window.Colours{
@@ -539,7 +539,7 @@ func TestWindowColours(t *testing.T) {
 			Key:     style("#80A0FF", darkBar, true),
 			Word:    style("#B2B2B2", darkBar, false),
 			Border:  style(darkBar, darkBar, false),
-			Focus:   style("#80A0FF", darkBar, false),
+			Focus:   style("#4D5D8D", "#4D5D8D", false),
 			Message: style("#B2B2B2", darkBar, false),
 		}},
 		{latte, true, window.Colours{Key: window.Style{Bold: true}}},

@@ -108,11 +108,19 @@ var bodies = map[state][]string{
 	},
 }
 
+// helpEntry is a line of the key help: a key or a mark, what it does or says,
+// and its meaning, whose colour it has there as in the rest of the window
+// (window-look requirement "Each colour has one meaning").
+type helpEntry struct {
+	label, says string
+	meaning     meaning
+}
+
 // marks are explained in the help of the list (drawing G of issue #9).
-var marks = [][2]string{
-	{markSelected, "the selected session"},
-	{iconPermission + iconGap + iconQuestion + iconGap + iconWaiting + iconGap, "waits for you"},
-	{iconBusy + iconGap + "word", "a status aphelion does not know, shown as the agent reported it"},
+var marks = []helpEntry{
+	{markSelected, "the selected session", meaningKeys},
+	{iconPermission + iconGap + iconQuestion + iconGap + iconWaiting + iconGap, "waits for you", meaningWait},
+	{iconBusy + iconGap + "word", "a status aphelion does not know, shown as the agent reported it", meaningBusy},
 }
 
 // View draws the whole screen in the alternate screen, with the terminal's
@@ -157,9 +165,9 @@ func (m Model) lines() []string {
 		lines = m.helpLines()
 	case m.hasList():
 		lines = m.listLines()
-	case m.asking != nil || m.folder != nil: // no list, so the question takes the body's place
+	case m.hasQuestion(): // no list, so the question takes the body's place
 		if lines = m.questionOver(m.width, m.height); lines == nil {
-			lines = m.inPlace(m.width)
+			lines = m.inPlace(m.width, m.height)
 		}
 	default:
 		lines = m.onEach(surfaceDetails, m.width, m.body(m.width))
@@ -219,17 +227,26 @@ func (m Model) listLines() []string {
 	return lines
 }
 
-// stackRows is the number of rows the list may take with the details below
-// it: the rows it needs, at most half of the rows below the header, and
-// always one for the selected session (requirement "On a narrow terminal the
-// details go below the list"). The empty rows between its groups count as
-// needed only when they fit too (spaced).
+// stackRows is the number of rows the list takes with the details below it:
+// the rows it needs, at most half of the rows below the header, and always
+// one for the selected session (requirement "On a narrow terminal the
+// details go below the list"). Its empty rows count as needed only when they
+// fit too, those around it before those between its groups (visible), and
+// all of them give way to a question that would else hide the list.
 func (m Model) stackRows() int {
-	most, need := m.room()/halves, len(m.rows)+m.gaps()
-	if need > most {
-		need = len(m.rows)
+	room, gaps, question := m.room(), m.gaps(), 0
+	most := room / halves
+	if m.hasQuestion() {
+		if n := len(m.inPlace(m.width, 0)); n <= room-min(len(m.rows), most) {
+			question = n
+		}
 	}
-	return max(min(need, most), 1)
+	for _, empty := range []int{gaps + edgeRows, gaps, 0} {
+		if need := len(m.rows) + empty; need <= min(most, room-question) {
+			return need
+		}
+	}
+	return max(most, 1)
 }
 
 // rowWidth is the width of a row of the list with a name nameW cells wide
@@ -262,22 +279,34 @@ func (m Model) listRows(w, n int) []string {
 	return rows
 }
 
+// hasQuestion says whether the folder question or the quit question is shown.
+func (m Model) hasQuestion() bool { return m.asking != nil || m.folder != nil }
+
+// selects says whether the keys go to the list's rows: not while another area
+// has the focus or a question is shown, which takes them (window-look
+// requirement "The selected row has a background and a mark").
+func (m Model) selects() bool { return !m.blurred && !m.hasQuestion() }
+
 // selection is the surface of the selected row: the selection surface while
-// the list has the focus, the quieter one while another area has it
-// (window-look requirement "The selected row has a background and a mark").
+// the keys go to the rows, else the quieter one (selects).
 func (m Model) selection() surface {
-	if m.blurred {
-		return surfaceSelectedOff
+	if m.selects() {
+		return surfaceSelected
 	}
-	return surfaceSelected
+	return surfaceSelectedOff
 }
 
 // signRow stands in the list for the sessions it hides, and gapRow between
-// two of its groups.
+// two of its groups, before the first session and after the last.
 const (
 	signRow = -1
 	gapRow  = -2
 )
+
+// edgeRows are the empty rows around the list: one under its title bar and
+// one after its last session, so that its surface reads as an area of its own
+// (window-look requirement "Empty rows set the parts apart").
+const edgeRows = 2
 
 // group is the group of row r that the list sets apart: the sessions that
 // wait, those that work or are busy, and those that rest (window-look
@@ -308,8 +337,10 @@ func (m Model) gaps() int {
 // longest name and status among the sessions shown (requirement "Hidden
 // sessions leave a sign"; design.md, "Rules the drawings follow"). Only
 // where every session and every empty row between the groups fit, gapRow
-// stands between the groups, so that an empty row never hides a session
-// (window-look requirement "Groups of the list are set apart").
+// stands between the groups, and only where those around the list fit too,
+// also at its start and its end, so that an empty row never hides a session
+// (window-look requirements "Groups of the list are set apart" and "Empty
+// rows set the parts apart").
 func (m Model) visible(n int) (list []int, nameW, statusW int) {
 	total := len(m.rows)
 	one := n - 1   // sessions beside one sign
@@ -331,10 +362,14 @@ func (m Model) visible(n int) (list []int, nameW, statusW int) {
 	default: // the selected session last, between two signs
 		first, last, above, below = m.sel-two+1, m.sel+1, true, true
 	}
+	spaced := total+m.gaps() <= n
+	edged := total+m.gaps()+edgeRows <= n // so no session is hidden, and there is no sign
 	if above {
 		list = append(list, signRow)
 	}
-	spaced := total+m.gaps() <= n
+	if edged {
+		list = append(list, gapRow)
+	}
 	for i := first; i < last; i++ {
 		if spaced && i > 0 && group(m.rows[i]) != group(m.rows[i-1]) {
 			list = append(list, gapRow)
@@ -342,6 +377,9 @@ func (m Model) visible(n int) (list []int, nameW, statusW int) {
 		list = append(list, i)
 		nameW = max(nameW, ansi.StringWidth(m.rows[i].name))
 		statusW = max(statusW, ansi.StringWidth(listStatus(m.rows[i])))
+	}
+	if edged {
+		list = append(list, gapRow)
 	}
 	if below {
 		list = append(list, signRow)
@@ -407,11 +445,11 @@ func (m Model) listRow(i, nameW, statusW int, on surface) string {
 	sel := markNone
 	if i == m.sel {
 		// A selected row keeps the look of its status, but its mark is
-		// blue, quiet without the focus, and its name strong, never soft
-		// (window-look requirement "The selected row has a background and a
-		// mark").
+		// blue, quiet while the keys go elsewhere, and its name strong,
+		// never soft (window-look requirement "The selected row has a
+		// background and a mark").
 		sel = m.icon(meaningKeys, on).Render(markSelected)
-		if m.blurred {
+		if !m.selects() {
 			sel = m.inkIcon(textQuiet, on).Render(markSelected)
 		}
 		nameStyle = m.ink(textStrong, on).Bold(r.need == needWaiting)
@@ -422,18 +460,22 @@ func (m Model) listRow(i, nameW, statusW int, on surface) string {
 }
 
 // details draws the details of the selected session w cells wide in exactly
-// room lines, on their surface with a margin at each side. Details taller
-// than room end in a line … (requirement "Details cut by the height end with
-// a sign").
+// room lines, on their surface with a margin at each side and, only where
+// all of them still fit, an empty row at their top (window-look requirement
+// "Empty rows set the parts apart"). Details taller than room end in a line …
+// (requirement "Details cut by the height end with a sign").
 func (m Model) details(w, room int) []string {
 	if room <= 0 {
 		return nil
 	}
-	if m.asking != nil || m.folder != nil { // it fits, or it has the whole pane (questionOver)
-		return m.filled(m.inPlace(w), surfaceDetails, w, room)
+	if m.hasQuestion() { // it fits, or it has the whole pane (questionOver)
+		return m.filled(m.inPlace(w, room), surfaceDetails, w, room)
 	}
 	lines := m.detailRows(w)
-	if len(lines) > room {
+	switch {
+	case len(lines) < room:
+		lines = append([]string{m.on(surfaceDetails, w, "")}, lines...)
+	case len(lines) > room:
 		lines = append(lines[:room-1], m.on(surfaceDetails, w, margin+tail))
 	}
 	return m.filled(lines, surfaceDetails, w, room)
@@ -655,25 +697,25 @@ func (m Model) when(t time.Time) string {
 // same key map that handles them, and on the list the marks (drawing G of
 // issue #9).
 func (m Model) helpLines() []string {
-	var entries [][2]string
+	var entries []helpEntry
 	for _, b := range m.active() {
-		entries = append(entries, [2]string{b.Help().Key, b.Help().Desc})
+		entries = append(entries, helpEntry{b.Help().Key, b.Help().Desc, meaningKeys})
 	}
 	labelW := 0
 	for _, e := range slices.Concat(entries, marks) {
-		labelW = max(labelW, ansi.StringWidth(e[0]))
+		labelW = max(labelW, ansi.StringWidth(e.label))
 	}
-	draw := func(e [2]string, label string) string {
-		return textIndent + label + spaces(labelW-ansi.StringWidth(e[0])) + colGap + e[1]
+	draw := func(e helpEntry, bold bool) string {
+		return textIndent + m.word(e.meaning, surfaceDetails).Bold(bold).Render(e.label) + spaces(labelW-ansi.StringWidth(e.label)) + colGap + e.says
 	}
 	lines := []string{""}
-	for _, e := range entries { // a key's name in blue (draft ADR 0053, "One meaning for each colour")
-		lines = append(lines, draw(e, m.word(meaningKeys, surfaceDetails).Bold(true).Render(e[0])))
+	for _, e := range entries {
+		lines = append(lines, draw(e, true))
 	}
 	if m.hasList() {
-		lines = append(lines, "", textIndent+"Marks")
+		lines = append(lines, "", textIndent+m.ink(textStrong, surfaceDetails).Bold(true).Render("Marks"))
 		for _, e := range marks {
-			lines = append(lines, draw(e, e[0]))
+			lines = append(lines, draw(e, false))
 		}
 	}
 	return m.onEach(surfaceDetails, m.width, lines)

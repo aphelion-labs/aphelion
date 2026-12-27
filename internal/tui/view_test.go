@@ -228,7 +228,7 @@ func TestMarks(t *testing.T) {
 	}
 	m := listed(smallW, smallH*2, evs...)
 	m.noColor = true
-	if b := listBarText(m); !strings.Contains(b, "Sessions  10  4 waiting ") {
+	if b := listBarText(m); !strings.Contains(b, sessionsBar+"10   4 waiting ") {
 		t.Errorf("the list's title bar %q, want it to count 4 waiting", b)
 	}
 	rows := listRows(m)
@@ -359,9 +359,10 @@ func TestKeyHelp(t *testing.T) {
 }
 
 // The key help draws its keys' names bold in blue in both schemes, as the
-// key line and the details do (draft ADR 0053, "One meaning for each
-// colour"; design.md of change 125, D 2).
-func TestKeyHelpKeysBlue(t *testing.T) {
+// key line and the details do, and each mark in the colour of its meaning,
+// as the list does (draft ADR 0053, "One meaning for each colour"; design.md
+// of change 125, D 2).
+func TestKeyHelpColours(t *testing.T) {
 	for _, s := range schemes {
 		th := nord
 		if s.light {
@@ -372,6 +373,11 @@ func TestKeyHelpKeysBlue(t *testing.T) {
 		for _, k := range helpLabels(help) {
 			if l := lookAt(t, screen, k); l.fg != fgOf(s.meanings[meaningKeys]) || !l.bold {
 				t.Errorf("%s: key %q drawn %+v, want bold and blue", s.name, k, l)
+			}
+		}
+		for i, want := range []meaning{meaningKeys, meaningWait, meaningBusy} {
+			if got := lookAt(t, screen, marks[i].label).fg; got != fgOf(s.meanings[want]) {
+				t.Errorf("%s: mark %q drawn in %s, want %s", s.name, marks[i].label, got, s.meanings[want].name)
 			}
 		}
 	}

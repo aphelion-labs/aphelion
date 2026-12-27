@@ -30,7 +30,7 @@ func trimEnd(lines []string) []string {
 func listCount(m Model) int { return len(m.listRows(m.width, m.stackRows())) }
 
 // listRows are the rows of the list on m's screen, without styles, trailing
-// spaces and the empty rows between its groups.
+// spaces and the empty rows around it and between its groups.
 func listRows(m Model) []string {
 	lines := below(m)
 	if m.stacked() {
@@ -49,7 +49,7 @@ func listRows(m Model) []string {
 }
 
 // detailLines are the lines of the details on m's screen, without styles,
-// their margin at the left and trailing spaces.
+// their margin at the left, trailing spaces and the empty row at their top.
 func detailLines(m Model) []string {
 	lines := below(m)
 	if m.stacked() {
@@ -61,6 +61,9 @@ func detailLines(m Model) []string {
 			l = ansi.Cut(l, m.sideWidth(), m.width)
 		}
 		out = append(out, strings.TrimRight(strings.TrimPrefix(l, margin), " "))
+	}
+	if len(out) > 0 && out[0] == "" {
+		out = out[1:]
 	}
 	return trimEnd(out)
 }
@@ -308,11 +311,11 @@ func TestDetailsCut(t *testing.T) {
 // only its rows" and "A long list stops at half").
 func TestStacked(t *testing.T) {
 	m := listed(splitWidth, smallH, drawn()...)
-	if !strings.HasSuffix(below(m)[0], "9-tui-list") {
-		t.Errorf("at %d columns the first row %q does not hold the details' first line", splitWidth, below(m)[0])
+	if !besideList(m) {
+		t.Errorf("at %d columns the first session's row %q does not hold the details' first line", splitWidth, below(m)[1])
 	}
 	m = update(m, tea.WindowSizeMsg{Width: splitWidth - 1, Height: smallH})
-	if strings.HasSuffix(below(m)[0], "9-tui-list") || below(m)[listCount(m)] != margin+iconPermission+iconGap+"9-tui-list" {
+	if besideList(m) || detailLines(m)[0] != iconPermission+iconGap+"9-tui-list" {
 		t.Errorf("at %d columns the details are not below the list:\n%s", splitWidth-1, plain(m))
 	}
 
@@ -325,13 +328,12 @@ func TestStacked(t *testing.T) {
 		evs  []feed.Event
 		rows int
 	}{
-		{narrowH, six, len(six)},             // scenario "A short list takes only its rows"
-		{narrowH, drawn(), len(drawn()) + 2}, // drawing C, with an empty row between each two of its three groups
-		{shortH, twelve(), (shortH - 1) / 2}, // drawing D: half of the 19 rows below the header
+		{narrowH, six, len(six) + edgeRows},             // scenario "A short list takes only its rows"
+		{narrowH, drawn(), len(drawn()) + 2 + edgeRows}, // drawing C, with an empty row between each two of its three groups
+		{shortH, twelve(), (shortH - 1) / 2},            // drawing D: half of the 19 rows below the header
 	} {
 		m := listed(narrowW, c.h, c.evs...)
-		lines := below(m)
-		if got := listCount(m); got != c.rows || lines[c.rows] != margin+stateIcon(m.rows[m.sel])+iconGap+m.rows[m.sel].name {
+		if got := listCount(m); got != c.rows || detailLines(m)[0] != stateIcon(m.rows[m.sel])+iconGap+m.rows[m.sel].name {
 			t.Errorf("%d sessions at %dx%d: %d list rows, want %d, then the details:\n%s",
 				len(c.evs), narrowW, c.h, got, c.rows, plain(m))
 		}

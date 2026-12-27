@@ -18,18 +18,16 @@ import (
 )
 
 // agentTitle is the start of the title bar above the agent of a session
-// named name (requirement "The agent's title names its session").
-func agentTitle(name string) string { return iconAgent + " Agent  " + name + " " }
+// named name (level; requirement "The agent's title names its session").
+func agentTitle(name string) string { return iconAgent + " Agent   " + name }
 
 // agentTitleLine waits until a line of the terminal shows the agent's title
-// title, but for spaces at its end, which capture-pane leaves out at the end
-// of a line, and returns that line with its styles.
+// title and returns that line with its styles.
 func agentTitleLine(t *testing.T, user tmuxServer, title string) string {
 	t.Helper()
-	title = strings.TrimRight(title, " ")
 	waitUntil(t, "the agent's title "+title, user.shows(userPane, title))
 	for _, l := range strings.Split(user.run("capture-pane", "-p", "-e", "-t", userPane), "\n") {
-		if strings.Contains(ansi.Strip(l), title) {
+		if strings.Contains(level(ansi.Strip(l)), title) {
 			return l
 		}
 	}

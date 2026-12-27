@@ -1,3 +1,4 @@
+
  󰌾 9-tui-list                permission
 ▌󰆆 review-53                   question
 
@@ -7,6 +8,7 @@
  󰤄 Nightly dependency audit   idle 60s+
  󰅖 old-port-test                 exited
 
+
   Start an agent in which folder?
 
   …inside-aphelion-and-answer-it-there
@@ -15,8 +17,6 @@
 
  enter start the agent
  esc   cancel
-
-
 
 
 

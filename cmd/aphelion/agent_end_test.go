@@ -301,7 +301,7 @@ func TestEndedAgentStartedAgain(t *testing.T) {
 			t.Errorf("the ended agent's pane shows %q, want only bye", got)
 		}
 	}
-	agentTitleLine(t, user, agentTitle("review")+iconExited+" ended ")
+	agentTitleLine(t, user, agentTitle("review")+"  "+iconExited+" ended")
 	ses.Status = session.StatusExited
 	publish(t, h, ses)
 	rowReads(t, priv, "review", "exited")

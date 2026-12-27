@@ -26,9 +26,11 @@ func lineWith(t *testing.T, lines []string, text string) string {
 // the pane surface below it and what enter found wrong in red after the
 // icon of loss; the quit question stands on the question's surface too,
 // headed Quit aphelion?, the unsaved files under a red badge and each
-// running agent's status in the colour of its state, and its keys in blue
-// (window-look requirement "Questions stand on a surface of their own",
-// scenarios "The folder question" and "The quit question"; agents
+// running agent's status in the colour of its state, and its keys in blue;
+// while either is shown, the selected row looks as without the focus
+// (window-look requirements "Questions stand on a surface of their own",
+// scenarios "The folder question" and "The quit question", and "The selected
+// row has a background and a mark", scenario "A question"; agents
 // requirement "The folder is edited in one line", scenario "Asked as a
 // sentence"; design.md of change 125, D 8).
 func TestQuestionsLook(t *testing.T) {
@@ -75,6 +77,16 @@ func TestQuestionsLook(t *testing.T) {
 		lines = strings.Split(q.screen(), "\n")
 		if got := surfaceBackgrounds(lineWith(t, lines, questionTitle), 0); len(got) < 2 || got[0] != question || got[1] != keys {
 			t.Errorf("%s: the quit question's heading lies on %q, want the question's surface and a blue chip", s.name, got)
+		}
+		// The question takes the keys, so the selected row steps back.
+		for name, lines := range map[string][]string{"folder": strings.Split(m.screen(), "\n"), "quit": lines} {
+			row := lineWith(t, lines, markSelected)
+			if got := surfaceBackgrounds(row, 0); got[0] != bgOf(s.surfaces[surfaceSelectedOff]) {
+				t.Errorf("%s: with the %s question the selected row lies on %q, want the surface without the focus", s.name, name, got)
+			}
+			if got := lookAt(t, row, markSelected).fg; got != fgOf(s.textIcon(textQuiet, surfaceSelectedOff)) {
+				t.Errorf("%s: with the %s question the selection's mark is drawn in %s, want quiet text", s.name, name, got)
+			}
 		}
 		if got := surfaceBackgrounds(lineWith(t, lines, labelUnsaved), 0); len(got) < 2 || got[1] != bgOf(s.meanings[meaningLoss]) {
 			t.Errorf("%s: %q lies on %q, want a red badge", s.name, labelUnsaved, got)

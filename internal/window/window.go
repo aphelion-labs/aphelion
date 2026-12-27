@@ -180,7 +180,7 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // window has two panes, where tmux from 3.3 on colours only half of it
 // unless pane-border-indicators is off; tmux 3.2a has no such option and
 // colours all of it beside a title bar (screen_redraw_pane_border; window-look
-// requirement "The area with the focus is marked over its whole length").
+// requirement "The area with the focus is marked").
 func settings() [][]string {
 	set := [][]string{
 		{"set-option", "-g", "prefix", "None"},
@@ -293,7 +293,7 @@ const (
 // it with or without the focus, and its folder where the pane is at least
 // as wide as the bar needs with it, so that the folder goes before the
 // session's name is cut (window-look requirements "Each area has a title
-// bar" and "The area with the focus is marked over its whole length";
+// bar" and "The area with the focus is marked";
 // requirements "The code's title names its session" and "The agent's title
 // names its session").
 const barFormat = "#{?pane_active,#{" + optBarOn + "}" + whereFormat + "#{" + optWhereOn + "},}," +
@@ -387,10 +387,21 @@ type Colours struct {
 	Key    Style // a key's name in the key line
 	Word   Style // what a key does in the key line
 	Border Style // the lines between the panes
-	Focus  Style // the line of the pane with the focus
+	Focus  Style // the edge of the pane with the focus (focusEdge)
 	// Message is what the window says in place of the key line (Say),
 	// which tmux would otherwise draw in the terminal's own yellow.
 	Message Style
+}
+
+// focusEdge is c.Focus as tmux's style of the edge of the pane with the
+// focus, but c.Border for the code while an agent stands below it: tmux
+// counts the line of the agent's title bar as the code's edge too, so the
+// edge would run past the code and colour the cells before the agent's
+// title, and the code's title bar alone marks it (window-look requirement
+// "The area with the focus is marked"; owner, issue #125, 2026-12-27). Full screen, no agent is in sight.
+func focusEdge(c Colours) string {
+	in := func(st Style) string { return strings.ReplaceAll(st.tmux(), ",", " ") } // a comma ends a part of the condition
+	return "#{?#{&&:#{&&:" + bothShown + ",#{" + optSession + "}},#{==:#{window_zoomed_flag},0}}," + in(c.Border) + "," + in(c.Focus) + "}"
 }
 
 // Colours gives tmux the styles c (draft ADR 0051, draft ADR 0054).
@@ -399,7 +410,7 @@ func (s Server) Colours(c Colours) error {
 		"set-option", "-g", optKeyStyle, c.Key.tmux(), ";",
 		"set-option", "-g", optWordStyle, c.Word.tmux(), ";",
 		"set-option", "-g", "pane-border-style", c.Border.tmux(), ";",
-		"set-option", "-g", "pane-active-border-style", c.Focus.tmux(), ";",
+		"set-option", "-g", "pane-active-border-style", focusEdge(c), ";",
 		"set-option", "-g", "message-style", c.Message.tmux())
 }
 

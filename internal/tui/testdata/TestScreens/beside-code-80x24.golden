@@ -1,4 +1,5 @@
- 󰕲 Sessions  6  2 waiting  
+ 󰕲 Sessions   6   2 waiting 
+
 ▌󰌾 9-tui-list                permission
  󰆆 review-53                   question
 
@@ -7,6 +8,7 @@
 
  󰤄 Nightly dependency audit   idle 60s+
  󰅖 old-port-test                 exited
+
  󰌾 9-tui-list
    Waiting for your permission
 
@@ -20,4 +22,3 @@
 
  󰋽 14:02  Asked to use Bash (hook)
  󰋽 14:02  Waiting for permission prompt (registry)
-

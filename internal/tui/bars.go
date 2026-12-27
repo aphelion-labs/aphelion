@@ -34,8 +34,18 @@ const (
 	agentGone = "ended"
 )
 
-// barGap stands between the items of a title bar, and pads a chip or badge.
-const barGap = " "
+// barGap pads a chip or badge, and stands after a chip's end; itemGap stands
+// between the items after it, as in the pictures the owner chose (issue
+// #125; draft ADR 0053, "Surfaces and title bars").
+const (
+	barGap  = " "
+	itemGap = "  "
+)
+
+// chipEnd is the slanted end of a chip, drawn in the chip's colour on the
+// bar: the upper left triangle of the Nerd Fonts' Powerline Extra set, one
+// cell wide like the icons (draft ADR 0053, "Surfaces and title bars").
+const chipEnd = "\ue0bc"
 
 // paneBar is what the title bar of a pane of code or of an agent names: the
 // session's name and folder, and for an agent the state of its session, nil
@@ -97,27 +107,29 @@ func iconOf(mn meaning) func(*scheme, surface) swatch {
 }
 
 // barBadge is text bold on a badge of the colour that pick takes from the
-// scheme, padded and followed by barGap (badge).
-func (m Model) barBadge(text string, on surface, pick func(*scheme) swatch) barItem {
+// scheme, padded (badge).
+func (m Model) barBadge(text string, pick func(*scheme) swatch) barItem {
 	text = barGap + text + barGap
 	st := window.Style{Bold: true}
 	if s := m.look(); s != nil {
 		bg := pick(s)
 		st.Fg, st.Bg = s.badgeText(bg).colour(), bg.colour()
 	}
-	gap := m.barText(barGap, on, false, textOf(textNormal))
-	return barItem{st.Format(text) + gap, ansi.StringWidth(text + barGap)}
+	return barItem{st.Format(text), ansi.StringWidth(text)}
 }
 
 // chip is an area's icon and kind at the start of its title bar, or its icon
 // alone where kind is "": on the chip surface without the focus, on blue and
-// bold with it, and without colour bold with the focus.
+// bold with it, with a slanted end; without colour bold with the focus, and a
+// space in place of the end, because there is no surface to end (window-look
+// requirement "Without colour the icons and words carry everything").
 func (m Model) chip(icon, kind string, focus bool) barItem {
 	text := barGap + icon + iconGap
 	if kind != "" {
 		text += kind + barGap
 	}
-	st := window.Style{Bold: focus}
+	on := barSurface(focus)
+	st, end := window.Style{Bold: focus}, spaces(ansi.StringWidth(chipEnd))
 	if s := m.look(); s != nil {
 		bg, fg := s.surfaces[surfaceChip], s.text(textNormal, surfaceChip)
 		if focus {
@@ -125,9 +137,23 @@ func (m Model) chip(icon, kind string, focus bool) barItem {
 			fg = s.badgeText(bg)
 		}
 		st.Fg, st.Bg = fg.colour(), bg.colour()
+		end = window.Style{Fg: bg.colour(), Bg: s.surfaces[on].colour()}.Format(chipEnd)
 	}
-	gap := m.barText(barGap, barSurface(focus), false, textOf(textNormal))
-	return barItem{st.Format(text) + gap, ansi.StringWidth(text + barGap)}
+	return barItem{st.Format(text) + end + m.barText(barGap, on, false, textOf(textNormal)), ansi.StringWidth(text + chipEnd + barGap)}
+}
+
+// barLine is chip and after it items, with itemGap between them, on surface
+// on; an item without a width is left out.
+func (m Model) barLine(on surface, chip barItem, items ...barItem) barItem {
+	line, gap := chip, barItem{}
+	for _, it := range items {
+		if it.w == 0 {
+			continue
+		}
+		line = barItem{line.text + gap.text + it.text, line.w + gap.w + it.w}
+		gap = barItem{m.barText(itemGap, on, false, textOf(textNormal)), len(itemGap)}
+	}
+	return line
 }
 
 // waitingCount is the number of sessions that wait for the user.
@@ -161,35 +187,22 @@ func (m Model) listBar(focus bool) string {
 	var count, badge barItem
 	if m.state == listing && !m.help {
 		n := strconv.Itoa(len(m.evs))
-		count = barItem{m.barText(n+barGap, on, false, textOf(textNormal)), ansi.StringWidth(n + barGap)}
+		count = barItem{m.barText(n, on, false, textOf(textNormal)), len(n)}
 	}
 	if n := m.waitingCount(); n > 0 {
-		badge = m.barBadge(fmt.Sprintf("%d waiting", n), on, waitBadge)
+		badge = m.barBadge(fmt.Sprintf("%d waiting", n), waitBadge)
 	}
 	if t, ok := troubles[m.state]; ok {
-		badge = m.barBadge(t, on, lossBadge)
+		badge = m.barBadge(t, lossBadge)
 	}
-	room := m.width - titleEdges
-	fits := func(items ...barItem) bool {
-		w := 0
-		for _, it := range items {
-			w += it.w
+	line := m.barLine(on, chip, count, badge)
+	for _, less := range []barItem{m.barLine(on, chip, badge), m.barLine(on, m.chip(icon, "", focus), badge), badge, {}} {
+		if line.w <= m.width-titleEdges {
+			break
 		}
-		return w <= room
+		line = less
 	}
-	if !fits(chip, count, badge) {
-		count = barItem{}
-	}
-	if !fits(chip, badge) {
-		chip = m.chip(icon, "", focus)
-	}
-	if !fits(chip, badge) {
-		chip = barItem{}
-	}
-	if !fits(badge) {
-		badge = barItem{}
-	}
-	return m.barFill(on) + chip.text + count.text + badge.text
+	return m.barFill(on) + line.text
 }
 
 // bar is the title bar of the pane of p, with its folder apart, so that tmux
@@ -204,32 +217,26 @@ func (m Model) bar(p paneBar) window.Bar {
 		if p.agent {
 			icon, kind = iconAgent, kindAgent
 		}
-		items := []barItem{
-			m.chip(icon, kind, focus),
-			{m.barText(window.Literal(p.name)+barGap, on, focus, textOf(textNormal)), ansi.StringWidth(p.name + barGap)},
-		}
+		items := []barItem{{m.barText(window.Literal(p.name), on, focus, textOf(textNormal)), ansi.StringWidth(p.name)}}
 		if p.agent {
 			items = append(items, m.agentState(p, on))
 		}
 		where := barItem{}
 		if p.folder != "" {
-			gap := barGap + iconFolder + iconGap
 			where = barItem{
-				m.barText(barGap, on, false, textOf(textNormal)) + m.barText(iconFolder+iconGap, on, false, iconOf(meaningPlace)) +
-					m.barText(window.Literal(p.folder)+barGap, on, false, wordOf(meaningPlace)),
-				ansi.StringWidth(gap + p.folder + barGap),
+				m.barText(itemGap, on, false, textOf(textNormal)) + m.barText(iconFolder+iconGap, on, false, iconOf(meaningPlace)) +
+					m.barText(window.Literal(p.folder), on, false, wordOf(meaningPlace)),
+				ansi.StringWidth(itemGap + iconFolder + iconGap + p.folder),
 			}
 		}
-		text, w := m.barFill(on), where.w
-		for _, it := range items {
-			text, w = text+it.text, w+it.w
-		}
+		line := m.barLine(on, m.chip(icon, kind, focus), items...)
+		text := m.barFill(on) + line.text
 		if focus {
 			b.On, b.WhereOn = text, where.text
 		} else {
 			b.Off, b.WhereOff = text, where.text
 		}
-		b.Room = w + titleEdges
+		b.Room = line.w + where.w + titleEdges
 	}
 	return b
 }
@@ -250,9 +257,9 @@ func (m Model) agentState(p paneBar, on surface) barItem {
 	}
 	text := icon + iconGap + window.Literal(word)
 	if !p.ended && p.state.need == needWaiting {
-		return m.barBadge(text, on, waitBadge)
+		return m.barBadge(text, waitBadge)
 	}
-	return barItem{m.barText(text+barGap, on, false, textOf(textQuiet)), ansi.StringWidth(icon + iconGap + word + barGap)}
+	return barItem{m.barText(text, on, false, textOf(textQuiet)), ansi.StringWidth(icon + iconGap + word)}
 }
 
 // barState is the row whose state an agent's bar shows, made from the

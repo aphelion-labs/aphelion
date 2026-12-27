@@ -321,7 +321,7 @@ func TestSessionTextEndsNoCommand(t *testing.T) {
 			t.Errorf("the code of %q is in %q, want %q", text, got, want)
 		}
 		waitUntil(t, fmt.Sprintf("the title shows %q", text), func() (bool, string) {
-			top, _, _ := strings.Cut(user.run("capture-pane", "-p", "-t", userPane), "\n")
+			top := topLine(user)
 			return strings.Contains(top, codeTitle(text)), top
 		})
 	}

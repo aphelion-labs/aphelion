@@ -182,7 +182,7 @@ func TestCodeWithoutHub(t *testing.T) {
 	}{
 		{"no daemon", stateMsg(noDaemon), []string{"no daemon", "No aphelion daemon is running", "aphelion daemon >/dev/null"}},
 		{"daemon stopped", stateMsg(stopped), []string{"daemon stopped", "The aphelion daemon stopped", "aphelion daemon >/dev/null"}},
-		{"nothing listed", listMsg(hub.List{}), []string{"Sessions  0", noLongerListed}},
+		{"nothing listed", listMsg(hub.List{}), []string{sessionsBar + "0", noLongerListed}},
 		{"no answer yet", tea.WindowSizeMsg{Width: largeW, Height: largeH}, []string{notAnswered}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

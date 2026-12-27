@@ -48,7 +48,7 @@ func codeIs(t *testing.T, priv tmuxServer, nvim string, focus bool) {
 func titleReads(t *testing.T, user tmuxServer, name string) {
 	t.Helper()
 	waitUntil(t, "the title "+name, func() (bool, string) {
-		top, _, _ := strings.Cut(user.run("capture-pane", "-p", "-t", userPane), "\n")
+		top := topLine(user)
 		return strings.Contains(top, codeTitle(name)), top
 	})
 }

@@ -222,6 +222,11 @@ func chars(screen string) string {
 	return strings.Join(lines, "\n")
 }
 
+// sessionsBar is what the list's title bar, drawn without colour, says before
+// the number of sessions: the chip's pad, a space in place of its slanted end
+// and the space after it.
+const sessionsBar = kindList + "   "
+
 // screenShot holds the newest screen of a running program, without its
 // styles below the text of its title bar, and with its styles.
 type screenShot struct {

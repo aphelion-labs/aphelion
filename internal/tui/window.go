@@ -149,10 +149,11 @@ func (m *Model) focusCode() {
 // the bar surface, its keys bold in blue and their words in soft text,
 // bold keys without colour (window-look requirement "The key line tells keys
 // and words apart"), the lines between the panes in the bar's colour on it, so
-// that no line shows, and the edge of the pane with the focus in blue on it
+// that no line shows, and the edge of the pane with the focus in the focus
+// surface's colour on it, so that it goes on in the focused title bar
 // (window-look requirements "The window takes its colours from a scheme" and
-// "The area with the focus is marked over its whole length"; draft ADR 0051;
-// design.md of change 125, D 3).
+// "The area with the focus is marked"; draft ADR 0051; design.md of change
+// 125, D 3).
 func (m *Model) paint() {
 	if m.win == nil {
 		return
@@ -174,13 +175,13 @@ func (m Model) tmuxColours() window.Colours {
 	if s == nil {
 		return noColours
 	}
-	bar := s.surfaces[surfaceBar].colour()
+	bar, focus := s.surfaces[surfaceBar].colour(), s.surfaces[surfaceFocus].colour()
 	return window.Colours{
 		Status: window.Style{Fg: s.text(textQuiet, surfaceBar).colour(), Bg: bar},
 		Key:    window.Style{Fg: s.word(meaningKeys, surfaceBar).colour(), Bg: bar, Bold: true},
 		Word:   window.Style{Fg: s.text(textSoft, surfaceBar).colour(), Bg: bar},
 		Border: window.Style{Fg: bar, Bg: bar},
-		Focus:  window.Style{Fg: s.meanings[meaningKeys].colour(), Bg: bar},
+		Focus:  window.Style{Fg: focus, Bg: focus},
 		// What the window says stands in the key line's place, in the
 		// look of its words.
 		Message: window.Style{Fg: s.text(textSoft, surfaceBar).colour(), Bg: bar},
