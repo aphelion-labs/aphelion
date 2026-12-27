@@ -14,6 +14,9 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
+	// Only so that Go's test cache sees a change to the hub, which
+	// testdata/hub is built from (issue #130).
+	_ "github.com/aphelion-labs/aphelion/internal/hub"
 	"github.com/aphelion-labs/aphelion/internal/hubdb"
 )
 
@@ -52,6 +55,11 @@ func hubProgram(t *testing.T) string {
 	t.Helper()
 	program.once.Do(func() {
 		if program.dir, program.err = os.MkdirTemp("", "aph-hub"); program.err != nil {
+			return
+		}
+		// Read here so that Go's test cache sees a change to it; the build
+		// below reads it in a process the cache does not watch.
+		if _, program.err = os.ReadFile(filepath.Join("testdata", "hub", "main.go")); program.err != nil {
 			return
 		}
 		if out, err := exec.Command("go", "build", "-o", program.dir, "./testdata/hub").CombinedOutput(); err != nil {
