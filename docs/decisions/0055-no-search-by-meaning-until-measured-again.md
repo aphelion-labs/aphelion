@@ -33,7 +33,7 @@ Chosen option: 4, because on 330 searches that agents made, a model found no rig
 - Search stays as #3 built it: words only, with SQLite alone. The requirement "Search needs no language model and no network" stands.
 - Not built: vectors, an embedder, network embedders, backfill, reciprocal rank fusion, the walk along weighted links, retrieval modes. A search that hits a replaced decision already lists it as hidden with its replacement, and agents follow links with `neighbors`.
 - What draft ADR 0030 decided for search by meaning (on the user's machine, off until turned on, an outside service only as the user's choice, lists merged by the best place) stays the frame for a later attempt.
-- Open decision: what brings the question back, for example a project with many long notes, a measured rate of searches that find nothing, or a request from users; and who measures it.
+- The question comes back when the owner or other users notice that agents miss notes (owner decision, 2026-12-27). Then it is measured again as here, on what agents really asked.
 
 ### Consequences
 

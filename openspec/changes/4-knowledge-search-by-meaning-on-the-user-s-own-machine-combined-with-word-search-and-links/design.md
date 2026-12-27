@@ -65,7 +65,7 @@ Cells of B without a p value are all p < 0.001. In set A only 11 calls miss the 
 
 hugot 0.8.6 does not cut a text at the model's length, so the caller would have to. 0.9.1 has the tokenizer fix but links GPU code and is no longer static. The model for many languages was measured on English text only; it did no better than the English one in A, and worse in B.
 
-**Decision.** Not now: in A it adds nothing that the agent would have seen, and it costs 71% more program, a download, a third of a gigabyte of memory and time on every write. B shows where it would pay: many long notes asked about in other words. When to measure again is an open decision.
+**Decision.** Not now: in A it adds nothing that the agent would have seen, and it costs 71% more program, a download, a third of a gigabyte of memory and time on every write. B shows where it would pay: many long notes asked about in other words. It is looked at again when the owner or other users notice that agents miss notes (owner decision, 2026-12-27).
 
 **Options considered:**
 
@@ -98,7 +98,7 @@ hugot 0.8.6 does not cut a text at the model's length, so the caller would have 
 
 With the fill, the list of hidden nodes, which follows the count rules for results (requirement "Hidden nodes are listed with the reason"), is filled the same way. Its scenarios do not change.
 
-If the owner chooses option 1, the delta spec, task groups 2 and 3, and draft ADR 0056 are dropped.
+The owner chose the fill on 2026-12-27; it replaces their decision of 2026-12-25 that partial matches do not fill an answer up.
 
 ### D3. What of the issue's description is still needed
 
@@ -121,14 +121,14 @@ The issue's open decisions about the model, the provider, training on note text,
 | 10,000 bytes of an agent tool's answer | owner, issue #7, 2026-12-26 (draft ADR 0048) |
 | every measured value above | experiment 16, 2026-12-27 |
 
-D2 brings no new number. Open decision: when search by meaning is measured again (draft ADR 0055).
+D2 brings no new number. Search by meaning is looked at again when the owner or other users notice that agents miss notes (owner decision, 2026-12-27); draft ADR 0055 says so.
 
 ## Risks / Trade-offs
 
 - [Set A is small: made-up projects of 7 to 18 notes, 11 distinct right notes, mostly Haiku in 09 and 11] → B is an independent check; ADR 0055 says what would bring the question back.
 - [B's extra phrasings were written by one agent that knew a word search would read them] → a best case for words, which still gained only 133 to 137.
 - [The fill gives an agent more partial matches to read] → they come after every full match, and each says which words it lacks.
-- [Larger projects may need meaning more] → the open decision of ADR 0055.
+- [Larger projects may need meaning more] → looked at again when users notice missed notes (draft ADR 0055).
 
 ## Migration Plan
 

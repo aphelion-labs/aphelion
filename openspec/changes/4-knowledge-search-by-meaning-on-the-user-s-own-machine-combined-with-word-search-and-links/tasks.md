@@ -1,12 +1,12 @@
 # Tasks
 
-The issue's acceptance criteria are named AC1 to AC7 in their order. AC1 and AC2 hold on main already; AC3 to AC7 belong to search by meaning, which this change does not build (design.md, D1; draft ADR 0055). Groups 2 and 3 are the owner's choice in design.md, D2, and are dropped if the owner keeps main's cut.
+The issue's acceptance criteria are named AC1 to AC7 in their order. AC1 and AC2 hold on main already; AC3 to AC7 belong to search by meaning, which this change does not build (design.md, D1; draft ADR 0055). Groups 2 and 3 are the fill that the owner chose on 2026-12-27 (design.md, D2).
 
 ## 1. What holds already, and what is not built
 
 - [ ] 1.1 AC1, search with no model still returns word results and links: the hub test of requirement "Search needs no language model and no network" (`internal/hub/kb_test.go`) and the test of requirement "A result shows what contradicts it" pass unchanged; verified by `go test -race ./internal/hub/ ./internal/kb/`.
 - [ ] 1.2 AC2, a search that hits a replaced decision leads to its replacement: PoC 03 scene 1 in `internal/kb/demo_test.go` passes unchanged, with the hidden decision and the decision that replaced it; verified by `go test -race -run TestDemo ./internal/kb/`.
-- [ ] 1.3 AC3 to AC7 (two vector indexes, models kept apart, network embedders, backfill, retrieval modes): recorded as not built, with the measurement and the open decision of when to measure again, in draft ADR 0055; verified by reading the ADR and its row in `docs/decisions/README.md`.
+- [ ] 1.3 AC3 to AC7 (two vector indexes, models kept apart, network embedders, backfill, retrieval modes): recorded as not built, with the measurement and the owner's decision of when to look at it again, in draft ADR 0055; verified by reading the ADR and its row in `docs/decisions/README.md`.
 - [ ] 1.4 `docs/product/overview.md` no longer says that search by meaning comes next, and points to draft ADR 0055; verified by reading it.
 
 ## 2. The answer without a count is filled up to 10
