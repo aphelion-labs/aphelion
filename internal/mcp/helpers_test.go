@@ -26,7 +26,7 @@ const testMachine = "ana-laptop"
 // find the agent's.
 type byID string
 
-func (id byID) Find(evs []feed.Event) (feed.Event, bool) {
+func (id byID) Find(_ string, evs []feed.Event) (feed.Event, bool) {
 	for _, ev := range evs {
 		if ev.SessionID == string(id) {
 			return ev, true

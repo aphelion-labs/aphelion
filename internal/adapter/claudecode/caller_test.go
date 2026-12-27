@@ -1,6 +1,7 @@
 package claudecode
 
 import (
+	"cmp"
 	"testing"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
@@ -18,6 +19,7 @@ func TestCallerFind(t *testing.T) {
 	const parent, other = 4242, 5151
 	for _, tc := range []struct {
 		name   string
+		client string // "" for Claude Code
 		caller Caller
 		list   []feed.Event
 		want   string // the session found; "" for none
@@ -50,6 +52,13 @@ func TestCallerFind(t *testing.T) {
 			want: "s-env",
 		},
 		{
+			// As opencode does that was started from a shell in s-env.
+			name:   "another program that inherited the session id",
+			client: "opencode",
+			caller: Caller{Machine: "ana-laptop", Parent: parent, SessionID: "s-env"},
+			list:   []feed.Event{listed("s-env", "ana-laptop", session.StatusWorking, other)},
+		},
+		{
 			name:   "the parent's process on another machine",
 			caller: Caller{Machine: "ana-laptop", Parent: parent},
 			list:   []feed.Event{listed("s-far", "ana-desktop", session.StatusWorking, parent)},
@@ -71,7 +80,7 @@ func TestCallerFind(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ev, ok := tc.caller.Find(tc.list)
+			ev, ok := tc.caller.Find(cmp.Or(tc.client, "claude-code"), tc.list)
 			if ok != (tc.want != "") || ev.SessionID != tc.want {
 				t.Errorf("Find = %q, %v; want %q", ev.SessionID, ok, tc.want)
 			}
