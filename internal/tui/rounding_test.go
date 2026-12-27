@@ -106,7 +106,9 @@ func TestTmuxRoundsAsComputed(t *testing.T) {
 	// One line for each colour, its mark followed by the colour's number
 	// without colour, so that tmux sends the colour again where two in a row
 	// round alike, and a mark is known however often tmux draws it; the
-	// screen has room for all of them and the line of the dead pane.
+	// screen has room for all of them and the line of the cursor. cat then
+	// waits on the terminal, because tmux scrolls the pane of a program that
+	// has ended, and the first mark could be gone before it is drawn.
 	var text bytes.Buffer
 	for i, c := range colours {
 		rgb := c.rgba()
@@ -123,11 +125,10 @@ func TestTmuxRoundsAsComputed(t *testing.T) {
 	}
 	sock := filepath.Join(dir, "s")
 	cmd := exec.Command(tmux, "-S", sock, "-f", os.DevNull,
-		"set-option", "-g", "remain-on-exit", "on", ";", "set-option", "-g", "status", "off", ";",
-		"new-session", "--", "cat", file)
+		"set-option", "-g", "status", "off", ";", "new-session", "--", "cat", file, "-")
 	cmd.Env = []string{"TERM=xterm-256color", "PATH=" + os.Getenv("PATH"), "HOME=" + dir}
 	t.Cleanup(func() { _ = exec.Command(tmux, "-S", sock, "kill-server").Run() })
-	received := onTestPty(t, cmd, uint16(len(colours)+3))
+	received := onTestPty(t, cmd, uint16(len(colours)+1))
 
 	got := map[string]string{} // the palette colour sent for each colour, by its number
 	for {
