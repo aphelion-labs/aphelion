@@ -34,11 +34,12 @@ type value struct {
 
 	// How many bytes it takes as JSON, for budget.go, which tries many ways to
 	// shorten an answer and so counts instead of writing each.
-	full, size int  // the characters of a text, all and those that the answer holds
-	says       int  // of a list or a text, the sentence of cut about it at most
-	now        int  // as it is shown, with a comma after it, as the next two
-	own, whole int  // without and with the items of the lists in it
-	long       bool // a text that does not fit beside the least of everything else
+	full, size int      // the characters of a text, all and those that the answer holds
+	says       int      // of a list or a text, the sentence of cut about it at most
+	own, whole int      // without and with the items of the lists in it, and with a comma after it
+	said       int      // the sentences of cut about the texts in own at most
+	lists      []*value // the lists in it, but not those in their items
+	long       bool     // a text that does not fit beside the least of everything else
 }
 
 // errMoreThanOne is the hub's answer holding more than one JSON value.
@@ -134,17 +135,25 @@ func (v *value) goesOn(start int, one, many string) {
 	v.before, v.page = max(start, 1)-1, &rest{one: one, many: many}
 }
 
-// measure sets now, own and whole of v and everything in it, from the size
-// of each text. The names of the hub's fields hold nothing that is escaped.
+// measure sets own, whole, said and lists of v and everything in it, from the
+// size of each text. The names of the hub's fields hold nothing that is
+// escaped.
 func (v *value) measure() {
 	n := len(v.raw) + len(",")
+	v.said, v.lists = 0, v.lists[:0]
 	switch v.kind {
-	case '{', '[':
+	case '{':
 		n += len("{}")
+	case '[':
+		n += len("[]")
+		v.lists = append(v.lists, v)
 	case '"':
 		n += len(`""`) + v.size
+		if v.keep < len(v.text) {
+			v.said = v.says
+		}
 	}
-	v.now, v.own, v.whole = n, n, n
+	v.own, v.whole = n, n
 	for i, k := range v.keys {
 		e := v.vals[i]
 		if e.gone {
@@ -152,20 +161,38 @@ func (v *value) measure() {
 		}
 		e.measure()
 		name := len(`"":`) + len(k)
-		v.now, v.own, v.whole = v.now+name+e.now, v.own+name+e.own, v.whole+name+e.whole
+		v.own, v.whole, v.said = v.own+name+e.own, v.whole+name+e.whole, v.said+e.said
+		v.lists = append(v.lists, e.lists...)
 	}
-	for i, e := range v.items {
+	for _, e := range v.items {
 		e.measure()
 		v.whole += e.whole
-		if i < v.shown {
-			v.now += e.now
-		}
 	}
-	for _, sum := range []*int{&v.now, &v.own, &v.whole} {
+	for _, sum := range []*int{&v.own, &v.whole} {
 		if *sum > n {
 			*sum -= len(",") // none after the last one
 		}
 	}
+}
+
+// now is how many bytes v takes with the items that are shown, with a comma
+// after it, and the sentences of cut about what is in it at most. It adds up
+// what measure found, so that a try costs only the lists that are shown.
+func (v *value) now() (n, said int) {
+	n, said = v.own, v.said
+	for _, l := range v.lists {
+		for _, e := range l.items[:l.shown] {
+			en, es := e.now()
+			n, said = n+en, said+es
+		}
+		if l.shown > 0 {
+			n -= len(",") // none after the last one
+		}
+		if l.shown < len(l.items) || l.more > 0 {
+			said += l.says
+		}
+	}
+	return n, said
 }
 
 // encode writes v as the answer shows it.
