@@ -184,7 +184,7 @@ func TestSelectionFollowsSession(t *testing.T) {
 	if got := selected(t, m); got != "b" || m.sel != 0 {
 		t.Errorf("selected %q on row %d, want b on the first row", got, m.sel)
 	}
-	if d := detailLines(m); d[0] != iconQuestion+iconGap+"b" || d[1] != "Waiting for your answer" {
+	if d := detailLines(m); d[0] != iconQuestion+iconGap+"b" || strings.TrimSpace(d[1]) != "Waiting for your answer" {
 		t.Errorf("the details of b are not shown:\n%s", plain(m))
 	}
 

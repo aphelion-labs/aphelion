@@ -182,6 +182,12 @@ type Model struct {
 	// belowCode are the panes of the ended agents that had their session's
 	// Neovim above them when the list last looked (matchAgents).
 	belowCode []string
+	// mine are the sessions with a running agent of the window, and shown
+	// the session whose code is beside the list while code is (m.code), as
+	// the list last looked (matchCode); the details say by them how a
+	// waiting session is answered (design.md of change 125, D 7).
+	mine  map[string]bool
+	shown string
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when

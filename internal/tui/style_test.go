@@ -184,11 +184,11 @@ func reported(m Model, th theme) Model {
 }
 
 // The quiet texts of drawing A with no row selected: the states of the idle
-// 60s+ and exited rows, and the labels, the folder and the branch of the
-// details of the first row.
+// 60s+ and exited rows, and in the details of the first row the time of its
+// latest action with what it says, and the times of its facts.
 var (
 	quietRows  = []string{"idle 60s+", "exited"}
-	quietWords = []string{labelRunning, labelWhy, labelFolder, labelBranch, "…work/aphelion/.worktrees/9-tui-list", "9-tui-live-list-of-the-sessions-on-…"}
+	quietWords = []string{"14:02  " + actionRunning, "14:02"}
 )
 
 // checkQuiet fails unless every quiet text of drawing A is on scr, drawn in

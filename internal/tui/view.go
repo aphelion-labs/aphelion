@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aphelion-labs/aphelion/internal/session"
+	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
 // The mark of the selected row (draft ADR 0053, "Focus and selection"), and
@@ -51,14 +52,17 @@ const (
 	timeOther = "2 Jan 15:04"
 )
 
-// Labels of the groups of the details, in their order (owner, issue #72,
-// 2026-12-25; requirement "The latest action says when it has no result").
+// What the details say in quiet text below the latest action, and how a
+// session that waits is answered, as the drafts the owner chose word it,
+// with the keys that answer (design.md of change 125, D 7; requirements "The
+// latest action says when it has no result" and "Each row shows the session
+// as the hub serves it").
 const (
-	labelAction  = "Latest action"
-	labelRunning = labelAction + ", no result yet"
-	labelWhy     = "Why"
-	labelFolder  = "Folder"
-	labelBranch  = "Branch"
+	actionDone      = "latest action"
+	actionRunning   = "no result yet"
+	answerBelow     = "%s answer it below the code"
+	answerShow      = "%s show it, then %s answer it"
+	answerElsewhere = "Answer it in the terminal it runs in."
 )
 
 // phrases write out, in the details only, the two waiting statuses that
@@ -463,14 +467,10 @@ func (m Model) listRow(i, nameW, statusW int, on surface) string {
 		colGap + spaces(statusW-ansi.StringWidth(status)) + statusStyle.Render(status)
 }
 
-// details draws the details of the selected session w cells wide in at most
-// room lines: its name, its status, then its latest action, facts, folder and
-// branch, each group under its label and left out when it has nothing to
-// show. Those of open code without its session say why last (requirement
-// "The row of open code makes up no status"). Details taller than room end
-// in a line … (requirements "Each row
-// shows the session as the hub serves it" and "Details cut by the height end
-// with a sign").
+// details draws the details of the selected session w cells wide in exactly
+// room lines, on their surface with a margin at each side. Details taller
+// than room end in a line … (requirement "Details cut by the height end with
+// a sign").
 func (m Model) details(w, room int) []string {
 	if room <= 0 {
 		return nil
@@ -478,7 +478,11 @@ func (m Model) details(w, room int) []string {
 	if m.asking != nil || m.folder != nil { // it fits, or it has the whole pane (questionOver)
 		return m.filled(m.inPlace(w), surfaceDetails, w, room)
 	}
-	return m.filled(m.onEach(surfaceDetails, w, m.inMargin(w, m.detailText(m.inner(w), room))), surfaceDetails, w, room)
+	lines := m.detailRows(w)
+	if len(lines) > room {
+		lines = append(lines[:room-1], m.on(surfaceDetails, w, margin+tail))
+	}
+	return m.filled(lines, surfaceDetails, w, room)
 }
 
 // margin stands at the left and the right of the details and the questions:
@@ -499,63 +503,137 @@ func (m Model) inMargin(w int, lines []string) []string {
 	return out
 }
 
-// detailText is the text of the details, w cells wide, in at most room
-// lines.
-func (m Model) detailText(w, room int) []string {
+// detailRows are the lines of the details w cells wide, each drawn on its
+// surface: the state's icon and the name, the status, the latest action, for
+// a session that waits how it is answered, the folder and the branch, and
+// the facts, each part left out when it has nothing to show, and no labels.
+// While the session waits, its latest action stands on a surface of its own.
+// Those of open code without its session say why last (requirements "Each
+// row shows the session as the hub serves it", "The latest action says when
+// it has no result" and "The row of open code makes up no status";
+// window-look requirements "Labels, times and sources step back" and "A
+// fact's source steps back with its fact"; design.md of change 125, D 7,
+// OD 4 and OD 5).
+func (m Model) detailRows(w int) []string {
+	iw, det := m.inner(w), surfaceDetails
+	var lines []string
+	add := func(on surface, texts ...string) {
+		lines = append(lines, m.onEach(on, w, m.inMargin(w, texts))...)
+	}
+	gap := func() { add(det, "") }
 	if m.note != "" { // a note stands in place of the details
-		return wrap(m.note, w, "", "")
+		add(det, wrap(m.note, iw, "", "")...)
+		return lines
 	}
 	r := m.rows[m.sel]
-	iconStyle, statusStyle := m.stateLook(r, surfaceDetails)
-	lines := []string{
-		iconStyle.Render(stateIcon(r)) + iconGap + m.ink(textStrong, surfaceDetails).Render(cut(r.name, w-ansi.StringWidth(stateIcon(r)+iconGap))),
-		statusStyle.Render(cut(cmp.Or(phrases[r.status], r.status), w)),
-	}
-	group := func(label string, items []string) {
-		if len(items) > 0 {
-			lines = append(append(lines, "", m.ink(textQuiet, surfaceDetails).Render(label)), items...)
-		}
-	}
+	iconStyle, statusStyle := m.stateLook(r, det)
+	icon := stateIcon(r)
+	indent := spaces(ansi.StringWidth(icon + iconGap)) // under the name
+	add(det, iconStyle.Render(icon)+iconGap+m.ink(textStrong, det).Bold(true).Render(cut(r.name, iw-len(indent))))
+	add(det, para(cmp.Or(phrases[r.status], r.status), iw, indent, statusStyle)...)
+	waits := r.need == needWaiting
 	if r.activity != "" {
-		label := labelAction
+		on := det
+		if waits { // what the agent asks for is found first
+			on = surfaceList
+		}
+		said := actionDone
 		if r.running {
-			label = labelRunning
+			said = actionRunning
 		}
-		group(label, m.item(r.activityAt, r.activity, w))
+		if !r.activityAt.IsZero() {
+			said = m.when(r.activityAt) + colGap + said
+		}
+		gap()
+		add(on, para(r.activity, iw, m.ink(textNormal, on).Render(iconAction)+iconGap, m.ink(textNormal, on))...)
+		add(on, indent+m.ink(textQuiet, on).Render(said))
 	}
-	var why []string
+	if waits {
+		gap()
+		add(det, m.answer(r, iw)...)
+	}
+	if r.folder != "" || r.branch != "" {
+		gap()
+		place := func(icon, text string) string {
+			return m.icon(meaningPlace, det).Render(icon) + iconGap + m.word(meaningPlace, det).Render(text)
+		}
+		placeW := iw - len(indent)
+		if r.folder != "" {
+			add(det, place(iconFolder, cutLeft(r.folder, placeW)))
+		}
+		if r.branch != "" {
+			add(det, place(iconBranch, cut(r.branch, placeW)))
+		}
+	}
+	if len(r.facts) > 0 {
+		gap()
+	}
 	for _, f := range r.facts {
-		why = append(why, m.item(f.At, f.Text, w)...)
-	}
-	group(labelWhy, why)
-	field := func(s string) []string {
-		if s == "" {
-			return nil
+		first := m.ink(textQuiet, det).Render(iconFact) + iconGap
+		if !f.At.IsZero() {
+			first += m.ink(textQuiet, det).Render(m.when(f.At)) + colGap
 		}
-		return []string{itemIndent + m.ink(textQuiet, surfaceDetails).Render(s)}
+		add(det, para(f.Text, iw, first, m.ink(textSoft, det))...)
 	}
-	fieldW := w - ansi.StringWidth(itemIndent)
-	group(labelFolder, field(cutLeft(r.folder, fieldW)))
-	group(labelBranch, field(cut(r.branch, fieldW)))
 	if r.need == needCode {
-		lines = append(lines, m.whyUnlisted(w)...)
-	}
-	if len(lines) > room {
-		lines = append(lines[:room-1], tail)
+		add(det, m.whyUnlisted(iw)...)
 	}
 	return lines
 }
 
-// item is a text with its time, if it has one, before it, wrapped into lines
-// of w cells that start under the text. The text is shown as written and
-// never read (requirement "The selected session shows why it has its
-// status").
-func (m Model) item(at time.Time, text string, w int) []string {
-	first := itemIndent
-	if !at.IsZero() {
-		first += m.when(at) + colGap
+// answer says, w cells wide, how the waiting session r is answered: below
+// the code when its agent of the window is shown beside the list, after
+// enter when it has one that is not shown, and else in the terminal it runs
+// in, each key in blue (design.md of change 125, D 7).
+func (m Model) answer(r row, w int) []string {
+	open, swap := window.KeyOpen.Names[0], window.KeySwitch.Names[0]
+	switch {
+	case m.mine[r.id] && m.code && m.shown == r.id:
+		return m.keyed(fmt.Sprintf(answerBelow, swap), w, surfaceDetails, swap)
+	case m.mine[r.id]:
+		return m.keyed(fmt.Sprintf(answerShow, open, swap), w, surfaceDetails, open, swap)
 	}
-	return wrap(text, w, first, spaces(ansi.StringWidth(first)))
+	return para(answerElsewhere, w, "", m.ink(textQuiet, surfaceDetails))
+}
+
+// keyed is text wrapped into lines of w cells, the lines after the first
+// under the words after its first word, with each of keys in it bold and
+// blue and the other words soft, on surface on (window-look requirement
+// "Each colour has one meaning": blue for key names).
+func (m Model) keyed(text string, w int, on surface, keys ...string) []string {
+	first, _, _ := strings.Cut(text, " ")
+	lines := wrap(text, w, "", spaces(ansi.StringWidth(first+" ")))
+	for i, l := range lines {
+		words := strings.Split(l, " ")
+		for j, word := range words {
+			switch {
+			case word == "":
+			case slices.Contains(keys, word):
+				words[j] = m.word(meaningKeys, on).Bold(true).Render(word)
+			default:
+				words[j] = m.ink(textSoft, on).Render(word)
+			}
+		}
+		lines[i] = strings.Join(words, " ")
+	}
+	return lines
+}
+
+// para is text wrapped into lines of w cells in the style st, the first
+// after first and the others under the text. The text is shown as written
+// and never read (requirement "The selected session shows why it has its
+// status").
+func para(text string, w int, first string, st lipgloss.Style) []string {
+	n := ansi.StringWidth(first)
+	lines := wrap(text, w-n, "", "")
+	for i, l := range lines {
+		lead := first
+		if i > 0 {
+			lead = spaces(n)
+		}
+		lines[i] = lead + st.Render(l)
+	}
+	return lines
 }
 
 // when is t in the zone of the clock, as 15:04 on the clock's day and as

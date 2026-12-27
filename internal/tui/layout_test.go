@@ -141,12 +141,14 @@ func surfaceRuns(screen string, i int) []string {
 	return append(runs, text)
 }
 
-// The details show the latest action and the facts with their local time:
-// 15:04 today, 2 Jan 15:04 on another day, none for a fact without one; the
-// label says when the action has no result; a text is shown as written,
-// even when it looks like a time (requirements "Times are local", "The
-// latest action says when it has no result" and "The selected session shows
-// why it has its status", AC4).
+// The details show, with no labels, the name, the status, the latest action,
+// the folder and the branch and then the facts, the action's and the facts'
+// local time: 15:04 today, 2 Jan 15:04 on another day, none for a fact
+// without one; the line below the action says when it has no result; a text
+// is shown as written, even when it looks like a time (requirements "Times
+// are local", "The latest action says when it has no result", "Each row
+// shows the session as the hub serves it" and "The selected session shows
+// why it has its status").
 func TestDetails(t *testing.T) {
 	berlin, err := time.LoadLocation("Europe/Berlin")
 	if err != nil {
@@ -167,14 +169,14 @@ func TestDetails(t *testing.T) {
 		want []string
 	}{
 		{berlin, []string{
-			iconWorking + iconGap + "one", "working", "", labelRunning, "  15:10  Bash go test ./...", "",
-			labelWhy, "  15:17  Busy (registry)", "  24 Dec 10:12  Idle (registry)", "  " + asWritten, "",
-			labelFolder, "  ~", "", labelBranch, "  main",
+			iconWorking + " one", "  working", "", iconAction + " Bash go test ./...", "  15:10  no result yet", "",
+			iconFolder + " ~", iconBranch + " main", "",
+			iconFact + " 15:17  Busy (registry)", iconFact + " 24 Dec 10:12  Idle (registry)", iconFact + " " + asWritten,
 		}},
 		{time.UTC, []string{
-			iconWorking + iconGap + "one", "working", "", labelRunning, "  14:10  Bash go test ./...", "",
-			labelWhy, "  14:17  Busy (registry)", "  24 Dec 09:12  Idle (registry)", "  " + asWritten, "",
-			labelFolder, "  ~", "", labelBranch, "  main",
+			iconWorking + " one", "  working", "", iconAction + " Bash go test ./...", "  14:10  no result yet", "",
+			iconFolder + " ~", iconBranch + " main", "",
+			iconFact + " 14:17  Busy (registry)", iconFact + " 24 Dec 09:12  Idle (registry)", iconFact + " " + asWritten,
 		}},
 	}
 	for _, c := range cases {
@@ -186,13 +188,14 @@ func TestDetails(t *testing.T) {
 	}
 
 	ev.Activity.Running = false
-	if d := detailLines(listed(largeW, largeH, ev)); d[3] != labelAction {
-		t.Errorf("label %q of a finished action, want %q", d[3], labelAction)
+	if d := detailLines(listed(largeW, largeH, ev)); d[4] != "  14:10  "+actionDone {
+		t.Errorf("below a finished action %q, want %q", d[4], "  14:10  "+actionDone)
 	}
 
-	// No activity yet: no label and no action (scenario "No activity yet").
+	// No activity yet: no action and nothing in its place (scenario "No
+	// activity yet").
 	ev.Activity = nil
-	if d := detailLines(listed(largeW, largeH, ev)); d[3] != labelWhy || slices.Contains(d, labelAction) {
+	if d := detailLines(listed(largeW, largeH, ev)); d[3] != iconFolder+" ~" || strings.Contains(strings.Join(d, "\n"), iconAction) {
 		t.Errorf("details without activity:\n%s", strings.Join(d, "\n"))
 	}
 }
@@ -212,19 +215,26 @@ func TestLongFields(t *testing.T) {
 	}
 	m := listed(smallW, smallH, ev)
 	d := detailLines(m)
-	if !strings.HasPrefix(d[slices.Index(d, labelFolder)+1], "  "+tail) || !strings.HasSuffix(d[slices.Index(d, labelFolder)+1], "deep/end") {
-		t.Errorf("folder %q, want it shortened from the left", d[slices.Index(d, labelFolder)+1])
+	starts := func(icon string) int {
+		return slices.IndexFunc(d, func(l string) bool { return strings.HasPrefix(l, icon) })
 	}
-	if b := d[slices.Index(d, labelBranch)+1]; !strings.HasSuffix(b, tail) {
+	if f := d[starts(iconFolder)]; !strings.HasPrefix(f, iconFolder+" "+tail) || !strings.HasSuffix(f, "deep/end") {
+		t.Errorf("folder %q, want it shortened from the left", f)
+	}
+	if b := d[starts(iconBranch)]; !strings.HasSuffix(b, tail) {
 		t.Errorf("branch %q, want it cut with %s", b, tail)
 	}
-	for _, label := range []string{labelAction, labelWhy} {
-		i := slices.Index(d, label)
-		if !strings.HasPrefix(d[i+2], spaces(len("  14:10  "))+"word") {
-			t.Errorf("%s does not wrap under its text: %q", label, d[i+1:i+3])
+	for icon, lead := range map[string]string{iconAction: iconAction + " ", iconFact: iconFact + " 14:11  "} {
+		i := starts(icon)
+		if !strings.HasPrefix(d[i+1], spaces(ansi.StringWidth(lead))+"word") {
+			t.Errorf("%U does not wrap under its text: %q", []rune(icon)[0], d[i:i+2])
 		}
-		if text := joined(d[i+1 : slices.Index(d[i:], "")+i]); !strings.Contains(text, long) {
-			t.Errorf("%s %q, want %q whole", label, text, long)
+		end := i + 1
+		for end < len(d) && strings.HasPrefix(d[end], spaces(ansi.StringWidth(lead))) {
+			end++
+		}
+		if text := joined(d[i:end]); !strings.Contains(text, long) {
+			t.Errorf("%U %q, want %q whole", []rune(icon)[0], text, long)
 		}
 	}
 	for _, l := range strings.Split(plain(m), "\n") {
@@ -253,24 +263,23 @@ func TestStatusInWords(t *testing.T) {
 		if got := listRows(m)[0]; got != markSelected+c.list {
 			t.Errorf("%q: row %q, want %q", c.status, got, markSelected+c.list)
 		}
-		if got := detailLines(m)[1]; got != c.details {
+		if got := detailLines(m)[1]; got != spaces(ansi.StringWidth(stateIcon(m.rows[0])+iconGap))+c.details {
 			t.Errorf("%q: details read %q, want %q", c.status, got, c.details)
 		}
 	}
 }
 
 // Details taller than their room end in a line …, after their first lines,
-// so the branch and the folder go first; side by side and stacked
-// (requirement "Details cut by the height end with a sign", AC4).
+// so the facts go first; side by side and stacked (requirement "Details cut
+// by the height end with a sign"; design.md of change 125, OD 4).
 func TestDetailsCut(t *testing.T) {
 	cases := []struct {
 		name string
 		w, h int
 		tall int // a height at which the details fit
-		gone []string
 	}{
-		{"side by side", smallW, 14, largeH, []string{labelFolder, labelBranch}},
-		{"stacked", narrowW, smallH - 1, narrowH, []string{labelBranch}},
+		{"side by side", smallW, 14, largeH},
+		{"stacked", narrowW, smallH - 1, narrowH},
 	}
 	for _, c := range cases {
 		whole := detailLines(listed(c.w, c.tall, drawn()...))
@@ -279,17 +288,15 @@ func TestDetailsCut(t *testing.T) {
 			t.Errorf("%s at %dx%d:\n%s\nwant the first lines of\n%s\nand then %s", c.name, c.w, c.h,
 				strings.Join(got, "\n"), strings.Join(whole, "\n"), tail)
 		}
-		for _, label := range c.gone {
-			if slices.Contains(got, label) {
-				t.Errorf("%s: %s is shown, want it gone first", c.name, label)
-			}
+		if !strings.Contains(strings.Join(got, "\n"), iconBranch) {
+			t.Errorf("%s: the branch is gone, want the facts gone first:\n%s", c.name, strings.Join(got, "\n"))
 		}
 	}
 
 	// Details that fit at 80x24 show every field and no sign (scenario
 	// "Details that fit at 80x24").
 	d := detailLines(listed(smallW, smallH, drawn()...))
-	if d[len(d)-1] == tail || !slices.Contains(d, labelBranch) {
+	if d[len(d)-1] == tail || !strings.Contains(strings.Join(d, "\n"), iconBranch) || !strings.HasSuffix(joined(d), "Waiting for permission prompt (registry)") {
 		t.Errorf("details at 80x24:\n%s\nwant all of them and no %s", strings.Join(d, "\n"), tail)
 	}
 }

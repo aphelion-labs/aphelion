@@ -219,7 +219,7 @@ func (m *Model) matchAgents(evs []feed.Event, agents []window.Agent, eds []windo
 	ids := make(map[string]bool, len(agents))
 	before := slices.Clone(eds) // whose code each was before any of it moves
 	was, selected := m.belowCode, m.selID
-	m.belowCode = nil
+	m.belowCode, m.mine = nil, map[string]bool{}
 	var rows []row
 	for _, a := range agents {
 		code := editorOf(before, a.ID)
@@ -260,6 +260,9 @@ func (m *Model) matchAgents(evs []feed.Event, agents []window.Agent, eds []windo
 			}
 		}
 		ids[ses.ID] = true
+		if !a.Dead {
+			m.mine[ses.ID] = true
+		}
 		if _, ok := listed[ses.ID]; !ok {
 			rows = append(rows, m.agentRow(ses, a.Dead))
 		}

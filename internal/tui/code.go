@@ -85,6 +85,10 @@ func (m *Model) matchCode(evs []feed.Event) []row {
 		}
 		eds[i].Session = ses
 	}
+	m.shown = ""
+	if len(eds) > 0 { // the one beside the list first (window.Server.Editors)
+		m.shown = eds[0].ID
+	}
 	return rows
 }
 

@@ -1,20 +1,20 @@
  aphelion  6 sessions · 2 waiting                                                                        ? keys · q quit
  󰌾 9-tui-list                permission  󰤄 Nightly dependency audit
- 󰆆 review-53                   question  idle 60s+
+ 󰆆 review-53                   question    idle 60s+
 
- 󰒓 hub-docs                     working  Latest action
- 󰔟 squash-fix                compacting    24 Dec 09:11  Bash go list -m -u -json all | jq -r 'select(.Update != null)
-                                                         | …
-▌󰤄 Nightly dependency audit   idle 60s+
- 󰅖 old-port-test                 exited  Why
-                                           24 Dec 09:12  Idle (registry)
-                                           24 Dec 09:13  Reported idle (hook)
+ 󰒓 hub-docs                     working  󰣪 Bash go list -m -u -json all | jq -r 'select(.Update != null) | …
+ 󰔟 squash-fix                compacting    24 Dec 09:11  latest action
 
-                                         Folder
-                                           ~/work/aphelion
+▌󰤄 Nightly dependency audit   idle 60s+  󰉋 ~/work/aphelion
+ 󰅖 old-port-test                 exited  󰘬 main
 
-                                         Branch
-                                           main
+                                         󰋽 24 Dec 09:12  Idle (registry)
+                                         󰋽 24 Dec 09:13  Reported idle (hook)
+
+
+
+
+
 
 
 
