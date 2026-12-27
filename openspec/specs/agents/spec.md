@@ -178,22 +178,22 @@ While a session with an agent of the window is shown, its agent SHALL stand belo
 
 ### Requirement: The agent's title names its session
 
-The agent's title bar SHALL show the agent's icon, `Agent` and the name of its session (window-look requirement "Each area has a title bar"), cleaned as the requirement "Text from sessions cannot control the terminal" says, with each `#` shown as written, and shortened at the right with `…` when it does not fit. Until the hub lists the agent's session, it SHALL show the last element of the agent's folder. When the agent has ended, it SHALL say so.
+The line above the agent SHALL show the name of its session and that it is the agent, cleaned as the requirement "Text from sessions cannot control the terminal" says, with each `#` shown as written, and shortened at the right with `…` when it does not fit. Until the hub lists the agent's session, it SHALL show the last element of the agent's folder. When the agent has ended, it SHALL say so.
 
 #### Scenario: Title
 
 - **WHEN** the agent of session `review-53` is shown
-- **THEN** its title bar shows `Agent` and `review-53`
+- **THEN** the line above it shows `review-53` and `agent`
 
 #### Scenario: A command in a folder's name
 
 - **WHEN** an agent was started in a folder named `#(touch pwned)x` and the hub does not list its session yet
-- **THEN** its title bar shows `#(touch pwned)x`, and no file `pwned` exists
+- **THEN** the line above it shows `#(touch pwned)x`, and no file `pwned` exists
 
 #### Scenario: Ended
 
 - **WHEN** the agent of session `review-53` has ended
-- **THEN** its title bar shows `review-53` and `ended`
+- **THEN** the line above it shows `review-53` and `ended`
 
 ### Requirement: An agent is the session of its process
 
@@ -481,31 +481,3 @@ After `y` on the quit question, every agent of the window SHALL be asked at once
 - **WHEN** session A's Neovim runs a loop that reads no key, session B's stand-in agent ignores SIGTERM and SIGHUP, and the user presses `q` and then `y`
 - **THEN** B's agent got SIGTERM while A's Neovim was being ended, and the list names A and B as not ended yet
 - **AND** when the user presses `y` again, neither process runs and the window is closed
-
-### Requirement: The folder question is asked as a sentence
-
-The folder question SHALL stand on the question's surface under the sentence `Start an agent in which folder?`, with the folder's line on a surface of its own (issue #125; window-look requirement "Questions stand on a surface of their own"). What enter found wrong, such as a folder that does not exist, SHALL stand below the line in red after the icon of trouble.
-
-#### Scenario: Asked as a sentence
-
-- **WHEN** the user presses `a`
-- **THEN** the question reads `Start an agent in which folder?` above the line with the folder, and the key line names `enter` and `esc` and no other key
-
-#### Scenario: A folder that is not there
-
-- **WHEN** the line names a folder that does not exist and the user presses `enter`
-- **THEN** the icon of trouble and `There is no such folder.` stand below the line, and no agent starts
-
-### Requirement: The agent's title says what its session does
-
-After the name, the agent's title bar SHALL show the icon and word of its session's status, as a yellow badge while the session waits and in quiet text otherwise, nothing until the hub lists the session, and that the agent has ended once it has (issue #125). Where the bar has room after them, it SHALL show the icon of the folder and the agent's folder in cyan, which SHALL be left out before the name is cut.
-
-#### Scenario: Working
-
-- **WHEN** the agent of session `review-53` is shown and its status is `working`
-- **THEN** its title bar shows `Agent`, `review-53` and `working`
-
-#### Scenario: Waiting
-
-- **WHEN** the agent of session `review-53` is shown and its status is `waiting: question`
-- **THEN** its title bar shows `question` after the icon of `waiting: question`, as a yellow badge
