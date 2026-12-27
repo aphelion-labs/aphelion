@@ -83,7 +83,7 @@ Names and paths are found by their parts: `getUserById`, `get_user_by_id` and `s
 
 Every answer says how each word was found (`words`), and each result which words it does not hold (`missing`). When a word was found by a looser step, the answer names the words it used, so a wrong guess, such as `lease` for `leave`, shows. `next` says in plain words what to try next, for example to ask again in other words: one call can hold several phrasings, and a note is placed by its best place in any of them.
 
-Without `count`, an answer holds up to 10 results, and stops after the notes that hold all the words if there are any; `next_start` and `next` say how many more there are and how to get them. With `count`, it holds that many, with no maximum.
+Without `count`, an answer holds up to 10 results: the notes that hold all the words first, then notes that hold some. `with_all_words` says how many hold all the words, and `next_start` and `next` say how many more there are and how to get them. With `count`, it holds that many, with no maximum.
 
 When an agent writes a node, the answer lists up to 5 active decisions and notes of the project that share words with it (`similar.nodes`), each with the words they share and the links between the two, so that the agent sees a likely duplicate. Here a word counts only whole: the looser steps would read every word of the project for each word of a long note, and would find wrong words, such as `events` for `even`. The list holds what was there when the write came, so two writes at the same moment do not name each other. Nothing is ever merged.
 

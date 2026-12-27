@@ -196,8 +196,9 @@ func (s *shop) writeNotes(t *testing.T, folder, title string, n int) {
 	}
 }
 
-// Requirements "The caller decides how many results it gets" and "An answer
-// says how to get the rest", every scenario.
+// Requirements "The caller decides how many results it gets, and partial
+// matches fill the default" and "An answer says how to get the rest", every
+// scenario.
 func TestCountAndStart(t *testing.T) {
 	t.Parallel()
 	s := newShop(t, false)
@@ -229,17 +230,38 @@ func TestCountAndStart(t *testing.T) {
 	s.writeNotes(t, s.web, "refund webhook", 2)
 	s.copies(t, s.note(t, s.web, "refund page 1"), "refund page ", 30)
 	res = s.find(t, "refund webhook")
-	if len(res.Results) != 2 || res.Matches != 32 || res.WithAllWords != 2 || res.NextStart != 3 {
-		t.Errorf("partial matches: %d results, %d matches, %d with all words, next start %d",
+	if len(res.Results) != 10 || res.Matches != 32 || res.WithAllWords != 2 || res.NextStart != 11 {
+		t.Errorf("more partial matches: %d results, %d matches, %d with all words, next start %d",
 			len(res.Results), res.Matches, res.WithAllWords, res.NextStart)
+	}
+	every = s.search(t, SearchRequest{Q: []string{"refund webhook"}, Count: 100})
+	if got, want := titles(res.Results), append([]string{"refund webhook 1", "refund webhook 2"}, titles(every.Results[2:10])...); !reflect.DeepEqual(got, want) {
+		t.Errorf("partial matches fill up: %q, want %q", got, want)
 	}
 	if res = s.search(t, SearchRequest{Q: []string{"refund webhook"}, Count: 5}); len(res.Results) != 5 || res.NextStart != 6 {
 		t.Errorf("a count fills up with partial matches: %d results, next start %d", len(res.Results), res.NextStart)
 	}
+
+	s = newShop(t, false)
+	s.note(t, s.web, "refund webhook")
+	s.writeNotes(t, s.web, "refund page", 3)
+	res = s.find(t, "refund webhook")
+	if got := titles(res.Results); len(got) != 4 || got[0] != "refund webhook" || res.WithAllWords != 1 || res.NextStart != 0 {
+		t.Errorf("fewer matches than the default: %q, %d with all words, next start %d", got, res.WithAllWords, res.NextStart)
+	}
+
+	s = newShop(t, false)
+	s.writeNotes(t, s.web, "invoice email", 3)
+	a := s.note(t, s.web, "the refund page")
+	res = s.find(t, "invoice email", "refund webhook")
+	if len(res.Results) != 4 || res.Results[3].ID != a || res.WithAllWords != 3 {
+		t.Errorf("partial match of another phrasing: %q, %d with all words, want %s after the 3",
+			titles(res.Results), res.WithAllWords, a)
+	}
 }
 
-// Requirement "The caller decides how many results it gets", scenario
-// "Large number".
+// Requirement "The caller decides how many results it gets, and partial
+// matches fill the default", scenario "Large number".
 func TestLargeCount(t *testing.T) {
 	t.Parallel()
 	s := newShop(t, false)
@@ -275,18 +297,18 @@ func (s *shop) copies(t *testing.T, id, title string, n int) {
 
 func TestPage(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct{ total, full, start, count, from, to int }{
-		{14, 14, 0, 0, 0, 10},
-		{32, 2, 0, 0, 0, 2},
-		{32, 0, 0, 0, 0, 10},
-		{1200, 1200, 0, 1000, 0, 1000},
-		{14, 14, 11, 10, 10, 14},
-		{32, 2, 3, 0, 2, 12},
-		{5, 5, 9, 0, 5, 5},
-		{5, 0, 0, int(^uint(0) >> 1), 0, 5},
+	for _, c := range []struct{ total, start, count, from, to int }{
+		{14, 0, 0, 0, 10},
+		{32, 0, 0, 0, 10},
+		{4, 0, 0, 0, 4},
+		{1200, 0, 1000, 0, 1000},
+		{14, 11, 10, 10, 14},
+		{32, 3, 0, 2, 12},
+		{5, 9, 0, 5, 5},
+		{5, 0, int(^uint(0) >> 1), 0, 5},
 	} {
-		if from, to := page(c.total, c.full, c.start, c.count); from != c.from || to != c.to {
-			t.Errorf("page(%d, %d, %d, %d) = %d, %d; want %d, %d", c.total, c.full, c.start, c.count, from, to, c.from, c.to)
+		if from, to := page(c.total, c.start, c.count); from != c.from || to != c.to {
+			t.Errorf("page(%d, %d, %d) = %d, %d; want %d, %d", c.total, c.start, c.count, from, to, c.from, c.to)
 		}
 	}
 }
@@ -520,6 +542,15 @@ func TestHiddenCount(t *testing.T) {
 	res = s.search(t, SearchRequest{Q: []string{"tariff"}, Count: 3})
 	if res.Hidden.Matches != 12 || len(res.Hidden.Results) != 3 {
 		t.Errorf("hidden %d matches, %d listed", res.Hidden.Matches, len(res.Hidden.Results))
+	}
+	// Partial matches fill the hidden list up as they fill results.
+	id := s.note(t, s.web, "tariff refund")
+	if _, err := s.kb.Retract(context.Background(), RetractRequest{Folder: s.web, Caller: claude, Node: id}); err != nil {
+		t.Fatal(err)
+	}
+	res = s.find(t, "tariff refund")
+	if res.Hidden.Matches != 13 || len(res.Hidden.Results) != 10 || res.Hidden.Results[0].ID != id {
+		t.Errorf("hidden partial matches: %d matches, %q listed", res.Hidden.Matches, titles(res.Hidden.Results))
 	}
 }
 

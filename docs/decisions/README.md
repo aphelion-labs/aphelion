@@ -53,6 +53,8 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0052](0052-the-window-needs-a-nerd-font.md) | The window needs a Nerd Font, as it needs tmux and Neovim | proposed |
 | [0053](0053-the-windows-look-surfaces-icons-and-one-meaning-per-colour.md) | The window's look: a surface for each part, an icon beside each state, and one meaning for each colour (amends 0020 and 0024) | proposed |
 | [0054](0054-the-key-line-names-only-keys-that-do-something-there.md) | The key line keeps one short text for every width, tells keys from words, and names only keys that do something there (amends 0024 and 0037) | proposed |
+| [0055](0055-no-search-by-meaning-until-measured-again.md) | Search by meaning is not built now: on agents' own searches a small model found nothing more (amends 0006 and 0030) | proposed |
+| [0056](0056-a-search-answer-without-a-count-is-filled-up-to-10.md) | A search answer without a count is filled with partial matches up to 10 (amends 0030) | proposed |
 
 ## Process
 
