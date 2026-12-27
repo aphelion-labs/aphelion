@@ -218,6 +218,7 @@ func settings() [][]string {
 		[]string{"set-option", "-g", optWordStyle, Style{}.tmux()},
 		[]string{"set-option", "-g", "pane-border-style", "default"},
 		[]string{"set-option", "-g", "pane-active-border-style", "default"},
+		[]string{"set-option", "-g", "message-style", "default"},
 	)
 }
 
@@ -387,6 +388,9 @@ type Colours struct {
 	Word   Style // what a key does in the key line
 	Border Style // the lines between the panes
 	Focus  Style // the line of the pane with the focus
+	// Message is what the window says in place of the key line (Say),
+	// which tmux would otherwise draw in the terminal's own yellow.
+	Message Style
 }
 
 // Colours gives tmux the styles c (draft ADR 0051, draft ADR 0054).
@@ -395,7 +399,8 @@ func (s Server) Colours(c Colours) error {
 		"set-option", "-g", optKeyStyle, c.Key.tmux(), ";",
 		"set-option", "-g", optWordStyle, c.Word.tmux(), ";",
 		"set-option", "-g", "pane-border-style", c.Border.tmux(), ";",
-		"set-option", "-g", "pane-active-border-style", c.Focus.tmux())
+		"set-option", "-g", "pane-active-border-style", c.Focus.tmux(), ";",
+		"set-option", "-g", "message-style", c.Message.tmux())
 }
 
 // Format is text, a format of tmux, drawn in the style st and nothing of the

@@ -513,7 +513,9 @@ func TestFitWhileZoomed(t *testing.T) {
 // short", scenario "Quiet text on a bar", "The key line tells keys and words
 // apart", scenario "Keys and words", "The area with the focus is marked over
 // its whole length" and "Without colour the icons and words carry
-// everything").
+// everything"); what the window says in place of the key line looks like the
+// key line's words, and not like the terminal's yellow that tmux draws it
+// in by itself ("The window takes its colours from a scheme").
 func TestWindowColours(t *testing.T) {
 	style := func(fg, bg string, bold bool) window.Style {
 		return window.Style{Fg: lipgloss.Color(fg), Bg: lipgloss.Color(bg), Bold: bold}
@@ -525,18 +527,20 @@ func TestWindowColours(t *testing.T) {
 		want    window.Colours
 	}{
 		{latte, false, window.Colours{
-			Status: style("#454C54", lightBar, false),
-			Key:    style("#0550AE", lightBar, true),
-			Word:   style("#454C54", lightBar, false),
-			Border: style(lightBar, lightBar, false),
-			Focus:  style("#0550AE", lightBar, false),
+			Status:  style("#454C54", lightBar, false),
+			Key:     style("#0550AE", lightBar, true),
+			Word:    style("#454C54", lightBar, false),
+			Border:  style(lightBar, lightBar, false),
+			Focus:   style("#0550AE", lightBar, false),
+			Message: style("#454C54", lightBar, false),
 		}},
 		{nord, false, window.Colours{
-			Status: style("#9E9E9E", darkBar, false),
-			Key:    style("#80A0FF", darkBar, true),
-			Word:   style("#B2B2B2", darkBar, false),
-			Border: style(darkBar, darkBar, false),
-			Focus:  style("#80A0FF", darkBar, false),
+			Status:  style("#9E9E9E", darkBar, false),
+			Key:     style("#80A0FF", darkBar, true),
+			Word:    style("#B2B2B2", darkBar, false),
+			Border:  style(darkBar, darkBar, false),
+			Focus:   style("#80A0FF", darkBar, false),
+			Message: style("#B2B2B2", darkBar, false),
 		}},
 		{latte, true, window.Colours{Key: window.Style{Bold: true}}},
 	} {

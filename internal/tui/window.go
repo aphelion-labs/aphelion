@@ -181,6 +181,9 @@ func (m Model) tmuxColours() window.Colours {
 		Word:   window.Style{Fg: s.text(textSoft, surfaceBar).colour(), Bg: bar},
 		Border: window.Style{Fg: bar, Bg: bar},
 		Focus:  window.Style{Fg: s.meanings[meaningKeys].colour(), Bg: bar},
+		// What the window says stands in the key line's place, in the
+		// look of its words.
+		Message: window.Style{Fg: s.text(textSoft, surfaceBar).colour(), Bg: bar},
 	}
 }
 
