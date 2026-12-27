@@ -6,8 +6,10 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -479,7 +481,22 @@ var madeCases = []madeCase{
 // Requirements "Answers stay within 10,000 bytes", scenario "Any answer",
 // and "An answer that was cut says how to get the rest", scenario "Following
 // every sentence".
+//
+// With the race detector it takes some thirty times as long (issue #127), so
+// there it starts itself in a build without it. It is about what one call
+// answers; the other tests run the same code beside one another with the
+// detector, and so find its data races.
 func TestGeneratedAnswers(t *testing.T) {
+	t.Parallel()
+	info, _ := debug.ReadBuildInfo()
+	if slices.Contains(info.Settings, debug.BuildSetting{Key: "-race", Value: "true"}) {
+		out, err := exec.Command("go", "test", "-race=false", "-vet=off", "-count=1", "-run=^"+t.Name()+"$", ".").CombinedOutput()
+		if err != nil {
+			t.Errorf("%v\n%s", err, out)
+		}
+		return
+	}
+	t.Run("a body always goes on", aBodyAlwaysGoesOn)
 	for _, c := range madeCases {
 		for _, s := range shapes {
 			t.Run(c.tool+"/"+s.name, func(t *testing.T) {

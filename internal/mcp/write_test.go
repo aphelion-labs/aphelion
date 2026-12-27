@@ -21,6 +21,7 @@ func provenanceOf(v map[string]any, path ...string) map[string]any {
 // repository of the folder; and link, tag, supersede and retract record the
 // same session.
 func TestWriteRecordsTheCallingSession(t *testing.T) {
+	t.Parallel()
 	root := realDir(t, t.TempDir())
 	web := gitRepo(t, filepath.Join(root, "shop-web"))
 	h := newHub(t, session("s-1", web))
@@ -67,6 +68,7 @@ func TestWriteRecordsTheCallingSession(t *testing.T) {
 // Same requirement, scenario "Folder without git": the note carries the
 // session's provenance and an empty branch and commit.
 func TestWriteWithoutGit(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
@@ -80,6 +82,7 @@ func TestWriteWithoutGit(t *testing.T) {
 // Requirement "Replacing is said with one tool", scenario "Link with
 // replaces": the call is refused as invalid and no node is closed.
 func TestLinkWithReplaces(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
@@ -98,6 +101,7 @@ func TestLinkWithReplaces(t *testing.T) {
 // a note": retract on a note that another agent wrote closes it on the
 // record with the calling session's provenance.
 func TestClosingANote(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	other := session("s-other", folder)
 	other.Agent = "opencode"

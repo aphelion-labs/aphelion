@@ -7,6 +7,7 @@ import (
 
 // Requirement "Text in an answer is tidy".
 func TestTidyText(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
@@ -56,6 +57,7 @@ func TestTidyText(t *testing.T) {
 
 // The same for an error that repeats what the agent sent.
 func TestTidyError(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
@@ -70,6 +72,7 @@ func TestTidyError(t *testing.T) {
 // result holds the agent, the session and the time of the write of another
 // session, also in an answer that was cut.
 func TestSearchSaysWhoWroteIt(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	h.seed(t, folder, map[string]any{"title": "Refunds take five days", "body": body30k})

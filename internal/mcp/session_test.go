@@ -41,6 +41,7 @@ func matches(v map[string]any) int {
 // scenario "The agent changes its folder": the hub lists the session with
 // another cwd, and search and write are still made for the server's folder.
 func TestCallsUseTheServersFolder(t *testing.T) {
+	t.Parallel()
 	root := realDir(t, t.TempDir())
 	notes := realDir(t, filepath.Join(root, "notes"))
 	web := gitRepo(t, filepath.Join(root, "shop-web"))
@@ -64,6 +65,7 @@ func TestCallsUseTheServersFolder(t *testing.T) {
 // Same requirement, scenario "Folder without git": a note is stored in the
 // project of the folder and found.
 func TestFolderWithoutGit(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
@@ -75,6 +77,7 @@ func TestFolderWithoutGit(t *testing.T) {
 
 // Requirement "Without a known session writes are refused".
 func TestWithoutASession(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-other", folder))
 	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
@@ -95,6 +98,7 @@ func TestWithoutASession(t *testing.T) {
 
 // Requirement "No tool takes a folder, a session or an agent" (AC1).
 func TestNoToolTakesAFolder(t *testing.T) {
+	t.Parallel()
 	root := realDir(t, t.TempDir())
 	api := gitRepo(t, filepath.Join(root, "shop-api"))
 	download := realDir(t, filepath.Join(root, "invoice-tool-main"))

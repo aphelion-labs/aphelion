@@ -1,11 +1,9 @@
 package mcp
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -28,14 +26,8 @@ import (
 func (h *testHub) seed(t *testing.T, folder string, req map[string]any) string {
 	t.Helper()
 	req["folder"], req["agent"], req["session"], req["source"] = folder, "claude-code", "s-1", "agent"
-	b, _ := json.Marshal(req)
-	rec := httptest.NewRecorder()
-	h.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/kb/write", bytes.NewReader(b)))
-	var v map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil || rec.Code != http.StatusOK {
-		t.Fatalf("write %v: %d %s", req, rec.Code, rec.Body)
-	}
-	return idOf(v)
+	b, err := h.post(context.Background(), "/kb/write", req)
+	return idOf(decoded(t, "/kb/write", b, err))
 }
 
 // within calls tool with args, fails unless it answers valid JSON of at
@@ -97,6 +89,7 @@ func project200(t *testing.T) (*testHub, *sdk.ClientSession, string) {
 // scenarios "Rest of a search" and "Rest of the sessions and of the links",
 // in a project of 200 notes.
 func TestLargeCountAndItsRest(t *testing.T) {
+	t.Parallel()
 	h, cs, folder := project200(t)
 	args := map[string]any{"q": []string{"checkout times out"}, "count": 50}
 	v, _ := within(t, cs, "search", args)
@@ -148,6 +141,7 @@ func TestLargeCountAndItsRest(t *testing.T) {
 // Same requirements, scenario "Many sessions": 40 sessions come in parts,
 // each whole, and the parts together hold each once.
 func TestManySessions(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	at := time.Date(2026, 12, 26, 9, 30, 0, 0, time.UTC)
 	var evs []feed.Event
@@ -178,6 +172,7 @@ func TestManySessions(t *testing.T) {
 // Same requirement, scenario "Answer within the budget": all of it, and no
 // cut, up to the last byte.
 func TestAnswerWithinTheBudget(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	id := h.seed(t, folder, map[string]any{"title": "Refunds take five days", "body": "x"})
@@ -199,6 +194,7 @@ func TestAnswerWithinTheBudget(t *testing.T) {
 // Requirement "An answer that was cut says how to get the rest", scenario
 // "Rest after a write": a note with 100 links.
 func TestRestAfterAWrite(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	var links []map[string]any
@@ -228,6 +224,7 @@ var body30k = func() string {
 // and requirement "An answer says who wrote each note", scenario "Part of a
 // long body".
 func TestReadingALongBody(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	id := h.seed(t, folder, map[string]any{"title": "Refunds take five days", "body": body30k})
@@ -258,8 +255,9 @@ func TestReadingALongBody(t *testing.T) {
 
 // Same requirement, and "Answers stay within 10,000 bytes": however much of
 // the answer is taken by what stays, here a branch of up to 12,000 bytes, get
-// shows some of the body, so that body_start gets on.
-func TestABodyAlwaysGoesOn(t *testing.T) {
+// shows some of the body, so that body_start gets on. It is a part of
+// TestGeneratedAnswers, for the same reason to run without the race detector.
+func aBodyAlwaysGoesOn(t *testing.T) {
 	const step = 40 // test data: less than what the start of the body takes
 	for n := 0; n <= 12_000; n += step {
 		b, _ := json.Marshal(kb.GetResult{Node: kb.Node{
@@ -283,6 +281,7 @@ func TestABodyAlwaysGoesOn(t *testing.T) {
 // holds the start of its body, and cut names get with its id and
 // body_start.
 func TestLongBodyInASearch(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	id := h.seed(t, folder, map[string]any{"title": "Refunds take five days", "body": body30k})
@@ -301,6 +300,7 @@ func TestLongBodyInASearch(t *testing.T) {
 
 // Same requirement, scenario "Wrong place", and a place past the end.
 func TestBodyStartInTheWrongPlace(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	id := h.seed(t, folder, map[string]any{"title": "Refunds", "body": "환불"})
@@ -320,6 +320,7 @@ func TestBodyStartInTheWrongPlace(t *testing.T) {
 // characters", and a title of 20,000 bytes in the answers of write, get
 // and search.
 func TestLongTexts(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	id := h.seed(t, folder, map[string]any{"title": "Refunds", "body": strings.Repeat("退款需要五天", 1000)})
@@ -362,6 +363,7 @@ func TestLongError(t *testing.T) {
 // an escape: neither one of the tool's own nor one in the hub's or the SDK's
 // words (requirement "A long text comes in parts").
 func TestLongErrorKeepsEscapesWhole(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	cs := connect(t, Config{Socket: h.sock, Folder: folder, Caller: byID("s-1")})
@@ -464,6 +466,7 @@ func TestLongListsAndTheirRest(t *testing.T) {
 // beside the one result, the decisions that it replaced one after the other
 // are left out whole, and the history view has them.
 func TestHiddenResultsAreLeftOutWhole(t *testing.T) {
+	t.Parallel()
 	const n = 8 // test data: more bodies than fit, each well below an answer
 	body := strings.Repeat("The bank needs five working days for it. ", 50)
 	folder := realDir(t, t.TempDir())
@@ -508,6 +511,7 @@ func TestHiddenResultsAreLeftOutWhole(t *testing.T) {
 // same": a note that shares some 1,500 words with an older one is answered
 // and not an error, after which an agent would write it again.
 func TestWriteThatSharesManyWords(t *testing.T) {
+	t.Parallel()
 	var words strings.Builder
 	for i := range 1500 { // test data: some 17,000 bytes of shared words
 		fmt.Fprintf(&words, "provider%d ", i)
@@ -526,6 +530,7 @@ func TestWriteThatSharesManyWords(t *testing.T) {
 // the words of a search stay while the result's long body is cut, and give
 // way when they alone are too much.
 func TestManyWordsInASearch(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	h.seed(t, folder, map[string]any{"title": "Refunds take five days", "body": body30k})
@@ -552,6 +557,7 @@ func TestManyWordsInASearch(t *testing.T) {
 // scenario "Many replaced at once": get of a plan that replaces 60 decisions
 // has the hub's line for each that is still in the answer.
 func TestNoticeOfAPlanForMany(t *testing.T) {
+	t.Parallel()
 	const n = 60 // test data: some 15,000 bytes of notice
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
@@ -588,6 +594,7 @@ func TestNoticeOfAPlanForMany(t *testing.T) {
 // not fit, and notice has the hub's line for each result in the answer and
 // none about others.
 func TestNoticeOfACutAnswer(t *testing.T) {
+	t.Parallel()
 	folder := realDir(t, t.TempDir())
 	h := newHub(t, session("s-1", folder))
 	from := time.Now().Add(30 * 24 * time.Hour).UTC().Format(time.RFC3339)

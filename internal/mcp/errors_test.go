@@ -36,6 +36,7 @@ func staleSocket(t *testing.T) string {
 // design.md, D8): every tool, with no socket, a stale socket and no
 // XDG_RUNTIME_DIR, answers with the error that says what to do next.
 func TestDaemonNotRunning(t *testing.T) {
+	t.Parallel()
 	notRunningFor := func(tool string) string {
 		if tool == "sessions" {
 			return fmt.Sprintf(notRunning, "the sessions")
@@ -72,6 +73,7 @@ func TestDaemonNotRunning(t *testing.T) {
 // the server starts while no daemon runs and asks the hub again on the next
 // call.
 func TestDaemonStartsLater(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	sock := filepath.Join(dir, "hub.sock")
 	folder := t.TempDir()
@@ -89,6 +91,7 @@ func TestDaemonStartsLater(t *testing.T) {
 
 // Requirement "A tool passes on why the hub refused".
 func TestHubRefusals(t *testing.T) {
+	t.Parallel()
 	t.Run("knowledge is off", func(t *testing.T) {
 		dir := t.TempDir()
 		path := hubdb.Path(dir, "")
