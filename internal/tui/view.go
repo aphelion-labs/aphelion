@@ -663,17 +663,17 @@ func (m Model) helpLines() []string {
 	for _, e := range slices.Concat(entries, marks) {
 		labelW = max(labelW, ansi.StringWidth(e[0]))
 	}
-	draw := func(e [2]string) string {
-		return textIndent + e[0] + spaces(labelW-ansi.StringWidth(e[0])) + colGap + e[1]
+	draw := func(e [2]string, label string) string {
+		return textIndent + label + spaces(labelW-ansi.StringWidth(e[0])) + colGap + e[1]
 	}
 	lines := []string{""}
-	for _, e := range entries {
-		lines = append(lines, draw(e))
+	for _, e := range entries { // a key's name in blue (draft ADR 0053, "One meaning for each colour")
+		lines = append(lines, draw(e, m.word(meaningKeys, surfaceDetails).Bold(true).Render(e[0])))
 	}
 	if m.hasList() {
 		lines = append(lines, "", textIndent+"Marks")
 		for _, e := range marks {
-			lines = append(lines, draw(e))
+			lines = append(lines, draw(e, e[0]))
 		}
 	}
 	return m.onEach(surfaceDetails, m.width, lines)

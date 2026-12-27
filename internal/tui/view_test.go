@@ -358,6 +358,25 @@ func TestKeyHelp(t *testing.T) {
 	}
 }
 
+// The key help draws its keys' names bold in blue in both schemes, as the
+// key line and the details do (draft ADR 0053, "One meaning for each
+// colour"; design.md of change 125, D 2).
+func TestKeyHelpKeysBlue(t *testing.T) {
+	for _, s := range schemes {
+		th := nord
+		if s.light {
+			th = latte
+		}
+		help := press(reported(inWindow(&fakeWindow{width: smallW, code: true}, smallW, smallH, drawn()...), th), "?")
+		screen := help.screen()
+		for _, k := range helpLabels(help) {
+			if l := lookAt(t, screen, k); l.fg != fgOf(s.meanings[meaningKeys]) || !l.bold {
+				t.Errorf("%s: key %q drawn %+v, want bold and blue", s.name, k, l)
+			}
+		}
+	}
+}
+
 // q and ctrl+c quit, and the program draws in the alternate screen, which
 // the terminal leaves when it quits (scenario "Leave").
 func TestQuit(t *testing.T) {
