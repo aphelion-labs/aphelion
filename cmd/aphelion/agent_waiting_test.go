@@ -202,3 +202,32 @@ func TestAltN(t *testing.T) {
 // passes through (daemon requirement "Registry statuses without a rule
 // pass through").
 const statusWaitingBare = "waiting"
+
+// drawnLine is the line the test's Neovim writes into its buffer once it
+// has started, which shows that the terminal draws the code.
+const drawnLine = "drawn-at-once"
+
+// alt-n on a session started elsewhere draws its new Neovim in the terminal
+// while the message stands in place of the key line, before any other key
+// (requirement "alt-n on a session started elsewhere says where it is
+// answered", scenario "Started elsewhere"; issue #132).
+func TestAltNDrawsCodeWhileItSays(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	e.nvimInit = "vim.api.nvim_create_autocmd('VimEnter', {callback = function() vim.defer_fn(function()\n" +
+		"  vim.api.nvim_buf_set_lines(0, 0, -1, false, {'" + drawnLine + "'})\n" +
+		"  vim.bo.modified = false\n" +
+		"end, 1000) end})\n"
+	h := serveHub(t, e)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, noSessions)
+	c := waitingSession(t, "c", "elsewhere-c", statusWaitingBare, "", e.folder(t, "c"), 1)
+	publish(t, h, c)
+	waitingRow(t, priv, "elsewhere-c", "waiting")
+	typeKeys(user, "M-n")
+	lastLineShows(t, user, "elsewhere-c is answered in its own terminal.")
+	waitUntil(t, "Neovim drew "+drawnLine+" in its pane", priv.shows("aphelion:0.1", drawnLine))
+	waitUntil(t, "the terminal shows "+drawnLine, user.shows(userPane, drawnLine))
+	if l := lastLine(user); !strings.Contains(l, "elsewhere-c is answered in its own terminal.") {
+		t.Errorf("the key line reads %q once the code is drawn, want the message of alt-n", l)
+	}
+}
