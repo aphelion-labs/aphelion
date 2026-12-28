@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -71,10 +72,24 @@ var hooks = []string{
 	"p4-pre-submit", "post-index-change",
 }
 
+// otherPrograms are the settings of git-config(1), of git 2.98.0 and before,
+// that name a program which no command of d starts, whatever they are set to
+// (draft ADR 0060, "Settings that name a program").
+var otherPrograms = []string{
+	"alias.diff", "alias.ls-files", "alias.rev-parse", "alias.config", "alias.merge-base",
+	"browser.evil.cmd", "core.alternateRefsCommand", "core.askPass", "core.editor", "core.gitProxy",
+	"credential.helper", "credential.https://127.0.0.1.helper", "diff.guitool", "diff.tool", "difftool.evil.cmd",
+	"gc.recentObjectsHook", "gpg.program", "gpg.ssh.defaultKeyCommand", "gpg.ssh.program", "gpg.x509.program",
+	"imap.tunnel", "interactive.diffFilter", "man.evil.cmd", "merge.evil.driver", "merge.tool", "mergetool.evil.cmd",
+	"remote.origin.receivepack", "remote.origin.uploadpack", "sendemail.smtpServer", "sequence.editor",
+	"tar.evil.command", "trailer.evil.cmd", "trailer.evil.command", "uploadpack.packObjectsHook",
+}
+
 // Scenario: A folder that names programs. Each setting of design.md D 2 is
-// set, the filters also through include.path and .git/info/attributes, and
-// a submodule with programs of its own; a control run of git without the
-// overrides shows that the folder's programs do run.
+// set, the filters also through include.path, includeIf, config.worktree and
+// .git/info/attributes and one with an empty name, hooks also through
+// hook.<name>.command, and a submodule with programs of its own; control runs
+// of git without the overrides show that the folder's programs do run.
 func TestAFolderThatNamesPrograms(t *testing.T) {
 	isolate(t)
 	p := newPrograms(t)
@@ -85,7 +100,8 @@ func TestAFolderThatNamesPrograms(t *testing.T) {
 	}
 	sh(t, sub, "init", "-q")
 	commit(t, sub, "s.txt", "s1\n")
-	commit(t, dir, "x.a", "x1\n", "y.b", "y1\n", "same.a", "same\n")
+	write(t, filepath.Join(dir, ".gitmodules"), "[submodule \"sub\"]\n\tpath = sub\n\turl = ./sub\n")
+	commit(t, dir, "x.a", "x1\n", "y.b", "y1\n", "z.c", "z1\n", "u.d", "u1\n", "v.e", "v1\n", "same.a", "same\n")
 	// A new commit of the submodule, so that diff.submodule=diff would run
 	// git diff in it, and a file of it that only its filter can compare.
 	commit(t, sub, "s2.txt", "s2\n")
@@ -129,14 +145,28 @@ func TestAFolderThatNamesPrograms(t *testing.T) {
 		"filter.evil.required", "true",
 		"diff.submodule", "diff",
 		"submodule.recurse", "true",
+		"submodule.sub.ignore", "none",
+		"submodule.sub.update", "!"+p.add(t, "sub-update", "exit 0"),
 		"include.path", "evil.inc",
+		"includeIf.gitdir:r/.path", "cond.inc",
+		"extensions.worktreeConfig", "true",
 	)
+	for _, name := range otherPrograms {
+		cfg(dir, name, p.add(t, "other-"+strings.ReplaceAll(name, "/", "_"), "exit 0"))
+	}
+	for _, h := range hooks {
+		cfg(dir, "hook.evil-"+h+".command", p.add(t, "config-hook-"+h, "exit 0"), "hook.evil-"+h+".event", h)
+	}
+	write(t, filepath.Join(dir, ".git", "cond.inc"), "[filter \"cond\"]\n\tclean = "+p.add(t, "cond-clean", "cat")+
+		"\n[filter \"\"]\n\tclean = "+p.add(t, "empty-clean", "cat")+"\n")
+	write(t, filepath.Join(dir, ".git", "config.worktree"), "[filter \"wt\"]\n\tclean = "+p.add(t, "wt-clean", "cat")+"\n")
 	write(t, filepath.Join(dir, ".git", "evil.inc"), "[filter \"incl\"]\n\tclean = "+p.add(t, "incl-clean", "cat")+
 		"\n\tprocess = "+p.add(t, "incl-process", "exit 1")+"\n\trequired = true\n")
 	write(t, filepath.Join(dir, ".gitattributes"), "* diff=evil filter=evil\n")
-	write(t, filepath.Join(dir, ".git", "info", "attributes"), "*.b filter=incl\n")
-	write(t, filepath.Join(dir, "x.a"), "x2 changed\n")
-	write(t, filepath.Join(dir, "y.b"), "y2 changed\n")
+	write(t, filepath.Join(dir, ".git", "info", "attributes"), "*.b filter=incl\n*.c filter=cond\n*.d filter=wt\n*.e filter= !diff\n")
+	for _, name := range []string{"x.a", "y.b", "z.c", "u.d", "v.e"} {
+		write(t, filepath.Join(dir, name), name+" changed\n")
+	}
 	write(t, filepath.Join(dir, "new.a"), "new a\n")
 	write(t, filepath.Join(dir, "new.b"), "new b\n")
 	if err := os.Chtimes(filepath.Join(dir, "same.a"), old, old); err != nil {
@@ -151,61 +181,138 @@ func TestAFolderThatNamesPrograms(t *testing.T) {
 	programs{dir: trap, marks: p.marks}.add(t, "false", "exit 1")
 	t.Setenv("PATH", trap+":"+os.Getenv("PATH"))
 
-	// The control: git without the overrides runs the folder's programs.
-	control := exec.Command("git", "-C", dir, "diff", "HEAD")
-	control.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
-	_ = control.Run() // the folder's programs may make it fail
-	ran := strings.Join(p.ran(t), " ")
+	// The controls: git without the overrides runs the folder's programs. A
+	// process that fails ends git, and an external diff hides a textconv.
+	past := []string{
+		"-c", "filter.evil.process=", "-c", "filter.evil.required=false",
+		"-c", "filter.incl.process=", "-c", "filter.incl.required=false",
+	}
+	var ran []string
+	for _, args := range [][]string{
+		{"diff", "HEAD"},
+		append(slices.Clone(past), "diff", "HEAD"),
+		append(slices.Clone(past), "diff", "--no-ext-diff", "HEAD"),
+	} {
+		control := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		control.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+		_ = control.Run() // the folder's programs may make it fail
+		ran = append(ran, p.ran(t)...)
+	}
 	t.Logf("git without the overrides ran: %s", ran)
-	mustContain(t, "the programs that git ran without the overrides", ran, "fsmonitor")
+	for _, name := range []string{
+		"fsmonitor", "external", "diff-command", "textconv", "process", "cond-clean",
+		"empty-clean", "wt-clean", "sub-clean", "sub-fsmonitor", "hook-post-index-change",
+	} {
+		if !slices.Contains(ran, name) {
+			t.Errorf("git without the overrides did not run %s, so the test shows nothing of it", name)
+		}
+	}
 
 	page := read(t, dir)
 	if ran := p.ran(t); ran != nil {
 		t.Errorf("reading the changes ran %q", ran)
 	}
-	mustContain(t, "the page", page.text(), "diff --git", "+x2 changed", "+y2 changed", "+new a", "+new b",
+	mustContain(t, "the page", page.text(), "diff --git", "+x.a changed", "+y.b changed", "+z.c changed", "+u.d changed", "+v.e changed", "+new a", "+new b",
 		"Subproject commit")
 }
 
-// Scenario: A missing object of a partial clone, with origin over ssh,
-// whose core.sshCommand marks, and over git's own protocol, to a listening
-// server. A control run of git without the overrides fetches.
+// Scenario: A missing object of a partial clone. Git would fetch it, and each
+// case is a way in which the folder's own configuration has that fetch start
+// a program or make a connection, allowed by the folder through
+// protocol.<name>.allow, which wins over protocol.allow; a control run of git
+// without the overrides shows that it does. Nothing of it happens for d, also
+// when the user's own GIT_ALLOW_PROTOCOL allows the protocol.
 func TestAMissingObjectOfAPartialClone(t *testing.T) {
 	isolate(t)
 	src := newRepo(t)
 	commit(t, src, "f.txt", "one\n")
 	sh(t, src, "config", "uploadpack.allowFilter", "true")
-	for _, c := range []struct{ name, url string }{{"ssh", "ssh://127.0.0.1/r.git"}, {"git", ""}} {
+	bundle := filepath.Join(t.TempDir(), "all.bundle")
+	sh(t, src, "bundle", "create", "-q", bundle, "main")
+	for _, c := range []struct {
+		name string
+		// url is origin's; SERVER is a listening server's address, MARK the
+		// path of a program that marks.
+		url    string
+		config []string
+		onPath string // a program that marks, by this name on PATH
+		hook   string // a hook that marks
+		since  string // the first release with the setting, "" for MinGit
+	}{
+		{name: "ssh", url: "ssh://127.0.0.1/r.git", config: []string{"core.sshCommand", "MARK"}},
+		{name: "git", url: "git://SERVER/r.git"},
+		{name: "git over a proxy", url: "git://127.0.0.1:1/r.git", config: []string{"core.gitProxy", "MARK"}},
+		{name: "file", url: "file://" + src, config: []string{"remote.origin.uploadpack", "MARK"}},
+		{name: "ext", url: "ext::MARK"},
+		{name: "unknown", url: "unknown://r", onPath: "git-remote-unknown"},
+		{name: "vcs", url: "r", config: []string{"remote.origin.vcs", "unknown"}, onPath: "git-remote-unknown"},
+		{name: "insteadOf", url: "short:r", config: []string{"url.ext::MARK .insteadOf", "short:"}},
+		{
+			name: "bundle over https", url: "none://r", since: "2.40.0",
+			config: []string{"fetch.bundleURI", "https://SERVER/all.bundle"}, onPath: "git-remote-https",
+		},
+		{
+			name: "bundle in a file", url: "none://r", since: "2.40.0",
+			config: []string{"fetch.bundleURI", bundle}, hook: "reference-transaction",
+		},
+	} {
 		t.Run(c.name, func(t *testing.T) {
+			if v := sh(t, src, "version"); c.since != "" && !atLeast(v, c.since) {
+				t.Skipf("%s has no such setting", v)
+			}
 			p := newPrograms(t)
 			s := listen(t)
-			url := c.url
-			if url == "" {
-				url = "git://" + s.addr() + "/r.git"
+			fill := strings.NewReplacer("SERVER", s.addr(), "MARK", p.add(t, "mark", "exit 1")).Replace
+			if c.onPath != "" {
+				p.add(t, c.onPath, "exit 1")
+				t.Setenv("PATH", p.dir+":"+os.Getenv("PATH"))
 			}
-			dir := filepath.Join(t.TempDir(), "clone")
-			// Without a checkout the index is empty, so f.txt is deleted
-			// for git, and its diff needs its old content, which is missing
-			// (git read-tree would fetch it, as git 2.36 does).
-			sh(t, src, "clone", "-q", "--filter=blob:none", "--no-checkout", "file://"+src, dir)
-			sh(t, dir, "remote", "set-url", "origin", url)
-			sh(t, dir, "config", "core.sshCommand", p.add(t, "ssh", "exit 1"))
-			write(t, filepath.Join(dir, "f.txt"), "two\n")
+			if c.hook != "" {
+				p.add(t, c.hook, "exit 1")
+			}
+			clone := func() string {
+				dir := filepath.Join(t.TempDir(), "clone")
+				// Without a checkout the index is empty, so f.txt is deleted
+				// for git, and its diff needs its old content, which is
+				// missing (git read-tree would fetch it, as git 2.36 does).
+				sh(t, src, "clone", "-q", "--filter=blob:none", "--no-checkout", "file://"+src, dir)
+				sh(t, dir, "remote", "set-url", "origin", fill(c.url))
+				for i := 0; i+1 < len(c.config); i += 2 {
+					sh(t, dir, "config", fill(c.config[i]), fill(c.config[i+1]))
+				}
+				for _, name := range []string{"ssh", "git", "file", "ext", "unknown", "https"} {
+					sh(t, dir, "config", "protocol."+name+".allow", "always")
+				}
+				if c.hook != "" {
+					if err := os.Link(filepath.Join(p.dir, c.hook), filepath.Join(dir, ".git", "hooks", c.hook)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				write(t, filepath.Join(dir, "f.txt"), "two\n")
+				return dir
+			}
 
-			control := exec.Command("git", "-C", dir, "diff", "HEAD")
+			control := exec.Command("git", "-C", clone(), "diff", "HEAD")
 			control.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
 			_ = control.Run() // the fetch fails
-			if ran, got := p.ran(t), s.got(t); ran == nil && got == 0 {
+			ran, got := p.ran(t), s.got(t)
+			t.Logf("git without the overrides ran %q and made %d connections", ran, got)
+			if ran == nil && got == 0 {
 				t.Fatal("git without the overrides fetched nothing, so the test shows nothing")
 			}
 
-			_, err := Read(t.Context(), dir) // git fails without the old content
-			t.Logf("Read: %v", err)
-			if ran := p.ran(t); ran != nil {
-				t.Errorf("reading the changes ran %q", ran)
-			}
-			if n := s.got(t); n != 0 {
-				t.Errorf("the server got %d connections", n)
+			for _, users := range []string{"", "ssh:git:file:ext:unknown:https"} {
+				if users != "" {
+					t.Setenv("GIT_ALLOW_PROTOCOL", users)
+				}
+				_, err := Read(t.Context(), clone()) // git fails without the old content
+				t.Logf("Read: %v", err)
+				if ran := p.ran(t); ran != nil {
+					t.Errorf("reading the changes ran %q", ran)
+				}
+				if n := s.got(t); n != 0 {
+					t.Errorf("the server got %d connections", n)
+				}
 			}
 		})
 	}

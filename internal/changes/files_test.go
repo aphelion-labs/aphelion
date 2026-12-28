@@ -5,12 +5,14 @@ package changes
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // The tests of task 3.3: changes requirement "The page shows committed,
@@ -52,56 +54,39 @@ func TestCommittedUncommittedAndNew(t *testing.T) {
 func TestANewPipe(t *testing.T) {
 	isolate(t)
 	dir := newRepo(t)
-	commit(t, dir, "a.txt", "one\n", ".gitignore", "*.log\n")
-	for _, name := range []string{"fifo", "ignored.log"} {
-		if err := syscall.Mkfifo(filepath.Join(dir, name), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	commit(t, dir, "a.txt", "one\n")
+	if err := syscall.Mkfifo(filepath.Join(dir, "fifo"), 0o644); err != nil {
+		t.Fatal(err)
 	}
+	if n := noPage(t, dir); n.Reason != NoChanges {
+		t.Errorf("with only a new pipe: %d %q", n.Reason, n.Text)
+	}
+	write(t, filepath.Join(dir, "b.txt"), "new\n")
 	p := read(t, dir) // would wait for ever if git read the pipe
-	if p.files()[filepath.Join(dir, "ignored.log")] {
-		t.Errorf("the page names the ignored pipe:\n%s", p.text())
-	}
-	fifo := filepath.Join(dir, "fifo")
-	var named bool
-	for _, l := range p.Lines {
-		if l.File == fifo {
-			named = named || strings.Contains(l.Text, "fifo")
-			if strings.HasPrefix(l.Text, "+") {
-				t.Errorf("the page shows content of the pipe: %q", l.Text)
-			}
-		}
-	}
-	if !named {
-		t.Errorf("the page does not name fifo:\n%s", p.text())
+	mustContain(t, "the page", p.text(), "+new")
+	if strings.Contains(p.text(), "fifo") {
+		t.Errorf("the page names the pipe, which git does not list:\n%s", p.text())
 	}
 }
 
-// A pipe in a folder that git ignores as a whole is not named, and the look
-// for pipes does not go into that folder, as into a large node_modules; one
-// in a folder that is not ignored is named.
-func TestAPipeInAnIgnoredFolder(t *testing.T) {
+// Scenario: A repository inside the folder.
+func TestARepositoryInsideTheFolder(t *testing.T) {
 	isolate(t)
 	dir := newRepo(t)
-	commit(t, dir, "a.txt", "one\n", ".gitignore", "node_modules/\n")
-	for _, name := range []string{"node_modules/deep/fifo", "src/fifo"} {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := syscall.Mkfifo(filepath.Join(dir, name), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	found, err := findSpecial(context.Background(), &git{dir: dir})
-	if err != nil {
+	commit(t, dir, "a.txt", "one\n")
+	inner := filepath.Join(dir, "inner")
+	if err := os.Mkdir(inner, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(found, []string{"src/fifo"}) {
-		t.Errorf("the look for pipes found %q, want only src/fifo", found)
-	}
+	sh(t, inner, "init", "-q")
+	commit(t, inner, "secret.txt", "of the other repository\n")
 	p := read(t, dir)
-	if p.files()[filepath.Join(dir, "node_modules", "deep", "fifo")] || !p.files()[filepath.Join(dir, "src", "fifo")] {
-		t.Errorf("want only src/fifo named:\n%s", p.text())
+	mustContain(t, "the page", p.text(), "b/inner", "a git repository of its own")
+	if !p.files()[inner] {
+		t.Errorf("no line stands for %s", inner)
+	}
+	if strings.Contains(p.text(), "secret") || strings.Contains(p.text(), "of the other") {
+		t.Errorf("the page shows what is inside the other repository:\n%s", p.text())
 	}
 }
 
@@ -178,9 +163,11 @@ func TestANameWithANewline(t *testing.T) {
 	write(t, filepath.Join(dir, "a.txt"), "two\n")
 	odd := filepath.Join(dir, "x\ny")
 	write(t, odd, "odd\n")
-	if err := syscall.Mkfifo(filepath.Join(dir, "p\nq"), 0o644); err != nil {
+	inner := filepath.Join(dir, "p\nq") // named by this package, not in git's diff
+	if err := os.Mkdir(inner, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	sh(t, inner, "init", "-q")
 
 	p := read(t, dir)
 	for _, l := range append(p.Lines, Line{Text: p.First}) {
@@ -188,7 +175,7 @@ func TestANameWithANewline(t *testing.T) {
 			t.Errorf("a line holds a newline: %q", l.Text)
 		}
 	}
-	if !p.files()[odd] || !p.files()[filepath.Join(dir, "p\nq")] {
+	if !p.files()[odd] || !p.files()[inner] {
 		t.Errorf("no line stands for the names with a newline:\n%s", p.text())
 	}
 	mustContain(t, "the page", p.text(), "+two", "+odd")
@@ -298,5 +285,54 @@ func TestEndingTheContextEndsGit(t *testing.T) {
 	cancel()
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Errorf("Read = %v, want context.Canceled", err)
+	}
+}
+
+// Ending the context ends the programs that git started too, which else keep
+// its output open, so that Read would wait for them, also when git itself
+// has ended (review of #141).
+func TestEndingTheContextEndsGitsChildren(t *testing.T) {
+	isolate(t)
+	for name, last := range map[string]string{"git still runs": "wait", "git has ended": "exit 1"} {
+		t.Run(name, func(t *testing.T) {
+			bin := t.TempDir()
+			started := filepath.Join(bin, "started")
+			if err := syscall.Mkfifo(started, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// A stand-in git whose child, which says its process id and
+			// git's through the pipe, never ends.
+			write(t, filepath.Join(bin, "git"), "#!/bin/sh\n[ \"$1\" = version ] && { echo 'git version 9.0.0'; exit 0; }\n"+
+				"sleep infinity &\necho $! $$ >'"+started+"'\n"+last+"\n")
+			if err := os.Chmod(filepath.Join(bin, "git"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan error)
+			go func() {
+				_, err := Read(ctx, t.TempDir())
+				done <- err
+			}()
+			out, err := os.ReadFile(started) // returns once the child runs
+			if err != nil {
+				t.Fatal(err)
+			}
+			var child, git int
+			if _, err := fmt.Sscan(string(out), &child, &git); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = syscall.Kill(child, syscall.SIGKILL) })
+			for last != "wait" && syscall.Kill(git, 0) == nil {
+				time.Sleep(time.Millisecond) // until Read has seen the end of git
+			}
+			time.Sleep(10 * time.Millisecond) // so that Read now waits for git's output; too short, the test only shows less
+			cancel()
+			// Read returns only once the child has ended, as it holds git's
+			// output.
+			if err := <-done; !errors.Is(err, context.Canceled) {
+				t.Errorf("Read = %v, want context.Canceled", err)
+			}
+		})
 	}
 }

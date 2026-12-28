@@ -39,8 +39,8 @@ func exitedWith(err error, code int) bool {
 
 // git runs every git command of d (draft ADR 0060, review point: no other
 // code of d starts git). Each command is an argument list, never a shell
-// (ADR 0023), ends when its context ends, and waits for no clock (ADR 0001;
-// design.md D 1). Each carries the overrides of design.md D 2, so that git
+// (ADR 0023), ends when its context ends, with every program it started
+// (output), and waits for no clock (ADR 0001; design.md D 1). Each carries the overrides of design.md D 2, so that git
 // starts no program that the folder names (ADR 0029).
 type git struct {
 	dir     string   // the folder git runs in, given as -C
@@ -53,8 +53,13 @@ type git struct {
 //   - GIT_OPTIONAL_LOCKS=0, so that git does not write the index (changes
 //     requirement "Reading the changes writes nothing"; design.md D 1);
 //   - GIT_NO_LAZY_FETCH=1, so that a partial clone fetches no missing object
-//     (design.md D 2; an older git ignores it, and protocol.allow=never then
-//     keeps the transport from starting alone).
+//     (design.md D 2); a git before 2.45, or without its backport, ignores it;
+//   - GIT_ALLOW_PROTOCOL with no protocol, so that such a git starts no
+//     transport, so no remote helper, core.sshCommand or upload-pack. It wins
+//     over every setting, where protocol.allow=never gives way to the
+//     folder's protocol.<name>.allow (git(1), "GIT_ALLOW_PROTOCOL"; review of
+//     #141; draft ADR 0060). The last value of a variable counts, so also
+//     over the user's own.
 func env() []string {
 	return append(slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
@@ -64,7 +69,7 @@ func env() []string {
 			return true
 		}
 		return false
-	}), "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1")
+	}), "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=")
 }
 
 // args are git's options of design.md D 2 that come before the command, for
@@ -78,7 +83,12 @@ func (g *git) args(args []string) []string {
 		// false; every git reads the empty value as off (tests with git
 		// 2.26.0 to 2.98.0, 2026-12-28; draft ADR 0060).
 		"-c", "core.fsmonitor=",
-		"-c", "protocol.allow=never", // no transport, so no remote helper or core.sshCommand
+		// The fetch of a missing object that such a git still starts reads a
+		// bundle first, over https without a look at GIT_ALLOW_PROTOCOL, or
+		// from a file, whose refs run a hook; empty names no bundle
+		// (bundle-uri.c of git 2.40 and later; tried with git 2.43.0,
+		// 2026-12-28; draft ADR 0060).
+		"-c", "fetch.bundleURI=",
 		// git diff otherwise writes the index when a file's time changed but
 		// not its content, also with GIT_OPTIONAL_LOCKS=0, and runs the hook
 		// post-index-change (tried with git 2.53, 2026-12-28; draft ADR
@@ -108,26 +118,42 @@ var diffArgs = []string{
 // run runs git with args and returns what it printed. A git that ends with
 // a status other than 0 is a *gitError; when ctx ends, the error is ctx's.
 func (g *git) run(ctx context.Context, args ...string) (string, error) {
-	return g.runWith(ctx, nil, "", args...)
+	return g.runWith(ctx, nil, args...)
 }
 
-// runWith is run with extra variables in git's environment and stdin as its
-// input; git's input is empty otherwise.
-func (g *git) runWith(ctx context.Context, extra []string, stdin string, args ...string) (string, error) {
+// runWith is run with extra variables in git's environment. git's input is
+// empty.
+func (g *git) runWith(ctx context.Context, extra []string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", g.args(args)...)
 	cmd.Env = append(env(), extra...)
-	cmd.Stdin = strings.NewReader(stdin)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	out, err := output(ctx, cmd)
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
-		return string(out), &gitError{code: exit.ExitCode(), stderr: strings.TrimSpace(stderr.String())}
+		return out, &gitError{code: exit.ExitCode(), stderr: strings.TrimSpace(stderr.String())}
 	}
-	return string(out), err
+	return out, err
+}
+
+// output runs cmd, a git of ctx, and returns what it printed. When ctx ends,
+// the programs that git started end with it, also those that outlived git:
+// they keep its output open, and output, and so quitting, would wait for
+// them (changes requirement "A slow git leaves the window usable"; review of
+// #141).
+func output(ctx context.Context, cmd *exec.Cmd) (string, error) {
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	ownSession(cmd)
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	defer context.AfterFunc(ctx, func() { endSession(cmd) })()
+	err := cmd.Wait()
+	return out.String(), err
 }
 
 // checkVersion asks git for its version and says why it is not one d works
@@ -137,14 +163,14 @@ func (g *git) runWith(ctx context.Context, extra []string, stdin string, args ..
 func checkVersion(ctx context.Context) error {
 	cmd := exec.CommandContext(ctx, "git", "version")
 	cmd.Env = env()
-	out, err := cmd.Output()
+	out, err := output(ctx, cmd)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	if errors.Is(err, exec.ErrNotFound) {
 		return &NoPage{Reason: NoGit, Text: "d needs git, which is not on PATH"}
 	}
-	first, _, _ := strings.Cut(string(out), "\n")
+	first, _, _ := strings.Cut(out, "\n")
 	if err != nil {
 		return &NoPage{Reason: GitFailed, Text: fmt.Sprintf("git version failed: %v", err)}
 	}

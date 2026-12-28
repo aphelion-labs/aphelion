@@ -46,8 +46,8 @@ type Line struct {
 	// added or unchanged line its line in the file, for a removed line the
 	// line where it was removed, for a file's header its first change
 	// (changes requirement "enter on the page opens the file at that line").
-	// A file without a change of lines, as a new pipe, an empty or a binary
-	// file, points at line 1. It is 0 when File is "".
+	// A file without a change of lines, as an empty or a binary file or a
+	// repository of its own, points at line 1. It is 0 when File is "".
 	Line int
 	// Change: the line is an added or a removed line of a hunk, or git's
 	// "\ No newline at end of file" after one; a run of them is one change
@@ -134,7 +134,7 @@ func failed(err error) error {
 // git's message is read in the C locale, where it says "not a git
 // repository" outside one and "must be run in a work tree" in a git directory.
 func topFolder(ctx context.Context, g *git, folder string) (string, error) {
-	out, err := g.runWith(ctx, []string{"LC_ALL=C"}, "", "rev-parse", "--show-toplevel")
+	out, err := g.runWith(ctx, []string{"LC_ALL=C"}, "rev-parse", "--show-toplevel")
 	var ge *gitError
 	notGit := &NoPage{Reason: NotGit, Text: "the folder " + folder + " has no git, and d needs it"}
 	switch {

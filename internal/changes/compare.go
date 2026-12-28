@@ -21,7 +21,8 @@ const setHead = "git remote set-head origin --auto"
 // compareWith finds the commit to compare with as design.md D 3 and OD 2 say:
 // the last commit that HEAD shares with origin's default branch, as
 // refs/remotes/origin/HEAD records it; otherwise HEAD, and the first line says
-// why; for a branch without a commit, the empty tree, so that every file is
+// why, also when the branch recorded there is gone, as after origin renamed
+// it; for a branch without a commit, the empty tree, so that every file is
 // new. It reads only what git records locally (changes requirement "Reading
 // the changes contacts no remote").
 func compareWith(ctx context.Context, g *git) (base, error) {
@@ -50,6 +51,9 @@ func compareWith(ctx context.Context, g *git) (base, error) {
 		return head("This folder has no remote origin"), nil
 	}
 	ref, err := g.run(ctx, "symbolic-ref", "-q", "refs/remotes/origin/HEAD")
+	if err == nil {
+		_, err = g.run(ctx, "rev-parse", "--verify", "-q", strings.TrimSuffix(ref, "\n")+"^{commit}")
+	}
 	if exitedWith(err, 1) {
 		return head("The default branch of origin is not known here (" + setHead + " records it)"), nil
 	} else if err != nil {

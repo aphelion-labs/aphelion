@@ -123,6 +123,27 @@ func TestOriginWithoutARecordedDefaultBranch(t *testing.T) {
 	}
 }
 
+// Scenario: origin renamed its default branch. After git fetch --prune,
+// refs/remotes/origin/HEAD still names the branch that is gone.
+func TestOriginRenamedItsDefaultBranch(t *testing.T) {
+	isolate(t)
+	dir := newRepo(t)
+	at := commit(t, dir, "a.txt", "one\n")
+	recordOrigin(t, dir, "git://127.0.0.1:1/r.git", at, true)
+	sh(t, dir, "update-ref", "refs/remotes/origin/trunk", at)
+	sh(t, dir, "update-ref", "-d", "refs/remotes/origin/main")
+	commit(t, dir, "a.txt", "committed\n")
+	write(t, filepath.Join(dir, "b.txt"), "new\n")
+
+	p := read(t, dir)
+	mustContain(t, "the first line", p.First, "default branch of origin is not known here",
+		"git remote set-head origin --auto", "not committed")
+	mustContain(t, "the page", p.text(), "+new")
+	if strings.Contains(p.text(), "+committed") {
+		t.Errorf("the page shows a committed change:\n%s", p.text())
+	}
+}
+
 // Scenario: No commit shared with origin.
 func TestNoCommitSharedWithOrigin(t *testing.T) {
 	isolate(t)
