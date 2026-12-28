@@ -216,12 +216,31 @@ func TestAFolderThatNamesPrograms(t *testing.T) {
 		"Subproject commit")
 }
 
-// Scenario: A missing object of a partial clone. Git would fetch it, and each
-// case is a way in which the folder's own configuration has that fetch start
-// a program or make a connection, allowed by the folder through
-// protocol.<name>.allow, which wins over protocol.allow; a control run of git
-// without the overrides shows that it does. Nothing of it happens for d, also
-// when the user's own GIT_ALLOW_PROTOCOL allows the protocol.
+// withoutNoLazyFetch puts a git first on PATH that ignores
+// GIT_NO_LAZY_FETCH, as one before 2.45 does, so that a newer git shows too
+// whether the other overrides hold.
+func withoutNoLazyFetch(t *testing.T) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	write(t, filepath.Join(bin, "git"), "#!/bin/sh\nunset GIT_NO_LAZY_FETCH\nexec '"+git+"' \"$@\"\n")
+	if err := os.Chmod(filepath.Join(bin, "git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+}
+
+// Scenarios: A missing object of a partial clone, A bundle for a missing
+// object. Git would fetch it, and each case is a way in which the folder's
+// own configuration has that fetch start a program or make a connection,
+// allowed by the folder through protocol.<name>.allow, which wins over
+// protocol.allow; a control run of git without the overrides shows that it
+// does. Nothing of it happens for d, also with a git that ignores
+// GIT_NO_LAZY_FETCH and when the user's own GIT_ALLOW_PROTOCOL allows the
+// protocol.
 func TestAMissingObjectOfAPartialClone(t *testing.T) {
 	isolate(t)
 	src := newRepo(t)
@@ -301,19 +320,22 @@ func TestAMissingObjectOfAPartialClone(t *testing.T) {
 				t.Fatal("git without the overrides fetched nothing, so the test shows nothing")
 			}
 
-			for _, users := range []string{"", "ssh:git:file:ext:unknown:https"} {
-				if users != "" {
-					t.Setenv("GIT_ALLOW_PROTOCOL", users)
-				}
+			reads := func(with string) {
+				t.Helper()
 				_, err := Read(t.Context(), clone()) // git fails without the old content
-				t.Logf("Read: %v", err)
+				t.Logf("Read with %s: %v", with, err)
 				if ran := p.ran(t); ran != nil {
-					t.Errorf("reading the changes ran %q", ran)
+					t.Errorf("with %s, reading the changes ran %q", with, ran)
 				}
 				if n := s.got(t); n != 0 {
-					t.Errorf("the server got %d connections", n)
+					t.Errorf("with %s, the server got %d connections", with, n)
 				}
 			}
+			reads("this git")
+			withoutNoLazyFetch(t)
+			reads("a git without GIT_NO_LAZY_FETCH")
+			t.Setenv("GIT_ALLOW_PROTOCOL", "ssh:git:file:ext:unknown:https")
+			reads("such a git and the user's own GIT_ALLOW_PROTOCOL")
 		})
 	}
 }
