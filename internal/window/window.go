@@ -166,7 +166,8 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // Esc reaches Neovim at once and is no alt. `focus-events on`
 // lets Neovim notice files that change on disk, and `set-clipboard on`
 // passes a copy that a program makes with OSC 52 on to the terminal (owner
-// decision, issue #79, 2026-12-25, OD 5). tmux binds the keys of Keys that
+// decision, issue #79, 2026-12-25, OD 5). Each move of the focus is recorded
+// (usedHook). tmux binds the keys of Keys that
 // it handles in every pane. Every pane has a title bar at its top, the list's
 // too, which shows the bar the list made for it (SetBar; window-look
 // requirement "Each area has a title bar"), and the status line is the key
@@ -217,6 +218,7 @@ func settings(tmux string) [][]string {
 		[]string{"set-hook", "-g", "pane-exited", "wait-for -S " + exitedChannel},
 		[]string{"set-hook", "-g", "client-attached", "wait-for -S " + clientsChannel},
 		[]string{"set-hook", "-g", "client-detached", "wait-for -S " + clientsChannel},
+		[]string{"set-hook", "-g", "after-select-pane", usedHook},
 		[]string{"set-option", "-g", "pane-border-status", "top"},
 		[]string{"set-option", "-gq", "pane-border-indicators", "off"},
 		[]string{"set-option", "-g", "pane-border-format", cutList(barFormat)},

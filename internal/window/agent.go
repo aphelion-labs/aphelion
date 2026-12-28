@@ -134,7 +134,7 @@ func (s Server) StartAgent(ses Session, argv []string, listW int) error {
 	}
 	if err == nil {
 		start = append(append(start, ";"), agentStart(agent, ses.Folder, argv)...)
-		err = s.show(code, agent, agent, listW, start)
+		err = s.show(code, agent, agent, listW, false, start)
 	}
 	if err != nil {
 		_ = s.run("kill-pane", "-t", code, ";", "kill-pane", "-t", agent)
@@ -177,7 +177,7 @@ func (s Server) RestartAgent(a Agent, ses Session, argv []string, listW int) err
 		}
 		code, start = newCode, append(append(startCode, ";"), start...)
 	}
-	if err := s.show(code, a.Pane, a.Pane, listW, start); err != nil {
+	if err := s.show(code, a.Pane, a.Pane, listW, false, start); err != nil {
 		if newCode != "" {
 			_ = s.run("kill-pane", "-t", newCode)
 		}
@@ -212,11 +212,19 @@ func agentStart(pane, folder string, argv []string) []string {
 	return cmds
 }
 
-// ShowAgent shows the agent of the session id beside the list, below its
-// code when its Neovim runs, with the list's pane listW columns wide, and
-// moves the focus to the agent (requirement "alt-n goes to the next agent
-// that waits"). It starts no Neovim.
-func (s Server) ShowAgent(id string, listW int) error {
+// ShowAgent shows the agent of the session id, below its code when its
+// Neovim runs, as ShowCode places them, with the list's pane listW columns
+// wide, and moves the focus to the agent (requirement "alt-n goes to the
+// next agent that waits"). It starts no Neovim.
+func (s Server) ShowAgent(id string, listW int) error { return s.showAgent(id, listW, false) }
+
+// ShowAgentBeside is ShowAgent in a new column right of the session used
+// last, for a session whose code cannot open, as ShowCodeBeside places code
+// (side-by-side requirement "ctrl-v starts what enter would start").
+func (s Server) ShowAgentBeside(id string, listW int) error { return s.showAgent(id, listW, true) }
+
+// showAgent is ShowAgent, with beside ShowAgentBeside.
+func (s Server) showAgent(id string, listW int, beside bool) error {
 	ps, err := s.panes()
 	if err != nil {
 		return err
@@ -225,7 +233,7 @@ func (s Server) ShowAgent(id string, listW int) error {
 	if agent == "" {
 		return errors.New("the window has no agent of this session")
 	}
-	return s.show(code, agent, agent, listW, nil)
+	return s.show(code, agent, agent, listW, beside, nil)
 }
 
 // Whole brings back the whole window when one pane fills it (requirement
@@ -271,33 +279,25 @@ const halves = 2
 // below its code", scenario "120 by 36").
 const titles = 2
 
-// EvenAgent shares the height of the code and the agent beside the list
-// evenly, the agent taking the odd line, once no pane fills the window, as
-// FitList does (requirement "The agent stands below its code"). The height
-// comes from the window's, because a pane in full screen has all of it. With
-// no agent below code there is nothing to share.
+// EvenAgent shares the height of the code and the agent of each session on
+// screen evenly (agentHeight), once no pane fills the window, as FitList
+// does (requirement "The agent stands below its code"; agents requirement
+// "Each session on screen keeps its agent below its code"). The height comes
+// from the window's, because a pane in full screen has all of it. With no
+// agent below code there is nothing to share.
 func (s Server) EvenAgent() error {
-	out, err := s.Command("list-panes", "-t", shownWindow,
-		"-F", "#{window_height} #{?"+optAgent+",agent,#{?"+optSession+",code,list}} #{pane_id}").Output()
+	sc, err := s.Screen()
 	if err != nil {
-		return fmt.Errorf("ask tmux for the panes beside the list: %w", err)
+		return err
 	}
-	var height, code, agent string
-	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
-		h, rest, _ := strings.Cut(line, " ")
-		switch kind, pane, _ := strings.Cut(rest, " "); kind {
-		case "code":
-			code = pane
-		case "agent":
-			height, agent = h, pane
+	var cmds []string
+	for _, c := range sc.Columns {
+		if c.Code != "" && c.Agent != "" {
+			cmds = append(cmds, "resize-pane -t "+c.Agent+" -y "+strconv.Itoa(agentHeight(sc.Height)))
 		}
 	}
-	if code == "" || agent == "" {
+	if cmds == nil {
 		return nil
 	}
-	lines, err := strconv.Atoi(height)
-	if err != nil {
-		return fmt.Errorf("tmux reports the window's height as %q", height)
-	}
-	return s.run(onceWhole(evenHook, "resize-pane -t "+agent+" -y "+strconv.Itoa((lines-titles+1)/halves))...)
+	return s.run(onceWhole(evenHook, strings.Join(cmds, " ; "))...)
 }
