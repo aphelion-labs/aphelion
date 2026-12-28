@@ -40,8 +40,8 @@ Acceptance criteria (AC) in the order issue #138 lists them: AC1 the help shows 
 
 ## 7. Integration
 
-- [ ] 7.1 Run the window's real-tmux tests with tmux 3.2a and with the newest tmux the tests use; verify both pass and name the versions in the pull request (AC5)
-- [ ] 7.2 Run `make check`; verify it passes
+- [x] 7.1 Run the window's real-tmux tests with tmux 3.2a and with the newest tmux the tests use; verify both pass and name the versions in the pull request (AC5)
+- [x] 7.2 Run `make check`; verify it passes
 
 ## Workflow follow-up
 
