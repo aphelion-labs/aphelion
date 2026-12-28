@@ -1,0 +1,29 @@
+  [1malt[m with a letter is aphelion's and works everywhere; every other key belongs
+  to the area you are in.
+  [1mEverywhere[m
+  [1malt-w[m      to the list, from anywhere
+  [1malt-g[m      to the agent; from the agent, to the code
+  [1malt-n[m      to the next session that waits
+  [1malt-s[m      this area over the whole window, and back
+  [1mIn the list[m
+  [1mj  ↓[m       next session
+  [1mk  ↑[m       previous session
+  [1menter[m      open its code
+  [1mctrl-v[m     open its code beside the session used last
+  [1ma[m          start a new agent in a folder
+  [1md[m          show what changed in its folder
+  [1mctrl-l[m     from the list to the code
+  [1m?[m          this help; esc, q or ? closes it
+  [1mq  ctrl+c[m  quit
+  [1mIn your code (normal mode)[m
+  [1mctrl-h[m     to the split on the left; from the leftmost, to the list
+  [1mctrl-l[m     to the split on the right; from the rightmost, Neovim's own
+  [1mWhat a session does[m
+  [1m󰌾[m [1mpermission[m  wants your permission
+  [1m󰆆[m [1mquestion[m    wants your answer
+  󰒓 working     is at work
+  󰔟 compacting  a word of the agent's own
+  󰤄 idle 60s+   idle for more than a minute
+  󰏤 idle        has finished its turn
+  󰅖 exited      has ended
+  󰅴 code open   only its code is still here

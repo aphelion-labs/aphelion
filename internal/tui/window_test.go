@@ -77,6 +77,13 @@ type fakeWindow struct {
 	// elsewhere: the focus is not in the list (ListActive).
 	elsewhere  bool
 	pageCloses []window.Editor
+	// cols and last: the sessions on screen and the one used last, when a
+	// test gives them (Screen); besides: each call of ShowCodeBeside and
+	// ShowAgentBeside; needs: what each Neovim answers, by pane (Need).
+	cols    []window.Column
+	last    int
+	besides []shownCode
+	needs   map[string]int
 }
 
 // beside is what stands beside the list: the panes of the code and of the
@@ -323,6 +330,51 @@ func (f *fakeWindow) ShowCode(ses window.Session, listW int) error {
 	}
 	f.show(ses.ID, "code")
 	return nil
+}
+
+// Screen is what stands beside the list as one column, or the columns of
+// cols with the one of last used last when a test gives them.
+func (f *fakeWindow) Screen() (window.Screen, error) {
+	sc := window.Screen{Width: f.width, List: "%0", Columns: f.cols, Last: f.last}
+	if f.cols == nil {
+		sc.Last = -1
+		if c := (window.Column{Code: f.front.code, Agent: f.front.agent}); c.Code != "" || c.Agent != "" {
+			for _, e := range f.editors {
+				if e.Pane == c.Code {
+					c.ID = e.ID
+				}
+			}
+			for _, a := range f.agents {
+				if a.Pane == c.Agent {
+					c.ID = a.ID
+				}
+			}
+			sc.Columns, sc.Last = []window.Column{c}, 0
+		}
+	}
+	return sc, nil
+}
+
+// ShowCodeBeside and ShowAgentBeside record the session they show, which then
+// stands right of the session used last.
+func (f *fakeWindow) ShowCodeBeside(ses window.Session, listW int) error {
+	f.besides = append(f.besides, shownCode{ses, listW})
+	return nil
+}
+
+func (f *fakeWindow) ShowAgentBeside(id string, listW int) error {
+	f.besides = append(f.besides, shownCode{window.Session{ID: id}, listW})
+	return nil
+}
+
+// Need answers what needs holds for the pane of e, and else waits until ctx
+// ends, as a Neovim that does not answer.
+func (f *fakeWindow) Need(ctx context.Context, e window.Editor) (int, error) {
+	if n, ok := f.needs[e.Pane]; ok {
+		return n, nil
+	}
+	<-ctx.Done()
+	return 0, ctx.Err()
 }
 
 func (f *fakeWindow) FitList(listW int) error {

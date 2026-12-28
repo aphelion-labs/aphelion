@@ -171,6 +171,7 @@ func TestHelpGroups(t *testing.T) {
 		"j ↓: next session",
 		"k ↑: previous session",
 		"enter: open its code",
+		"ctrl-v: open its code beside the session used last",
 		"a: start a new agent in a folder",
 		"d: show what changed in its folder",
 		"ctrl-l: from the list to the code",

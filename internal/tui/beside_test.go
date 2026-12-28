@@ -1,0 +1,198 @@
+package tui
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/aphelion-labs/aphelion/internal/feed"
+	"github.com/aphelion-labs/aphelion/internal/hub"
+	"github.com/aphelion-labs/aphelion/internal/session"
+	"github.com/aphelion-labs/aphelion/internal/window"
+)
+
+// besideWindow is the width of the window of these tests, which the list's
+// pane and the sessions on screen share.
+const besideWindow = 120
+
+// besideOf is the list on thisHost with sessions a, b and c, b selected, in
+// a window whose sessions on screen are cols, the first used last, with the
+// Neovims eds, which answer needs.
+func besideOf(t *testing.T, cols []window.Column, needs map[string]int, eds ...window.Editor) (Model, *fakeWindow) {
+	t.Helper()
+	f := &fakeWindow{width: besideWindow, code: len(cols) > 0, editors: eds, cols: cols, needs: needs}
+	if cols == nil {
+		f.cols = []window.Column{} // nothing on screen, which the fake would take from what stands beside the list
+	}
+	m := answered(Model{home: home, clock: clockAt(now), win: f, host: thisHost})
+	m = update(m, tea.WindowSizeMsg{Width: besideWindow, Height: largeH})
+	var evs []feed.Event
+	for _, id := range []string{"a", "b", "c"} {
+		ev := hubLists(id, session.StatusWorking, 0)
+		ev.CWD = t.TempDir()
+		evs = append(evs, ev)
+	}
+	m = update(m, listMsg(hub.List{Sessions: evs}))
+	m = press(m, "j")
+	if m.selID != "b" {
+		t.Fatalf("selected %q, want b", m.selID)
+	}
+	return m, f
+}
+
+// ctrlV presses ctrl-v in m and returns the new model and the answers of the
+// Neovims it asked, each of which answers at once.
+func ctrlV(m Model) (Model, []tea.Msg) {
+	next, cmd := m.Update(keyPress("ctrl+v"))
+	return next.(Model), needMsgs(cmd)
+}
+
+// needMsgs runs cmd and returns the answers of Neovims among its messages.
+func needMsgs(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	var out []tea.Msg
+	switch msg := cmd().(type) {
+	case tea.BatchMsg:
+		for _, c := range msg {
+			out = append(out, needMsgs(c)...)
+		}
+	case needMsg:
+		out = append(out, msg)
+	}
+	return out
+}
+
+// answer hands m each answer.
+func answer(m Model, msgs []tea.Msg) Model {
+	for _, msg := range msgs {
+		m = update(m, msg)
+	}
+	return m
+}
+
+// codeA is session a's Neovim, on screen.
+var codeA = codeOf("%c1", "a", 0)
+
+// onScreenA is session a's code on screen, alone.
+var onScreenA = []window.Column{{Code: "%c1", ID: "a"}}
+
+// ctrl-v shows b beside a when a's Neovim keeps what it needs, and b's
+// column, without a Neovim, needs what a's needs; with a need larger than
+// the narrower column would get, it says so and shows nothing (side-by-side
+// requirements "ctrl-v opens a session beside the one used last", "One more
+// session fits when each Neovim keeps its need", "A column without a Neovim
+// to ask needs what the others need" and "Without room nothing on screen
+// changes"; tasks 3.1, 4.1 and 4.2 of change 81).
+func TestBesideRoom(t *testing.T) {
+	m, _ := besideOf(t, onScreenA, nil, codeA)
+	ws := window.Widths(besideWindow, m.listWidth(), len(onScreenA)+1)
+	for _, c := range []struct {
+		name  string
+		need  int
+		shown bool
+	}{
+		{"as wide as the narrower", slices.Min(ws), true},
+		{"one more than the narrower", slices.Min(ws) + 1, false},
+	} {
+		m, f := besideOf(t, onScreenA, map[string]int{codeA.Pane: c.need}, codeA)
+		m, msgs := ctrlV(m)
+		if len(msgs) != 1 {
+			t.Fatalf("%s: %d Neovims answered, want a's", c.name, len(msgs))
+		}
+		m = answer(m, msgs)
+		if shown := slices.ContainsFunc(f.besides, func(s shownCode) bool { return s.ID == "b" }); shown != c.shown || len(f.besides) > 1 {
+			t.Errorf("%s: shown beside %v, want b: %v", c.name, f.besides, c.shown)
+		}
+		noRoom := fmt.Sprintf(noRoomText, slices.Min(ws), c.need)
+		if said := slices.Contains(f.said, noRoom); said == c.shown {
+			t.Errorf("%s: said %q, want %q: %v", c.name, f.said, noRoom, !c.shown)
+		}
+		if m.sizing != nil || len(f.shown) > 0 {
+			t.Errorf("%s: still asking %v, or shown in place of a: %v", c.name, m.sizing, f.shown)
+		}
+	}
+}
+
+// The selected session's own Neovim out of sight is asked too, and its need
+// counts for its column; a column of an agent alone counts as needing the
+// most that a Neovim needs; with no Neovim to ask, nothing fits (OD 1).
+func TestBesideAsksEachNeovim(t *testing.T) {
+	codeB := codeOf("%c2", "b", 0)
+	m, f := besideOf(t, onScreenA, map[string]int{codeA.Pane: 1, codeB.Pane: besideWindow}, codeA, codeB)
+	m, msgs := ctrlV(m)
+	if len(msgs) != 2 {
+		t.Fatalf("%d Neovims answered, want a's and b's", len(msgs))
+	}
+	answer(m, msgs)
+	if len(f.besides) > 0 || len(f.said) != 1 || !strings.HasPrefix(f.said[0], "No room for one more") {
+		t.Errorf("b's own Neovim needs the whole window, but shown %v, said %q", f.besides, f.said)
+	}
+
+	agentAlone := []window.Column{{Code: "%c1", ID: "a"}, {Agent: "%a3", ID: "c"}}
+	m, f = besideOf(t, agentAlone, map[string]int{codeA.Pane: besideWindow / len(agentAlone)}, codeA)
+	m, msgs = ctrlV(m)
+	answer(m, msgs)
+	if len(f.besides) > 0 {
+		t.Errorf("the column of c's agent needs what a's Neovim needs, but b is shown: %v", f.besides)
+	}
+
+	m, f = besideOf(t, []window.Column{{Agent: "%a1", ID: "a"}}, nil)
+	m, msgs = ctrlV(m)
+	if len(msgs) > 0 || m.sizing != nil || !slices.Equal(f.said, []string{noNeovimText}) || len(f.besides) > 0 {
+		t.Errorf("with no Neovim to ask: asked %d, said %q, shown %v", len(msgs), f.said, f.besides)
+	}
+}
+
+// While a Neovim has not answered, the key line says whose it waits for and
+// nothing is shown; the next key, or the focus moving elsewhere, drops the
+// ctrl-v, and an answer after that changes nothing (side-by-side requirement
+// "The room question waits for no clock"; OD 2; task 4.1 of change 81).
+func TestBesideWaitsForNoClock(t *testing.T) {
+	for name, away := range map[string]tea.Msg{"j": keyPress("j"), "the focus moves": tea.BlurMsg{}} {
+		m, f := besideOf(t, onScreenA, nil, codeA)
+		m = update(m, keyPress("ctrl+v")) // a's Neovim does not answer
+		ask := m.sizing
+		if ask == nil || len(f.asked) != 1 || !strings.Contains(f.asked[0].Does, fmt.Sprintf(waitsText, codeA.Name)) {
+			t.Fatalf("%s: waiting %v, the key line says %q", name, ask, f.asked)
+		}
+		m = update(m, away)
+		if m.sizing != nil || f.asked != nil {
+			t.Errorf("%s: still waits %v, the key line says %q", name, m.sizing, f.asked)
+		}
+		update(m, needMsg{ask: ask, pane: codeA.Pane, need: 1})
+		if len(f.besides) > 0 || len(f.said) > 0 {
+			t.Errorf("%s: the late answer showed %v, said %q", name, f.besides, f.said)
+		}
+	}
+
+	m, f := besideOf(t, onScreenA, map[string]int{codeA.Pane: 1}, codeA)
+	m, msgs := ctrlV(m)
+	f.elsewhere = true // the user went elsewhere before the answer came
+	answer(m, msgs)
+	if len(f.besides) > 0 {
+		t.Errorf("shown while the user is elsewhere: %v", f.besides)
+	}
+}
+
+// With no session on screen, and on a session on screen, ctrl-v does what
+// enter does and asks no Neovim (side-by-side requirements "ctrl-v opens a
+// session beside the one used last", scenario "Nothing on screen", and "A
+// session on screen is never shown twice", scenario "ctrl-v on a session on
+// screen"; tasks 3.1 and 3.3 of change 81).
+func TestBesideAsEnter(t *testing.T) {
+	m, f := besideOf(t, nil, nil)
+	m, msgs := ctrlV(m)
+	if len(msgs) > 0 || m.sizing != nil || len(f.shown) != 1 || f.shown[0].ID != "b" {
+		t.Errorf("nothing on screen: asked %d, shown %v", len(msgs), f.shown)
+	}
+	m, f = besideOf(t, []window.Column{{Code: "%c1", ID: "a"}, {Code: "%c2", ID: "b"}}, nil, codeA, codeOf("%c2", "b", 0))
+	m, msgs = ctrlV(m)
+	if len(msgs) > 0 || m.sizing != nil || len(f.shown) != 1 || f.shown[0].ID != "b" || len(f.besides) > 0 {
+		t.Errorf("b on screen: asked %d, shown %v, beside %v", len(msgs), f.shown, f.besides)
+	}
+}

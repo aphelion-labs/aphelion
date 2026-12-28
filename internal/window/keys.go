@@ -140,6 +140,11 @@ var (
 	KeyNext = Key{Names: []string{"j", "↓"}, Tea: []string{"j", "down"}, Help: "next session"}
 	KeyPrev = Key{Names: []string{"k", "↑"}, Tea: []string{"k", "up"}, Help: "previous session"}
 	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open its code", List: Does{"open", WithRow}, Leaves: leavesOpen}
+	// KeyBeside opens the selected session's code in a new column right of
+	// the session used last (side-by-side requirement "ctrl-v opens a session
+	// beside the one used last"; issue #81). The key line names it from task
+	// 9.1 of change 81 on.
+	KeyBeside = Key{Names: []string{"ctrl-v"}, Tea: []string{"ctrl+v"}, Help: "open its code beside the session used last"}
 	// KeyAgent asks for a folder and starts an agent there, in the list only
 	// (owner decision, issue #10, 2026-12-26, OD 2; ADR 0036).
 	KeyAgent = Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start a new agent in a folder", List: Does{"new", Always}, Leaves: leavesNew}
@@ -187,7 +192,7 @@ var (
 
 // Keys is every key of the window, in the order of the help and the key
 // line.
-var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyChanges, KeyLeft, KeyRight, KeyList, KeySwitch, KeyWaiting, KeyFull, KeyHelp, KeyQuit}
+var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyBeside, KeyAgent, KeyChanges, KeyLeft, KeyRight, KeyList, KeySwitch, KeyWaiting, KeyFull, KeyHelp, KeyQuit}
 
 // The headings of the key help's groups, in their order: a key is in the
 // group of each place where it works (tui requirement "The key help lists
@@ -398,8 +403,13 @@ const (
 
 // format is it as a format of tmux: the keys in their style, then what they
 // do in the words' style, a comma as #, so that a text such as moveText
-// stays whole inside a conditional (`man tmux`, "FORMATS").
+// stays whole inside a conditional (`man tmux`, "FORMATS"). An item without
+// keys is only words, such as what the list waits for.
 func (it Item) format() string {
+	does := wordFormat + strings.ReplaceAll(it.Does, ",", "#,")
+	if it.Keys == "" {
+		return does
+	}
 	return keyFormat + strings.ReplaceAll(it.Keys, ",", "#,") + wordFormat + " " + strings.ReplaceAll(it.Does, ",", "#,")
 }
 

@@ -12,6 +12,7 @@
   [1mj  ↓[m       next session
   [1mk  ↑[m       previous session
   [1menter[m      open its code
+  [1mctrl-v[m     open its code beside the session used last
   [1ma[m          start a new agent in a folder
   [1md[m          show what changed in its folder
   [1mctrl-l[m     from the list to the code
@@ -31,7 +32,6 @@
   󰏤 idle        has finished its turn
   󰅖 exited      has ended
   󰅴 code open   only its code is still here
-
 
 
 

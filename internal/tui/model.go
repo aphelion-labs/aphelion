@@ -72,18 +72,19 @@ func need(status string) int {
 }
 
 // keyMap holds every key the TUI answers to.
-type keyMap struct{ next, prev, open, agent, changes, code, list, swap, waiting, full, help, quit key.Binding }
+type keyMap struct{ next, prev, open, beside, agent, changes, code, list, swap, waiting, full, help, quit key.Binding }
 
 // keys are the keys of requirement "Keys", and no others (owner decision 8,
 // issue #9, 2026-12-25), from the window's table of keys; enter, ctrl-l and
 // alt-s only in the window (issue #79), alt-w (issue #111), a, alt-g and
-// alt-n in the window (issue #10), and d in the window (issue #80). tmux
+// alt-n in the window (issue #10), d in the window (issue #80), and ctrl-v
+// in the window (issue #81). tmux
 // takes alt-w, alt-g and alt-s before the list sees them, so their bindings
 // match no key; alt-n it hands to the list from every pane (design.md of
 // change 10, D4).
 var keys = keyMap{
 	next: binding(window.KeyNext), prev: binding(window.KeyPrev), open: binding(window.KeyOpen),
-	agent: binding(window.KeyAgent), changes: binding(window.KeyChanges),
+	beside: binding(window.KeyBeside), agent: binding(window.KeyAgent), changes: binding(window.KeyChanges),
 	code: binding(window.KeyRight), list: binding(window.KeyList),
 	swap: binding(window.KeySwitch), waiting: binding(window.KeyWaiting),
 	full: binding(window.KeyFull), help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
@@ -211,6 +212,9 @@ type Model struct {
 	// changes, changes.Read unless a test gives another.
 	reads       *reads
 	readChanges func(ctx context.Context, folder string) (*changes.Page, error)
+	// sizing is the ctrl-v that waits for Neovims to say how many columns
+	// they need, or nil (besideKey).
+	sizing *roomAsk
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when
@@ -286,6 +290,7 @@ func (m Model) finish() error {
 	if m.asking != nil {
 		m.asking.stop()
 	}
+	m.dropRoom()
 	m.reads.end(true)
 	if m.closing {
 		return m.win.Close()
@@ -348,6 +353,7 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		m.blurred = false
 	case tea.BlurMsg:
 		m.blurred = true
+		m.dropRoom() // the focus moved (side-by-side requirement "The room question waits for no clock")
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
 		m.paint()
@@ -364,6 +370,7 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		return m, m.askColours
 	case tea.KeyPressMsg:
 		m.note = ""
+		m.dropRoom() // the next key drops a ctrl-v that waits
 		switch {
 		case m.asking != nil:
 			return m.answerKey(msg)
@@ -388,6 +395,8 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 			m.move(-1)
 		case m.win != nil && key.Matches(msg, keys.open):
 			m = m.open()
+		case m.win != nil && key.Matches(msg, keys.beside):
+			return m.besideKey()
 		case m.win != nil && key.Matches(msg, keys.changes):
 			return m.changesKey()
 		}
@@ -413,6 +422,8 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		return m, m.paneExit
 	case agentExitMsg:
 		m.agentExited(msg.pane)
+	case needMsg:
+		m = m.roomAnswered(msg)
 	case answerMsg:
 		if msg.q == m.asking && msg.err == nil {
 			m.asking.answers[msg.socket] = msg.files

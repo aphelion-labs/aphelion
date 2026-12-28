@@ -44,6 +44,7 @@ var helpWant = []string{
 	"j ↓ | next session",
 	"k ↑ | previous session",
 	"enter | open its code",
+	"ctrl-v | open its code beside the session used last",
 	"a | start a new agent in a folder",
 	"d | show what changed in its folder",
 	"ctrl-l | from the list to the code",
@@ -147,12 +148,13 @@ func TestHelpIsComplete(t *testing.T) {
 
 // The sizes of the help's goldens and scenarios (task 5.4 of change 138):
 // the window-look widths 180, 100 and 80 (issue #125, AC3), and at 80
-// columns the heights where the help leaves out its parts one by one.
+// columns the heights where the help leaves out its parts one by one, one
+// row more since ctrl-v (change 81).
 const (
 	largeHelpW, largeHelpH = 180, 48
 	belowW, belowH         = 100, 40
-	noEmptyH               = 30
-	noRuleH                = 19
+	noEmptyH               = 31
+	noRuleH                = 20
 	tinyH                  = 12
 )
 
@@ -244,21 +246,21 @@ func TestHelpEmptyRows(t *testing.T) {
 		rows  int // of the help, below its title bar and above the key line
 		shape string
 	}{
+		{35, ".R.1.2.3.S"},
 		{34, ".R.1.2.3.S"},
-		{33, ".R.1.2.3.S"},
-		{32, "R.1.2.3.S"},
-		{31, "R.1.2.3S"},
-		{30, "R.1.23S"},
-		{29, "R.123S"},
-		{28, "R123S"},
-		{27, ".R.1.2.3"},
-		{23, ".R.1.2.3"},
-		{22, "R.1.2.3"}, // 80x24
-		{21, "R.1.23"},
-		{20, "R.123"},
-		{19, "R123"},
-		{18, "1.23"},
-		{17, "123"},
+		{33, "R.1.2.3.S"},
+		{32, "R.1.2.3S"},
+		{31, "R.1.23S"},
+		{30, "R.123S"},
+		{29, "R123S"},
+		{28, ".R.1.2.3"},
+		{24, ".R.1.2.3"},
+		{23, "R.1.2.3"},
+		{22, "R.1.23"}, // 80x24
+		{21, "R.123"},
+		{20, "R123"},
+		{19, "1.23"},
+		{18, "123"},
 	} {
 		m, _ := helpIn(smallW, c.rows+keyLineRow+titleRow, drawn()...)
 		if got := helpShape(m); got != c.shape {
