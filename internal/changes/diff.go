@@ -153,15 +153,15 @@ func appendDiff(lines []Line, file, text string) []Line {
 		m := hunkRE.FindStringSubmatch(t)
 		switch {
 		case strings.HasPrefix(t, `\`): // "\ No newline at end of file" belongs to the line before
-			l.Line = lines[len(lines)-1].Line
+			l.Line, l.Change = lines[len(lines)-1].Line, lines[len(lines)-1].Change
 		case oldLeft > 0 || newLeft > 0:
 			switch {
 			case strings.HasPrefix(t, "+"):
-				l.Line = next
+				l.Line, l.Change = next, true
 				next++
 				newLeft--
 			case strings.HasPrefix(t, "-"):
-				l.Line = max(next, 1)
+				l.Line, l.Change = max(next, 1), true
 				oldLeft--
 			default: // an unchanged line, "" with diff.suppressBlankEmpty
 				l.Line = next

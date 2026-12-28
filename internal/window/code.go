@@ -392,15 +392,18 @@ func (s Server) editorCmd(pane string) string {
 		}
 		maps = append(maps, m+"}")
 	}
-	var record, redraw []string
+	var record, recorded, redraw []string
 	for _, a := range []string{"tmux", "-S", s.Socket, "set-option", "-p", "-t", pane, optPid} {
 		record = append(record, luaString(a))
+	}
+	for _, a := range []string{";", "wait-for", "-S", recordedChannel(pane)} {
+		recorded = append(recorded, luaString(a))
 	}
 	for _, a := range []string{"tmux", "-S", s.Socket, "refresh-client"} {
 		redraw = append(redraw, luaString(a))
 	}
 	chunk := editorLua + "\nAphelion.keys({" + strings.Join(maps, ",") + "})\n" +
-		"Aphelion.record({" + strings.Join(record, ",") + "})\n" +
+		"Aphelion.record({" + strings.Join(record, ",") + "},{" + strings.Join(recorded, ",") + "})\n" +
 		"Aphelion.drawn({" + strings.Join(redraw, ",") + "})\n"
 	return `lua assert(loadstring(` + luaString(chunk) + `, "=aphelion"))()`
 }

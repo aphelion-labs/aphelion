@@ -146,6 +146,28 @@ func TestLinesPointAtTheirFileAndLine(t *testing.T) {
 	}
 }
 
+// The added and removed lines of a hunk, and git's "\ No newline at end of
+// file" after one, are changes; headers and unchanged lines are not, also
+// those that start with - or + (changes requirement "The page's keys").
+func TestChangeLines(t *testing.T) {
+	isolate(t)
+	dir := newRepo(t)
+	commit(t, dir, "f.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n-11\n+12", "g.txt", "x\n")
+	write(t, filepath.Join(dir, "f.txt"), "uno\n2\n3\n4\n5\n6\n7\n8\n9\n10\n-11\n+12\n")
+	write(t, filepath.Join(dir, "g.txt"), "y\n")
+
+	var changes []string
+	for _, l := range read(t, dir).Lines {
+		if l.Change {
+			changes = append(changes, l.Text)
+		}
+	}
+	want := []string{"-1", "+uno", "-+12", `\ No newline at end of file`, "++12", "-x", "+y"}
+	if !slices.Equal(changes, want) {
+		t.Errorf("the changes are %q, want %q", changes, want)
+	}
+}
+
 // Scenario: A file name with a newline (changes requirement "File names and
 // contents are only text to Neovim"): no line of the page holds a newline,
 // and the file's line names the file as it is called.

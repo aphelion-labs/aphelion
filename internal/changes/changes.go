@@ -49,6 +49,10 @@ type Line struct {
 	// A file without a change of lines, as a new pipe, an empty or a binary
 	// file, points at line 1. It is 0 when File is "".
 	Line int
+	// Change: the line is an added or a removed line of a hunk, or git's
+	// "\ No newline at end of file" after one; a run of them is one change
+	// of the page's ]c and [c (changes requirement "The page's keys").
+	Change bool
 }
 
 // Reason is why there is no page (changes requirement "d says why it shows no
