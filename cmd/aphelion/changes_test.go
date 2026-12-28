@@ -461,14 +461,16 @@ func gitPids(t *testing.T, file string) []string {
 // reading is what the list says while it reads the changes of session name.
 func reading(name string) string { return "Reading the changes of " + name + "…" }
 
-// With a git that never ends, the list says that it reads, selects the next
-// session, opens its code and comes back with ctrl-h; d again ends that git
-// and starts another, and quitting ends every git that d started (changes
-// requirement "A slow git leaves the window usable"; OD 6, task 5.2).
+// With a git that never ends and has a child, which holds its output open,
+// the list says that it reads, selects the next session, opens its code and
+// comes back with ctrl-h; d again ends that git and starts another, and
+// quitting ends every git that d started, and its child (changes requirement
+// "A slow git leaves the window usable"; OD 6, task 5.2; review of #141).
 func TestDWithSlowGit(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
-	pids := standInGit(t, e, "exec tail -f /dev/null")
+	children := filepath.Join(e.base, "git-children")
+	pids := standInGit(t, e, "tail -f /dev/null &\necho $! >> '"+children+"'\nwait")
 	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")), codeSession(t, "b", "session-b", e.folder(t, "b")))
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
 	keepDeadPanes(user)
@@ -492,9 +494,85 @@ func TestDWithSlowGit(t *testing.T) {
 	asks(t, priv)
 	priv.run("send-keys", "-t", listPane, "y")
 	tuiExits(t, user)
-	for _, pid := range gitPids(t, pids) {
+	for _, pid := range append(gitPids(t, pids), gitPids(t, children)...) {
 		gone(t, pid)
 	}
+}
+
+// A page that comes back while the user answers the folder question, or is in
+// another session's code, takes no focus and no key: what is typed goes on
+// where the user is, the list says that the changes are read, and d shows
+// them (changes requirement "The page never takes the focus from where the
+// user is"; review of #141).
+func TestALatePageKeepsTheFocus(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	needGit(t)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newWindowEnv(t)
+	e.write(t, filepath.Join("bin", "claude"), "#!/bin/sh\n", 0o700) // for the folder question; never started
+	e.tuiEnv = []string{noSystemGit}
+	dir := repo(t, e, "a", "x.go", "one\n")
+	writeFiles(t, dir, "x.go", "uno\n")
+	// A git that waits until the test lets it go, and says when the last
+	// command of d has ended.
+	hold, last := filepath.Join(e.base, "git-hold"), filepath.Join(e.base, "git-last")
+	standInGit(t, e, "while [ -e '"+hold+"' ]; do sleep 0.01; done\n'"+git+"' \"$@\"\ncode=$?\n"+
+		"case \"$*\" in *ls-files*) touch '"+last+"' ;; esac\nexit $code")
+	slowly := func(user func()) {
+		t.Helper()
+		_ = os.Remove(last)
+		writeFiles(t, e.base, "git-hold", "")
+		user()
+		if err := os.Remove(hold); err != nil {
+			t.Fatal(err)
+		}
+		waitUntil(t, "git has read the changes", func() (bool, string) { _, err := os.Stat(last); return err == nil, "it reads" })
+	}
+	serveHub(t, e, codeSession(t, "a", "session-a", dir), codeSession(t, "b", "session-b", e.folder(t, "b")))
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+
+	slowly(func() {
+		pressD(priv)
+		lastLineSays(t, priv, reading("session-a"))
+		typeKeys(user, "a")
+		folderQuestion(t, priv)
+		typeKeys(user, "C-u", "~/ne")
+	})
+	for _, typed := range []struct{ keys, reads string }{{"w", "~/new"}, {"dd", "~/newdd"}} {
+		typeKeys(user, typed.keys)
+		lastLineSays(t, priv, typed.reads)
+	}
+	focusIs(t, priv, "0")
+	if n := neovims(priv); n != 0 {
+		t.Errorf("%d Neovims started behind the question", n)
+	}
+	typeKeys(user, "Escape")
+	read := "The changes of session-a are read: d shows them."
+	lastLineSays(t, priv, read)
+	sock := codeAfter(t, e, priv, func() { typeKeys(user, "d") })
+	pageShows(t, e, sock, "+uno")
+	focusIs(t, priv, "1")
+
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	slowly(func() {
+		typeKeys(user, "d")
+		lastLineSays(t, priv, reading("session-a"))
+		typeKeys(user, "j", "Enter")
+		titleReads(t, user, "session-b")
+		focusIs(t, priv, "1")
+	})
+	lastLineSays(t, priv, read)
+	focusIs(t, priv, "1")
+	titleReads(t, user, "session-b")
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	typeKeys(user, "k", "d")
+	titleReads(t, user, "session-a")
+	focusIs(t, priv, "1")
 }
 
 // says waits until the list's pane says text.

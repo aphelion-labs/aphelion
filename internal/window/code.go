@@ -121,6 +121,17 @@ func (s Server) Layout() (width int, code, zoomed bool, err error) {
 	return width, panes != "1", zoom == "1", nil
 }
 
+// ListActive says whether the list's pane has the focus in the window, also
+// while the terminal itself has not (changes requirement "The page never
+// takes the focus from where the user is").
+func (s Server) ListActive() (bool, error) {
+	out, err := s.Command("display-message", "-p", "-t", listPane, "#{pane_active}").Output()
+	if err != nil {
+		return false, fmt.Errorf("ask tmux for the pane with the focus: %w", err)
+	}
+	return strings.TrimSpace(string(out)) == "1", nil
+}
+
 // FitList sets the list's pane to listW columns; the code takes the rest
 // (requirement "The list stands beside the code"). While one pane fills the
 // window it waits until that ends, because resize-pane would end it

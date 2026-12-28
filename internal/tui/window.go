@@ -69,6 +69,8 @@ type Window interface {
 	// SetGround gives the agent's pane with the id pane the style st for
 	// the cells the agent gives no colour of its own.
 	SetGround(pane string, st window.Style) error
+	// ListActive says whether the list's pane has the focus in the window.
+	ListActive() (bool, error)
 	// FocusCode moves the focus to the code beside the list.
 	FocusCode() error
 	// Colours draws tmux's own parts of the window in the styles c; the

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -273,6 +274,80 @@ func TestSlowReading(t *testing.T) {
 	m.reads.end(true)
 	if r := <-second; len(r.msgs) != 1 {
 		t.Errorf("the second reading returned %v", r.msgs)
+	}
+}
+
+// A reading that comes back while a question or the key help is shown, or
+// while the focus is not in the list, changes nothing in the window; the
+// list then says that it is there, and d shows it without reading again,
+// also why there is no page (changes requirement "The page never takes the
+// focus from where the user is"; review of #141).
+func TestAReadingWaitsWhileTheUserIsElsewhere(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		away, back func(Model, *fakeWindow) Model
+	}{
+		{
+			"the folder question",
+			func(m Model, _ *fakeWindow) Model { return press(m, "a") },
+			func(m Model, _ *fakeWindow) Model { return press(m, "esc") },
+		},
+		{
+			"the quit question",
+			func(m Model, _ *fakeWindow) Model { return press(m, "q") },
+			func(m Model, _ *fakeWindow) Model { return press(m, "n") },
+		},
+		{
+			"the key help",
+			func(m Model, _ *fakeWindow) Model { return press(m, "?") },
+			func(m Model, _ *fakeWindow) Model { return press(m, "?") },
+		},
+		{
+			"another area",
+			func(m Model, f *fakeWindow) Model { f.elsewhere = true; return update(m, tea.BlurMsg{}) },
+			func(m Model, f *fakeWindow) Model { f.elsewhere = false; return update(m, tea.FocusMsg{}) },
+		},
+	} {
+		for _, no := range []*changes.NoPage{nil, {Reason: changes.NoChanges, Text: "Nothing changed"}} {
+			t.Run(fmt.Sprintf("%s, page %v", c.name, no == nil), func(t *testing.T) {
+				dir := t.TempDir()
+				ev := hubLists("a", session.StatusWorking, codePID)
+				ev.CWD = dir
+				r := &reader{page: pageOf(dir), no: no}
+				m, f := withReader(r, []window.Editor{codeOf("%1", "a", codePID)}, ev)
+				m, msgs := stepCmd(m, keyPress("d"))
+				m = c.away(m, f)
+				before := plain(m)
+				m = settle(m, msgs)
+				if len(f.shown) != 0 || len(f.pages) != 0 || len(f.pageCloses) != 0 {
+					t.Fatalf("while the user was elsewhere: ShowCode %+v, pages %+v, closed %+v", f.shown, f.pages, f.pageCloses)
+				}
+				if c.name != "another area" && plain(m) != before {
+					t.Errorf("the reading changed the screen from\n%s\nto\n%s", before, plain(m))
+				}
+				m = c.back(m, f)
+				if want := "The changes of name-a are read: d shows them."; !strings.Contains(strings.Join(strings.Fields(plain(m)), " "), want) {
+					t.Errorf("the list does not say %q:\n%s", want, plain(m))
+				}
+				m = settle(stepCmd(m, keyPress("d")))
+				if len(r.read) != 1 {
+					t.Errorf("read %d times, want once", len(r.read))
+				}
+				if no == nil && (len(f.shown) != 1 || len(f.pages) != 1) {
+					t.Errorf("after d: ShowCode %+v, pages %+v", f.shown, f.pages)
+				}
+				if no != nil && (m.note != "name-a: Nothing changed" || len(f.pageCloses) != 1) {
+					t.Errorf("after d the list says %q and closed %+v", m.note, f.pageCloses)
+				}
+				if strings.Contains(plain(m), "are read") {
+					t.Errorf("after d the list still says so:\n%s", plain(m))
+				}
+				settle(stepCmd(m, keyPress("d")))
+				if len(r.read) != 2 {
+					t.Errorf("d again read %d times in all, want twice", len(r.read))
+				}
+			})
+		}
 	}
 }
 

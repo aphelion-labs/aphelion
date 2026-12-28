@@ -72,7 +72,9 @@ type fakeWindow struct {
 	palette bool
 	// pages: each call of ShowChanges; pageCloses: the Neovim of each
 	// call of CloseChanges.
-	pages      []pageCall
+	pages []pageCall
+	// elsewhere: the focus is not in the list (ListActive).
+	elsewhere  bool
 	pageCloses []window.Editor
 }
 
@@ -260,6 +262,8 @@ func (f *fakeWindow) ShowChanges(_ context.Context, e window.Editor, p window.Pa
 	f.pages = append(f.pages, pageCall{e, p})
 	return nil
 }
+
+func (f *fakeWindow) ListActive() (bool, error) { return !f.elsewhere, nil }
 
 func (f *fakeWindow) CloseChanges(_ context.Context, e window.Editor) error {
 	f.pageCloses = append(f.pageCloses, e)

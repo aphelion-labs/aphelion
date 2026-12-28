@@ -16,12 +16,14 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
-// What the list says about d: while it reads a session's changes, when the
+// What the list says about d: while it reads a session's changes, when it
+// has read them but the user was elsewhere (Model.elsewhere), when the
 // session runs on another machine or has no folder, when there is no page,
 // and when the page cannot be shown (changes requirements "A slow git
 // leaves the window usable" and "d says why it shows no page").
 const (
 	readingText      = "Reading the changes of %s…"
+	readText         = "The changes of %s are read: d shows them."
 	changesElsewhere = "%s runs on %s, so its folder is not on this machine."
 	changesNoFolder  = "%s has no folder."
 	noPageText       = "%s: %s"
@@ -35,8 +37,8 @@ const (
 	workersMany = "The changes in %s, where %s and %s work"
 )
 
-// reads are the readings of changes that d started and that have not come
-// back, by session, shared by every copy of the Model. Each reading, and
+// reads are the readings of changes that d started and whose page the window
+// has not shown yet, by session, shared by every copy of the Model. Each reading, and
 // each page it closes, ends when all ends (design.md of change 80, D 1 and
 // OD 6).
 type reads struct {
@@ -55,6 +57,9 @@ type reading struct {
 	ses    window.Session
 	ctx    context.Context
 	cancel context.CancelFunc
+	// back is what the reading found while the user was elsewhere, until d
+	// shows it.
+	back *readMsg
 }
 
 // readMsg is what the reading run found: its page, or why there is none.
@@ -117,9 +122,10 @@ func (r *reads) background(do func() tea.Msg) tea.Cmd {
 	}
 }
 
-// changesKey answers d: it starts reading the selected session's changes in
-// the background, after it ended the reading of the same session that has
-// not come back (OD 6). A session of another machine, or one without a
+// changesKey answers d: it shows what a reading of the selected session
+// found while the user was elsewhere, or starts reading its changes in the
+// background, after it ended the reading of the same session that has not
+// come back (OD 6). A session of another machine, or one without a
 // folder, gets a message, and nothing starts (changes requirements "d
 // shows what changed in a session's folder", "d works on every row with a
 // folder" and "d says why it shows no page").
@@ -135,6 +141,9 @@ func (m Model) changesKey() (Model, tea.Cmd) {
 	}
 	rs := m.readings()
 	if old := rs.runs[r.id]; old != nil {
+		if old.back != nil {
+			return m.read(*old.back)
+		}
 		old.cancel()
 	}
 	run := &reading{ses: window.Session{ID: r.id, Name: r.name, Folder: r.cwd, AgentPID: r.pid}}
@@ -150,8 +159,19 @@ func (m Model) changesKey() (Model, tea.Cmd) {
 	})
 }
 
+// elsewhere says whether the user is somewhere that the page must not take
+// the focus from: in a question, in the key help, or in another area of the
+// window than the list, as the window says now.
+func (m Model) elsewhere() bool {
+	if m.hasQuestion() || m.help {
+		return true
+	}
+	active, err := m.win.ListActive()
+	return err == nil && !active // the calls that follow report an error
+}
+
 // current says whether run is the reading of its session that d started
-// last and that has not come back.
+// last and whose page the window has not shown yet.
 func (m Model) current(run *reading) bool {
 	return m.reads != nil && m.reads.runs[run.ses.ID] == run
 }
@@ -167,14 +187,23 @@ func (m Model) done(run *reading) {
 // sends the page to it; without one, it says why and closes a page that the
 // session's Neovim shows (changes requirements "d shows what changed in a
 // session's folder", "d says why it shows no page" and "No page shows
-// changes that are gone"). While the list quits, nothing is shown.
+// changes that are gone"). While the user is elsewhere it changes nothing
+// in the window and keeps what it found for the next d, so that no key typed
+// there ends in Neovim, and no focus moves without a key of the user's
+// (changes requirement "The page never takes the focus from where the user
+// is"). While the list quits, nothing is shown.
 func (m Model) read(msg readMsg) (Model, tea.Cmd) {
 	run := msg.run
 	if !m.current(run) {
 		return m, nil // ended by d again
 	}
-	if m.closing || m.asking != nil {
+	if m.closing {
 		m.done(run)
+		return m, nil
+	}
+	run.back = nil
+	if m.elsewhere() {
+		run.back = &msg
 		return m, nil
 	}
 	var no *changes.NoPage
@@ -291,14 +320,22 @@ func resolved(path string) string {
 }
 
 // readingLines are what the list says while it reads changes: one line for
-// each session whose reading has not come back, by name.
+// each session whose reading has not come back, or has while the user was
+// elsewhere, as long as the list has a row of it for d, by name.
 func (m Model) readingLines() []string {
 	if m.reads == nil {
 		return nil
 	}
 	var lines []string
 	for _, run := range m.reads.runs {
-		lines = append(lines, fmt.Sprintf(readingText, Clean(run.ses.Name)))
+		text := readingText
+		if run.back != nil {
+			if !slices.ContainsFunc(m.rows, func(r row) bool { return r.id == run.ses.ID }) {
+				continue
+			}
+			text = readText
+		}
+		lines = append(lines, fmt.Sprintf(text, Clean(run.ses.Name)))
 	}
 	slices.Sort(lines)
 	return lines
