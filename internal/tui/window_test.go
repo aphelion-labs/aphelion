@@ -72,7 +72,8 @@ type fakeWindow struct {
 	palette bool
 	// pages: each call of ShowChanges; pageCloses: the Neovim of each
 	// call of CloseChanges.
-	pages []pageCall
+	pages    []pageCall
+	selected []bool // each call of SelectedRow
 	// elsewhere: the focus is not in the list (ListActive).
 	elsewhere  bool
 	pageCloses []window.Editor
@@ -307,6 +308,11 @@ func (f *fakeWindow) Colours(c window.Colours) error {
 
 func (f *fakeWindow) AskKeys(its []window.Item) error {
 	f.asked = its
+	return nil
+}
+
+func (f *fakeWindow) SelectedRow(yes bool) error {
+	f.selected = append(f.selected, yes)
 	return nil
 }
 
@@ -588,5 +594,24 @@ func TestWindowColours(t *testing.T) {
 		if got := f.colours[len(f.colours)-1]; got != c.want {
 			t.Errorf("%v, NO_COLOR %v: the window got %+v, want %+v", c.th, c.noColor, got, c.want)
 		}
+	}
+}
+
+// The window hears whether a row is selected once each time that it changes,
+// so that the key line names enter and d only where they do something (tui
+// requirement "The key line names the keys of the pane with the focus",
+// scenario "No session in the list").
+func TestTheKeyLineHearsOfASelectedRow(t *testing.T) {
+	f := &fakeWindow{width: smallW}
+	m := inWindow(f, smallW, smallH)
+	if f.selected != nil {
+		t.Errorf("without a session the window heard %v", f.selected)
+	}
+	one := listMsg(hub.List{Sessions: []feed.Event{hubLists("a", session.StatusWorking, 0)}})
+	m = update(m, one)
+	m = update(m, one)
+	update(m, listMsg(hub.List{}))
+	if want := []bool{true, false}; !slices.Equal(f.selected, want) {
+		t.Errorf("the window heard %v, want %v", f.selected, want)
 	}
 }

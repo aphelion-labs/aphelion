@@ -198,12 +198,14 @@ type Model struct {
 	shown string
 	// bars are what the title bars of the code and the agents name, as the
 	// list last looked (matchCode), and dressed the bars the window has from
-	// the list, by pane, grounds the styles of the agents' panes, and keysAsked
-	// the keys of a question that the key line names (dress).
+	// the list, by pane, grounds the styles of the agents' panes, keysAsked
+	// the keys of a question that the key line names, and selected whether it
+	// names those of a selected row (dress).
 	bars      []paneBar
 	dressed   map[string]window.Bar
 	grounds   map[string]window.Style
 	keysAsked []window.Item
+	selected  bool
 	// reads are the readings of changes that d started and that have not
 	// come back, nil before the first; readChanges reads a folder's
 	// changes, changes.Read unless a test gives another.

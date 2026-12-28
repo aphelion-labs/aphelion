@@ -32,8 +32,8 @@ type Key struct {
 }
 
 // Does is what a key does in one kind of pane, as the key line names it, ""
-// when the line does not name it there, and what must be shown beside the
-// list for the key to do it.
+// when the line does not name it there, and what must be shown for the key
+// to do it.
 type Does struct {
 	Text string
 	When Shown
@@ -60,25 +60,29 @@ const (
 	leavesOpen         // enter open
 )
 
-// Shown is what must be shown beside the list for a key to do something, so
-// that the key line names it (draft ADR 0054; design.md of change 125, D 9).
+// Shown is what must be shown for a key to do something, so that the key
+// line names it (draft ADR 0054; design.md of change 125, D 9).
 type Shown int
 
-// What a key needs beside the list.
+// What a key needs beside the list, or in it.
 const (
 	Always    Shown = iota // whatever is shown
 	WithOther              // code or an agent
 	WithCode               // code
 	WithAgent              // an agent
+	WithRow                // a selected row in the list; only for keys of the list
 )
 
 // Beside is what the window shows beside the list: code, an agent, both or
-// nothing.
-type Beside struct{ Code, Agent bool }
+// nothing; Empty says that the list has no row that could be selected, as
+// without a daemon.
+type Beside struct{ Code, Agent, Empty bool }
 
-// holds says whether the key does something with b beside the list.
+// holds says whether the key does something with b shown.
 func (w Shown) holds(b Beside) bool {
 	switch w {
+	case WithRow:
+		return !b.Empty
 	case WithOther:
 		return b.Code || b.Agent
 	case WithCode:
@@ -90,10 +94,13 @@ func (w Shown) holds(b Beside) bool {
 }
 
 // tmux is w as a condition of a tmux format on the window shown, "" for
-// Always: more panes than the list's, or a pane of code (optSession) or of an
-// agent (optAgent) among the window's panes.
+// Always: the option optSelected of the list's pane, which has the focus
+// where the list's keys are named; more panes than the list's, or a pane of
+// code (optSession) or of an agent (optAgent) among the window's panes.
 func (w Shown) tmux() string {
 	switch w {
+	case WithRow:
+		return "#{" + optSelected + "}"
 	case WithOther:
 		return "#{!=:#{window_panes},1}"
 	case WithCode:
@@ -124,21 +131,21 @@ const moveText = "splits, list"
 // short text for every width" of issue #10; draft ADR 0058). A key that does nothing
 // where the focus is, with what is shown beside the list, is left out of
 // the line (draft ADR 0054): ctrl-l in the list moves to the pane beside it;
-// alt-g in the list and the code needs an agent, and in an agent the code
-// above it (toLoneAgent, toCodeOrAgent); alt-s needs a pane besides the
+// enter and d there need a row; alt-g in the list and the code needs an
+// agent, and in an agent the code above it (toLoneAgent, toCodeOrAgent); alt-s needs a pane besides the
 // list's to fill the window. The key help's texts are those of the tui
 // requirement "The key help lists every active key", the picture's that the
 // owner chose (issue #138; draft ADR 0058).
 var (
 	KeyNext = Key{Names: []string{"j", "↓"}, Tea: []string{"j", "down"}, Help: "next session"}
 	KeyPrev = Key{Names: []string{"k", "↑"}, Tea: []string{"k", "up"}, Help: "previous session"}
-	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open its code", List: Does{"open", Always}, Leaves: leavesOpen}
+	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open its code", List: Does{"open", WithRow}, Leaves: leavesOpen}
 	// KeyAgent asks for a folder and starts an agent there, in the list only
 	// (owner decision, issue #10, 2026-12-26, OD 2; ADR 0036).
 	KeyAgent = Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start a new agent in a folder", List: Does{"new", Always}, Leaves: leavesNew}
 	// KeyChanges shows what changed in the selected session's folder (issue
 	// #80; changes requirement "d shows what changed in a session's folder").
-	KeyChanges = Key{Names: []string{"d"}, Tea: []string{"d"}, Help: "show what changed in its folder", List: Does{"changes", Always}, Leaves: leavesChanges}
+	KeyChanges = Key{Names: []string{"d"}, Tea: []string{"d"}, Help: "show what changed in its folder", List: Does{"changes", WithRow}, Leaves: leavesChanges}
 	KeyLeft    = Key{
 		Names: []string{"ctrl-h"}, Vim: "<C-h>", Split: "h", Edge: []string{"select-pane", "-t", listPane},
 		VimHelp: "to the split on the left; from the leftmost, to the list",
@@ -320,8 +327,7 @@ func items(keys []Key, does func(Key) Does) []item {
 	return out
 }
 
-// KeyLine is the key line's text for one kind of pane with b beside the
-// list, as wide as it is: the items of keys that do something there, the alt
+// KeyLine is the key line's text for one kind of pane with b shown, as wide as it is: the items of keys that do something there, the alt
 // keys last, together. The keyboard map shows the same lines (issue 115).
 func KeyLine(keys []Key, does func(Key) Does, b Beside) string {
 	return KeyLineIn(keys, does, b, math.MaxInt)

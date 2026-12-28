@@ -29,6 +29,7 @@ func TestKeyLine(t *testing.T) {
 		{list, codeOnly, "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: n next s full"},
 		{list, agentOnly, "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
 		{list, Beside{}, "enter open · a new · d changes · ? keys · q quit · alt: n next"},
+		{list, Beside{Empty: true}, "a new · ? keys · q quit · alt: n next"},
 		{code, both, "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full"},
 		{code, codeOnly, "ctrl-h ctrl-l splits, list · alt: w list n next s full"},
 		{agent, both, "alt: w list g code n next s full"},

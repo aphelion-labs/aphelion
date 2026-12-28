@@ -30,6 +30,7 @@ const (
 	listKeys80     = "enter open · a new · d changes · ? keys · q quit · alt: g agent n next s full" // at 80 columns
 	listCodeKeys   = "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: n next s full"
 	listAloneKeys  = "enter open · a new · d changes · ? keys · q quit · alt: n next"
+	listEmptyKeys  = "a new · ? keys · q quit · alt: n next" // with no session in the list
 	codeKeys       = "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full"
 	codeAloneKeys  = "ctrl-h ctrl-l splits, list · alt: w list n next s full"
 	agentKeys      = "alt: w list g code n next s full"

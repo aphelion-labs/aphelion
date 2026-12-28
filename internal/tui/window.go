@@ -79,6 +79,9 @@ type Window interface {
 	// AskKeys names the keys of the question the list asks on the key line
 	// while the list has the focus; none names the list's own keys again.
 	AskKeys(its []window.Item) error
+	// SelectedRow says whether a row of the list is selected, so that the
+	// key line names enter and d only then.
+	SelectedRow(yes bool) error
 	// Palette says whether at least one terminal shows the window and every
 	// one that does has 256 colours.
 	Palette() (bool, error)

@@ -108,3 +108,18 @@ func TestKeyLineByWidth(t *testing.T) {
 		}
 	}
 }
+
+// Without a row in the list, as without a daemon, enter and d do nothing and
+// are not named; they are once a session is listed, and no more once it has
+// left (requirement "The key line names the keys of the pane with the
+// focus", scenario "No session in the list").
+func TestKeyLineWithoutASession(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	user, _ := openWindow(t, e, tmux, termWidth, termHeight, listShown)
+	keyLineIs(t, user, listEmptyKeys)
+	h := serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
+	keyLineIs(t, user, listAloneKeys)
+	publish(t, h)
+	keyLineIs(t, user, listEmptyKeys)
+}

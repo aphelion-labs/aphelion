@@ -360,16 +360,29 @@ func (s Server) SetGround(pane string, st Style) error {
 // style or a command (requirement "Text from sessions is only text to tmux").
 func Literal(s string) string { return strings.ReplaceAll(s, "#", "##") }
 
-// Global options with the key line's format for each kind of pane, and the
-// list's pane option with the keys of the question it asks, "" while it
-// asks none (requirement "The key line names the keys of the pane with the
-// focus"; draft ADR 0024, draft ADR 0054).
+// Global options with the key line's format for each kind of pane, and two
+// options of the list's pane: the keys of the question it asks, "" while it
+// asks none, and whether one of its rows is selected, "" while it has none
+// (requirement "The key line names the keys of the pane with the focus";
+// draft ADR 0024, draft ADR 0054).
 const (
 	optKeysList  = "@aphelion_keys_list"
 	optKeysCode  = "@aphelion_keys_code"
 	optKeysAgent = "@aphelion_keys_agent"
 	optKeysAsked = "@aphelion_keys_asked"
+	optSelected  = "@aphelion_selected"
 )
+
+// SelectedRow says whether a row of the list is selected, so that the key
+// line names the keys that act on it (requirement "The key line names the
+// keys of the pane with the focus", scenario "No session in the list").
+func (s Server) SelectedRow(yes bool) error {
+	value := ""
+	if yes {
+		value = "1"
+	}
+	return s.run("set-option", "-p", "-t", listPane, optSelected, value)
+}
 
 // AskKeys shows the keys of a question that the list asks, its, on the key
 // line while the list has the focus; none shows the list's own keys again
