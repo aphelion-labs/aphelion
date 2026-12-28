@@ -2,7 +2,7 @@
 
 ### Requirement: alt-n goes to the next agent that waits
 
-`alt-n` SHALL work in the list, in Neovim in every mode and in an agent (ADR 0022). It SHALL take the sessions whose status begins with `waiting`, in the list's order, starting after the selected session and wrapping round, and select the one it goes to. When that session is on screen, it SHALL move the focus to its agent, or to its code when it has no agent of the window, and replace nothing (tui requirement "A session on screen is never shown twice"). Otherwise it SHALL show that session in the place of the session used last (tui requirement "The session used last"), or beside the list when no session is on screen, and the session it replaced SHALL keep running out of sight (owner decision, issue #81, 2026-12-28; draft ADR 0061). For a session with an agent of the window, it SHALL show that session's code and agent and move the focus to the agent. In full screen it SHALL first bring back the whole window. Each `alt-n` that moved the focus or changed what is on screen SHALL be a step for `alt-z` (tui requirement "alt-z undoes the latest alt-n or alt-x").
+`alt-n` SHALL work in the list, in Neovim in every mode and in an agent (ADR 0022). It SHALL take the sessions whose status begins with `waiting`, in the list's order, starting after the selected session and wrapping round, and select and show the one it goes to (side-by-side requirement "alt-n replaces the session used last"): for a session with an agent of the window, its code and agent, with the focus in the agent. In full screen it SHALL first bring back the whole window.
 
 #### Scenario: Twice
 
@@ -18,16 +18,6 @@
 
 - **WHEN** the code of session A fills the window, session B, with an agent of the window, waits, and the user presses `alt-n`
 - **THEN** the list, B's code and B's agent are on screen, and B's agent has the focus
-
-#### Scenario: The session used last is replaced
-
-- **WHEN** sessions A and B are on screen in that order, B's code had the focus last, session C with an agent of the window waits, and the user presses `alt-n`
-- **THEN** A and C are on screen in that order, C's agent has the focus, and B's Neovim and agent still run out of sight
-
-#### Scenario: Already on screen
-
-- **WHEN** sessions A and B, each with an agent of the window, are on screen, A's code has the focus, only B waits, and the user presses `alt-n`
-- **THEN** B's agent has the focus, and A and B are on screen as before
 
 ### Requirement: In an agent every other key is the agent's
 
@@ -47,6 +37,35 @@ With the focus in an agent, every key SHALL go to the agent except aphelion's `a
 
 - **WHEN** the agent has the focus and the user presses `ctrl-v`
 - **THEN** the agent receives it, and what is on screen does not change
+
+### Requirement: alt-g switches between the code and the agent
+
+`alt-g` SHALL move the focus from the code to the agent below it, from the agent to the code above it, and from the list to the agent of the session used last (requirement "alt-g stays in its column"), in every mode of Neovim and also while Neovim does not answer. When no agent is on screen, or no code is above the agent that has the focus, it SHALL do nothing (owner decision, issue #10, 2026-12-26, OD 6; from the list: owner decision, issue #81, 2026-12-28, OD 7).
+
+#### Scenario: There and back
+
+- **WHEN** a session's code and agent are shown, Neovim is in insert mode and the user presses `alt-g` twice
+- **THEN** after the first press the agent has the focus, after the second the code has it, and Neovim is still in insert mode
+
+#### Scenario: From the list
+
+- **WHEN** a session's code and agent are shown, the list has the focus and the user presses `alt-g`
+- **THEN** the agent has the focus
+
+#### Scenario: A Neovim that hangs
+
+- **WHEN** a session's code and agent are shown, its Neovim runs a loop that reads no key and has the focus, and the user presses `alt-g`
+- **THEN** the agent has the focus
+
+#### Scenario: No agent
+
+- **WHEN** the code of a session started elsewhere has the focus and the user presses `alt-g`
+- **THEN** the focus stays in the code
+
+#### Scenario: No code
+
+- **WHEN** the Neovim of a session has ended, its agent has the focus and the user presses `alt-g`
+- **THEN** the focus stays in the agent and the agent receives no key
 
 ## ADDED Requirements
 
@@ -85,7 +104,7 @@ With several sessions on screen, each agent's title bar SHALL name its own sessi
 
 ### Requirement: alt-g stays in its column
 
-With several sessions on screen, `alt-g` SHALL move the focus only between the code and the agent of the session whose column has the focus; from the list it SHALL go to the agent of the session beside the list (requirement "alt-g switches between the code and the agent"; draft ADR 0061, OD 7). In a column without an agent it SHALL do nothing.
+With several sessions on screen, `alt-g` SHALL move the focus only between the code and the agent of the session whose column has the focus, and do nothing in a column without an agent. From the list it SHALL go to the agent of the session used last (side-by-side requirement "The session used last"), or, when it shows none, of the one used before it that shows one, so that `alt-w` and then `alt-g` lead back (owner decision, issue #81, 2026-12-28; draft ADR 0061, OD 7).
 
 #### Scenario: In the right column
 
@@ -95,6 +114,16 @@ With several sessions on screen, `alt-g` SHALL move the focus only between the c
 #### Scenario: From the list
 
 - **WHEN** sessions A and B, each with an agent of the window, are on screen in that order, B was used last, the list has the focus and the user presses `alt-g`
+- **THEN** B's agent has the focus
+
+#### Scenario: Back with alt-w and alt-g
+
+- **WHEN** sessions A, B and C, each with an agent of the window, are on screen in that order, B's agent has the focus, and the user presses `alt-w` and then `alt-g`
+- **THEN** after `alt-w` the list has the focus, and after `alt-g` B's agent has it again
+
+#### Scenario: The session used last shows no agent
+
+- **WHEN** sessions A and B are on screen in that order, A with an agent of the window and B started elsewhere, the focus was in A's agent and then in B's code, and the user presses `alt-w` and then `alt-g`
 - **THEN** A's agent has the focus
 
 #### Scenario: A column without an agent

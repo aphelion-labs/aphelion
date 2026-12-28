@@ -12,23 +12,23 @@ The window shows one session at a time: `enter` on another session puts the one 
 - **`alt-x`** hides the area with the focus, code or agent. It keeps running out of sight; the quit question still names its unsaved files.
 - **`alt-z`** undoes the latest step of two kinds, a jump with `alt-n` and an area hidden with `alt-x`, the latest first, and again for the one before. It brings back exactly what was there, in its old place, and the focus the user had. Steps whose session, code or agent has ended since are skipped. `enter` and `ctrl-v` are no steps (owner, 2026-12-28).
 - **`alt-n` replaces the session used last** and no longer always the one on screen; a waiting session that is on screen already only gets the focus (owner, 2026-12-28).
-- **Moving between the columns:** `ctrl-h` and `ctrl-l` in Neovim's normal mode go through Neovim's splits first and then to the column beside (OD 6); `alt-g` stays in its column; `alt-w` goes to the list from any column.
+- **Moving between the columns:** `ctrl-h` and `ctrl-l` in Neovim's normal mode go through Neovim's splits first and then to the column beside (OD 6); `alt-g` stays in its column, and from the list goes to the agent of the session used last, so that `alt-w` and then `alt-g` lead back (owner, 2026-12-28; OD 7); `ctrl-l` from the list goes to the column right beside it; `alt-w` goes to the list from any column.
 - **The list marks the sessions on screen** with an icon, so that it is seen without colour (ADR 0053; OD 13).
 - **The key line** names `ctrl-v beside`, `x hide` and `z back` where they do something, and shows as many keys as fit, the most important first, as the owner decided on 2026-12-28 for whichever of #80 and #81 is built first.
 - What happens when the window gets narrower, in full screen, with `alt-g`, `:q`, an agent that ends, `/clear`, a list that is started again, and on quitting with unsaved edits in hidden code is in design.md, D 6.
 - `docs/tui.md` names the terminals that paste on `ctrl-v` and never pass it on, and what the user sees then (OD 14).
-- Draft ADR 0061 records the columns, `alt-x`, `alt-z`, the new `alt-n` and the open decisions. It amends ADR 0022 ("There is one agent pane") and draft ADR 0037 (`alt-n`).
+- Draft ADR 0061 records the columns, `alt-x`, `alt-z`, the new `alt-n` and the owner's answers to the plan's open decisions (2026-12-28). It amends ADR 0022 ("There is one agent pane") and draft ADR 0037 (`alt-n`, `alt-g` from the list), and narrows draft ADR 0058 (`ctrl-l` in Neovim's rightmost split).
 
 ## Capabilities
 
 ### New Capabilities
 
-None.
+- `side-by-side`: the columns, `ctrl-v`, room for one more, the session used last, `alt-n` in its place, `alt-x`, `alt-z` and its steps, what is hidden, the mark of the sessions on screen, a narrower window, the columns after the list or the terminal restarts, `ctrl-v`, `x hide` and `z back` in the key line, the docs on `ctrl-v` (twenty-four requirements). It is a capability of its own, as `agents` is (#110), because in `tui` they would take the spec over 1,500 lines (ADR 0012; owner, 2026-12-28).
 
 ### Modified Capabilities
 
-- `tui`: the list's keys and key help, `enter`, the list beside several sessions, `ctrl-h` and `ctrl-l` in Neovim, the key line, an editor the user ends; new: the columns, `ctrl-v`, room for one more, the session used last, `alt-x`, `alt-z` and its steps, what is hidden, the mark of the sessions on screen, a narrower window, the columns after the list or the terminal restarts, the docs on `ctrl-v`.
-- `agents`: `alt-n`, the keys aphelion takes in an agent; new: each session on screen keeps its agent below its code, each agent's title names its own session, `alt-g` stays in its column.
+- `tui`: the list's keys and key help, `enter`, the list beside several sessions, `ctrl-h` and `ctrl-l` in Neovim and in its rightmost split, the key line, an editor the user ends, the key help's heights with three more keys.
+- `agents`: `alt-n`, the keys aphelion takes in an agent, `alt-g` from the list; new: each session on screen keeps its agent below its code, each agent's title names its own session, `alt-g` stays in its column.
 
 ## Impact
 

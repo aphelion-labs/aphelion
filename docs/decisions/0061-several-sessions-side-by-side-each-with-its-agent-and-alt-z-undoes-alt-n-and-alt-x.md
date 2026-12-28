@@ -10,7 +10,7 @@ consulted: Claude, propose run for issue #81, 2026-12-28
 
 ## Context and problem statement
 
-ADR 0022 says that several sessions can be shown side by side, that there is one agent pane, which belongs to the editor with the focus, that `alt-x` hides the pane with the focus and `alt-z` brings back what was hidden last, and that `ctrl-v` in the list opens a session beside the current one. It left open that `alt-n` replaces the editor used last, which can break up two sessions shown side by side. Draft ADR 0037 built one session's code and agent and `alt-n`. Issue #81 builds the rest. On 2026-12-28 the owner decided its main points on the issue and in the key review (#112); this record writes them down with the points that are still open.
+ADR 0022 says that several sessions can be shown side by side, that there is one agent pane, which belongs to the editor with the focus, that `alt-x` hides the pane with the focus and `alt-z` brings back what was hidden last, and that `ctrl-v` in the list opens a session beside the current one. It left open that `alt-n` replaces the editor used last, which can break up two sessions shown side by side. Draft ADR 0037 built one session's code and agent and `alt-n`. Issue #81 builds the rest. On 2026-12-28 the owner decided its main points on the issue and in the key review (#112); this record writes them down with the owner's answers of the same day to the points the plan had left open.
 
 ## Decision drivers
 
@@ -52,25 +52,25 @@ Chosen by the owner on 2026-12-28 (comments on #81 and on #112): option 1 in eac
 - **The list marks the sessions on screen** with an icon, so that it is seen without colour (ADR 0053).
 - **`alt-w`** goes to the list from any column, as from any pane (ADR 0044).
 
-### Open decisions
+### The plan's points, decided
 
-Each is in change 81's design.md with its options and the reason for the pick. Until the owner answers, each pick is a proposal, not a decision (ADR 0001).
+Each is in change 81's design.md with its options and the reason for the pick. The owner approved the plan on 2026-12-28 (comment on #81): OD 6 and OD 12 as picked, OD 3, 4, 8, 9, 13 and 14 as picked, OD 7 not as picked, and OD 1, 2, 5, 10, 11 and 15, which are technical, as picked. None is open.
 
-- Open decision (OD 1): whom to ask about room; proposed: every Neovim that would be on screen, and a session or column without a running Neovim counts as needing the most that one of them needs.
-- Open decision (OD 2): a Neovim that does not answer; proposed: wait without a clock, say whose Neovim the window waits for, and drop the step on the next key or move of the focus.
-- Open decision (OD 3): how columns share the width; proposed: evenly, the columns on the left one column more where it does not divide.
-- Open decision (OD 4): where `ctrl-v` puts the new session; proposed: to the right of the session used last.
-- Open decision (OD 5): what the session used last is; proposed: the session on screen whose column had the focus most recently.
-- Open decision (OD 6): `ctrl-l` in the rightmost split of a column with one on its right; proposed: it moves to that column, and does Neovim's own `ctrl-l` only in the rightmost column (draft ADR 0058 gave Neovim the key where it had nowhere to go).
-- Open decision (OD 7): where `ctrl-l` and `alt-g` go from the list; proposed: to the column beside the list.
-- Open decision (OD 8): the focus after `alt-x`, and `alt-x` in the list; proposed: the other area of the column, else the area on its left; nothing in the list.
-- Open decision (OD 9): `alt-z` would bring back a column without room; proposed: say so, change nothing, keep the step.
-- Open decision (OD 10): a step that can no longer be undone exactly; proposed: skip it, as an ended one.
-- Open decision (OD 11): where the steps are kept and how many; proposed: in aphelion's tmux server, all of them, until the user quits.
-- Open decision (OD 12): the window gets narrower than the Neovims need; proposed: hide nothing by itself.
-- Open decision (OD 13): the icon of a session on screen; proposed: U+F0208 (nf-md-eye) at the end of the row, in the row's own colour.
-- Open decision (OD 14): terminals that keep `ctrl-v` (Windows Terminal, Visual Studio Code on Windows, JetBrains IDEs, ConEmu, Warp on Windows, the classic Windows console in some modes); proposed: `docs/tui.md` names them and how each passes the key on; no second key.
-- Open decision (OD 15): when the key line names `ctrl-v` and `alt-z`; proposed: `ctrl-v beside` while a session is on screen, `z back` while a step is left.
+- OD 1, whom to ask about room: every Neovim that would be on screen; a session or column without a running Neovim counts as needing the most that one of them needs; with no Neovim to ask, nothing fits.
+- OD 2, a Neovim that does not answer: wait without a clock, say whose Neovim the window waits for, and drop the step on the next key or move of the focus; a late answer changes nothing.
+- OD 3, how columns share the width: evenly, the columns on the left one column more where it does not divide.
+- OD 4, where `ctrl-v` puts the new session: to the right of the session used last.
+- OD 5, what the session used last is: the session on screen whose column had the focus most recently; when it leaves the screen, the one before it.
+- OD 6, `ctrl-l` in the rightmost split of a column with one on its right: it moves to that column; Neovim's own `ctrl-l` stays only in the rightmost column. This narrows draft ADR 0058, which gave Neovim the key where it had nowhere to go.
+- OD 7, where `ctrl-l` and `alt-g` go from the list, not as the plan picked: `ctrl-l` goes to the code of the column right beside the list, or to its agent when it shows no code; `alt-g` goes to the agent of the session used last, so that `alt-w` and then `alt-g` lead back. When that session shows no agent, `alt-g` goes to the agent of the session used before it that shows one, and with no agent on screen it does nothing.
+- OD 8, the focus after `alt-x`, and `alt-x` in the list: the other area of the column, else the area on its left; nothing in the list.
+- OD 9, `alt-z` would bring back a column without room: say so, change nothing, keep the step.
+- OD 10, a step that can no longer be undone exactly: skip it, as an ended one.
+- OD 11, where the steps are kept and how many: in aphelion's tmux server, all of them, until the user quits.
+- OD 12, the window gets narrower than the Neovims need: nothing is hidden, the columns get narrower.
+- OD 13, the icon of a session on screen: U+F0208 (nf-md-eye) at the end of the row, in the row's own colour.
+- OD 14, terminals that keep `ctrl-v` (Windows Terminal, Visual Studio Code on Windows, JetBrains IDEs, ConEmu, Warp on Windows, the classic Windows console in some modes): `docs/tui.md` names them and how each passes the key on; no second key.
+- OD 15, when the key line names `ctrl-v` and `alt-z`: `ctrl-v beside` while a session is on screen, `z back` while a step is left, without asking whether it would be skipped.
 
 ### What this changes
 
@@ -78,9 +78,11 @@ Each is in change 81's design.md with its options and the reason for the pick. U
 |---|---|---|
 | ADR 0022 | "There is one agent pane. It belongs to the editor that has the focus, and its title names the session." | Each session on screen keeps its own agent below its code |
 | ADR 0022 | `alt-z`: "undo: bring back what was hidden last" | Undoes `alt-n` and `alt-x`, the latest first |
-| ADR 0022 | Open decision: "`alt-n` replaces the editor used last, which can break up two sessions that are shown side by side." | Answered: `alt-n` replaces the session used last, and `alt-z` brings it back |
+| ADR 0022 | Its open point: "`alt-n` replaces the editor used last, which can break up two sessions that are shown side by side." | Answered: `alt-n` replaces the session used last, and `alt-z` brings it back |
 | Draft ADR 0037 | `alt-n` "shows the code and the agent and moves the focus to the agent" | The same, in the place of the session used last; a session on screen only gets the focus |
-| ADR 0022, draft ADR 0037 | Everything else | Stands |
+| Draft ADR 0058 | `ctrl-l` in Neovim's rightmost split does what it does without aphelion | Only in the rightmost column; elsewhere it goes to the column on the right (OD 6) |
+| Draft ADR 0037 | `alt-g` "from the list it goes to the agent" | It goes to the agent of the session used last, or of the one used before it that shows one (OD 7) |
+| ADR 0022, draft ADRs 0037 and 0058 | Everything else | Stands |
 
 ### Consequences
 
@@ -93,7 +95,7 @@ Each is in change 81's design.md with its options and the reason for the pick. U
 
 ### Confirmation
 
-- Tests of the tui requirements of change 81 ("Several sessions stand side by side", "The sessions on screen share the width evenly", "ctrl-v opens a session beside the one used last", "A session on screen is never shown twice", "One more session fits when each Neovim keeps its need", "The room question waits for no clock", "alt-x hides the area with the focus", "alt-z undoes the latest alt-n or alt-x", "alt-z skips what it cannot bring back exactly", "What is hidden keeps running", "The list marks the sessions on screen", "The sessions on screen outlive the list and the terminal" and the others it adds or changes) and of its agents requirements, on a tmux server of the tests' own, with a stand-in for the agent.
+- Tests of the requirements of the capability `side-by-side` that change 81 adds ("Several sessions stand side by side", "The sessions on screen share the width evenly", "ctrl-v opens a session beside the one used last", "A session on screen is never shown twice", "One more session fits when each Neovim keeps its need", "The room question waits for no clock", "alt-x hides the area with the focus", "alt-z undoes the latest alt-n or alt-x", "alt-z skips what it cannot bring back exactly", "What is hidden keeps running", "The list marks the sessions on screen", "The sessions on screen outlive the list and the terminal" and the others it adds), of the tui and agents requirements it changes, `alt-g` from the list among them, on a tmux server of the tests' own, with a stand-in for the agent.
 - Each tmux or Neovim feature that is new gets a row in `docs/tmux-and-neovim.md` (ADR 0025).
 
 ## Pros and cons of the options

@@ -4,7 +4,9 @@
 
 See proposal.md for why. The window today (#79, #10, #125): aphelion's own tmux server; the list in pane `aphelion:0.0`; the shown session's Neovim in `aphelion:0.1` and its agent of the window below it in `aphelion:0.2`; every other session's Neovim, with its agent below it, in a hidden tmux window of its own (`internal/window/code.go`, `arrange`; draft ADR 0037). `enter` and `alt-n` swap the shown pair with a hidden pair. Keys come from one table (`internal/window/keys.go`). The list keeps no session state of its own between lists; what outlives it is stored in tmux pane options (draft ADR 0024). Asking a Neovim something waits for its answer with no clock of its own (`internal/window/quit.go`).
 
-Order: #137 (draft ADR 0059), #138 (draft ADR 0058) and #80 (draft ADR 0060) change the same files and several of the same requirements and are built first (owner, 2026-12-28). #138 changes `ctrl-l` in Neovim's rightmost split and `alt-g` in full screen; #80 builds the key line that shows as many keys as fit. The MODIFIED blocks of this change are written against today's living spec with those decisions already in them; tasks.md, 1.1, copies them again from the living spec once those changes are archived.
+Order: #137 (draft ADR 0059), #138 (draft ADR 0058) and #80 (draft ADR 0060) change the same files and several of the same requirements and are built first (owner, 2026-12-28). #138 changes `ctrl-l` in Neovim's rightmost split and `alt-g` in full screen; #80 builds the key line that shows as many keys as fit. All three are archived, and the MODIFIED blocks of this change were copied again from the living specs as they left them, with every scenario of theirs kept (tasks.md, 1.1).
+
+The added requirements about sessions side by side, hiding and undoing are a capability of their own, `side-by-side`, because in `tui` they would take the spec over 1,500 lines (ADR 0012; owner, 2026-12-28, as #110 did with `agents`). The changed requirements stay in `tui` and `agents`.
 
 The owner's decisions of 2026-12-28 on #81 are taken as given here and are not open: each session keeps its own agent below its code; `alt-n` replaces the session used last and `alt-z` brings back exactly what was there; `alt-z` undoes only `alt-n` and `alt-x`, the latest first, and skips steps whose session, code or agent has ended; `enter` and `ctrl-v` are no steps; room for one more comes from the user's Neovim; the list marks the sessions on screen with an icon; `alt-w` goes to the list from any column.
 
@@ -77,7 +79,7 @@ The list learns which sessions are on screen from the panes of the shown window,
 |---|---|---|
 | The window gets narrower with several sessions on screen | Nothing is hidden by itself; the list keeps its rule, the columns share what is left, also below their Neovims' needs; wider again, they widen. `ctrl-v` and `alt-z` then ask for room at the new width (OD 12) | "A narrower window hides nothing" |
 | Full screen | `alt-s` fills the window with the area with the focus, as today; leaving it brings every column back with its widths. `ctrl-v`, `alt-n` and `alt-z` first bring back the whole window; `alt-x` hides the full-screen area and brings back the window without it; `alt-g` keeps the full screen in its column (#138) | "ctrl-v opens a session beside the one used last", "alt-x hides the area with the focus", "alt-z undoes the latest alt-n or alt-x" |
-| `alt-g` | Moves only within the column with the focus; from the list to the agent of the column beside the list (OD 7) | agents "alt-g stays in its column" |
+| `alt-g` | Moves only within the column with the focus; from the list to the agent of the session used last, or, when it shows none, of the one used before it that shows one, so that `alt-w` and then `alt-g` lead back (OD 7) | agents "alt-g stays in its column" |
 | `:q` | The Neovim ends; its agent, when it still runs, takes the code's place in its column; otherwise the column closes, the others widen, the focus goes to the area on its left. A step that would bring that Neovim back is skipped | "An editor the user ends leaves its place", "alt-z skips what it cannot bring back exactly" |
 | An agent ends | Its pane keeps its last screen in its column, its title says `ended` (draft ADR 0037); nothing else moves. A step that would bring it back is skipped | agents "An agent that ended keeps its last screen" |
 | `/clear` | The agent's process gets a new session; the column, its panes and the steps stay, because they name panes and not sessions; the titles and the mark of a session on screen move to the new session | agents "Each agent's title names its own session", "The list marks the sessions on screen" |
@@ -87,9 +89,9 @@ The list learns which sessions are on screen from the panes of the shown window,
 | `ctrl-v` in a terminal that keeps it | The terminal pastes instead; the list takes no pasted text, so nothing happens; `docs/tui.md` names those terminals and how each passes the key on (OD 14) | "The docs name the terminals that keep ctrl-v" |
 | A Neovim that hangs | `alt-x`, `alt-z`, `alt-n`, `alt-g` and `alt-w` are tmux's keys and work; `ctrl-v` waits for its answer about room until the next key (OD 2) | "The room question waits for no clock" |
 
-## The owner's open decisions
+## The owner's decisions on the plan
 
-Each comes with every workable option, a pick and the reason (owner, 2026-12-28: "Anything that is not decided here comes to the owner with all workable options, a pick and the reason"). Until the owner answers, each pick is a proposal and draft ADR 0061 lists it as an open decision.
+Each came with every workable option, a pick and the reason (owner, 2026-12-28: "Anything that is not decided here comes to the owner with all workable options, a pick and the reason"). All are decided: the owner approved the plan on 2026-12-28 (comment on #81) with OD 6 and OD 12 as picked, OD 3, 4, 8, 9, 13 and 14 as picked, OD 7 not as picked, and OD 1, 2, 5, 10, 11 and 15, which are technical, as picked. Each section below ends with its decision; draft ADR 0061 records them.
 
 ### OD 1. Whom to ask about room for a session or column without a running Neovim
 
@@ -99,6 +101,8 @@ Each comes with every workable option, a pick and the reason (owner, 2026-12-28:
 
 Pick: 1. Every Neovim on screen keeps what it needs, not only the one with the focus; every Neovim of the window starts with the same configuration and command line, so the largest need is the best guess for one that does not run yet without starting a process the user may not get to see. 3 is exact but starts a Neovim also when there is no room, which then runs out of sight unasked.
 
+Decided: 1, the pick (owner, 2026-12-28).
+
 ### OD 2. A Neovim that does not answer the question about room
 
 1. Wait without a clock; say in place of the key line whose Neovim it waits for; the next key in the list or a move of the focus drops the step, and a late answer changes nothing.
@@ -106,6 +110,8 @@ Pick: 1. Every Neovim on screen keeps what it needs, not only the one with the f
 3. Count a Neovim that has not answered at once as needing nothing, or as leaving no room.
 
 Pick: 1. ADR 0001 rules out 2; 3 needs a moment at which "not answered" is decided, which is a clock again. The quit question already waits this way (draft ADR 0024).
+
+Decided: 1, the pick (owner, 2026-12-28).
 
 ### OD 3. How the columns share the width
 
@@ -115,6 +121,8 @@ Pick: 1. ADR 0001 rules out 2; 3 needs a moment at which "not answered" is decid
 
 Pick: 1. It has no number, and the owner chose evenly for the code and the agent (draft ADR 0037). 2 makes columns change width when the user changes files with other number columns; 3 makes them change with every move of the focus.
 
+Decided: 1, the pick (owner, 2026-12-28).
+
 ### OD 4. Where `ctrl-v` puts the new session
 
 1. To the right of the session used last.
@@ -122,6 +130,8 @@ Pick: 1. It has no number, and the owner chose evenly for the code and the agent
 3. To the left of the session used last.
 
 Pick: 1. The issue says "beside the current one", and the session used last is the current one when the user is in the list.
+
+Decided: 1, the pick (owner, 2026-12-28).
 
 ### OD 5. What "the session used last" is
 
@@ -131,6 +141,8 @@ Pick: 1. The issue says "beside the current one", and the session used last is t
 
 Pick: 1. It is the one the user worked in, and it is what `enter` replaces today with one column.
 
+Decided: 1, the pick (owner, 2026-12-28).
+
 ### OD 6. `ctrl-l` in the rightmost split of a column that has one on its right
 
 1. It moves to the session on the right; only in the rightmost column it does Neovim's own `ctrl-l` (#138).
@@ -138,12 +150,16 @@ Pick: 1. It is the one the user worked in, and it is what `enter` replaces today
 
 Pick: 1. The acceptance criterion asks that `ctrl-h` and `ctrl-l` move between the sessions; the key review gave `ctrl-l` back to Neovim where it had nowhere to go, and with a column on the right it has somewhere. The price: in a column with one on its right, Neovim's own `ctrl-l` (redraw, which also clears the search highlighting) is lost in the rightmost split.
 
+Decided: 1, the pick (owner, 2026-12-28): `ctrl-l` goes to the session on the right; Neovim's own `ctrl-l` stays only in the rightmost session. This narrows the decision of #138 (draft ADR 0058). The key help's texts of `ctrl-h` and `ctrl-l` in the code say so.
+
 ### OD 7. Where `ctrl-l` and `alt-g` go from the list
 
 1. To the column beside the list: its code, or its agent.
 2. To the session used last.
 
 Pick: 1. `ctrl-l` and "the agent beside it" are directions today, and stay so; the user who wants the session used last comes back with `ctrl-l` and then `ctrl-l` in Neovim.
+
+Decided (owner, 2026-12-28), not the pick: `ctrl-l` from the list goes to the code of the column right beside the list, or to its agent when it shows no code (option 1); `alt-g` from the list goes to the agent of the session used last, so that `alt-w` and then `alt-g` lead back (option 2). When the session used last shows no agent, `alt-g` goes to the agent of the session used before it that shows one; when no session on screen shows an agent, it does nothing. The key help's text of `alt-g` reads "to the agent; from the list, the one used last; back to the code".
 
 ### OD 8. Where the focus goes after `alt-x`, and `alt-x` in the list
 
@@ -153,6 +169,8 @@ Pick: 1. `ctrl-l` and "the agent beside it" are directions today, and stay so; t
 
 Pick: 1. It always lands next to what went away; 2 can land in the list or far away. 3 is against ADR 0022, which hides "the pane with the focus".
 
+Decided: 1, the pick (owner, 2026-12-28).
+
 ### OD 9. `alt-z` brings back a column but there is no room
 
 1. Say so, change nothing, keep the step.
@@ -161,12 +179,16 @@ Pick: 1. It always lands next to what went away; 2 can land in the list or far a
 
 Pick: 1. Nothing is lost and the user can make room; 3 breaks the rule of room that `ctrl-v` keeps.
 
+Decided: 1, the pick (owner, 2026-12-28).
+
 ### OD 10. A step that can no longer be undone exactly
 
 1. Skip it, as a step whose session, code or agent ended: when what it hid or replaced is on screen again, or the session `alt-n` showed has left its column.
 2. Undo what can be undone, for example only the focus.
 
 Pick: 1. The owner asked that `alt-z` bring back exactly what was there; half an undo is a new state that nobody asked for.
+
+Decided: 1, the pick (owner, 2026-12-28).
 
 ### OD 11. Where the steps are kept and how many
 
@@ -176,6 +198,8 @@ Pick: 1. The owner asked that `alt-z` bring back exactly what was there; half an
 
 Pick: 1. The window outlives its list and its terminal (requirement "Closing the terminal closes nothing"), and 3 is a number nobody can justify (ADR 0001). A step is a few pane ids, so even thousands cost nothing.
 
+Decided: 1, the pick (owner, 2026-12-28).
+
 ### OD 12. The window gets narrower than the Neovims need
 
 1. Hide nothing by itself; the columns get narrower.
@@ -183,6 +207,8 @@ Pick: 1. The window outlives its list and its terminal (requirement "Closing the
 3. Say so once in place of the key line, and hide nothing.
 
 Pick: 1. A narrower terminal is often brief, for example while a window is moved; aphelion hides nothing the user put there, and tmux handles narrow panes (item 1). 3 can be added if narrow columns surprise users.
+
+Decided: 1, the pick (owner, 2026-12-28): nothing is hidden, the columns get narrower.
 
 ### OD 13. The icon of a session on screen, where it stands and its colour
 
@@ -192,6 +218,8 @@ Pick: 1. A narrower terminal is often brief, for example while a window is moved
 
 Pick: 1. "Seen" reads at a glance; at the end of the row it keeps names and states in their columns, and the row's own colour gives no colour a second meaning (ADR 0053, "one meaning per colour"). Both icons are in 0xProto Nerd Font Mono and Propo (`fc-list ':charset=f0208'`, 2026-12-28); the test of every icon (window-look requirement "Each icon takes one cell and a space") checks that it is one cell wide in both variants.
 
+Decided: 1, the pick (owner, 2026-12-28).
+
 ### OD 14. `ctrl-v` in terminals that keep it
 
 1. Say it in `docs/tui.md`, with how each terminal passes the key on; nothing else (#82 later lets the user change the key).
@@ -200,6 +228,8 @@ Pick: 1. "Seen" reads at a glance; at the end of the row it keeps names and stat
 
 Pick: 1. The owner asked to say which terminals and what the user sees, and every terminal named has a setting that passes the key on. 2 is cheap if the owner wants a hint on screen; 3 claims one more key, which ADR 0022 asks to avoid.
 
+Decided: 1, the pick (owner, 2026-12-28).
+
 ### OD 15. When the key line names `ctrl-v` and `alt-z`
 
 1. `ctrl-v beside` while at least one session is on screen; `z back` while a step is left, without checking whether it would be skipped.
@@ -207,13 +237,16 @@ Pick: 1. The owner asked to say which terminals and what the user sees, and ever
 
 Pick: 1. With nothing on screen `ctrl-v` does what `enter` does, and with no step `alt-z` only says so: neither does anything of its own there (draft ADR 0054). Whether a step would be skipped is known only when `alt-z` looks, so the line does not ask every Neovim and agent for it.
 
+Decided: 1, the pick (owner, 2026-12-28).
+
 ## Risks / Trade-offs
 
 - [A Neovim with vertical splits needs more than `winwidth` and its numbers] → Neovim gives its splits the room it has, as in any narrow terminal; the rule is the one the owner chose.
 - [A narrow column makes an agent hard to read; Claude Code's side panels need 110 columns] → Documented here; the user hides a column with `alt-x` or uses `alt-s`.
 - [Windows terminals keep `ctrl-v`] → `docs/tui.md` says which and how to pass it on (OD 14); #82 lets the user change the key.
-- [The MODIFIED blocks are written before #138 and #80 are archived] → tasks.md 1.1 copies them again from the living spec before anything is built.
-- [`ctrl-l` in a column with one on its right loses Neovim's own `ctrl-l` in the rightmost split] → OD 6 puts the choice to the owner.
+- [The MODIFIED blocks were first written before #138 and #80 were archived] → tasks.md 1.1 copied them again from the living specs before anything is built.
+- [`ctrl-l` in a column with one on its right loses Neovim's own `ctrl-l` in the rightmost split] → The owner chose this (OD 6).
+- [Three more keys make the key help at 80x24 23 rows of content for 22] → By the rule of #138 the empty rows leave first; every key stays, and the heights of the tui requirement "The key help leaves out empty rows first, then the states, then the rule" follow.
 - [Many columns mean many layout changes per key] → Each key changes at most two columns; widths are set once per key.
 
 ## Migration Plan

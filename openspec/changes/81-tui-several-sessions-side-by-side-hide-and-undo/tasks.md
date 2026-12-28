@@ -11,12 +11,12 @@ Acceptance criteria of #81, as the owner amended them on 2026-12-28, and the tas
 
 ## 1. Before building
 
-- [ ] 1.1 Once #137, #138 and #80 are archived, copy every MODIFIED block of this change again from the living specs as they then are, keep their changes and add this change's, and run `openspec validate 81-tui-several-sessions-side-by-side-hide-and-undo --strict`; verified by that command passing and by `git diff` showing no scenario of theirs dropped.
-- [ ] 1.2 Fold the owner's answers to OD 1 to OD 15 of design.md into the delta specs, design.md and draft ADR 0061, so that no "Open decision" is left that the build depends on; verified by `grep -n "Open decision" docs/decisions/0061-*.md` naming none that a task below needs.
+- [x] 1.1 Once #137, #138 and #80 are archived, copy every MODIFIED block of this change again from the living specs as they then are, keep their changes and add this change's, and run `openspec validate 81-tui-several-sessions-side-by-side-hide-and-undo --strict`; verified by that command passing and by `git diff` showing no scenario of theirs dropped.
+- [x] 1.2 Fold the owner's answers to OD 1 to OD 15 of design.md into the delta specs, design.md and draft ADR 0061, so that no "Open decision" is left that the build depends on; verified by `grep -n "Open decision" docs/decisions/0061-*.md` naming none that a task below needs.
 
 ## 2. Columns
 
-- [ ] 2.1 Show each session on screen in a column of its own to the right of the list, code above agent, in the order they were put there, the width shared evenly (D 1, OD 3); verified by real-tmux tests of the tui requirements "Several sessions stand side by side", "The sessions on screen share the width evenly" (160 and 161 columns) and "The list stands beside the code" ("Two sessions keep the list's width"), and of the agents requirement "Each session on screen keeps its agent below its code".
+- [ ] 2.1 Show each session on screen in a column of its own to the right of the list, code above agent, in the order they were put there, the width shared evenly (D 1, OD 3); verified by real-tmux tests of the side-by-side requirements "Several sessions stand side by side" and "The sessions on screen share the width evenly" (160 and 161 columns), of the tui requirement "The list stands beside the code" ("Two sessions keep the list's width"), and of the agents requirement "Each session on screen keeps its agent below its code".
 - [ ] 2.2 Replace the fixed targets `aphelion:0.1` and `aphelion:0.2` with the panes of each column, and keep every existing window test passing; verified by `make test`.
 - [ ] 2.3 Add a row to `docs/tmux-and-neovim.md` for each tmux or Neovim feature newly used, `getwininfo()`'s `textoff` among them, checked against tmux 3.2a and Neovim 0.7.0 (ADR 0025); verified by the tests running with tmux 3.2a and the newest tmux the tests use.
 
@@ -35,8 +35,8 @@ Acceptance criteria of #81, as the owner amended them on 2026-12-28, and the tas
 ## 5. Moving between the columns
 
 - [ ] 5.1 Extend `ctrl-h` and `ctrl-l` in Neovim's normal mode (`editor.lua`) to go from the leftmost or rightmost split to the column beside, and keep Neovim's own `ctrl-l` in the rightmost column (OD 6); verified by tests of "ctrl-h and ctrl-l in Neovim go through its splits first", all six scenarios.
-- [ ] 5.2 `ctrl-l` from the list goes to the column beside the list (OD 7); verified by the test "ctrl-l from the list" of "Moving between the sessions side by side".
-- [ ] 5.3 `alt-w` from any column and `alt-g` within its column; verified by the tests "alt-w from the right" and the agents requirement "alt-g stays in its column".
+- [ ] 5.2 `ctrl-l` from the list goes to the code of the column right beside the list, or to its agent when it shows no code (OD 7); verified by the test "ctrl-l from the list" of "Moving between the sessions side by side".
+- [ ] 5.3 `alt-w` from any column; `alt-g` within its column, and from the list to the agent of the session used last, or, when it shows none, of the one used before it that shows one (OD 7), with the key help's new text of `alt-g`; verified by the test "alt-w from the right", the tests of the agents requirements "alt-g stays in its column" ("From the list", "Back with alt-w and alt-g", "The session used last shows no agent") and "alt-g switches between the code and the agent", and the test "The groups, their keys and texts" of the tui requirement "The key help lists every active key".
 
 ## 6. alt-x, alt-z and alt-n
 
@@ -44,7 +44,7 @@ Acceptance criteria of #81, as the owner amended them on 2026-12-28, and the tas
 - [ ] 6.2 Record each `alt-x` and each `alt-n` that changed something as a step in the tmux server (D 3, OD 11); verified by a unit test of the steps' text, which holds only pane ids and places, and by the test "The list is started again".
 - [ ] 6.3 Add `alt-z`: undo the latest step, bring back an area in its place, ask for room before it adds a column and keep the step without room (OD 9), say when nothing is left; verified by tests of "alt-z undoes the latest alt-n or alt-x" and "alt-z brings back what alt-x hid in its place".
 - [ ] 6.4 Skip steps whose session, code or agent has ended, and steps that cannot be undone exactly (OD 10); verified by tests of "alt-z skips what it cannot bring back exactly".
-- [ ] 6.5 Make `alt-n` replace the session used last and only focus a waiting session on screen; verified by the tests of the agents requirement "alt-n goes to the next agent that waits", the new scenarios among them.
+- [ ] 6.5 Make `alt-n` replace the session used last and only focus a waiting session on screen; verified by the tests of the agents requirement "alt-n goes to the next agent that waits" and of the side-by-side requirement "alt-n replaces the session used last".
 - [ ] 6.6 `alt-z` after `alt-n` brings back the replaced session and the focus with its mode; verified by tests of "alt-z goes back to what was there before alt-n".
 - [ ] 6.7 Add `alt-x` and `alt-z` to aphelion's `alt` keys in an agent; verified by the tests of the agents requirement "In an agent every other key is the agent's", `ctrl-v reaches the agent` among them.
 
@@ -62,9 +62,9 @@ Acceptance criteria of #81, as the owner amended them on 2026-12-28, and the tas
 
 ## 9. Keys, help and docs
 
-- [ ] 9.1 The key line names `ctrl-v beside`, `x hide` and `z back` where they do something, and shows as many keys as fit, the most important first, unless #80 built that already; verified by tests of "The key line names the keys of the pane with the focus" and "One line shows aphelion's keys" at 200, 80 and 60 columns.
-- [ ] 9.2 The key help lists `ctrl-v`, `alt-x` and `alt-z`; verified by the test "Help is complete" of "The key help lists every active key".
-- [ ] 9.3 Run `make keymap`, and update the hand-written rows of `ctrl-v`, `alt-x` and `alt-z` in `docs/keyboard-map/index.html` (their status, the panes they work in, and the sources #81 and draft ADR 0061), and of `alt-n` (CLAUDE.md, rule 13); verified by the keymap test passing and by reading the words of each changed key again.
+- [ ] 9.1 The key line names `ctrl-v beside`, `x hide` and `z back` where they do something, and shows as many keys as fit, the most important first, as #80 built it; verified by tests of the tui requirement "The key line names the keys of the pane with the focus" and the side-by-side requirement "The key line names ctrl-v, alt-x and alt-z where they do something" at 120, 80, 60 and 50 columns.
+- [ ] 9.2 The key help lists `ctrl-v`, `alt-x` and `alt-z`, with the new texts of `alt-g`, `ctrl-h` and `ctrl-l`; verified by the tests "The groups, their keys and texts" and "Help is complete" of "The key help lists every active key", and of "The key help leaves out empty rows first, then the states, then the rule" at its new heights.
+- [ ] 9.3 Run `make keymap`, and update the hand-written rows of `ctrl-v`, `alt-x` and `alt-z` in `docs/keyboard-map/index.html` (their status, the panes they work in, and the sources #81 and draft ADR 0061), and of `alt-n`, and the words of `alt-g` from the list (OD 7) and of `ctrl-l` in Neovim's rightmost split (OD 6) (CLAUDE.md, rule 13); verified by the keymap test passing and by reading the words of each changed key again.
 - [ ] 9.4 `docs/tui.md` describes the columns, `ctrl-v`, `alt-x` and `alt-z`, and names the terminals that keep `ctrl-v` and how each passes it on; verified by the scenario "The docs on ctrl-v" read against `docs/tui.md`.
 
 ## 10. Check
