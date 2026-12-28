@@ -24,18 +24,18 @@ Acceptance criteria (AC) in the order issue #80 lists them: AC1 committed, uncom
 
 ## 4. The page in Neovim (D 4, D 5, D 6; AC2, AC3, AC5)
 
-- [ ] 4.1 Add to aphelion's Lua the function that makes or replaces the page in a tab of its own from values of one call, with no file, swap file or modeline, and send it from the list over the session's socket; verify with tests of changes "d shows what changed in a session's folder", "d works on every row with a folder" and "d again reads the changes again", including that other tabs, splits, cursors and unsaved edits stay (AC3)
-- [ ] 4.2 Add the page's `]c`, `[c`, `q` and the line naming them, for its buffer only; verify with tests of changes "The page's keys"
-- [ ] 4.3 Add `enter` with the map from line to file and line, opening by `bufadd` and `nvim_win_set_buf` in the window of OD 3; verify with tests of changes "enter on the page opens the file at that line" and "enter on the page keeps open files as they are", a file with unsaved edits not read again (AC2, AC3)
-- [ ] 4.4 Name the unsaved files on the page, and the other sessions of the same working tree; verify with tests of changes "The page says that unsaved edits are not on it" and "The page of several sessions' folder says so"
-- [ ] 4.5 Verify with real Neovim tests of changes "File names and contents are only text to Neovim": every name of its scenario opens with `enter` and `/tmp/aphelion-pwned` never exists, a modeline changes no option, and a name with a newline starts no line (AC5)
+- [x] 4.1 Add to aphelion's Lua the function that makes or replaces the page in a tab of its own from values of one call, with no file, swap file or modeline, and send it from the list over the session's socket; verify with tests of changes "d shows what changed in a session's folder", "d works on every row with a folder" and "d again reads the changes again", including that other tabs, splits, cursors and unsaved edits stay (AC3)
+- [x] 4.2 Add the page's `]c`, `[c`, `q` and the line naming them, for its buffer only; verify with tests of changes "The page's keys"
+- [x] 4.3 Add `enter` with the map from line to file and line, opening by `bufadd` and `nvim_win_set_buf` in the window of OD 3; verify with tests of changes "enter on the page opens the file at that line" and "enter on the page keeps open files as they are", a file with unsaved edits not read again (AC2, AC3)
+- [x] 4.4 Name the unsaved files on the page, and the other sessions of the same working tree; verify with tests of changes "The page says that unsaved edits are not on it" and "The page of several sessions' folder says so"
+- [x] 4.5 Verify with real Neovim tests of changes "File names and contents are only text to Neovim": every name of its scenario opens with `enter` and `/tmp/aphelion-pwned` never exists, a modeline changes no option, and a name with a newline starts no line (AC5)
 
 ## 5. d in the list (AC4, AC6)
 
-- [ ] 5.1 Add `d` to `keys.go`, the list's key handling and the key help; verify with tests of tui "Keys" and "The key help lists every active key", and `make keymap`
-- [ ] 5.2 Start the reading in the background, say in the list's pane that it reads, end it on `d` again and on quitting; verify with real-tmux tests of changes "A slow git leaves the window usable" with a stand-in `git` that never ends, and that no git process is left after quitting
-- [ ] 5.3 Say why there is no page, and close an open page then, as the changes requirements "d says why it shows no page" and "No page shows changes that are gone" say; verify with tests of each of their scenarios and of a git older than draft ADR 0060's (AC4)
-- [ ] 5.4 Verify that the window works without git: a test with `tmux` and `nvim` but no `git` on `PATH` opens the window and a session's code, and `d` says that it needs git (changes "The window needs git only for d")
+- [x] 5.1 Add `d` to `keys.go`, the list's key handling and the key help; verify with tests of tui "Keys" and "The key help lists every active key", and `make keymap`
+- [x] 5.2 Start the reading in the background, say in the list's pane that it reads, end it on `d` again and on quitting; verify with real-tmux tests of changes "A slow git leaves the window usable" with a stand-in `git` that never ends, and that no git process is left after quitting
+- [x] 5.3 Say why there is no page, and close an open page then, as the changes requirements "d says why it shows no page" and "No page shows changes that are gone" say; verify with tests of each of their scenarios and of a git older than draft ADR 0060's (AC4)
+- [x] 5.4 Verify that the window works without git: a test with `tmux` and `nvim` but no `git` on `PATH` opens the window and a session's code, and `d` says that it needs git (changes "The window needs git only for d")
 
 ## 6. Documentation
 
