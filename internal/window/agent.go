@@ -234,6 +234,12 @@ func (s Server) Whole() error {
 	return s.run("if-shell", "-F", "-t", shownWindow, "#{window_zoomed_flag}", "resize-pane -Z -t "+shownWindow)
 }
 
+// ZoomList fills the window with the list's pane, as alt-s does there, so
+// that the key help is not cut; the panes beside it keep their sizes while
+// they are hidden (tui requirement "The key help fills the window"; design.md
+// of change 138, D 1).
+func (s Server) ZoomList() error { return s.run("resize-pane", "-Z", "-t", listPane) }
+
 // optMessage is the server option through which Say gives display-message
 // its text: display-message expands the text it is given, but not the
 // value of an option that the text names (design.md of change 10, "What was

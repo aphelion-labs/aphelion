@@ -1,10 +1,8 @@
 package tui
 
 import (
-	"cmp"
 	"fmt"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -291,98 +289,6 @@ func TestScroll(t *testing.T) {
 	}
 }
 
-// The help lists exactly the keys of the key map that the screen answers
-// to, every key it lists does something, and other keys do nothing
-// (requirements "Keys" and "The key help lists every active key", AC8).
-func TestKeyHelp(t *testing.T) {
-	list := listed(smallW, smallH, drawn()...)
-	noList := update(Model{}, tea.WindowSizeMsg{Width: smallW, Height: smallH})
-	noList = update(noList, stateMsg(noDaemon))
-	for _, c := range []struct {
-		name   string
-		m      Model
-		labels []string
-	}{
-		{"list", list, []string{"j  ↓", "k  ↑", "?", "q  ctrl+c"}},
-		{
-			"in the window", inWindow(&fakeWindow{width: smallW, code: true}, smallW, smallH, drawn()...),
-			[]string{"j  ↓", "k  ↑", "enter", "a", "ctrl-l", "alt-w", "alt-g", "alt-n", "alt-s", "?", "q  ctrl+c"},
-		},
-		{"no list", noList, []string{"?", "q  ctrl+c"}},
-		{"empty list in the window", inWindow(&fakeWindow{width: smallW}, smallW, smallH), []string{"a", "alt-n", "?", "q  ctrl+c"}},
-	} {
-		got := helpLabels(press(c.m, "?"))
-		if !slices.Equal(got, c.labels) {
-			t.Errorf("%s: help lists %q, want %q", c.name, got, c.labels)
-		}
-		if c.name == "in the window" && len(got) != reflect.TypeFor[keyMap]().NumField() {
-			t.Errorf("help lists %d keys, the key map has %d", len(got), reflect.TypeFor[keyMap]().NumField())
-		}
-		// Every listed key does something on the screen the help came
-		// from; on the list the second session is selected, so both j and
-		// k can move.
-		base := c.m
-		if c.name != "no list" {
-			base = press(base, "j")
-		}
-		// tmux takes alt-s, alt-w and alt-g before the list
-		// (TestFullScreen, TestHangingNeovimAltWAndQuit and TestAltG of
-		// cmd/aphelion), alt-w doing nothing in the list, ctrl-l moves the
-		// focus out of the list, and alt-n says something in place of the
-		// key line.
-		for _, label := range got {
-			for _, name := range strings.Split(label, colGap) {
-				name = cmp.Or(map[string]string{"↓": "down", "↑": "up", "ctrl-l": "ctrl+l", "alt-n": "alt+n"}[name], name)
-				if name == "alt-s" || name == "alt-w" || name == "alt-g" {
-					continue
-				}
-				f, _ := base.win.(*fakeWindow)
-				focused, said := 0, 0
-				if f != nil {
-					focused, said = f.focused, len(f.said)
-				}
-				next, cmd := base.Update(keyPress(name))
-				quits := cmd != nil && reflect.DeepEqual(cmd(), tea.Quit())
-				moved := f != nil && (f.focused > focused || len(f.said) > said)
-				if !quits && !moved && next.(Model).screen() == base.screen() {
-					t.Errorf("%s: key %q is in the help but does nothing", c.name, name)
-				}
-			}
-		}
-	}
-	for _, other := range []string{"g", "G", "/", "enter", "l", "h", " ", "ctrl+l", "ctrl+h"} {
-		next, cmd := list.Update(keyPress(other))
-		if next.(Model).screen() != list.screen() || cmd != nil {
-			t.Errorf("key %q changed the screen or did something", other)
-		}
-	}
-}
-
-// The key help draws its keys' names bold in blue in both schemes, as the
-// key line and the details do, and each mark in the colour of its meaning,
-// as the list does (ADR 0053, "One meaning for each colour"; design.md
-// of change 125, D 2).
-func TestKeyHelpColours(t *testing.T) {
-	for _, s := range schemes {
-		th := nord
-		if s.light {
-			th = latte
-		}
-		help := press(reported(inWindow(&fakeWindow{width: smallW, code: true}, smallW, smallH, drawn()...), th), "?")
-		screen := help.screen()
-		for _, k := range helpLabels(help) {
-			if l := lookAt(t, screen, k); l.fg != fgOf(s.meanings[meaningKeys]) || !l.bold {
-				t.Errorf("%s: key %q drawn %+v, want bold and blue", s.name, k, l)
-			}
-		}
-		for i, want := range []meaning{meaningKeys, meaningWait, meaningBusy} {
-			if got := lookAt(t, screen, marks[i].label).fg; got != fgOf(s.meanings[want]) {
-				t.Errorf("%s: mark %q drawn in %s, want %s", s.name, marks[i].label, got, s.meanings[want].name)
-			}
-		}
-	}
-}
-
 // q and ctrl+c quit, and the program draws in the alternate screen, which
 // the terminal leaves when it quits (scenario "Leave").
 func TestQuit(t *testing.T) {
@@ -396,21 +302,4 @@ func TestQuit(t *testing.T) {
 			t.Errorf("%s does not quit", k)
 		}
 	}
-}
-
-// helpLabels are the key labels of the help screen of m, without the marks:
-// each line up to the gap before its description.
-func helpLabels(m Model) []string {
-	var out []string
-	for _, l := range below(m) {
-		if strings.TrimSpace(l) == "Marks" {
-			break
-		}
-		if l == "" {
-			continue
-		}
-		fields := regexp.MustCompile(` {2,}`).Split(strings.TrimPrefix(l, textIndent), -1)
-		out = append(out, strings.Join(fields[:len(fields)-1], colGap))
-	}
-	return out
 }

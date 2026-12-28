@@ -90,7 +90,6 @@ func (m Model) askFolder() Model {
 	text, why := m.filledIn()
 	line.SetValue(text)
 	line.CursorEnd() // the end of a path says the most
-	m.help = false
 	m.folder = &folderAsk{line: line, why: why, of: m.selID}
 	return m
 }

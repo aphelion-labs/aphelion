@@ -50,13 +50,13 @@ type row struct {
 	Key  string   `json:"key"`            // the name of its words in "key-data"
 	Each []string `json:"each"`           // the strokes, each of which does it
 	In   []string `json:"in"`             // ids of contexts[]
-	Does string   `json:"does,omitempty"` // the list's help; "" when that does not name it, then its words say it
+	Does string   `json:"does,omitempty"` // the key help's text there; "" when that does not name it, then its words say it
 	How  string   `json:"how"`            // what reads the key, and what that runs
 }
 
 // rows gives the rows of k; panes are the panes of the window. The help
-// describes a key as the list and tmux handle it. What Neovim's normal mode
-// does with it is a row of its own, because the help does not tell.
+// describes a key as the list and tmux handle it with Help, and what Neovim's
+// normal mode does with it with VimHelp, which is a row of its own.
 func rows(k window.Key, panes []string) []row {
 	var each []string
 	for _, n := range k.Names {
@@ -81,7 +81,7 @@ func rows(k window.Key, panes []string) []row {
 		if len(k.Edge) > 0 {
 			how += "; from the last split, tmux: " + strings.Join(k.Edge, " ")
 		}
-		out = append(out, row{Key: each[0] + " in Neovim", Each: each, In: []string{inNormal}, How: how})
+		out = append(out, row{Key: each[0] + " in Neovim", Each: each, In: []string{inNormal}, Does: k.VimHelp, How: how})
 	}
 	return out
 }
@@ -204,8 +204,8 @@ func Sync(page []byte, keys []window.Key) ([]byte, error) {
 }
 
 // encode writes the rows of keys, one line each so that a change shows in a
-// diff, and the key lines of the list, the code and an agent as the program
-// makes them.
+// diff, the key lines of the list, the code and an agent, and the key help's
+// rule and groups, as the program makes them.
 func encode(keys []window.Key, panes []string) ([]byte, error) {
 	var lines [][]byte
 	for _, r := range allRows(keys, panes) {
@@ -219,7 +219,37 @@ func encode(keys []window.Key, panes []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return fmt.Appendf(nil, "{\"keys\": [\n%s\n],\n\"lines\": %s}", bytes.Join(lines, []byte(",\n")), keyLines), nil
+	keyHelp, err := marshal(helpOf(keys))
+	if err != nil {
+		return nil, err
+	}
+	return fmt.Appendf(nil, "{\"keys\": [\n%s\n],\n\"lines\": %s,\n\"help\": %s}", bytes.Join(lines, []byte(",\n")), keyLines, keyHelp), nil
+}
+
+// helpOf is the key help's rule and its groups of keys, as the list draws
+// them (tui requirements "The key help starts with the rule of its groups"
+// and "The key help lists every active key").
+func helpOf(keys []window.Key) any {
+	type key struct {
+		Names []string `json:"names"`
+		Text  string   `json:"text"`
+	}
+	type group struct {
+		Heading string `json:"heading"`
+		Keys    []key  `json:"keys"`
+	}
+	var groups []group
+	for _, g := range window.HelpGroups(keys) {
+		out := group{Heading: g.Heading}
+		for _, k := range g.Keys {
+			out.Keys = append(out.Keys, key{k.Names, k.Text})
+		}
+		groups = append(groups, out)
+	}
+	return struct {
+		Rule   string  `json:"rule"`
+		Groups []group `json:"groups"`
+	}{window.HelpRule, groups}
 }
 
 // What can be shown beside the list, by the names the page reads the key
@@ -327,7 +357,7 @@ func (w words) wrong(r row, want string, ok bool) string {
 	case r.Does == "" && w.Does == "":
 		return fmt.Sprintf(`the help does not say what key %s does; add "does" to its entry in "words" of key-data`, r.Key)
 	case r.Does != "" && w.Does != "":
-		return fmt.Sprintf(`what key %s does is written twice; the map shows Help of internal/window/keys.go, so remove "does" from its entry in "words" of key-data`, r.Key)
+		return fmt.Sprintf(`what key %s does is written twice; the map shows Help or VimHelp of internal/window/keys.go, so remove "does" from its entry in "words" of key-data`, r.Key)
 	}
 	return ""
 }

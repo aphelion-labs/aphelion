@@ -364,9 +364,9 @@ func TestKeysFromXterm(t *testing.T) {
 	press := func(keys ...string) { pressXterm(user, mode, keys...) }
 
 	press("?")
-	waitUntil(t, "the key help", priv.listShows("Marks"))
+	waitUntil(t, "the key help", priv.listShows(helpShown))
 	press("?")
-	waitUntil(t, "the key help closed", func() (bool, string) { ok, out := priv.listShows("Marks")(); return !ok, out })
+	waitUntil(t, "the key help closed", func() (bool, string) { ok, out := priv.listShows(helpShown)(); return !ok, out })
 
 	// enter opens the first session's code; j, k, ↓ and ↑ select another.
 	press("Enter")

@@ -54,6 +54,7 @@ type fakeWindow struct {
 	evened   int         // calls of EvenAgent
 	agentAt  []string    // the session of each call of ShowAgent
 	wholes   int         // calls of Whole
+	zooms    int         // calls of ZoomList
 	said     []string    // each text of Say
 	// agentEnds and agentKills: each call of EndAgent and of KillAgent.
 	agentEnds, agentKills []window.Agent
@@ -107,6 +108,12 @@ func (f *fakeWindow) ShowAgent(id string, _ int) error {
 func (f *fakeWindow) Whole() error {
 	f.wholes++
 	f.zoomed = false
+	return nil
+}
+
+func (f *fakeWindow) ZoomList() error {
+	f.zooms++
+	f.zoomed = true
 	return nil
 }
 

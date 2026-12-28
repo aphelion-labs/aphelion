@@ -331,20 +331,23 @@ func TestHangingNeovimAltWAndQuit(t *testing.T) {
 	focusIs(t, priv, "0")
 	zoomedIs(t, priv, false)
 	// In the list: tmux runs alt-w before the ? typed after it, so once the
-	// key help has opened or closed, alt-w has run.
-	const helpShown = "Marks"
+	// key help has opened, alt-w has run. The help fills the window, and ?
+	// brings back the window as it was (tui requirement "Closing the key
+	// help brings back the window as it was").
 	typeKeys(user, "M-w", "?")
 	waitUntil(t, "the key help", priv.shows(listPane, helpShown))
 	focusIs(t, priv, "0")
+	typeKeys(user, "?")
+	helpGone(t, priv)
 	zoomedIs(t, priv, false)
 	typeKeys(user, "M-s")
 	zoomedIs(t, priv, true)
 	typeKeys(user, "M-w", "?")
-	waitUntil(t, "the help closes", func() (bool, string) {
-		ok, saw := priv.shows(listPane, helpShown)()
-		return !ok, saw
-	})
+	waitUntil(t, "the key help", priv.shows(listPane, helpShown))
 	focusIs(t, priv, "0")
+	zoomedIs(t, priv, true)
+	typeKeys(user, "?")
+	helpGone(t, priv)
 	zoomedIs(t, priv, true)
 
 	typeKeys(user, "q")

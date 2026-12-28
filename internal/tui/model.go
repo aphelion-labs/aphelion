@@ -69,7 +69,7 @@ func need(status string) int {
 	return needCustom
 }
 
-// keyMap holds every key the TUI answers to; the help is drawn from it.
+// keyMap holds every key the TUI answers to.
 type keyMap struct{ next, prev, open, agent, code, list, swap, waiting, full, help, quit key.Binding }
 
 // keys are the keys of requirement "Keys", and no others (owner decision 8,
@@ -85,10 +85,8 @@ var keys = keyMap{
 	full: binding(window.KeyFull), help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
 }
 
-// binding is the list's binding of k, with its names in the help.
-func binding(k window.Key) key.Binding {
-	return key.NewBinding(key.WithKeys(k.Tea...), key.WithHelp(strings.Join(k.Names, colGap), k.Help))
-}
+// binding is the list's binding of k.
+func binding(k window.Key) key.Binding { return key.NewBinding(key.WithKeys(k.Tea...)) }
 
 // row is one session, or open code without its session (codeRow), with every
 // string from the hub already cleaned.
@@ -146,7 +144,10 @@ type Model struct {
 	sel     int          // index of the selected row
 	selID   string       // session_id of the selected row
 	help    bool         // the key help is shown
-	err     error        // why the program stopped by itself
+	// helpZoomed: the help filled the window with the list's pane, which
+	// closing it undoes (openHelp).
+	helpZoomed bool
+	err        error // why the program stopped by itself
 	// win is the window the list runs in, or nil outside it; host is this
 	// machine's name (requirement "Enter opens the session's code in its
 	// own Neovim").
@@ -356,10 +357,12 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 			m = m.nextWaiting()
 		case m.folder != nil:
 			return m.folderKey(msg)
+		case m.help:
+			return m.helpKey(msg)
 		case key.Matches(msg, keys.quit):
 			return m.quitKey()
 		case key.Matches(msg, keys.help):
-			m.help = !m.help
+			m.openHelp()
 		case m.win != nil && key.Matches(msg, keys.code): // also without a list
 			m.focusCode()
 		case m.win != nil && key.Matches(msg, keys.agent): // also without a list
@@ -411,23 +414,6 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 
 // hasList reports whether the screen shows sessions or open code.
 func (m Model) hasList() bool { return len(m.rows) > 0 }
-
-// active returns the keys the current screen answers to, in the order of
-// the help.
-func (m Model) active() []key.Binding {
-	if m.hasList() && m.win != nil {
-		return []key.Binding{
-			keys.next, keys.prev, keys.open, keys.agent, keys.code, keys.list, keys.swap, keys.waiting, keys.full, keys.help, keys.quit,
-		}
-	}
-	if m.hasList() {
-		return []key.Binding{keys.next, keys.prev, keys.help, keys.quit}
-	}
-	if m.win != nil { // alt-n says that nobody waits
-		return []key.Binding{keys.agent, keys.waiting, keys.help, keys.quit}
-	}
-	return []key.Binding{keys.help, keys.quit}
-}
 
 // move moves the selection by d rows, stopping at either end.
 func (m *Model) move(d int) {

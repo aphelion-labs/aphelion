@@ -79,7 +79,7 @@ Each agent started here gets aphelion's seven hooks with `--settings`, as `comma
 
 ## Quitting
 
-`q` or `ctrl+c` in the list quits. With no Neovim open and no agent running, the window closes at once. Otherwise the list asks first, in place of the details: it names each file with unsaved edits and its session, each Neovim that has not answered yet, each running agent with its session and status, and the sessions whose code is open. It asks every Neovim at once and waits for none: the answers fill in as they come. `y` quits; any other key keeps everything. A question too long for the place of the details takes the list's whole pane, and what does not fit even there is counted (`… and 12 more`), so `y` never throws away something that the question did not name or count. In a pane too small even for that, the list says so and `y` keeps everything.
+`q` or `ctrl+c` in the list quits; in the key help, `q` only closes the help. With no Neovim open and no agent running, the window closes at once. Otherwise the list asks first, in place of the details: it names each file with unsaved edits and its session, each Neovim that has not answered yet, each running agent with its session and status, and the sessions whose code is open. It asks every Neovim at once and waits for none: the answers fill in as they come. `y` quits; any other key keeps everything. A question too long for the place of the details takes the list's whole pane, and what does not fit even there is counted (`… and 12 more`), so `y` never throws away something that the question did not name or count. In a pane too small even for that, the list says so and `y` keeps everything.
 
 Quitting throws unsaved edits away, ends every Neovim, also one that waits in a prompt or does not answer, ends every agent started in the window, and ends aphelion's tmux server. `aphelion tui` then removes its sockets. Nothing of the window runs afterwards.
 
@@ -239,11 +239,11 @@ In the list:
 | `a` | ask for a folder and start an agent there ([Starting an agent](#starting-an-agent)) |
 | `ctrl-l` | move to the code beside the list, from every screen of the list, also with an agent below it; to the agent only when it stands there alone; the quit question closes |
 | `alt-w` | nothing in the list; listed in the key help because it comes here from the code and from an agent |
-| `alt-g` | move to the agent on screen |
+| `alt-g` | move to the agent on screen; when the list fills the window, the whole window comes back |
 | `alt-n` | go to the agent of the next session that waits ([below](#alt-n)) |
 | `alt-s` | show the pane with the focus over the whole window, and back |
-| `?` | show or hide the key help, which lists these keys and the marks |
-| `q`, `ctrl+c` | quit, asking first when code is open or an agent runs ([Quitting](#quitting)) |
+| `?` | show the key help ([below](#the-key-help)) |
+| `q`, `ctrl+c` | quit, asking first when code is open or an agent runs ([Quitting](#quitting)); in the key help `q` closes the help instead |
 
 No other key does anything in the list. On the screens without a list, only `?`, `q`, `ctrl+c` and `alt-s` do, and in the window `a`, `ctrl-l` and `alt-n` too.
 
@@ -251,9 +251,9 @@ In the code, every key is Neovim's, except:
 
 | Key | Does |
 |---|---|
-| `ctrl-h`, `ctrl-l` | in normal mode, move to the split on the left or right; from the leftmost split, `ctrl-h` moves to the list, and in the rightmost split `ctrl-l` does nothing |
+| `ctrl-h`, `ctrl-l` | in normal mode, move to the split on the left or right; from the leftmost split, `ctrl-h` moves to the list, and in the rightmost split `ctrl-l` does what it does in Neovim without aphelion: your own normal-mode mapping of `ctrl-l`, or else Neovim's own, which redraws the screen and, by Neovim's default mapping, clears the search highlighting |
 | `alt-w` | move to the list, in every mode and whatever Neovim does: also when it hangs or waits in a prompt |
-| `alt-g` | move to the agent below the code, in every mode; with no agent below, nothing |
+| `alt-g` | move to the agent below the code, in every mode; when the code fills the window, the agent fills it instead; with no agent below, nothing |
 | `alt-n` | go to the agent of the next session that waits |
 | `alt-s` | show the pane with the focus over the whole window, and back |
 
@@ -262,13 +262,13 @@ In an agent, every key is the agent's, `ctrl-h`, `ctrl-j`, `ctrl-k` and `ctrl-l`
 | Key | Does |
 |---|---|
 | `alt-w` | move to the list |
-| `alt-g` | move to the code above the agent; when its Neovim has ended, nothing |
+| `alt-g` | move to the code above the agent; when the agent fills the window, the code fills it instead; when its Neovim has ended, nothing |
 | `alt-n` | go to the agent of the next session that waits |
 | `alt-s` | show the agent over the whole window, and back |
 
-Moving the focus to another pane also ends full screen. In insert mode and in a terminal inside Neovim, `ctrl-h` and `ctrl-l` are Neovim's, as usual, and aphelion takes no `ctrl-j` or `ctrl-k` anywhere ([ADR 0044](decisions/0044-only-alt-keys-belong-to-aphelion-in-an-agent.md)). aphelion's tmux server takes `alt-w`, `alt-g`, `alt-n` and `alt-s` before Neovim or the agent sees them, which is why they work when Neovim does not read keys.
+Moving the focus to another pane also ends full screen, except `alt-g` between the code and the agent, which keeps it; when it ends, every pane has the size it would have had without it. In insert mode and in a terminal inside Neovim, `ctrl-h` and `ctrl-l` are Neovim's, as usual, and aphelion takes no `ctrl-j` or `ctrl-k` anywhere ([ADR 0044](decisions/0044-only-alt-keys-belong-to-aphelion-in-an-agent.md)). aphelion's tmux server takes `alt-w`, `alt-g`, `alt-n` and `alt-s` before Neovim or the agent sees them, which is why they work when Neovim does not read keys.
 
-The key line names these keys in short words, the `alt` keys together after `alt:`, so that each line fits 80 columns. It leaves out a key that does nothing there, such as `ctrl-l` and `alt-g` in the list while no code and no agent is shown, and while a question is shown it names only the question's keys ([ADR 0054](decisions/0054-the-key-line-names-only-keys-that-do-something-there.md)):
+The key line names these keys in short words, the `alt` keys together after `alt:`, so that each line fits 80 columns. It leaves out a key that does nothing there, such as `ctrl-l` and `alt-g` in the list while no code and no agent is shown, and while a question or the key help is shown it names only its keys ([ADR 0054](decisions/0054-the-key-line-names-only-keys-that-do-something-there.md)):
 
 | Where | Key line |
 |---|---|
@@ -281,6 +281,7 @@ The key line names these keys in short words, the `alt` keys together after `alt
 | an agent alone | `alt: w list n next s full` |
 | the quit question | `y quit · any other key stay` |
 | the folder question | `enter start · esc cancel` |
+| the key help | `esc q ? close` |
 
 These keys are defined once, in `internal/window/keys.go`, and the key help, the key line, tmux and Neovim all take them from there.
 
@@ -319,9 +320,15 @@ The versions in the table are those tried, on 2026-12-28. Terminals not in the t
 
 Neovim tells `ctrl-i` apart from `tab` once it gets keys in their long form, so with tmux 3.5a or newer a mapping of yours can change. With mappings of both `<Tab>` and `<C-i>`, `ctrl-i` runs the one of `<C-i>` in the window. With Neovim 0.7.0, a mapping of `<Tab>` alone no longer runs on `ctrl-i`, which then does what Neovim's own `ctrl-i` does, and a mapping of `<C-i>` alone now runs on it. `ctrl-/` then arrives in Neovim as `<C-/>` and no longer as `<C-_>`, so a mapping of `<C-_>` for it needs one of `<C-/>` too; without one it starts a search, as in xterm without aphelion.
 
+### The key help
+
+`?` shows the key help over the whole window, also while code and an agent are open; the panes beside the list keep running and get no key. Its first line is the rule: `alt` with a letter is aphelion's and works everywhere; every other key belongs to the area you are in. Then every key of the window follows, grouped by where it works, `Everywhere`, `In the list` and `In your code (normal mode)`, with what it does there, and `What a session does`: each state with its icon, its word and what it means. The states stand beside the keys where both fit without wrapping, else below them. Short of rows the help leaves out the empty rows first, then the states, then the rule, and never a key; at 80x24 it shows the rule and every key. In a terminal too short even for the keys, the last row ends in `…`.
+
+While it is shown the help takes the list's keys, as a question does: `esc`, `q` and `?` close it and bring back the window as it was, `ctrl-l` closes it and moves to the code, `ctrl+c` quits as in the list, and the list's other keys, `j`, `k`, `enter` and `a` among them, do nothing. The `alt` keys work as everywhere; those that move the focus or end the full screen close the help. The key line reads `esc q ? close`.
+
 ### Key clashes
 
-- **Your Neovim maps `ctrl-h` or `ctrl-l` itself**, for example with vim-tmux-navigator. In the Neovims that aphelion starts, aphelion's normal-mode mappings are made after your configuration has loaded, so they replace yours there; your mappings in other modes stay. A later version lets you change aphelion's keys (#82).
+- **Your Neovim maps `ctrl-h` or `ctrl-l` itself**, for example with vim-tmux-navigator. In the Neovims that aphelion starts, aphelion's normal-mode mappings are made after your configuration has loaded, so they replace yours there, except that `ctrl-l` in the rightmost split still runs your normal-mode mapping of it; your mappings in other modes stay. A mapping of `ctrl-h` or `ctrl-l` for one buffer only, or one that a plugin makes later, replaces aphelion's, and the key then does what yours does in every split. A later version lets you change aphelion's keys (#82).
 - **Your terminal takes `alt-s`, `alt-w`, `alt-g` or `alt-n`** for itself, or sends another character for it, as macOS terminals do with Option. Set the terminal to send Alt as Meta: in macOS Terminal "Use Option as Meta key", in iTerm2 the Option key as "Esc+". A later version lets you change the key (#82).
 - **Programs in the window never get `alt-w`.** Neovim has no default for it; in insert mode it would act as `Esc` and then `w`. zsh's emacs mode copies the region with it and Emacs saves the region with it (`kill-ring-save`); in the window neither works with `alt-w`. As with `alt-s`, `Esc` and `w` typed within 10 ms count as `alt-w`. In Claude Code, `alt-w` dismisses or restores the word `ultracode` in a prompt; in the window Backspace right after the word dismisses it.
 - **`alt-g` and `alt-n`** have no default in Claude Code, opencode, Neovim or tmux. A mapping of your own for one of them, in Neovim or in an agent, does not work in the window until you can change aphelion's keys (#82). Claude Code's keybindings page uses `meta+g` as its example of a key to bind; if you copied it, it is aphelion's in the window.

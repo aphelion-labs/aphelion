@@ -7,6 +7,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -163,6 +164,86 @@ func TestAltGNoAgent(t *testing.T) {
 	exprIs(t, e, sock, "getline(1)", "x")
 	exprIs(t, e, sock, "mode()", "i")
 	focusIs(t, priv, "1")
+}
+
+// At 80x24, the size of ADR 0011, the code beside the list is 10 lines high
+// and the agent below it 11 (draft ADR 0037; agents scenario "The sizes after
+// full screen" of change 138).
+const (
+	smallWidth, smallHeight         = "80", "24"
+	smallCodeLines, smallAgentLines = 10, 11
+)
+
+// alt-g between the code and the agent keeps the full screen, there and
+// back, and the pane it moves to fills the window and has the focus; alt-s
+// then brings back the list as wide as before and the code and the agent as
+// high as before; from the list in full screen alt-g brings back the whole
+// window, as alt-w does from the code (agents requirement "alt-g between the
+// code and the agent keeps the full screen", scenarios "Full screen there and
+// back", "The sizes after full screen" and "From the list in full screen"; tui
+// requirements "alt-s is full screen and back", scenario "Switching in full
+// screen", and "alt-w goes to the list from anywhere", scenario "From full
+// screen"; tasks 4.1 and 4.2 of change 138).
+func TestAltGFullScreen(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	a := withStandIn(t, e)
+	user, priv := openWindow(t, e, tmux, smallWidth, smallHeight, listShown)
+	startAgentIn(t, a, user, priv, e.folder(t, "app"))
+	heightsAre(t, priv, smallCodeLines, smallAgentLines)
+	layout := priv.run("list-panes", "-t", "aphelion:0", "-F", "#{pane_index} #{pane_width}x#{pane_height}")
+	fills := func(pane, i string) {
+		t.Helper()
+		zoomedIs(t, priv, true)
+		focusIs(t, priv, i)
+		// Below its title line, which stays (pane-border-status top).
+		if got, want := priv.format(pane, "#{pane_width}x#{e|+:#{pane_height},1}"), priv.format(pane, "#{window_width}x#{window_height}"); got != want {
+			t.Errorf("in full screen %s and its title are %s, want the window's %s", pane, got, want)
+		}
+	}
+	back := func(i string) {
+		t.Helper()
+		zoomedIs(t, priv, false)
+		focusIs(t, priv, i)
+		if got := priv.run("list-panes", "-t", "aphelion:0", "-F", "#{pane_index} #{pane_width}x#{pane_height}"); got != layout {
+			t.Errorf("after full screen the panes are\n%s\nwant\n%s", got, layout)
+		}
+	}
+
+	typeKeys(user, "M-g")
+	focusIs(t, priv, "1")
+	typeKeys(user, "M-s")
+	fills(codePane, "1")
+	typeKeys(user, "M-g")
+	fills(agentPane, "2")
+	typeKeys(user, "M-g")
+	fills(codePane, "1")
+	typeKeys(user, "M-g")
+	fills(agentPane, "2")
+	typeKeys(user, "M-s")
+	back("2")
+	heightsAre(t, priv, smallCodeLines, smallAgentLines)
+
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	typeKeys(user, "M-s")
+	fills(listPane, "0")
+	// The list has taken the whole window's size before alt-g, as in
+	// TestFullScreen.
+	whole, err := strconv.Atoi(priv.format(listPane, "#{window_width}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the list draws itself across the window", drawnAcross(priv, listPane, whole))
+	typeKeys(user, "M-g")
+	back("2")
+
+	typeKeys(user, "M-g")
+	focusIs(t, priv, "1")
+	typeKeys(user, "M-s")
+	fills(codePane, "1")
+	typeKeys(user, "M-w")
+	back("0")
 }
 
 // alt-s in the agent fills the window above the key line with the agent,

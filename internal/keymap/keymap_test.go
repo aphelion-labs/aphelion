@@ -114,6 +114,10 @@ func TestEveryFieldOfAKeyReachesThePage(t *testing.T) {
 			`"does":"close the pane"`, `key alt-s changed in`,
 		},
 		{
+			"VimHelp", "ctrl-h", func(k *window.Key) { k.VimHelp = "to the left" },
+			`"key":"ctrl-h in Neovim","each":["ctrl-h"],"in":["nvim-normal"],"does":"to the left"`, `key ctrl-h in Neovim changed in`,
+		},
+		{
 			"List", "alt-s", func(k *window.Key) { k.List = window.Does{Text: "zoom", When: window.WithOther} },
 			`alt: g agent n next s zoom"`, `key alt-s changed in`,
 		},
