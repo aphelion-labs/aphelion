@@ -150,7 +150,7 @@ func TestPaletteOfEachTerminal(t *testing.T) {
 	t.Setenv("NO_COLOR", "")
 	t.Setenv("COLORTERM", "")
 	t.Setenv("TERM", "xterm-256color")
-	first := onPty(t, s.Command(append(paletteFlag(), startArgs([]string{"cat"})...)...))
+	first := onPty(t, s.Command(append(paletteFlag(), startArgs(MinTmux, []string{"cat"})...)...))
 	clientsAre(t, s, 1)
 	paletteIs(t, s, true, "one terminal with 256 colours")
 

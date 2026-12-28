@@ -300,6 +300,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return next, tea.Batch(cmds...)
 }
 
+// plainEnter is k, but shift-enter and ctrl-enter are enter. The list asks
+// for keys in their long form, as Bubble Tea does for every program
+// (modifyOtherKeys mode 2), so from tmux 3.5 on the window's tmux passes the
+// two keys on to it told apart from enter; the list reads them as it did
+// before, when they reached it as enter (requirement "Other keys arrive as
+// before", scenario "shift-enter in the list"; draft ADR 0059).
+func plainEnter(k tea.KeyPressMsg) tea.KeyPressMsg {
+	if k.Code == tea.KeyEnter {
+		k.Mod &^= tea.ModShift | tea.ModCtrl
+	}
+	return k
+}
+
 // handle is Update without the waits for the agents it found (awaitAgent).
 func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -328,6 +341,7 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		return m, m.askColours
 	case tea.KeyPressMsg:
 		m.note = ""
+		msg = plainEnter(msg)
 		switch {
 		case m.asking != nil:
 			return m.answerKey(msg)

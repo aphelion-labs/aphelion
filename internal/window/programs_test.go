@@ -20,7 +20,9 @@ func fakeProgram(t *testing.T, dir, name, out string) {
 // The check takes each program at the version of ADR 0025 and refuses
 // it one version below, naming the program, what it found and what it
 // needs; a missing program is named as not on PATH (requirement "The window
-// needs tmux and Neovim"; ADR 0025, Confirmation).
+// needs tmux and Neovim"; ADR 0025, Confirmation). A check that passes
+// returns the version of tmux it found, from which the window's settings
+// follow (draft ADR 0059).
 func TestCheckPrograms(t *testing.T) {
 	const (
 		tmuxOK = "tmux 3.2a"
@@ -57,10 +59,13 @@ func TestCheckPrograms(t *testing.T) {
 				fakeProgram(t, dir, "nvim", c.nvim)
 			}
 			t.Setenv("PATH", dir)
-			err := New(t.TempDir()).CheckPrograms()
+			tmux, err := New(t.TempDir()).CheckPrograms()
 			if c.want == nil {
 				if err != nil {
 					t.Fatalf("check refused: %v", err)
+				}
+				if want := versionRE.FindString(c.tmux); tmux != want {
+					t.Errorf("check found tmux %q, want %q", tmux, want)
 				}
 				return
 			}

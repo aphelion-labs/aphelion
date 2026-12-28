@@ -19,6 +19,12 @@ const (
 	MinNvim = "0.7.0" // vim.keymap.set, Lua autocommands, --server with --remote-expr
 )
 
+// extendedKeysTmux is the oldest tmux whose window passes extended keys on:
+// tmux 3.2a to 3.4 drop shift-enter and ctrl-enter for a program that did
+// not ask for them, and 3.5 sends them as enter (tried 2026-12-28; draft ADR
+// 0059, open decision 2; requirement "Other keys arrive as before").
+const extendedKeysTmux = "3.5"
+
 // versionRE finds a version such as 3.2a in `tmux -V` (tmux 3.2a, tmux
 // next-3.7) or 0.11.6 in the first line of `nvim --version` (NVIM v0.11.6):
 // its numbers and, as tmux names a release of fixes, one letter.
@@ -36,11 +42,12 @@ func nvimClient(ctx context.Context, args ...string) *exec.Cmd {
 }
 
 // CheckPrograms checks that tmux and nvim are on PATH and at least MinTmux
-// and MinNvim, before anything starts. The error names every program that
-// is missing or older, with the version it needs (requirement "The window
-// needs tmux and Neovim"). tmux is asked with -S, as every tmux command of
-// the window is, though -V reaches no server.
-func (s Server) CheckPrograms() error {
+// and MinNvim, before anything starts, and returns the version of tmux it
+// found. The error names every program that is missing or older, with the
+// version it needs (requirement "The window needs tmux and Neovim"). tmux is
+// asked with -S, as every tmux command of the window is, though -V reaches no
+// server.
+func (s Server) CheckPrograms() (tmux string, err error) {
 	var missing []string
 	for _, p := range []struct {
 		name, need string
@@ -49,36 +56,41 @@ func (s Server) CheckPrograms() error {
 		{"tmux", MinTmux, s.Command("-V")},
 		{"Neovim (nvim)", MinNvim, nvimClient(context.Background(), "--version")},
 	} {
-		if why := tooOld(p.cmd, p.need); why != "" {
+		found, why := tooOld(p.cmd, p.need)
+		if why != "" {
 			missing = append(missing, fmt.Sprintf("  %s %s or newer: %s", p.name, p.need, why))
+		}
+		if p.name == "tmux" {
+			tmux = found
 		}
 	}
 	if missing == nil {
-		return nil
+		return tmux, nil
 	}
-	return errors.New("the window of aphelion tui needs these programs, which aphelion daemon does not:\n" +
+	return "", errors.New("the window of aphelion tui needs these programs, which aphelion daemon does not:\n" +
 		strings.Join(missing, "\n"))
 }
 
 // tooOld runs cmd, which prints a program's version on its first line, and
-// says why that program does not do, or returns "" when it is at least need.
-func tooOld(cmd *exec.Cmd, need string) string {
+// returns that version and says why that program does not do, or "" when it
+// is at least need.
+func tooOld(cmd *exec.Cmd, need string) (found, why string) {
 	if errors.Is(cmd.Err, exec.ErrNotFound) {
-		return "not found on PATH"
+		return "", "not found on PATH"
 	}
 	out, err := cmd.Output()
 	if err != nil {
-		return fmt.Sprintf("%s failed: %v", strings.Join(cmd.Args, " "), err)
+		return "", fmt.Sprintf("%s failed: %v", strings.Join(cmd.Args, " "), err)
 	}
 	first, _, _ := strings.Cut(string(out), "\n")
-	found := versionRE.FindString(first)
+	found = versionRE.FindString(first)
 	if found == "" {
-		return fmt.Sprintf("cannot tell its version from %q", first)
+		return "", fmt.Sprintf("cannot tell its version from %q", first)
 	}
 	if !atLeast(found, need) {
-		return "found " + strings.TrimSpace(first)
+		return found, "found " + strings.TrimSpace(first)
 	}
-	return ""
+	return found, ""
 }
 
 // atLeast says whether the version found is need or newer, both as versionRE
