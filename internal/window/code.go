@@ -402,10 +402,27 @@ func (s Server) editorCmd(pane string) string {
 	for _, a := range []string{"tmux", "-S", s.Socket, "refresh-client"} {
 		redraw = append(redraw, luaString(a))
 	}
-	chunk := editorLua + "\nAphelion.keys({" + strings.Join(maps, ",") + "})\n" +
+	chunk := withoutComments(editorLua) + "\nAphelion.keys({" + strings.Join(maps, ",") + "})\n" +
 		"Aphelion.record({" + strings.Join(record, ",") + "},{" + strings.Join(recorded, ",") + "})\n" +
 		"Aphelion.drawn({" + strings.Join(redraw, ",") + "})\n"
 	return `lua assert(loadstring(` + luaString(chunk) + `, "=aphelion"))()`
+}
+
+// withoutComments is lua without its lines that hold only a comment. The
+// tmux commands that start a Neovim and an agent go to the server as one
+// message, which tmux's client refuses as "command too long" beyond the
+// size of a message (client_main in client.c, MAX_IMSGSIZE of imsg.h,
+// 16384 bytes, tmux 3.2 to 3.6), and editor.lua's comments are half of the
+// Lua (issue #80, 2026-12-28).
+// No string of editor.lua spans lines, so no such line is inside one.
+func withoutComments(lua string) string {
+	var code []string
+	for l := range strings.SplitSeq(lua, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(l), "--") {
+			code = append(code, l)
+		}
+	}
+	return strings.Join(code, "\n")
 }
 
 // luaString is s as a Lua string literal of printable ASCII: every other
