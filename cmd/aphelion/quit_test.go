@@ -257,7 +257,9 @@ func swapFiles(t *testing.T, state string) []string {
 }
 
 // Session-a's Neovim, with a command in its history and an unsaved edit,
-// waits in its hit-enter prompt and so does not answer; q and y close the
+// waits in its hit-enter prompt, where Neovim 0.11.6 does not answer and
+// 0.13.0 does (issue #145), so the test presses y once the question names
+// session-a either as not answering or by its hub.go. q and y close the
 // window with no second y, and the Neovim ended by itself: its ShaDa file
 // holds the command, no swap file is left, and nothing of the window runs
 // (requirements "Quitting lets each Neovim end by itself", scenario "A
@@ -277,7 +279,12 @@ func TestQuitPromptNeovimEndsByItself(t *testing.T) {
 	waitUntil(t, "session-a's Neovim waits in its prompt", priv.shows(codePane, "Press ENTER"))
 
 	asksFromTerminal(t, user, priv)
-	waitUntil(t, "the question names session-a as not answering", lineAfter(priv, askedNoAnswer, "session-a"))
+	waitUntil(t, "the question names session-a as not answering or its hub.go", func() (bool, string) {
+		if ok, saw := lineAfter(priv, askedNoAnswer, "session-a")(); ok {
+			return true, saw
+		}
+		return lineAfter(priv, "Not saved, would be lost", "hub.go")()
+	})
 	typeKeys(user, "y")
 	tuiExits(t, user)
 	e.nothingRuns(t)
