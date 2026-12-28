@@ -6,7 +6,7 @@ Acceptance criteria (AC) in the order issue #80 lists them: AC1 committed, uncom
 
 - [x] 1.1 Record the owner's answers to OD 1 to OD 11 in design.md, and change the delta spec and draft ADR 0060 where an answer differs from the pick; verify with `openspec validate 80-tui-see-what-a-session-changed --strict`
 - [x] 1.2 Rebase on main after #137 and #138, and bring the MODIFIED requirements "Keys", "The key help lists every active key", "One line shows aphelion's keys" and "The key line names the keys of the pane with the focus" in line with #138's versions, copied whole; verify `openspec validate --strict` passes and `make check` passes on the rebased branch before any change of this ticket
-- [ ] 1.3 Find the oldest git that has every feature of D 2 by running the tests of group 3 against older releases, and write the version and its source into draft ADR 0060 (OD 9); verify the tests pass with that release and the newest, and fail or are refused with the one before
+- [x] 1.3 Find the oldest git that has every feature of D 2 by running the tests of group 3 against older releases, and write the version and its source into draft ADR 0060 (OD 9); verify the tests pass with that release and the newest, and fail or are refused with the one before
 
 ## 2. The key line by width (D 7; AC6)
 
@@ -16,11 +16,11 @@ Acceptance criteria (AC) in the order issue #80 lists them: AC1 committed, uncom
 
 ## 3. Reading the changes with git (D 1, D 2, D 3; AC1, AC4, AC6)
 
-- [ ] 3.1 Add one package that runs every git command of `d` as an argument list with the overrides of D 2, ends a run on request, and waits for no clock; verify with a test that no other code of `d` starts git (review point of draft ADR 0060)
-- [ ] 3.2 Find the commit to compare with as D 3 and OD 2 say, and the first line for each case; verify with tests on real repositories of every scenario of changes "The page compares with where the branch left origin's default branch" and "The page shows what git cannot compare with as it is", and of "Reading the changes contacts no remote" with a listening test server (AC4)
-- [ ] 3.3 Collect committed, uncommitted, staged, deleted and new files, leave out ignored ones, and name new files that are not regular files or links without content; verify with tests of changes "The page shows committed, uncommitted and new files" (AC1)
-- [ ] 3.4 Override every setting of D 2's table; verify with a test folder that sets each of them, and a filter through `include.path`, each program writing a file, that none of the files exists, that the user's own filter still applies, and that a partial clone with a missing object makes no connection (changes "git starts no program that the folder names")
-- [ ] 3.5 Verify that reading writes nothing: a test compares every file of the folder and its git directory, the index included, by content and modification time before and after `d` and `q` (changes "Reading the changes writes nothing")
+- [x] 3.1 Add one package that runs every git command of `d` as an argument list with the overrides of D 2, ends a run on request, and waits for no clock; verify with a test that no other code of `d` starts git (review point of draft ADR 0060)
+- [x] 3.2 Find the commit to compare with as D 3 and OD 2 say, and the first line for each case; verify with tests on real repositories of every scenario of changes "The page compares with where the branch left origin's default branch" and "The page shows what git cannot compare with as it is", and of "Reading the changes contacts no remote" with a listening test server (AC4)
+- [x] 3.3 Collect committed, uncommitted, staged, deleted and new files, leave out ignored ones, and name new files that are not regular files or links without content; verify with tests of changes "The page shows committed, uncommitted and new files" (AC1)
+- [x] 3.4 Override every setting of D 2's table; verify with a test folder that sets each of them, and a filter through `include.path`, each program writing a file, that none of the files exists, that the user's own filter still applies, and that a partial clone with a missing object makes no connection (changes "git starts no program that the folder names")
+- [x] 3.5 Verify that reading writes nothing: a test compares every file of the folder and its git directory, the index included, by content and modification time before and after `d` and `q` (changes "Reading the changes writes nothing")
 
 ## 4. The page in Neovim (D 4, D 5, D 6; AC2, AC3, AC5)
 
