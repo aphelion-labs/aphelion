@@ -34,10 +34,10 @@ Option D, a long text where it fits and a short one below, the owner already tur
 
 Chosen option: B, because the owner chose it (comment on #125, 2026-12-26). It is what issue #125 asks for and keeps every key that works visible at every width down to 80 columns (ADR 0022), with the words the owner chose on #10.
 
-- The line draws each key's name bold in blue and its words soft, with ` · ` between items in quiet text, on the bar surface (draft ADR 0053).
+- The line draws each key's name bold in blue and its words soft, with ` · ` between items in quiet text, on the bar surface (ADR 0053).
 - It names the keys that do something in the pane with the focus, in #10's short words and order, `alt` keys after `alt:`. A key that does nothing there is left out; every other key stays at every width.
 - While a question is shown, it names only the question's keys: `y quit · any other key stay`, `enter start · esc cancel`.
-- No chip and no word `aphelion`: the focus is shown by the title bars (draft ADR 0053), and a chip would not fit in 80 columns beside the list's longest line.
+- No chip and no word `aphelion`: the focus is shown by the title bars (ADR 0053), and a chip would not fit in 80 columns beside the list's longest line.
 
 | Where | Line |
 |---|---|
@@ -87,4 +87,4 @@ This amends draft ADR 0037 (OD 9: "every key named") and draft ADR 0024 ("Keys":
 - Issue #125, the owner's comment of 2026-12-26 ("The key line"); issue #10, OD 9.
 - Pictures of A, B and C at 180, 100 and 80 columns: change 125's design.md, OD 1.
 - The draft: `~/DEV/aphelion-poc/15-colour-schemes/src/internal/tui/dress.go` (key line), pictures `moonfly/02` and `moonfly/11`.
-- ADR 0022, ADR 0044, draft ADRs 0024, 0037 and 0053.
+- ADR 0022, ADR 0044, ADR 0053, draft ADRs 0024 and 0037.

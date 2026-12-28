@@ -1,6 +1,6 @@
 ---
 title: "The TUI finds the hub by watching its socket path, not by retrying on a timer"
-status: proposed
+status: accepted
 date: 2026-12-24
 deciders: product owner
 consulted: Claude, propose run for issue #9, 2026-12-24
@@ -30,11 +30,11 @@ The TUI's session list (issue #9) reads the hub on `$XDG_RUNTIME_DIR/aphelion/hu
 
 Chosen option: 1, because it needs no interval, reacts to the daemon's own file events, and uses a library the daemon already depends on.
 
-- The TUI watches `$XDG_RUNTIME_DIR` until `aphelion/` exists, then that folder. After adding each watch it tries to connect once, so a socket created before the watch was in place is not missed. After that it tries on every event for `hub.sock` and on no other occasion.
+- The TUI watches `$XDG_RUNTIME_DIR` until `aphelion/` exists, then that folder. After adding each watch it tries to connect once, so a socket created before the watch was in place is not missed. After that it tries on every event for `hub.sock`, and when the watch reports an error, because events may then be lost; on no other occasion.
 - The daemon calls `net.Listen` and then changes the socket's mode (`internal/daemon/hubsocket.go`), so the last event for a new socket comes after it accepts connections.
 - A refused connection, as on a socket file left by a killed daemon, means that no daemon runs. The next daemon removes and recreates the file, which produces new events.
 - The end of the `GET /sessions/watch` response means that the daemon stopped. The kernel ends the connection when the process exits, however it exits. The TUI drops the list at once, says the daemon stopped, and goes back to watching.
-- Without `XDG_RUNTIME_DIR` there is no path to watch. The TUI says that the hub is off and why, as the daemon does.
+- Without `XDG_RUNTIME_DIR` there is no path to watch. `aphelion tui` says that the hub is off and why, as the daemon does, and does not start (ADR 0023).
 
 ### Consequences
 
@@ -79,4 +79,4 @@ Chosen option: 1, because it needs no interval, reacts to the daemon's own file 
 - Scratch test on 2026-12-24 (Go 1.27.2, `fsnotify` v1.10.1, Linux): a watcher on a temporary folder saw `CREATE aphelion`, `CHMOD aphelion`, `CREATE hub.sock` and `CHMOD hub.sock` when the folder and socket were made in the daemon's order. A connection on the `hub.sock` events succeeded in three runs out of three.
 - `man 7 inotify`: events for files created in a watched folder (checked 2026-12-24).
 - Issue #9, "Details" and acceptance criteria (checked 2026-12-24).
-- Change folder: `openspec/changes/9-tui-live-list-of-the-sessions-on-this-machine/design.md`, D1.
+- Change folder: `openspec/changes/archive/2026-12-25-9-tui-live-list-of-the-sessions-on-this-machine/design.md`, D1.

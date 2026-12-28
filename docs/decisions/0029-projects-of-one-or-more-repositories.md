@@ -1,6 +1,6 @@
 ---
 title: "Knowledge belongs to a project of one or more repositories, grouped by one command and known only to the hub (amends 0006)"
-status: proposed
+status: accepted
 date: 2026-12-25
 deciders: product owner
 consulted: Claude, propose run for issue #3, 2026-12-25
@@ -12,7 +12,7 @@ consulted: Claude, propose run for issue #3, 2026-12-25
 
 ADR 0006 left open what one knowledge base covers. ADR 0033 adds that a project may be one folder, one repository or several repositories, and left to issue #3 how repositories are grouped. An agent that builds a frontend should be able to find what its backend offers. At the same time knowledge must not leak to a repository that merely claims to belong. What is a project, who says which repositories form one, and how is a repository recognised?
 
-This is built in issue #98, before the knowledge base (#3). How names in links are treated and who may close a note is in draft ADR 0034, which comes with #3.
+This is built in issue #98, before the knowledge base (#3). How names in links are treated and who may close a note is in ADR 0034, which comes with #3.
 
 ## Decision drivers
 
@@ -47,13 +47,13 @@ Who says which repository a folder is in:
 
 ## Decision outcome
 
-Covers 3 and grouping 1 (owner, issue #3, 2026-12-25). Recognition 1 follows from the drivers and is proposed here, as is reading the folders.
+Covers 3 and grouping 1 (owner, issue #3, 2026-12-25). Recognition 1 and reading the folders follow from the drivers.
 
 - A repository, or a folder without git, is a project of its own until the user runs `aphelion project join <project>` in it. What the hub keeps for it, such as its notes, comes along. `aphelion project leave` undoes it.
 - The grouping is only in the hub's database. aphelion neither writes it to a repository nor reads it from one.
 - A repository is recognised by the path of its main working folder, so all its worktrees and subfolders belong to it. A folder without git stands for itself only, not for the folders below it.
 - A project is only a name. A name that is empty, `.` or `..`, or holds a `/`, is refused. `join` does not take a folder that stands for its project: a download can bring a link to a repository of the user, and `join ..` would make a project called `..` in which unrelated repositories meet.
-- aphelion finds the repository by reading, and starts no git. It looks from the call's folder upwards and stops at the first folder that holds anything called `.git`, or that is a bare repository. It never looks above that folder, whatever state the `.git` is in: empty, broken, unreadable or a link to nothing. Otherwise a download whose `.git` aphelion does not understand would get into the repository around it.
+- aphelion finds the repository by reading, and starts no git for it (only the tickets ask git, for the remote `origin`: ADR 0032). It looks from the call's folder upwards and stops at the first folder that holds anything called `.git`, or that is a bare repository. It never looks above that folder, whatever state the `.git` is in: empty, broken, unreadable or a link to nothing. Otherwise a download whose `.git` aphelion does not understand would get into the repository around it.
 - The folder where the search stops stands for itself, with its subfolders, unless it is a worktree: then its `.git` file names an entry in the `worktrees` of a repository's git directory, that entry names the folder back, and the entry lies outside the folder. Then the main working folder of that repository counts. No other setting is read, `core.worktree` and `commondir` included, with one exception: for a worktree of a submodule, `core.worktree` in the submodule's git directory says where the submodule is, and counts only if the `.git` there names that git directory.
 - If the `.git` where the search stops belongs to another account, the call's folder stands for itself alone. git refuses it too, because in a shared folder such as `/tmp` anybody could put one above the user's folders.
 - At most 1 MiB is read of a file, git's own limit for a `.git` file (`max_file_size` in its `setup.c`), and only of a regular file, not through a link. A download could otherwise stop the call with a pipe, fill the memory, or make the hub open and close its own database, which drops SQLite's locks. A `.git` that is a link to a git directory still counts.
@@ -139,4 +139,4 @@ Accepted limits:
 - Tests on 2026-12-26 with git 2.53: `git rev-parse --show-toplevel` reports a folder above a download as its working folder when the download's configuration names it in `core.worktree`, and `git worktree list` waits for ever when a `gitdir` file is a pipe.
 - git's layout: https://git-scm.com/docs/gitrepository-layout, https://git-scm.com/docs/git-worktree. The limit and the check of the account: https://github.com/git/git/blob/v2.53.0/setup.c.
 - ADR 0006, open decision on scope; ADR 0033.
-- Change folder: `openspec/changes/98-hub-a-database-and-projects/design.md`, D2, owner decision 4.
+- Change folder: `openspec/changes/archive/2026-12-26-98-hub-a-database-and-projects/design.md`, D2, owner decision 4.

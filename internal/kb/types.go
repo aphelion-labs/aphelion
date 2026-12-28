@@ -1,7 +1,7 @@
 package kb
 
 // The requests and answers of the calls (design.md of change 3, D7). The
-// answers name labels without # and tags with # (draft ADR 0030), times as
+// answers name labels without # and tags with # (ADR 0030), times as
 // UTC RFC 3339 text with "" for an open end, and never hold what the search
 // index keeps for itself (D5).
 
@@ -14,7 +14,7 @@ type WriteRequest struct {
 	Title     string   `json:"title"`
 	Body      string   `json:"body"`
 	Tags      []string `json:"tags"`
-	Files     []string `json:"files"` // file paths, tidied (draft ADR 0034)
+	Files     []string `json:"files"` // file paths, tidied (ADR 0034)
 	About     []string `json:"about"` // any other names, taken as they are
 	Links     []LinkTo `json:"links"`
 	ValidFrom string   `json:"valid_from"` // RFC 3339; "" is the time of the write

@@ -8,7 +8,7 @@ import (
 )
 
 // optListError is the server option that holds why the list ended, in hex,
-// until the `aphelion tui` on the terminal has read it (draft ADR 0023,
+// until the `aphelion tui` on the terminal has read it (ADR 0023,
 // "When the list ends by itself").
 const optListError = "@aphelion_list_error"
 

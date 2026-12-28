@@ -1,4 +1,4 @@
--- Replacements as this version stores them (draft ADR 0045; design.md of
+-- Replacements as this version stores them (ADR 0045; design.md of
 -- change 106, D9 and D11). The version before left a node superseded when its
 -- replacement was retracted before it started, so that it would leave every
 -- search on the day on which the retracted one was to start; and its replaces

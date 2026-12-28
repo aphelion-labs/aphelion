@@ -87,7 +87,7 @@ func TestUpdatedListsChangedFields(t *testing.T) {
 		{"name", func(s *session.Session) { s.Name = "other" }},
 		{"kind", func(s *session.Session) { s.Kind = session.KindHeadless }},
 		{"status_facts", func(s *session.Session) { s.StatusFacts = []session.Fact{{Text: "Reported idle (hook)", At: t0}} }},
-		// A fact whose time alone changes is a meaningful change (draft ADR 0021).
+		// A fact whose time alone changes is a meaningful change (ADR 0021).
 		{"status_facts", func(s *session.Session) { s.StatusFacts[0].At = t0.Add(time.Second) }},
 		{"cwd", func(s *session.Session) { s.CWD = "/x" }},
 		{"branch", func(s *session.Session) { s.Branch = "12-x" }},

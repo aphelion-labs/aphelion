@@ -97,7 +97,7 @@ var (
 	KeyPrev = Key{Names: []string{"k", "↑"}, Tea: []string{"k", "up"}, Help: "previous session"}
 	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open the session's code", List: Does{"open", Always}}
 	// KeyAgent asks for a folder and starts an agent there, in the list only
-	// (owner decision, issue #10, 2026-12-26, OD 2; draft ADR 0036).
+	// (owner decision, issue #10, 2026-12-26, OD 2; ADR 0036).
 	KeyAgent = Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start an agent in a folder", List: Does{"new", Always}}
 	KeyLeft  = Key{
 		Names: []string{"ctrl-h"}, Vim: "<C-h>", Split: "h", Edge: []string{"select-pane", "-t", listPane},
@@ -149,7 +149,7 @@ var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyLeft, KeyRight, KeyList
 // started elsewhere, or from an agent whose Neovim has ended, it does
 // nothing (requirement "alt-g switches between the code and the agent").
 // select-pane brings back the whole window when one pane filled it
-// (draft ADR 0025, "select-pane -t"). An agent's optAgent can begin with 0,
+// (docs/tmux-and-neovim.md, "select-pane -t"). An agent's optAgent can begin with 0,
 // which if-shell -F takes for false by its first character
 // (cmd_if_shell_exec in tmux's cmd-if-shell.c), so a conditional turns it
 // into 1 or 0.

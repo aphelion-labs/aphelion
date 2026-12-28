@@ -16,14 +16,14 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
-// The mark of the selected row (draft ADR 0053, "Focus and selection"), and
+// The mark of the selected row (ADR 0053, "Focus and selection"), and
 // the separators and indents that the drawings of issue #72 draw (design.md
-// of change 72, "The screen"; draft ADR 0020).
+// of change 72, "The screen"; ADR 0020).
 const (
 	markSelected = "▌"
 	markNone     = " "  // the mark's column without the mark: the list's own margin
 	colGap       = "  " // between the name and status columns, and between a time and its text
-	tail         = "…"  // ends a shortened field, and stands where content is hidden (draft ADR 0020)
+	tail         = "…"  // ends a shortened field, and stands where content is hidden (ADR 0020)
 	markHome     = "~"  // stands for the home folder
 	itemIndent   = "  " // a time, or a text without one, stands two columns in (design.md, "Rules the drawings follow")
 	sidePad      = " "  // after the widest status, before the details (requirement "The two sides share the width")
@@ -42,7 +42,7 @@ const splitWidth = 80
 const halves = 2
 
 // Times read 15:04 on the current local day and 2 Jan 15:04 on another
-// (draft ADR 0020).
+// (ADR 0020).
 const (
 	timeToday = "15:04"
 	timeOther = "2 Jan 15:04"

@@ -92,7 +92,7 @@ func TestListBarCounts(t *testing.T) {
 
 // What the list says in place of sessions stands in its bar as a red badge,
 // and the key help names itself there (window-look requirement "The list's
-// title bar counts the sessions"; draft ADR 0053, "Icons").
+// title bar counts the sessions"; ADR 0053, "Icons").
 func TestListBarTrouble(t *testing.T) {
 	for st, words := range troubles {
 		m := reported(update(listed(smallW, smallH), stateMsg(st)), nord)

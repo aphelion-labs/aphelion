@@ -46,7 +46,7 @@ const (
 )
 
 // errNotRead is the error for every request that is not a GET (requirement
-// "The GitHub client only reads", draft ADR 0031).
+// "The GitHub client only reads", ADR 0031).
 var errNotRead = errors.New("tickets: the GitHub client only sends GET")
 
 // readOnly refuses every method but GET before anything is sent. It sits

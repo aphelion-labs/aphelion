@@ -371,11 +371,11 @@ func (s Server) editorStart(pane string, ses Session) ([]string, error) {
 // editorLua, a call that maps the keys of Keys that Neovim takes, a call
 // that records Neovim's process id in the pane's option optPid, and a call
 // that draws the window again once Neovim has drawn its first screen
-// (Aphelion.drawn of editor.lua; draft ADR 0057). Their tmux commands name
+// (Aphelion.drawn of editor.lua; ADR 0057). Their tmux commands name
 // this server with -S, so they reach no other tmux server (design.md D1 and
 // D3). --cmd takes one command line, and Neovim 0.7's help of :lua says
 // nothing about line breaks in it, so the Lua goes in as one Lua string on
-// one line, which Lua 5.1's loadstring runs (draft ADR 0025).
+// one line, which Lua 5.1's loadstring runs (docs/tmux-and-neovim.md).
 func (s Server) editorCmd(pane string) string {
 	var maps []string
 	for _, k := range Keys {

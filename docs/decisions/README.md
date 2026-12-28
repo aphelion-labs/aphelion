@@ -22,40 +22,40 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0016](0016-reviewer-bot-as-merge-gate.md) | Reviewer bot as the merge gate, and its first-version engine (amends 0010 and 0011) | accepted |
 | [0017](0017-local-clients-read-the-hub-over-a-unix-socket.md) | Local clients read the hub over a Unix socket, and every message is the full session list | accepted |
 | [0018](0018-hub-keeps-session-state-in-memory.md) | The hub keeps session state in memory; SQLite arrives with the first feature that must keep data | accepted |
-| [0019](0019-tui-finds-the-hub-by-watching-its-socket-path.md) | The TUI finds the hub by watching its socket path, not by retrying on a timer | proposed |
-| [0020](0020-tui-style-guide.md) | TUI style guide: a list beside its details, four colour roles, and marks that work without colour (colours and marks amended by 0051 and 0053) | proposed |
-| [0021](0021-status-facts-carry-their-time-as-a-field.md) | Status facts carry their time as a field, inside aphelion.session.v0 | proposed |
+| [0019](0019-tui-finds-the-hub-by-watching-its-socket-path.md) | The TUI finds the hub by watching its socket path, not by retrying on a timer | accepted |
+| [0020](0020-tui-style-guide.md) | TUI style guide: a list beside its details, four colour roles, and marks that work without colour (colours, marks, lines and the order of the details amended by 0051 and 0053) | accepted |
+| [0021](0021-status-facts-carry-their-time-as-a-field.md) | Status facts carry their time as a field, inside aphelion.session.v0 | accepted |
 | [0022](0022-edit-code-inside-aphelion-in-neovim.md) | People edit code inside aphelion, in their own Neovim, beside their agents (amends 0007) | accepted |
-| [0023](0023-the-window-runs-its-own-tmux-server-and-drives-neovim-over-its-socket.md) | The window runs its own tmux server in the hub's folder and drives Neovim over its socket | proposed |
+| [0023](0023-the-window-runs-its-own-tmux-server-and-drives-neovim-over-its-socket.md) | The window runs its own tmux server in the hub's folder and drives Neovim over its socket | accepted |
 | [0024](0024-the-windows-layout-key-line-focus-and-quitting.md) | The window's layout, key line, focus and quitting (focus and key line amended by 0051, 0053 and 0054) | proposed |
-| [0025](0025-oldest-tmux-and-neovim-come-from-the-features-the-window-uses.md) | The oldest tmux and Neovim that aphelion accepts come from the features the window uses (what two rows are for amended by 0051 and 0053) | proposed |
-| [0026](0026-hook-log-directory-is-checked-before-use.md) | The hook log directory is checked to be private before the daemon uses it | proposed |
-| [0027](0027-hook-listener-checks-the-host-header.md) | The hook listener accepts only requests addressed to its own loopback address | proposed |
-| [0028](0028-hub-database-file-access-and-migrations.md) | The hub's database: one private SQLite file, changed by numbered migrations; one that cannot be used turns off only what needs it | proposed |
-| [0029](0029-projects-of-one-or-more-repositories.md) | Knowledge belongs to a project of one or more repositories, grouped by one command and known only to the hub (amends 0006) | proposed |
-| [0030](0030-knowledge-vocabulary-and-keyword-search-defaults.md) | Knowledge base: a short fixed list of labels beside free #tags, and a word search in steps; search by meaning runs on the user's machine (amends 0006) | proposed |
-| [0031](0031-hub-asks-github-only-while-a-client-looks.md) | The hub asks GitHub only while a client looks, with a client that can only read | proposed |
-| [0032](0032-link-sessions-to-pull-requests-by-head-branch-and-to-issues-by-number-or-keyword.md) | Sessions are linked to pull requests by head branch, and to issues by the branch's number or GitHub's closing keywords | proposed |
+| [0025](0025-oldest-tmux-and-neovim-come-from-the-features-the-window-uses.md) | The oldest tmux and Neovim that aphelion accepts come from the features the window uses | accepted |
+| [0026](0026-hook-log-directory-is-checked-before-use.md) | The hook log directory is checked to be private before the daemon uses it | accepted |
+| [0027](0027-hook-listener-checks-the-host-header.md) | The hook listener accepts only requests addressed to its own loopback address | accepted |
+| [0028](0028-hub-database-file-access-and-migrations.md) | The hub's database: one private SQLite file, changed by numbered migrations; one that cannot be used turns off only what needs it | accepted |
+| [0029](0029-projects-of-one-or-more-repositories.md) | Knowledge belongs to a project of one or more repositories, grouped by one command and known only to the hub (amends 0006) | accepted |
+| [0030](0030-knowledge-vocabulary-and-keyword-search-defaults.md) | Knowledge base: a short fixed list of labels beside free #tags, and a word search in steps; search by meaning runs on the user's machine (amends 0006; search by meaning amended by 0055, the default count by 0056) | accepted |
+| [0031](0031-hub-asks-github-only-while-a-client-looks.md) | The hub asks GitHub only while a client looks, with a client that can only read | accepted |
+| [0032](0032-link-sessions-to-pull-requests-by-head-branch-and-to-issues-by-number-or-keyword.md) | Sessions are linked to pull requests by head branch, and to issues by the branch's number or GitHub's closing keywords | accepted |
 | [0033](0033-aphelion-is-general-purpose.md) | aphelion is general purpose; how this project is built is not part of the product (amends 0005, 0007, 0015 and 0022) | accepted |
-| [0034](0034-names-in-links-and-closing-notes.md) | Links carry their repository, file paths are tidied and other names kept, and any agent may close a note on the record (amends 0006) | proposed |
-| [0035](0035-agents-started-in-the-window-send-hooks-over-a-private-socket.md) | Agents started in the window send their hooks through a command over a private socket, not to the TCP port (amends 0014) | proposed |
-| [0036](0036-how-the-window-starts-an-agent-and-knows-it.md) | How the window starts an agent, where, with which flags, and how it knows it afterwards | proposed |
+| [0034](0034-names-in-links-and-closing-notes.md) | Links carry their repository, file paths are tidied and other names kept, and any agent may close a note on the record (amends 0006) | accepted |
+| [0035](0035-agents-started-in-the-window-send-hooks-over-a-private-socket.md) | Agents started in the window send their hooks through a command over a private socket, not to the TCP port (amends 0014) | accepted |
+| [0036](0036-how-the-window-starts-an-agent-and-knows-it.md) | How the window starts an agent, where, with which flags, and how it knows it afterwards | accepted |
 | [0037](0037-the-agents-place-keys-and-end.md) | The agent's place below its code, its keys, alt-n, and how an agent ends (amends the keys of 0022; key lines amended by 0053 and 0054) | proposed |
-| [0043](0043-one-keyboard-map-kept-by-a-test-and-shown-on-github-pages.md) | One keyboard map, kept in step with the keys by a test and shown on GitHub Pages | proposed |
+| [0043](0043-one-keyboard-map-kept-by-a-test-and-shown-on-github-pages.md) | One keyboard map, kept in step with the keys by a test and shown on GitHub Pages | accepted |
 | [0044](0044-only-alt-keys-belong-to-aphelion-in-an-agent.md) | In an agent only alt keys belong to aphelion: `alt-w` goes to the list, `alt-g` switches between code and agent (amends 0022) | accepted |
-| [0045](0045-a-replacement-that-starts-later-leaves-the-old-decision-in-force.md) | A replacement that starts later leaves the old decision in force until then, and the answer says so at the top | proposed |
-| [0046](0046-agents-get-the-tools-from-the-start-command-or-one-line-of-their-own.md) | Agents get aphelion's tools from the command that starts them, or from one line of their user; aphelion changes no setting unasked | proposed |
-| [0047](0047-one-agent-tool-per-hub-call-and-the-rule-for-searching-in-the-server-instructions.md) | One agent tool per hub call, named as in the API; when to search and write is said in the server's instructions | proposed |
-| [0048](0048-agent-tool-answers-have-a-measured-size-budget-and-keep-others-text-as-data.md) | Agent tool answers stay under a measured size budget, are cut whole and say so, and keep text written by others as data | proposed |
-| [0049](0049-agent-tools-know-their-session-from-the-agent-process-and-show-only-their-project.md) | Agent tools know their session, agent and folder from the agent's process, never from the model, and show only their project's sessions | proposed |
-| [0050](0050-quiet-text-is-a-grey-of-the-256-colour-palette.md) | Quiet text is a grey of the 256-colour palette, chosen by the terminal's background and sent as that palette colour (the grey amended by 0051) | proposed |
-| [0051](0051-the-window-takes-its-colours-from-moonfly-and-github-light.md) | The window takes its colours from established schemes: Moonfly on dark terminals, GitHub Light on light ones (amends 0020 and 0050) | proposed |
-| [0052](0052-the-window-needs-a-nerd-font.md) | The window needs a Nerd Font, as it needs tmux and Neovim | proposed |
-| [0053](0053-the-windows-look-surfaces-icons-and-one-meaning-per-colour.md) | The window's look: a surface for each part, an icon beside each state, and one meaning for each colour (amends 0020 and 0024) | proposed |
+| [0045](0045-a-replacement-that-starts-later-leaves-the-old-decision-in-force.md) | A replacement that starts later leaves the old decision in force until then, and the answer says so at the top | accepted |
+| [0046](0046-agents-get-the-tools-from-the-start-command-or-one-line-of-their-own.md) | Agents get aphelion's tools from the command that starts them, or from one line of their user; aphelion changes no setting unasked | accepted |
+| [0047](0047-one-agent-tool-per-hub-call-and-the-rule-for-searching-in-the-server-instructions.md) | One agent tool per hub call, named as in the API; when to search and write is said in the server's instructions | accepted |
+| [0048](0048-agent-tool-answers-have-a-measured-size-budget-and-keep-others-text-as-data.md) | Agent tool answers stay under a measured size budget, are cut whole and say so, and keep text written by others as data | accepted |
+| [0049](0049-agent-tools-know-their-session-from-the-agent-process-and-show-only-their-project.md) | Agent tools know their session, agent and folder from the agent's process, never from the model, and show only their project's sessions | accepted |
+| [0050](0050-quiet-text-is-a-grey-of-the-256-colour-palette.md) | Quiet text is a grey of the 256-colour palette, chosen by the terminal's background and sent as that palette colour (the grey amended by 0051) | accepted |
+| [0051](0051-the-window-takes-its-colours-from-moonfly-and-github-light.md) | The window takes its colours from established schemes: Moonfly on dark terminals, GitHub Light on light ones (amends 0020 and 0050) | accepted |
+| [0052](0052-the-window-needs-a-nerd-font.md) | The window needs a Nerd Font, as it needs tmux and Neovim | accepted |
+| [0053](0053-the-windows-look-surfaces-icons-and-one-meaning-per-colour.md) | The window's look: a surface for each part, an icon beside each state, and one meaning for each colour (amends 0020 and 0024) | accepted |
 | [0054](0054-the-key-line-names-only-keys-that-do-something-there.md) | The key line keeps one short text for every width, tells keys from words, and names only keys that do something there (amends 0024 and 0037) | proposed |
-| [0055](0055-no-search-by-meaning-until-measured-again.md) | Search by meaning is not built now: on agents' own searches a small model found nothing more (amends 0006 and 0030) | proposed |
-| [0056](0056-a-search-answer-without-a-count-is-filled-up-to-10.md) | A search answer without a count is filled with partial matches up to 10 (amends 0030) | proposed |
-| [0057](0057-the-panes-keep-drawing-while-the-window-says-something.md) | The panes keep drawing while the window says something: -C from tmux 3.6 on, and a new Neovim draws the window again once it has drawn its first screen | proposed |
+| [0055](0055-no-search-by-meaning-until-measured-again.md) | Search by meaning is not built now: on agents' own searches a small model found nothing more (amends 0006 and 0030) | accepted |
+| [0056](0056-a-search-answer-without-a-count-is-filled-up-to-10.md) | A search answer without a count is filled with partial matches up to 10 (amends 0030) | accepted |
+| [0057](0057-the-panes-keep-drawing-while-the-window-says-something.md) | The panes keep drawing while the window says something: -C from tmux 3.6 on, and a new Neovim draws the window again once it has drawn its first screen | accepted |
 
 ## Process
 

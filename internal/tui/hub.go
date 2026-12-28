@@ -30,7 +30,7 @@ type (
 //
 // It watches the socket's parent folder and, once it exists, the socket's
 // folder, and tries to connect once after adding each watch and again on
-// every event for the socket, never on a timer (draft ADR 0019).
+// every event for the socket, never on a timer (ADR 0019).
 func follow(ctx context.Context, sock string, msgs chan<- tea.Msg) {
 	defer close(msgs)
 	send := func(msg tea.Msg) bool {

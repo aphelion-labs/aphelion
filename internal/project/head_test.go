@@ -22,7 +22,7 @@ func revParse(t *testing.T, dir string, args ...string) string {
 
 // Branch and commit are read from the folder's own git directory, as git
 // reports them, and stay empty where there is none or it cannot be read so
-// (design.md of change 3, D10; draft ADR 0034).
+// (design.md of change 3, D10; ADR 0034).
 func TestHead(t *testing.T) {
 	hermetic(t)
 	root := realPath(t, t.TempDir())

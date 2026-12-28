@@ -1,6 +1,6 @@
 ---
 title: "Agents started in the window send their hooks through a command over a private socket, not to the TCP port"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, propose run for issue #10, 2026-12-26
@@ -30,7 +30,7 @@ Issue #10 starts agents inside aphelion's window and gives them hooks, so that t
 
 Chosen: option 3, the owner's answer of 2026-12-26 on issue #10 (OD 1 of change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`), because it is the only one that closes the gap rather than narrowing it.
 
-- The daemon also serves `POST /hooks/<agent>` on `$XDG_RUNTIME_DIR/aphelion/hooks.sock`, mode 0600, in the hub's folder of mode 0700 (hub requirement "Only the user's own account can reach the hub"), with the same handler, limit and hook log. The `Host` check of draft ADR 0027 stays on the TCP listener; no web page can reach a Unix socket.
+- The daemon also serves `POST /hooks/<agent>` on `$XDG_RUNTIME_DIR/aphelion/hooks.sock`, mode 0600, in the hub's folder of mode 0700 (hub requirement "Only the user's own account can reach the hub"), with the same handler, limit and hook log. The `Host` check of ADR 0027 stays on the TCP listener; no web page can reach a Unix socket.
 - `aphelion hook <agent>` reads one hook body from standard input, sends it there, writes nothing to standard output and exits 0 in every case, so Claude Code reads no decision (ADR 0014). Without a daemon the hook goes nowhere, as a refused `http` hook does today.
 - The command sends only when `$XDG_RUNTIME_DIR/aphelion/` is the user's own folder with mode 0700. When it is not, or the variable is missing from the agent's environment, it sends nothing and tries no temporary folder and no TCP port. So the promise that no other account receives a hook does not depend on who set the variable. The agents of the window have it, because the window's tmux server does (tried with a stand-in, 2026-12-26).
 - The agents the window starts get these hooks with `--settings`, so no file of the user's changes. The hooks are the seven of `docs/daemon.md`.
@@ -79,4 +79,4 @@ Chosen: option 3, the owner's answer of 2026-12-26 on issue #10 (OD 1 of change 
 - Issue #10 and the owner's comments of 2026-12-26; the owner's comment on #11 about checking the listener.
 - Change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`, design.md, "What was tried and what was read" items 1, 3 and 4, D8, and OD 1. Item 1: hooks given with `--settings` ran beside those of the project's settings with Claude Code 2.1.358 (2026-12-26).
 - Claude Code hooks reference, "Hook types", "Hook locations" and "Timeouts": https://code.claude.com/docs/en/hooks; settings, `allowedHttpHookUrls`: https://code.claude.com/docs/en/settings (checked 2026-12-26).
-- ADR 0014 (amended by this record for agents the window starts), draft ADR 0026, draft ADR 0027.
+- ADR 0014 (amended by this record for agents the window starts), ADR 0026, ADR 0027.

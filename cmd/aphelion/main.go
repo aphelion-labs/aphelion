@@ -184,7 +184,7 @@ func runTUI(args []string) error {
 // daemon's hook socket. Whatever happens, it writes nothing and the command
 // exits 0, so that the agent never reads a decision from it (requirements
 // "The hook command forwards each hook" and "The hook command never decides",
-// ADR 0014, draft ADR 0035).
+// ADR 0014, ADR 0035).
 func runHook(args []string, stdin io.Reader) {
 	if len(args) == 1 {
 		_ = daemon.SendHook(os.Getenv("XDG_RUNTIME_DIR"), args[0], stdin)

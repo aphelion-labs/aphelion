@@ -13,7 +13,7 @@ import (
 var update = flag.Bool("update", false, "rewrite the golden files in "+goldenDir)
 
 // goldenDir holds the definition and an answer of each tool, and the
-// server's instructions (AC3; draft ADR 0047, "Confirmation").
+// server's instructions (AC3; ADR 0047, "Confirmation").
 const goldenDir = "../../testdata/mcp"
 
 // checkGolden compares got with the golden file name, or rewrites the file

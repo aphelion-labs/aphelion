@@ -21,7 +21,7 @@ type thingRef struct {
 
 // nameRef is the thing of a name that is not a file: it is taken as it is,
 // and belongs to the call's repository (requirements "Every other name is
-// taken as it is" and "Things carry their repository"; draft ADR 0034).
+// taken as it is" and "Things carry their repository"; ADR 0034).
 func nameRef(sc scope, name string) (thingRef, error) {
 	if err := checkName("name", name); err != nil {
 		return thingRef{}, err

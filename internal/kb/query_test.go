@@ -304,7 +304,7 @@ func TestOneSlip(t *testing.T) {
 	}
 }
 
-// The list of common words is the 65 of D5 (draft ADR 0030).
+// The list of common words is the 65 of D5 (ADR 0030).
 func TestCommonWords(t *testing.T) {
 	t.Parallel()
 	if len(commonWords) != 65 {

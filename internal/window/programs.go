@@ -12,7 +12,7 @@ import (
 )
 
 // The oldest tmux and Neovim the window works with: the highest version
-// that introduced a feature the window uses (draft ADR 0025, its table).
+// that introduced a feature the window uses (ADR 0025, docs/tmux-and-neovim.md).
 // docs/tui.md quotes them.
 const (
 	MinTmux = "3.2a"  // draws ## as one #; a window has a layout hook of its own; 3.2 draws the list wrongly

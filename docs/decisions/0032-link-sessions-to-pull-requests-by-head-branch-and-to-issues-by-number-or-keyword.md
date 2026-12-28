@@ -1,6 +1,6 @@
 ---
 title: "Sessions are linked to pull requests by head branch, and to issues by the branch's number or GitHub's closing keywords"
-status: proposed
+status: accepted
 date: 2026-12-25
 deciders: product owner
 consulted: Claude, propose run for issue #8 and its revision, 2026-12-25
@@ -44,7 +44,7 @@ Issue of a session or pull request:
 
 ## Decision outcome
 
-Option 1 of each group. The owner decided them on 2026-12-25 (issue #8). Three details were added in the revision and are confirmed by accepting this record: a fork's branch is not the repository's branch of the same name, both ways to an issue count together, and the keywords count only for the default branch, as on GitHub.
+Option 1 of each group. The owner decided them on 2026-12-25 (issue #8), and accepted three details that the revision added: a fork's branch is not the repository's branch of the same name, both ways to an issue count together, and the keywords count only for the default branch, as on GitHub.
 
 - A folder without git, without `origin` or with an `origin` on another host has no repository. Its sessions work no ticket, and that is not an error.
 - A session works an open pull request when both are in the same repository and the session's branch is the pull request's head branch, whatever its name. The head branch of a pull request from a fork is in the fork, so a session on the repository's own `main` does not work a pull request that comes from a fork's `main`.
@@ -105,7 +105,7 @@ Option 1 of each group. The owner decided them on 2026-12-25 (issue #8). Three d
 
 ## More information
 
-- Issue #8 and the owner's answers of 2026-12-25. Change folder: `openspec/changes/8-tickets-read-only-cache-of-github-issues-and-prs-in-the-hub-with-the-agent-working-each/design.md`, D4 and "Owner decisions".
+- Issue #8 and the owner's answers of 2026-12-25. Change folder: `openspec/changes/archive/2026-12-26-8-tickets-read-only-cache-of-github-issues-and-prs-in-the-hub-with-the-agent-working-each/design.md`, D4 and "Owner decisions".
 - The name of a branch created from an issue: "The name of the new branch. Defaults to issue number and title.", input field `name` of `createLinkedBranch`, https://docs.github.com/en/graphql/reference/issues (checked 2026-12-25). The guide "Creating a branch to work on an issue" describes the feature but not the name.
 - Closing keywords and their rules: https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue (checked 2026-12-25).
 - `head`, `base` and the text-only form `application/vnd.github.text+json` of the pull request list: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests (checked 2026-12-25).

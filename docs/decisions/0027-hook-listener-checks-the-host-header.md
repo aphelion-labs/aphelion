@@ -1,6 +1,6 @@
 ---
 title: "The hook listener accepts only requests addressed to its own loopback address"
-status: proposed
+status: accepted
 date: 2026-12-25
 deciders: product owner
 consulted: Claude, propose run for issue #45, 2026-12-25
@@ -31,8 +31,8 @@ The daemon receives Claude Code `http` hooks on `127.0.0.1:18787`, with no authe
 
 Chosen option: 1, because a rebound page always sends its own name in `Host`, so the check closes the attack, and it needs no secret and no change to Claude Code.
 
-- The check sits at the daemon's hook listener, before any adapter's handler, so a second adapter (ADR 0009) gets it too.
-- #11 installs the hook URL `http://127.0.0.1:18787/hooks/claude-code`, and `docs/daemon.md` names it as the one URL that works.
+- The check sits at the daemon's hook listener, before any adapter's handler, so a second adapter (ADR 0009) gets it too. The private socket of ADR 0035 needs no such check, because no web page can reach it.
+- The one hook URL that works is `http://127.0.0.1:18787/hooks/claude-code`, as `docs/daemon.md` says. Whether #11 installs `http` hooks at all is open since ADR 0035; if it does, they have this URL.
 - A request with no `Host`, such as an HTTP/1.0 one, is refused.
 
 ### Consequences
@@ -45,7 +45,7 @@ Chosen option: 1, because a rebound page always sends its own name in `Host`, so
 ### Confirmation
 
 - Tests for the scenarios of the daemon requirement "Hooks are accepted only at the receiver's own address": a foreign `Host` with a matching `Origin`, `localhost`, and the listener's own address.
-- Review checks that the installer of #11 writes `127.0.0.1`, not `localhost`.
+- Review checks that the installer of #11, if it writes `http` hooks, writes `127.0.0.1`, not `localhost`.
 
 ## Pros and cons of the options
 
@@ -74,4 +74,4 @@ Chosen option: 1, because a rebound page always sends its own name in `Host`, so
 - Issue #45, item 3 (checked 2026-12-25).
 - Code on main at c04e9e6: `internal/adapter/claudecode/hookhandler.go`, `internal/daemon/daemon.go` (`hookMux`).
 - DNS rebinding: https://en.wikipedia.org/wiki/DNS_rebinding (checked 2026-12-25).
-- Change folder: `openspec/changes/45-pin-hook-port/design.md`, D2.
+- Change folder: `openspec/changes/archive/2026-12-25-45-pin-hook-port/design.md`, D2.

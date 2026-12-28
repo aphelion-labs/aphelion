@@ -13,7 +13,7 @@ import (
 )
 
 // defaultSimilar is how many similar nodes a write lists when the call asks
-// for no number (owner decision 8, issue #3, 2026-12-25; draft ADR 0030;
+// for no number (owner decision 8, issue #3, 2026-12-25; ADR 0030;
 // requirement "A write reports similar nodes and never merges").
 const defaultSimilar = 5
 

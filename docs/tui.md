@@ -36,7 +36,7 @@ This is the list alone at 80 columns, without its colours. The icons need a Nerd
 
 ## What it needs
 
-The window needs tmux 3.2a or newer and Neovim 0.7.0 or newer on `PATH`. These are the oldest versions that have every feature the window uses, and tmux 3.2 often draws the list wrongly ([ADR 0025](decisions/0025-oldest-tmux-and-neovim-come-from-the-features-the-window-uses.md)). `aphelion tui` checks both before anything starts, and when one is missing or older it names each with the version it needs, and starts nothing. `aphelion daemon` needs neither.
+The window needs tmux 3.2a or newer and Neovim 0.7.0 or newer on `PATH`. These are the oldest versions that have every feature the window uses ([the table](tmux-and-neovim.md)), and tmux 3.2 often draws the list wrongly ([ADR 0025](decisions/0025-oldest-tmux-and-neovim-come-from-the-features-the-window-uses.md)). `aphelion tui` checks both before anything starts, and when one is missing or older it names each with the version it needs, and starts nothing. `aphelion daemon` needs neither.
 
 The window also needs a [Nerd Font](https://www.nerdfonts.com/) in the terminal, because it draws an icon beside each state, place and area ([ADR 0052](decisions/0052-the-window-needs-a-nerd-font.md)). Any Nerd Font will do, its "Mono" variant or its normal one. Without one, boxes or empty cells stand in place of the icons; the words beside them stay, so the window still says everything. A program cannot find out which font a terminal draws with, so `aphelion tui` does not check this and says nothing about it. `aphelion daemon` and every other command need no Nerd Font.
 

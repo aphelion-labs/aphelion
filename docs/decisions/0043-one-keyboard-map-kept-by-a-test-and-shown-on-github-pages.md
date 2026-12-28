@@ -1,6 +1,6 @@
 ---
 title: "One keyboard map, kept in step with the keys by a test and shown on GitHub Pages"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, session of 2026-12-26
@@ -39,7 +39,7 @@ Showing it:
 Chosen by the owner: the test, the reviewer bot for keys that are only planned, and GitHub Pages.
 
 - The page is `docs/keyboard-map/index.html`, one file that also opens from disk.
-- The facts about the keys that work today stand in it once: the keys, where they work, what they do, what they run, and the key lines of the list and the code. `make keymap` writes them from `internal/window/keys.go`, and the page draws them from there. The key lines are made by the program's own function.
+- The facts about the keys that work today stand in it once: the keys, where they work, what they do, what they run, and the key lines of the list, the code and an agent. `make keymap` writes them from `internal/window/keys.go`, and the page draws them from there. The key lines are made by the program's own function.
 - What the table cannot say is written by hand: the label on the keycap, remarks, sources, what a key does where the program's help does not tell, and what the drawn window does with it. With these words stands a checksum of the key as it was when a person last read them.
 - A test fails when the page is not what `make keymap` writes, when a key's checksum is not that of the key now, when a row by hand contradicts a key that works today, and when a key that aphelion takes says nothing about Claude Code, opencode, Neovim, bash or zsh. Each message names the key and the step, and `make keymap` prints what is left to do by hand.
 - Planned keys are not in the code, and the `y` of the quit question is not in the key table, so no test can see them. Rule 13 of `CLAUDE.md` covers them, and the reviewer bot checks it.

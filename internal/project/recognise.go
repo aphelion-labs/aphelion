@@ -25,7 +25,7 @@ var mine = ownFile
 // folder cannot claim to belong to another repository"). It also returns
 // stop, the folder where its search for a .git stopped, from which the names
 // of files are counted, the same in every worktree (design.md of change 3,
-// D3; draft ADR 0034). folder must be the absolute path of a directory, and
+// D3; ADR 0034). folder must be the absolute path of a directory, and
 // all paths valid UTF-8.
 //
 // It reads the folders and does not ask git, because git believes the

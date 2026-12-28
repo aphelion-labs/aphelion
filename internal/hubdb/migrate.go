@@ -11,7 +11,7 @@ import (
 
 // embedded holds the numbered migrations, migrations/<n>_<what>.sql from 1
 // up without a gap; migration n brings the schema to version n (owner
-// decision 3, issue #3, 2026-12-25; draft ADR 0028).
+// decision 3, issue #3, 2026-12-25; ADR 0028).
 //
 //go:embed migrations/*.sql
 var embedded embed.FS

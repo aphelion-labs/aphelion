@@ -1,7 +1,7 @@
 package tui
 
 // The title bars that tmux draws at the top of the list, the code and the
-// agent, which the list makes from its scheme (draft ADR 0053, "Surfaces and
+// agent, which the list makes from its scheme (ADR 0053, "Surfaces and
 // title bars"; window-look requirements "Each area has a title bar", "A chip
 // ends in a slant", "The list's title bar counts the sessions" and "The area
 // with the focus is marked").
@@ -23,7 +23,7 @@ import (
 const titleEdges = 4
 
 // The kinds of the areas, as their title bars name them (window-look
-// requirement "Each area has a title bar"), the key help's (draft ADR 0053,
+// requirement "Each area has a title bar"), the key help's (ADR 0053,
 // "Icons"), and what the agent's bar says once the agent has ended (agents
 // requirement "The agent's title names its session").
 const (
@@ -36,7 +36,7 @@ const (
 
 // barGap pads a chip or badge, and stands after a chip's end; itemGap stands
 // between the items after it, as in the pictures the owner chose (issue
-// #125; draft ADR 0053, "Surfaces and title bars").
+// #125; ADR 0053, "Surfaces and title bars").
 const (
 	barGap  = " "
 	itemGap = "  "
@@ -44,7 +44,7 @@ const (
 
 // chipEnd is the slanted end of a chip, drawn in the chip's colour on the
 // bar: the upper left triangle of the Nerd Fonts' Powerline Extra set, one
-// cell wide like the icons (draft ADR 0053, "Surfaces and title bars").
+// cell wide like the icons (ADR 0053, "Surfaces and title bars").
 const chipEnd = "\ue0bc"
 
 // paneBar is what the title bar of a pane of code or of an agent names: the

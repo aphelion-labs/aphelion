@@ -10,7 +10,7 @@ import (
 )
 
 // A replacement that starts later leaves the old node in force until then
-// (draft ADR 0045; design.md of change 106, D2 to D6). The old node is
+// (ADR 0045; design.md of change 106, D2 to D6). The old node is
 // superseded from the call on, and its valid_to is the start of the new one;
 // these functions read what follows from those stored times at the time of a
 // call.

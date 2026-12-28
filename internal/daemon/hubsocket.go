@@ -13,7 +13,7 @@ import (
 // hub").
 // The hook socket is hooks.sock beside it (owner decision, issue #10,
 // 2026-12-26, OD 1; requirement "Hooks also arrive over a private socket",
-// draft ADR 0035).
+// ADR 0035).
 const (
 	hubDir     = "aphelion"
 	hubSocket  = "hub.sock"

@@ -24,7 +24,7 @@ const timeLayout = "2006-01-02T15:04:05Z"
 // transaction on the one connection that writes, which also keeps ids and
 // things free of races. That transaction holds up every other write, so
 // everything else happens outside it: reading the disk, and looking for what
-// is similar, on connections that wait for no write (draft ADR 0028).
+// is similar, on connections that wait for no write (ADR 0028).
 type KB struct {
 	db      *hubdb.DB
 	machine string           // the daemon's machine name, as in the feed

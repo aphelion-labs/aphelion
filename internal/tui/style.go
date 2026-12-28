@@ -10,7 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Styles without a colour (draft ADR 0020, "Colour roles"). Bold only ever
+// Styles without a colour (ADR 0020, "Colour roles"). Bold only ever
 // adds to a mark or word that is already there, and stays without colour.
 var (
 	plainStyle = lipgloss.NewStyle()
@@ -62,7 +62,7 @@ func contrast(a, b color.RGBA) float64 {
 // look is the scheme the window is drawn in now: GitHub Light once the
 // terminal has reported a light background, else Moonfly, also while the
 // background is not known; or nil, for no colour, with NO_COLOR and while a
-// terminal that shows the window has fewer than 256 colours (draft ADR 0051,
+// terminal that shows the window has fewer than 256 colours (ADR 0051,
 // "Choosing the scheme" and "Colour depth"; window-look requirements "The
 // terminal's background chooses the scheme", "Until the background is known
 // the window is drawn in Moonfly" and "With fewer than 256 colours the
@@ -125,13 +125,13 @@ func (m Model) icon(mn meaning, on surface) lipgloss.Style {
 }
 
 // waiting is the status of a session that waits for the user, on surface
-// on: bold, in the scheme's yellow (draft ADR 0053, "One meaning for each
+// on: bold, in the scheme's yellow (ADR 0053, "One meaning for each
 // colour").
 func (m Model) waiting(on surface) lipgloss.Style { return m.word(meaningWait, on).Bold(true) }
 
 // badge draws text bold on a badge of the colour that pick takes from the
 // scheme, such as the waiting count on the yellow of waitBadge, in the text
-// that keeps minContrast there; without colour only bold (draft ADR 0053,
+// that keeps minContrast there; without colour only bold (ADR 0053,
 // "Surfaces and title bars").
 func (m Model) badge(pick func(*scheme) swatch, text string) string {
 	if s := m.look(); s != nil {
@@ -158,7 +158,7 @@ const reset = "\x1b[m"
 // background and normal text under every cell, also after each part of text
 // that sets a style of its own, so that no cell shows the terminal's own
 // colours (window-look requirement "Each part of the window has a surface of
-// its own"; draft ADR 0053, "Surfaces and title bars").
+// its own"; ADR 0053, "Surfaces and title bars").
 func (m Model) on(s surface, w int, text string) string {
 	text = cut(text, w)
 	text += spaces(w - ansi.StringWidth(text))

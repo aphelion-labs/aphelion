@@ -1,6 +1,6 @@
 # Projects
 
-A project is the repositories that belong together, such as a shop's frontend and its backend. What aphelion keeps for a project, such as the notes and decisions that agents share ([knowledge.md](knowledge.md)), is shared by its repositories and by nothing else (draft ADR 0029).
+A project is the repositories that belong together, such as a shop's frontend and its backend. What aphelion keeps for a project, such as the notes and decisions that agents share ([knowledge.md](knowledge.md)), is shared by its repositories and by nothing else (ADR 0029).
 
 Every folder belongs to one project. A repository, or a folder without git, is a project of its own until it joins another: that project is named by the full path of its folder, and the repository by the folder's name. Nothing has to be set up.
 

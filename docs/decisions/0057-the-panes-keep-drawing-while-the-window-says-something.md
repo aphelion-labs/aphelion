@@ -1,6 +1,6 @@
 ---
 title: "The panes keep drawing while the window says something: -C from tmux 3.6 on, and a new Neovim draws the window again once it has drawn its first screen"
-status: proposed
+status: accepted
 date: 2026-12-27
 deciders: product owner
 consulted: Claude, fix run for issue #132, 2026-12-27
@@ -14,7 +14,7 @@ On a session started in another terminal, `alt-n` shows the session's code and s
 
 While tmux shows a message it draws nothing that a pane writes: `status_message_set` sets `TTY_FREEZE` on the terminal, and `tty_write` skips a frozen terminal (`status.c` and `tty.c` of tmux 3.2a and 3.6, read 2026-12-27). Only a redraw of the whole window, or the end of the message, draws the panes again. The Neovim that `alt-n` starts for the code draws its first screen after the message is shown, so the code stays blank until the next key (issue #132). Every other pane is frozen as well, an agent's too.
 
-tmux 3.6 added `display-message -C`, which keeps drawing the panes while the message stands (`no_freeze` in `status_message_set`). tmux 3.2a, 3.3a, 3.4 and 3.5 refuse the flag, and the oldest tmux aphelion accepts is 3.2a (draft ADR 0025). CI runs 3.4.
+tmux 3.6 added `display-message -C`, which keeps drawing the panes while the message stands (`no_freeze` in `status_message_set`). tmux 3.2a, 3.3a, 3.4 and 3.5 refuse the flag, and the oldest tmux aphelion accepts is 3.2a (ADR 0025). CI runs 3.4.
 
 ## Decision drivers
 
@@ -37,7 +37,7 @@ Chosen option: 1, because it is the only one that draws the code on every tmux a
 - **`-C`.** `Server.Say` runs `display-message -d 0 -C`. When tmux refuses it, as every tmux before 3.6 does, it runs the same command without `-C`. From 3.6 on, every pane keeps drawing while the message stands.
 - **The first screen.** Each Neovim that the window starts runs `tmux refresh-client` once, after every other `VimEnter` handler and a `:redraw` (`Aphelion.drawn` of `editor.lua`). A redraw of the whole window draws the panes also while a message stands, and draws the message again, so the code's first screen appears and the message stays. With tmux 3.6 it is not needed and costs one redraw of the window when a Neovim starts.
 
-Option 3 fails on tmux before 3.6: a key that the client's key table does not bind falls back to the root table, and a key that neither binds is dropped rather than passed to the pane (`server_client_key_callback` of tmux 3.2a), and `send-keys` there cannot send on the key that ran a binding. Options 4 and 5 change what the owner decided (a message with no time; the oldest tmux of draft ADR 0025).
+Option 3 fails on tmux before 3.6: a key that the client's key table does not bind falls back to the root table, and a key that neither binds is dropped rather than passed to the pane (`server_client_key_callback` of tmux 3.2a), and `send-keys` there cannot send on the key that ran a binding. Options 4 and 5 change what the owner decided (a message with no time; the oldest tmux of ADR 0025).
 
 ### Consequences
 
@@ -54,4 +54,4 @@ Option 3 fails on tmux before 3.6: a key that the client's key table does not bi
 
 - Requirement "alt-n on a session started elsewhere says where it is answered", `openspec/specs/agents/spec.md`.
 - tmux sources of 3.2a and 3.6: `status_message_set` and `status_message_clear` in `status.c`, `tty_client_ready` in `tty.c`, `server_client_check_redraw` and `server_client_key_callback` in `server-client.c`, `cmd_send_keys_exec` in `cmd-send-keys.c`.
-- Draft ADR 0025, the oldest tmux and Neovim.
+- ADR 0025, the oldest tmux and Neovim.

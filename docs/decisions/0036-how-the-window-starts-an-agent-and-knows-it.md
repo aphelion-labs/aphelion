@@ -1,6 +1,6 @@
 ---
 title: "How the window starts an agent, where, with which flags, and how it knows it afterwards"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, propose run for issue #10, 2026-12-26
@@ -17,7 +17,7 @@ ADR 0022 makes starting an agent inside aphelion the normal way, and says apheli
 - aphelion works in any folder with nothing set up (ADR 0033).
 - aphelion changes nothing of the user's setup (ADR 0022) and starts no agent without a key press (issue #10).
 - The window, the hub and the feed stay agent-neutral (ADR 0009); only `cmd/aphelion` imports an adapter (ADR 0013).
-- No text from outside runs as a command (draft ADR 0023).
+- No text from outside runs as a command (ADR 0023).
 - No number that someone picks (ADR 0001).
 
 ## Considered options
@@ -36,12 +36,12 @@ Knowing the agent's session: its process id; a session id chosen with `--session
 
 ## Decision outcome
 
-Chosen: the owner's answers of 2026-12-26 on issue #10 to OD 2, 3, 4, 5 and 8 of change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`. For the folder the owner chose to be asked each time, against the recommendation to start at once. The adapter, the process id and the text are this record's proposals.
+Chosen: the owner's answers of 2026-12-26 on issue #10 to OD 2, 3, 4, 5 and 8 of change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`. For the folder the owner chose to be asked each time, against the recommendation to start at once. The adapter, the process id and the text follow from the drivers.
 
 - **Key.** `a` in the list asks for the folder, and `enter` starts the agent (OD 2, OD 3). It acts in the list only, so it takes nothing from Neovim or the agent; #82 makes it changeable.
 - **Folder.** The question is filled in with the selected session's folder; with no session selected, or for a session of another machine, with the folder in which `aphelion tui` opened the window (OD 3). The user can type any other. The line is a path and never a command: `~` stands for the home folder at the start, nothing else is expanded, and a path that starts with neither `/` nor `~/` is refused, because the list shows no current folder from which it could count. No completion and no history. Before anything starts, aphelion checks that the user can enter the folder, because tmux starts a program in the home folder when it cannot (tried on tmux 3.6, 2026-12-26). A paste starts nothing. No git, branch or ticket is needed.
 - **Tickets.** Starting for a ticket in its worktree is left to a later ticket (OD 4), after #60 puts tickets in the list. Creating branches in the user's repository under this project's naming would make this project's habits the product's (ADR 0033).
-- **Flags.** None but aphelion's hooks (OD 5, draft ADR 0035): `claude --settings <json>`, so the user's settings decide the permission mode and the rest.
+- **Flags.** None but aphelion's hooks (OD 5, ADR 0035) and, since ADR 0046 amended this, aphelion's agent tools with the rule that lets them run without a question: `claude --settings <json> --mcp-config <json>`, so the user's settings decide the permission mode and the rest.
 - **Again.** A start on a session whose agent ended gives a new agent, in the ended one's place when the folder is kept (OD 8), below the same Neovim or, when that has ended, a new one.
 - **Adapter.** `internal/session` gets an agent-neutral interface through which a source returns the program and arguments that start its agent in a folder; the Claude Code adapter implements it, and `cmd/aphelion` hands it to the window. The program is found on `PATH`; when it is missing, the question says so and starts nothing.
 - **Process id.** The window starts the agent with `respawn-pane`, as an argument list with no shell, so the pane's first process is the agent and tmux's `pane_pid` is its process id. While it runs, the session of this machine with that `pid` that has not ended is the agent's; on `/clear` the process stays, so the agent and its code follow it. When the hub lists the agent's session with another process, as after resuming it in another terminal, it is no longer the running agent's, which then has a row of its own. The folder is not compared, because one typed through a symbolic link differs from the one the agent reports. The feed does not change.
@@ -145,4 +145,4 @@ Chosen: the owner's answers of 2026-12-26 on issue #10 to OD 2, 3, 4, 5 and 8 of
 - Issue #10 and the owner's comments of 2026-12-26.
 - Change `10-tui-start-an-agent-inside-aphelion-and-answer-it-there`, design.md, D1, D5, D7, D9, OD 2 to OD 5 and OD 8, and "What was tried and what was read" item 5.
 - Claude Code CLI reference, `--settings`, `--session-id`, `--permission-mode`: https://code.claude.com/docs/en/cli-reference (checked 2026-12-26).
-- ADR 0009, ADR 0013, ADR 0022, draft ADR 0023, draft ADR 0024, ADR 0033, draft ADR 0035.
+- ADR 0009, ADR 0013, ADR 0022, ADR 0023, draft ADR 0024, ADR 0033, ADR 0035.

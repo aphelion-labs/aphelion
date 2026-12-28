@@ -1,6 +1,6 @@
 ---
 title: "A search answer without a count is filled with partial matches up to 10 (amends 0030)"
-status: proposed
+status: accepted
 date: 2026-12-27
 deciders: product owner
 consulted: Claude, propose run for issue #4, 2026-12-27
@@ -10,12 +10,12 @@ consulted: Claude, propose run for issue #4, 2026-12-27
 
 ## Context and problem statement
 
-Draft ADR 0030 says that an answer without an asked-for number holds at most 10 results and stops after the nodes that hold all the words, so that partial matches do not fill it up (owner, issue #3, 2026-12-25). Since #7, agents ask in several phrasings in one call, as the search tool's description tells them. The measurement for #4 found that in 32 of 330 agents' searches the answer missed the right note, and in 31 of them word search had it at place 2 to 4 of its own order: one phrasing's full matches ended the answer before the best partial match of another. No session lost the decision; each found it in another call. Where should an answer without a count end?
+ADR 0030 said that an answer without an asked-for number holds at most 10 results and stops after the nodes that hold all the words, so that partial matches do not fill it up (owner, issue #3, 2026-12-25). Since #7, agents ask in several phrasings in one call, as the search tool's description tells them. The measurement for #4 found that in 32 of 330 agents' searches the answer missed the right note, and in 31 of them word search had it at place 2 to 4 of its own order: one phrasing's full matches ended the answer before the best partial match of another. No session lost the decision; each found it in another call. Where should an answer without a count end?
 
 ## Decision drivers
 
 - An agent sees what it asked for in one call.
-- Answers stay within the agent tool's 10,000 bytes (owner, issue #7, 2026-12-26; draft ADR 0048).
+- Answers stay within the agent tool's 10,000 bytes (owner, issue #7, 2026-12-26; ADR 0048).
 - No new number (ADR 0001).
 
 ## Considered options
@@ -40,7 +40,7 @@ Chosen option: 2, because on agents' searches it put the right note in the answe
 ### Confirmation
 
 - Tests of the knowledge requirement "The caller decides how many results it gets, and partial matches fill the default": 2 full and 30 partial matches give 10; 1 and 3 give 4; a partial match of a second phrasing follows the full matches of the first.
-- The experiment test of draft ADR 0030 keeps 38 or more of 43 among the first 3.
+- The experiment test of ADR 0030 keeps 38 or more of 43 among the first 3.
 
 ## Pros and cons of the options
 
@@ -52,7 +52,7 @@ Chosen option: 2, because on agents' searches it put the right note in the answe
 ### Fill up to 10
 
 - Good, because it finds the most: 329 of 330 on agents' searches; on 300 public questions 175 instead of 161 with one phrasing and 198 instead of 158 with three.
-- Bad, because on public posts answers reach 17,973 bytes; main's already reach 16,978, and the agent tool cuts them whole and says so (draft ADR 0048).
+- Bad, because on public posts answers reach 17,973 bytes; main's already reach 16,978, and the agent tool cuts them whole and says so (ADR 0048).
 
 ### Each phrasing's first result too
 

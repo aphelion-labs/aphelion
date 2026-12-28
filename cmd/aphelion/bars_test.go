@@ -14,7 +14,7 @@ import (
 	"github.com/aphelion-labs/aphelion/internal/session"
 )
 
-// iconQuestion is the icon of waiting: question (draft ADR 0053, "Icons").
+// iconQuestion is the icon of waiting: question (ADR 0053, "Icons").
 const iconQuestion = "\U000F0186"
 
 // topLine is the first line of the user's terminal, which holds the title
@@ -90,7 +90,7 @@ func TestTitleBars(t *testing.T) {
 
 // Moonfly's colours that mark the focus, as SGR parameters after 38 or 48
 // in 24-bit colour, which the user's terminal of the window tests gets:
-// blue, the focus surface and the bar surface (draft ADR 0051).
+// blue, the focus surface and the bar surface (ADR 0051).
 const (
 	moonflyBlue  = "2;128;160;255"
 	moonflyFocus = "2;77;93;141"

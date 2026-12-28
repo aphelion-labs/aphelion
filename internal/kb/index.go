@@ -8,7 +8,7 @@ import (
 	"unicode"
 )
 
-// The search index (design.md of change 3, D5; draft ADR 0030) is the FTS5
+// The search index (design.md of change 3, D5; ADR 0030) is the FTS5
 // table nodes_fts of migration 0002, one row for each node with the node's
 // row as its rowid, and the table words. The calls that store something fill
 // both, because SQL cannot build the hidden column.
@@ -20,7 +20,7 @@ const foldTokenizer = "unicode61 remove_diacritics 2"
 
 // noSpace are the scripts that are written without spaces between words:
 // those that UAX #29, section 4, and UAX #14, class SA, name and that Go's
-// unicode package has as tables (D5; draft ADR 0030).
+// unicode package has as tables (D5; ADR 0030).
 var noSpace = []*unicode.RangeTable{
 	unicode.Han, unicode.Hiragana, unicode.Katakana,
 	unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar,

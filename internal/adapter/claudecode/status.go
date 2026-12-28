@@ -156,7 +156,7 @@ func registryFact(e registryEntry) session.Fact {
 }
 
 // fact builds a status fact whose text ends with its source in brackets; at
-// is zero when the source recorded no time (draft ADR 0021).
+// is zero when the source recorded no time (ADR 0021).
 func fact(text, source string, at time.Time) session.Fact {
 	return session.Fact{Text: text + " (" + source + ")", At: at}
 }

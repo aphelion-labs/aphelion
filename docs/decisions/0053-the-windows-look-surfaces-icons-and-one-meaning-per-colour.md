@@ -1,6 +1,6 @@
 ---
 title: "The window's look: a surface for each part, an icon beside each state, and one meaning for each colour"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, propose run for issue #125, 2026-12-26
@@ -10,12 +10,12 @@ consulted: Claude, propose run for issue #125, 2026-12-26
 
 ## Context and problem statement
 
-After using the window, the owner found it text heavy, with no clean separation between its parts (issue #125). A critique by somebody who knew nothing of the program ranked eight problems from pictures alone; the worst were one black sheet for all parts, everything equally loud, and a weak focus (change 125's `critique.md`). On 2026-12-26 the owner chose the draft "Colourful" from three (`~/DEV/aphelion-poc/13-window-drafts/`). Its colours come from draft ADR 0051, its icons need the Nerd Font of draft ADR 0052. This record is the style guide for what the window draws from now on; it changes the parts of draft ADR 0020 and draft ADR 0024 that it names.
+After using the window, the owner found it text heavy, with no clean separation between its parts (issue #125). A critique by somebody who knew nothing of the program ranked eight problems from pictures alone; the worst were one black sheet for all parts, everything equally loud, and a weak focus (change 125's `critique.md`). On 2026-12-26 the owner chose the draft "Colourful" from three (`~/DEV/aphelion-poc/13-window-drafts/`). Its colours come from ADR 0051, its icons need the Nerd Font of ADR 0052. This record is the style guide for what the window draws from now on; it changes the parts of ADR 0020 and draft ADR 0024 that it names.
 
 ## Decision drivers
 
 - The owner's choice of the draft "Colourful" and the issue's user-visible behaviour (issue #125).
-- Each state is still an icon and a word, never a colour alone (issue #125; draft ADR 0020).
+- Each state is still an icon and a word, never a colour alone (issue #125; ADR 0020).
 - The arrangement, the order of the list and the keys stay as they are (issue #125).
 - The eight problems of the critique are the test of the result (owner, 2026-12-26).
 - Text keeps 4.5:1 with its surface (issue #125, acceptance criteria).
@@ -34,8 +34,8 @@ Chosen option: 1, because the owner chose it on 2026-12-26.
 
 ### Surfaces and title bars
 
-- The list, the details, the title bars, the bottom line and a question each lie on a surface of their own (draft ADR 0051, "The schemes"); no two neighbours share one. aphelion draws no line between parts while a scheme is drawn; the edge that marks the focus is a surface too.
-- The list, the code and the agent each have a title bar of one line: the area's icon and kind (`Sessions`, `Code`, `Agent`) as a chip with a slanted end, then what the area shows, one space after the slant and two between its items. The slant is U+E0BC, the upper left triangle of the Nerd Fonts' Powerline Extra set, one cell wide like the icons, in the chip's colour on the bar. The list's bar replaces the header line and the line under it of draft ADR 0020. It holds the number of sessions and the number waiting as a yellow badge, or the trouble as a red badge (red text on Moonfly's bar has only 4.43:1 after rounding); when it is narrow, the number goes first, then `Sessions`, the waiting count last, and nothing is cut inside an item (critique problem 7). The code's and the agent's bars name the session and, where room is left, the folder; the agent's also shows the session's state, waiting as a yellow badge.
+- The list, the details, the title bars, the bottom line and a question each lie on a surface of their own (ADR 0051, "The schemes"); no two neighbours share one. aphelion draws no line between parts while a scheme is drawn; the edge that marks the focus is a surface too.
+- The list, the code and the agent each have a title bar of one line: the area's icon and kind (`Sessions`, `Code`, `Agent`) as a chip with a slanted end, then what the area shows, one space after the slant and two between its items. The slant is U+E0BC, the upper left triangle of the Nerd Fonts' Powerline Extra set, one cell wide like the icons, in the chip's colour on the bar. The list's bar replaces the header line and the line under it of ADR 0020. It holds the number of sessions and the number waiting as a yellow badge, or the trouble as a red badge (red text on Moonfly's bar has only 4.43:1 after rounding); when it is narrow, the number goes first, then `Sessions`, the waiting count last, and nothing is cut inside an item (critique problem 7). The code's and the agent's bars name the session and, where room is left, the folder; the agent's also shows the session's state, waiting as a yellow badge.
 - The details have a margin at their left and their right as wide as the list's own margin, the column at the start of each list row that holds the selection mark `▌`, at every width, so that the details and the list line up. It has no number and no threshold of its own (owner, OD 8 of change 125's design.md, 2026-12-26). This replaces the draft's two cells, one below 40 columns.
 - Between the groups of the list (waiting; working and busy; resting) stands an empty row when every session and every empty row of the list fit; otherwise none.
 - An empty row stands under the list's title bar, after its last session, at the top of the details and at the end of a question, so that each surface reads as an area of its own.
@@ -59,7 +59,7 @@ Chosen option: 1, because the owner chose it on 2026-12-26.
 | Red | goes wrong or gets lost | no daemon, a daemon that stopped, the hub being off, a question's error, unsaved files in the quit question |
 | Quiet | rests | `idle`, `idle 60s+`, `exited`, `code open`, `agent open`, an ended agent |
 
-This replaces the colour roles of draft ADR 0020. Yellow keeps one look in both schemes (critique problem 8).
+This replaces the colour roles of ADR 0020. Yellow keeps one look in both schemes (critique problem 8).
 
 ### Loudness
 
@@ -68,7 +68,7 @@ This replaces the colour roles of draft ADR 0020. Yellow keeps one look in both 
 
 ### Icons
 
-Nerd Font icons of the Material Design set (draft ADR 0052). Each has an advance of one cell in a Nerd Font's "Mono" and normal variant and is followed by a space, so that an icon the normal variant draws wider overlaps only its own space (owner, OD 7 of change 125's design.md, 2026-12-26).
+Nerd Font icons of the Material Design set (ADR 0052). Each has an advance of one cell in a Nerd Font's "Mono" and normal variant and is followed by a space, so that an icon the normal variant draws wider overlaps only its own space (owner, OD 7 of change 125's design.md, 2026-12-26).
 
 | Icon | Code point |
 |---|---|
@@ -115,12 +115,12 @@ With `NO_COLOR` and with fewer than 256 colours: no colour and no background, th
 - Bad, because the margin of the details costs room that names and facts had, and so does the empty row at their top.
 - Bad, because on a short screen the groups of the list stand together, and the facts are hidden before the list and the details lose the rows between them.
 - Bad, because icons must be learnt; the words stay beside them.
-- Bad, because the window looks right only with a Nerd Font (draft ADR 0052).
+- Bad, because the window looks right only with a Nerd Font (ADR 0052).
 
 ### Confirmation
 
 - Tests of the window-look requirements, and of the changed tui and agents requirements, of change 125.
-- A test reads every icon of the table and the slant of the chips from a "Mono" and a normal variant of a Nerd Font (draft ADR 0052).
+- A test reads every icon of the table and the slant of the chips from a "Mono" and a normal variant of a Nerd Font (ADR 0052).
 - The kit of the drafts takes the drafts' situations from the finished program in both schemes, at 180, 100 and 80 columns, with 256 colours and `NO_COLOR`, on tmux 3.2a and 3.6, and the owner sees them (done on 2026-12-27) before the pull request is merged.
 
 ## Pros and cons of the options
@@ -149,5 +149,5 @@ With `NO_COLOR` and with fewer than 256 colours: no colour and no background, th
 - Issue #125 and the owner's comments of 2026-12-26, among them the answers to OD 4, OD 5, OD 7 and OD 8.
 - Drafts: `~/DEV/aphelion-poc/13-window-drafts/` (README, `drafts.html`, `pictures/2/`, `src/internal/tui/look.go`, `layout.go`, `dress.go`) and `~/DEV/aphelion-poc/15-colour-schemes/`, read 2026-12-26.
 - The critique: `openspec/changes/archive/2026-12-27-125-tui-a-colourful-look-that-separates-the-parts-of-the-window/critique.md`.
-- Draft ADRs 0020, 0024, 0051, 0052 and 0054; ADR 0009.
+- ADRs 0009, 0020, 0051 and 0052, draft ADRs 0024 and 0054.
 - WCAG 2.2, success criteria 1.4.3 and 1.4.11.

@@ -1,7 +1,7 @@
 -- aphelion's part of each Neovim the window starts. The binary holds this
 -- file and gives it to Neovim with --cmd, before the user's configuration
 -- loads, so nothing is written into that configuration (design.md D3 of
--- change 79, draft ADR 0023). The question about unsaved buffers and the
+-- change 79, ADR 0023). The question about unsaved buffers and the
 -- record of the process's id are added to the table Aphelion.
 Aphelion = {}
 
@@ -66,7 +66,7 @@ end
 -- tmux before 3.6 draws no pane's output while it shows a message, so
 -- without it a Neovim that starts while the message of alt-n stands would
 -- stay blank until the next key (requirement "alt-n on a session started
--- elsewhere says where it is answered"; draft ADR 0057).
+-- elsewhere says where it is answered"; ADR 0057).
 function Aphelion.drawn(cmd)
   vim.api.nvim_create_autocmd("VimEnter", {
     once = true,

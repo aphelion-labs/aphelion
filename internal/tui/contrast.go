@@ -8,7 +8,7 @@ import (
 
 // minIconContrast is the least contrast an icon keeps with its surface: WCAG
 // 2.1, success criterion 1.4.11, "Non-text contrast", for graphical objects
-// (draft ADR 0053, "Loudness"). Text keeps minContrast.
+// (ADR 0053, "Loudness"). Text keeps minContrast.
 const minIconContrast = 3
 
 // rgba is the colour of s.
@@ -76,7 +76,7 @@ func (s *scheme) badgeText(bg swatch) swatch {
 // without 24-bit colour: its 6x6x6 cube and its 24 greys, by colour_find_rgb,
 // colour_to_6cube and colour_dist_sq of tmux's colour.c, which are the same
 // from 3.2a to 3.6 (design.md of change 125, D 6), and their values as tmux
-// and xterm hold them (colour_256toRGB; draft ADR 0050, "Is the ramp the
+// and xterm hold them (colour_256toRGB; ADR 0050, "Is the ramp the
 // same everywhere?").
 const (
 	cubeFirst  = 16  // the palette's index of the cube's first colour

@@ -59,7 +59,7 @@ opencode allows every tool unless its configuration says otherwise, so it needs 
 
 ## What runs without a question
 
-In the agents that aphelion starts, all nine tools run without a question, also the five that write: an agent can write, link, tag, replace and retract notes without asking you first (owner decision, issue #7, 2026-12-26; draft ADR 0046). What limits it: a tool reaches only the project of its folder, nothing is ever deleted or changed in place, and every write, link, tag and closing carries the session that made it.
+In the agents that aphelion starts, all nine tools run without a question, also the five that write: an agent can write, link, tag, replace and retract notes without asking you first (owner decision, issue #7, 2026-12-26; ADR 0046). What limits it: a tool reaches only the project of its folder, nothing is ever deleted or changed in place, and every write, link, tag and closing carries the session that made it.
 
 A rule of your own wins. Claude Code combines the rules of every settings file and of the command line and checks them in the order deny, then ask, then allow, so a `deny` or `ask` rule of yours, of a project's or of your organisation's beats aphelion's `allow`. For example, to be asked before each note and never let an agent retract one:
 

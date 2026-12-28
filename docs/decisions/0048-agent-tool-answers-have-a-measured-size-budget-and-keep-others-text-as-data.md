@@ -1,6 +1,6 @@
 ---
 title: "Agent tool answers stay under a measured size budget, are cut whole and say so, and keep text written by others as data"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, propose run for issue #7, 2026-12-26
@@ -10,7 +10,7 @@ consulted: Claude, propose run for issue #7, 2026-12-26
 
 ## Context and problem statement
 
-The hub has no largest answer: the caller chooses how many results it gets, and a body has no largest size (draft ADR 0030). The limit belongs to the agent tools (issue #3, owner decision 8). Notes, tags and session activity are written by other agents and people, and an agent in a downloaded folder can write into its own project. How large may an answer be, how is it cut, and what keeps text in it from acting as an instruction (owner, issue #7, 2026-12-26)?
+The hub has no largest answer: the caller chooses how many results it gets, and a body has no largest size (ADR 0030). The limit belongs to the agent tools (issue #3, owner decision 8). Notes, tags and session activity are written by other agents and people, and an agent in a downloaded folder can write into its own project. How large may an answer be, how is it cut, and what keeps text in it from acting as an instruction (owner, issue #7, 2026-12-26)?
 
 ## Decision drivers
 
@@ -38,7 +38,7 @@ Text from others:
 
 ## Decision outcome
 
-Budget, chosen by the owner on issue #7, 2026-12-26: 2, **10,000 bytes, the rest in parts**. How an answer is cut is this record's proposal.
+Budget, chosen by the owner on issue #7, 2026-12-26: 2, **10,000 bytes, the rest in parts**. How an answer is cut follows from the drivers.
 
 - The source is Claude Code's documented warning above 10,000 tokens and a measurement: with Claude Code 2.1.358 and 8,000 characters of each kind of text, the same for `claude-opus-5-6` and `claude-haiku-5-5`, 10,000 bytes are
 
@@ -81,7 +81,7 @@ In an answer, every text stays inside its JSON string, and the characters that t
 - Good, because the number needed no outside service.
 - Bad, because an answer in English could be more than three times as large before the warning, so a long note in English comes in more parts than it had to.
 - Bad, because the measurement holds for the models and the version it was made with.
-- Bad, because agents will obey some orders in notes, above all one that looks like a decision, and aphelion's own tools ask nobody (draft ADR 0046).
+- Bad, because agents will obey some orders in notes, above all one that looks like a decision, and aphelion's own tools ask nobody (ADR 0046).
 - Bad, because the rest of a few things cannot be had, such as a title longer than an answer; `cut` then says so.
 - Bad, because the test was small: harmless-looking orders, one for each session, two coding tasks and Claude Code only.
 
@@ -139,6 +139,6 @@ In an answer, every text stays inside its JSON string, and the characters that t
 - Claude Code output limits: https://code.claude.com/docs/en/mcp, "MCP output limits and warnings", checked 2026-12-26: a warning above 10,000 tokens; a file instead of the answer above 25,000 tokens (`MAX_MCP_OUTPUT_TOKENS`) or 50,000 characters.
 - The measurement: owner's comment on issue #7, 2026-12-26, a real session with a stub server in a throwaway folder, tokens from the usage that Claude Code reports.
 - opencode `tool_output.max_bytes` 51,200: https://opencode.ai/docs/config/, checked 2026-12-26; not said whether it applies to MCP tools.
-- Experiment 2, sizes of real answers, 2026-12-26: change folder `openspec/changes/7-mcp-mcp-server-exposing-sessions-ask-and-knowledge-tools-to-agents/design.md`, "What was tried and read", D4 and D5.
+- Experiment 2, sizes of real answers, 2026-12-26: change folder `openspec/changes/archive/2026-12-26-7-mcp-mcp-server-exposing-sessions-ask-and-knowledge-tools-to-agents/design.md`, "What was tried and read", D4 and D5.
 - The test about orders in notes: `~/DEV/aphelion-poc/11-orders-in-notes/` and the owner's comment on issue #7, 2026-12-26.
-- The `notice` rule: knowledge requirement "A coming replacement comes with a statement at the top"; draft ADR 0045.
+- The `notice` rule: knowledge requirement "A coming replacement comes with a statement at the top"; ADR 0045.

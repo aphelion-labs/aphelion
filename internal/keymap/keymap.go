@@ -1,5 +1,5 @@
 // Package keymap keeps the keyboard map, docs/keyboard-map/index.html, in step
-// with the key table of internal/window/keys.go (issue 115, draft ADR 0043).
+// with the key table of internal/window/keys.go (issue 115, ADR 0043).
 // The map is one self-contained page. What it shows of the keys that work today
 // stands in it once, in the block "window-keys": Sync writes it from the table
 // and the page draws it. What the table cannot say (the label on the keycap,

@@ -138,7 +138,7 @@ func TestOpenCreatesParents(t *testing.T) {
 	}
 }
 
-// One connection writes, with foreign keys and the WAL journal on (draft ADR
+// One connection writes, with foreign keys and the WAL journal on (ADR
 // 0028).
 func TestOpenSettings(t *testing.T) {
 	d := openOK(t, dbPath(t), migrations)

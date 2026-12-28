@@ -13,7 +13,7 @@ import (
 
 // The answer about unsaved files counts wherever Neovim prints it: on
 // stdout, or on stderr as versions before 0.9.2 do (requirement "Quitting
-// asks and closes everything"; draft ADR 0025). What a newer Neovim says on
+// asks and closes everything"; docs/tmux-and-neovim.md). What a newer Neovim says on
 // stderr beside its answer is not part of it. A fake nvim stands in.
 func TestUnsavedReadsBothOutputs(t *testing.T) {
 	for name, script := range map[string]string{
@@ -39,7 +39,7 @@ func TestUnsavedReadsBothOutputs(t *testing.T) {
 // ended, also when tmux never hears of the end, as one built with utempter
 // up to 3.5a can miss it, and Agents then says that it has ended
 // (requirements "Quitting lets each agent end by itself" and "A started
-// agent keeps a row"; draft ADR 0025). A fake tmux stands in: to it the
+// agent keeps a row"; docs/tmux-and-neovim.md). A fake tmux stands in: to it the
 // agent runs for ever, and it notes each wait-for, which with the real one
 // would never return.
 func TestAgentsEndNeedsNoWordFromTmux(t *testing.T) {

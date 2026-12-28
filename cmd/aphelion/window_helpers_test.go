@@ -43,7 +43,7 @@ const termWidth, termHeight = "120", "36"
 const listShown = "No aphelion daemon is running"
 
 // The icons of the Nerd Fonts' Material Design set, from which every icon of
-// the list comes, and those of a waiting state (draft ADR 0053, "Icons").
+// the list comes, and those of a waiting state (ADR 0053, "Icons").
 const (
 	firstIcon, lastIcon = '\U000F0001', '\U000F1AF0'
 	iconsOfWaiting      = "\U000F033E\U000F0186\U000F009A"
@@ -56,7 +56,7 @@ const (
 // chipEnd is the slanted end of the chip in a title bar, for which a space
 // stands without colour, as before the terminal has said how many colours it
 // has; level is what a screen shows with that space in both cases, so that a
-// test waits for the same words (draft ADR 0053, "Surfaces and title bars").
+// test waits for the same words (ADR 0053, "Surfaces and title bars").
 const chipEnd = "\ue0bc"
 
 func level(screen string) string { return strings.ReplaceAll(screen, chipEnd, " ") }
@@ -433,7 +433,7 @@ func startUser(t *testing.T, e *windowEnv, tmux string, program ...string) tmuxS
 // terminal are the tmux commands that start a detached session name of
 // width columns by height lines, which stands for a terminal of that size;
 // the program to run in it follows them. tmux 3.2a, the oldest that aphelion
-// accepts (draft ADR 0025), makes a detached session 80 by 24 despite -x and
+// accepts (ADR 0025), makes a detached session 80 by 24 despite -x and
 // -y, so resize-window gives the window its size, and the program starts
 // only then, in place of cat. tmux 3.6 ends its server when window-size is
 // manual for every window before such a session starts (issue #133).

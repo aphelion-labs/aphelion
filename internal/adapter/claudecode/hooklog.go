@@ -49,7 +49,7 @@ func DefaultHookDir() string {
 // aphelion, or aphelion-<uid>, down to dir must be a directory, not a symbolic
 // link, owned by this user, with no permission for group or others; a missing
 // one is created so. Otherwise the error names the folder (requirement "Hook
-// log directory is private to the user", draft ADR 0026). The daemon reads
+// log directory is private to the user", ADR 0026). The daemon reads
 // and writes hook logs only through the returned folder, never through the
 // path again, so a folder that is deleted while it runs and made again by
 // someone else is never used (issue #94).
@@ -132,7 +132,7 @@ func hookLogName(sessionID string) string {
 // aphelion's own, outside the Claude Code directory, so it is written with os
 // rather than through the read-only Claude fs.FS. It is never created again
 // here, and a deleted one is not written to: creating a file in it fails
-// (draft ADR 0026, issue #94).
+// (ADR 0026, issue #94).
 func appendHookRecord(hooks *os.Root, r hookRecord) error {
 	b, err := json.Marshal(r)
 	if err != nil {

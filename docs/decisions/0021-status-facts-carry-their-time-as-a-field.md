@@ -1,6 +1,6 @@
 ---
 title: "Status facts carry their time as a field, inside aphelion.session.v0"
-status: proposed
+status: accepted
 date: 2026-12-25
 deciders: product owner
 consulted: Claude, propose run for issue #72, 2026-12-25
@@ -33,7 +33,7 @@ Chosen option: 1, because it keeps every time in UTC and machine-readable, lets 
 
 - `status_facts` is a non-empty list of objects. `text` is required. `at` is optional and in UTC RFC 3339.
 - A fact with no recorded time leaves out `at`, instead of writing a stand-in such as `unknown time`.
-- A text has the useful words first and its source in brackets at the end, for example `Asked to use Bash (hook)`, `Waiting for permission prompt (registry)` or `Busy (registry)` (owner, 2026-12-25). The whole wording is in `openspec/changes/72-tui-colours-layout-and-a-style-guide/design.md`, "Status and facts". The golden feed fixtures pin it.
+- A text has the useful words first and its source in brackets at the end, for example `Asked to use Bash (hook)`, `Waiting for permission prompt (registry)` or `Busy (registry)` (owner, 2026-12-25). The whole wording is in `openspec/changes/archive/2026-12-25-72-tui-colours-layout-and-a-style-guide/design.md`, "Status and facts". The golden feed fixtures pin it.
 - The schema name stays `aphelion.session.v0`. The daemon, the hub and the TUI ship in one binary (ADR 0002), and nothing outside it reads the feed yet.
 
 ### Consequences

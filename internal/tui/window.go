@@ -152,7 +152,7 @@ func (m *Model) focusCode() {
 // that no line shows, and the edge of the pane with the focus in the focus
 // surface's colour on it, so that it goes on in the focused title bar
 // (window-look requirements "The window takes its colours from a scheme" and
-// "The area with the focus is marked"; draft ADR 0051; design.md of change
+// "The area with the focus is marked"; ADR 0051; design.md of change
 // 125, D 3).
 func (m *Model) paint() {
 	if m.win == nil {
@@ -191,8 +191,8 @@ func (m Model) tmuxColours() window.Colours {
 // askColours asks the terminal for its background, which chooses the
 // scheme, and the window whether its terminals have 256 colours. In the
 // window tmux answers for the terminal that shows it, from 3.4 on and only
-// once that terminal has answered tmux (draft ADR 0025, draft ADR 0050,
-// draft ADR 0051).
+// once that terminal has answered tmux (docs/tmux-and-neovim.md, ADR 0050,
+// ADR 0051).
 func (m Model) askColours() tea.Msg {
 	return tea.BatchMsg{m.askPalette, tea.RequestBackgroundColor}
 }
@@ -230,7 +230,7 @@ func (m Model) awaitClients() tea.Msg {
 
 // reportTheme asks tmux to say when it learns the background of the terminal
 // that shows the window, as over a slow connection only after askColours
-// asked, or a new one. tmux does from 3.6 on (draft ADR 0050); before, the
+// asked, or a new one. tmux does from 3.6 on (ADR 0050); before, the
 // next key press asks again (unanswered).
 func (m Model) reportTheme() tea.Msg {
 	if m.win == nil {
@@ -242,7 +242,7 @@ func (m Model) reportTheme() tea.Msg {
 // unanswered says whether the window's terminal has not reported its
 // background. A key press then asks again: the terminal sent its answers to
 // tmux before any key pressed on the screen tmux drew after asking, so by
-// then tmux knows them, however slow the connection is (draft ADR 0050).
+// then tmux knows them, however slow the connection is (ADR 0050).
 func (m Model) unanswered() bool {
 	return m.win != nil && m.background == nil
 }

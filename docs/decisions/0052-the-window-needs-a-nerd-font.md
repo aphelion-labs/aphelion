@@ -1,6 +1,6 @@
 ---
 title: "The window needs a Nerd Font, as it needs tmux and Neovim"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, propose run for issue #125, 2026-12-26
@@ -15,7 +15,7 @@ The look "Colourful" that the owner chose for the window on 2026-12-26 puts an i
 ## Decision drivers
 
 - The owner's decision on #125, 2026-12-26: "aphelion should just assume a nerd font is installed."
-- Each state stays an icon and a word, never a colour or an icon alone (draft ADR 0020; issue #125).
+- Each state stays an icon and a word, never a colour or an icon alone (ADR 0020; issue #125).
 - No setting and no number that someone has to pick (ADR 0001).
 - aphelion is general purpose (ADR 0033): what it requires is said plainly, where tmux and Neovim are.
 
@@ -33,7 +33,7 @@ Chosen option: 1, because the owner decided it (comment on #125, 2026-12-26).
 - The window draws icons of the Nerd Fonts and has no version with plain characters, no guess whether such a font is installed, and no setting and no key for it.
 - Because a program cannot find out which font a terminal uses, `aphelion tui` gives no message about it, unlike for tmux and Neovim. `README.md` and `docs/tui.md` name the requirement where they name tmux and Neovim, say what the window looks like without the font (boxes or empty cells in place of the icons, the words unchanged) and link to the fonts.
 - Each state keeps its word beside its icon, so the window is still readable without the font.
-- Each icon has an advance of one cell both in the fonts' "Mono" variant and in their normal variant, and a space follows it, so a row never shifts and an icon drawn wider overlaps only its own space (owner, OD 7 of change 125's design.md, 2026-12-26). Which icons meet this is checked against the font files (draft ADR 0053, "Confirmation").
+- Each icon has an advance of one cell both in the fonts' "Mono" variant and in their normal variant, and a space follows it, so a row never shifts and an icon drawn wider overlaps only its own space (owner, OD 7 of change 125's design.md, 2026-12-26). Which icons meet this is checked against the font files (ADR 0053, "Confirmation").
 - `aphelion daemon` and every command other than `tui` need no Nerd Font.
 
 ### Consequences
@@ -47,7 +47,7 @@ Chosen option: 1, because the owner decided it (comment on #125, 2026-12-26).
 ### Confirmation
 
 - `README.md` and `docs/tui.md` name the Nerd Font beside tmux and Neovim, with a link and what the window looks like without it; review checks this.
-- A test reads every icon the window draws from one table and fails when an icon is not in the Nerd Fonts' range of code points or has no advance of one cell in a "Mono" and in a normal variant of a Nerd Font (design.md of change 125, D 4).
+- A test reads every icon the window draws from one table and fails when an icon is missing or has no advance of one cell in the "Mono" or the normal variant of a Nerd Font installed on the machine (design.md of change 125, D 4). Without such a font it is skipped.
 
 ## Pros and cons of the options
 
@@ -74,5 +74,5 @@ Chosen option: 1, because the owner decided it (comment on #125, 2026-12-26).
 
 - Issue #125 and the owner's comments of 2026-12-26 ("Icons" and "Decided by the owner").
 - Nerd Fonts: https://www.nerdfonts.com and https://github.com/ryanoasis/nerd-fonts (MIT for the patcher; each font keeps its own licence).
-- Draft ADR 0053, the window's look; ADR 0025, the oldest tmux and Neovim.
+- ADR 0053, the window's look; ADR 0025, the oldest tmux and Neovim.
 - The draft that showed both versions: `~/DEV/aphelion-poc/13-window-drafts/`, `./try colourful plain` and picture `pictures/2/12-plain-characters.png` (2026-12-26).

@@ -112,16 +112,16 @@ type Model struct {
 	home   string         // shown as ~ at the start of a folder
 	// clock is read when the screen is drawn, never on a timer (owner
 	// decision 5, issue #9). Times are shown in the zone of the time it
-	// returns: time.Now gives time.Local (draft ADR 0020).
+	// returns: time.Now gives time.Local (ADR 0020).
 	clock func() time.Time
 	// light: the terminal reported a light background, so the list draws in
 	// GitHub Light. Until it reports one, it counts as dark, and the list
-	// draws in Moonfly (draft ADR 0051, "Choosing the scheme").
+	// draws in Moonfly (ADR 0051, "Choosing the scheme").
 	light bool
 	// background: the background the terminal reported, nil until it does.
 	background color.Color
 	// palette: in the window, whether every terminal that shows it has 256
-	// colours; false until the window has said so (draft ADR 0050).
+	// colours; false until the window has said so (ADR 0050).
 	palette bool
 	// profile: the colour profile Bubble Tea reports when it starts, unknown
 	// until then (design D3 of change 84).
