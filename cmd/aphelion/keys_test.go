@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
+	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
 // userPane is the pane of the user's tmux that shows the window.
@@ -29,8 +29,8 @@ const (
 	listKeys       = "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"
 	listCodeKeys   = "enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full"
 	listAloneKeys  = "enter open · a new · ? keys · q quit · alt: n next"
-	codeKeys       = "ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"
-	codeAloneKeys  = "ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full"
+	codeKeys       = "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full"
+	codeAloneKeys  = "ctrl-h ctrl-l splits, list · alt: w list n next s full"
 	agentKeys      = "alt: w list g code n next s full"
 	agentAloneKeys = "alt: w list n next s full"
 	quitKeys       = "y quit · any other key stay"
@@ -80,7 +80,7 @@ func exprIs(t *testing.T, e *windowEnv, sock, expr, want string) {
 // Neovim makes once the user's configuration has loaded.
 func keysMapped(t *testing.T, e *windowEnv, sock string) {
 	t.Helper()
-	exprIs(t, e, sock, "get(maparg('<C-h>', 'n', 0, 1), 'desc', '')", "splits and list (normal mode)")
+	exprIs(t, e, sock, "get(maparg('<C-h>', 'n', 0, 1), 'desc', '')", "splits, list")
 }
 
 // lastLine is the last line of the window, the key line, as the user's
@@ -373,7 +373,7 @@ func TestEscapeThenS(t *testing.T) {
 }
 
 // The key line names the keys that do something in the pane with the focus,
-// also in full screen, and is cut with … on a narrow window: with the list
+// also in full screen, and loses whole items on a narrow window: with the list
 // alone, without alt-g, alt-s and ctrl-l, and beside the code of a session
 // started elsewhere without alt-g (requirements "One line shows aphelion's
 // keys", scenario "In full screen", "The key line names the keys of the pane
@@ -407,14 +407,9 @@ func TestKeyLine(t *testing.T) {
 
 	keysAndWords(t, user, priv)
 
+	// Narrower, whole items leave the line (TestKeyLineByWidth).
 	const narrow = 40
-	user.run("resize-window", "-t", "user", "-x", strconv.Itoa(narrow))
-	waitUntil(t, "the key line cut with …", func() (bool, string) {
-		l := lastLine(user)
-		shown, cut := strings.CutSuffix(l, "…")
-		whole := " " + listCodeKeys
-		return cut && ansi.StringWidth(l) == narrow && strings.HasPrefix(whole, shown), l
-	})
+	keyLineFits(t, user, narrow, window.KeyLineIn(window.Keys, func(k window.Key) window.Does { return k.List }, window.Beside{Code: true}, narrow))
 }
 
 // keysAndWords checks that the list's key line draws its keys bold in the

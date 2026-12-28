@@ -5,7 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // The key line names every key that does something in the pane with the
@@ -28,21 +29,106 @@ func TestKeyLine(t *testing.T) {
 		{list, codeOnly, "enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full"},
 		{list, agentOnly, "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
 		{list, Beside{}, "enter open · a new · ? keys · q quit · alt: n next"},
-		{code, both, "ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"},
-		{code, codeOnly, "ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full"},
+		{code, both, "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full"},
+		{code, codeOnly, "ctrl-h ctrl-l splits, list · alt: w list n next s full"},
 		{agent, both, "alt: w list g code n next s full"},
 		{agent, agentOnly, "alt: w list n next s full"},
 	} {
 		if got := KeyLine(Keys, c.does, c.beside); got != c.want {
 			t.Errorf("key line with %+v beside the list %q, want %q", c.beside, got, c.want)
 		}
-		// ADR 0022: aphelion's keys are always visible. 80 columns is the width
-		// of requirement "On a narrow terminal the details go below the list";
-		// tmux draws one space before the line.
-		if w := utf8.RuneCountInString(c.want) + 1; w > 80 {
-			t.Errorf("key line %q needs %d columns, more than 80", c.want, w)
+	}
+}
+
+// withChanges is Keys with d, as task 5.1 of change 80 turns it on: after a
+// (KeyChanges).
+func withChanges() []Key {
+	i := slices.IndexFunc(Keys, func(k Key) bool { return k.Names[0] == KeyAgent.Names[0] })
+	return slices.Insert(slices.Clone(Keys), i+1, KeyChanges)
+}
+
+// The key line in a window of each width of the scenarios of requirements
+// "The key line names the keys of the pane with the focus" and "One line
+// shows aphelion's keys", with d among the list's keys (task 2.1 of change
+// 80). At 30 columns only the items that stay are left, which tmux then cuts.
+func TestKeyLineIn(t *testing.T) {
+	list := func(k Key) Does { return k.List }
+	code := func(k Key) Does { return k.Code }
+	agent := func(k Key) Does { return k.Agent }
+	both := Beside{Code: true, Agent: true}
+	for _, c := range []struct {
+		scenario string
+		does     func(Key) Does
+		beside   Beside
+		width    int
+		want     string
+	}{
+		{"Focus in the list", list, both, 120, "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
+		{"80 columns", list, both, 80, "enter open · a new · d changes · ? keys · q quit · alt: g agent n next s full"},
+		{"Focus in the list beside code", list, Beside{Code: true}, 120, "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: n next s full"},
+		{"A narrow window", list, both, 60, "enter open · a new · ? keys · alt: g agent n next s full"},
+		{"The list alone", list, Beside{}, 80, "enter open · a new · d changes · ? keys · q quit · alt: n next"},
+		{"Focus in the code", code, both, 80, "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full"},
+		{"Focus in the code without an agent", code, Beside{Code: true}, 80, "ctrl-h ctrl-l splits, list · alt: w list n next s full"},
+		{"The code in a narrow window", code, both, 50, "alt: w list g agent n next s full"},
+		{"Focus in an agent", agent, both, 120, "alt: w list g code n next s full"},
+		{"Too narrow for the keys that stay", list, both, 30, "? keys · alt: g agent n next s full"},
+	} {
+		if got := KeyLineIn(withChanges(), c.does, c.beside, c.width); got != c.want {
+			t.Errorf("scenario %q: at %d columns the key line is %q, want %q", c.scenario, c.width, got, c.want)
 		}
 	}
+}
+
+// The list's items stand in one order and leave in another, whole, as the
+// window gets narrower, and at every width from 120 columns down to that of
+// the items that stay the line and the space before it fit (scenarios "The
+// order in the list" and "No word is cut"; task 2.1 of change 80).
+func TestKeyLineLeaves(t *testing.T) {
+	list := func(k Key) Does { return k.List }
+	both := Beside{Code: true, Agent: true}
+	keys := withChanges()
+	whole := strings.Split(KeyLine(keys, list, both), keySep)
+	if want := []string{"enter open", "a new", "d changes", "ctrl-l code", "? keys", "q quit", "alt: g agent n next s full"}; !slices.Equal(whole, want) {
+		t.Errorf("the list's items are %q, want %q", whole, want)
+	}
+	const widest = 120 // the widest width of the scenarios
+	var left []string
+	last := whole
+	for w := widest; ; w-- {
+		line := KeyLineIn(keys, list, both, w)
+		items := strings.Split(line, keySep)
+		if width := ansi.StringWidth(keyLead + line); width > w {
+			if !slices.Equal(items, []string{"? keys", "alt: g agent n next s full"}) {
+				t.Errorf("at %d columns the line %q is %d wide, and not only of the items that stay", w, line, width)
+			}
+			break
+		}
+		for _, it := range last {
+			if !slices.Contains(items, it) {
+				left = append(left, it)
+			}
+		}
+		if !isSubsequence(items, whole) {
+			t.Errorf("at %d columns the items %q are not whole items of %q in its order", w, items, whole)
+		}
+		last = items
+	}
+	if want := []string{"ctrl-l code", "q quit", "d changes", "a new", "enter open"}; !slices.Equal(left, want) {
+		t.Errorf("the list's items leave in the order %q, want %q", left, want)
+	}
+}
+
+// isSubsequence says whether sub is part of all, in its order.
+func isSubsequence(sub, all []string) bool {
+	for _, s := range sub {
+		i := slices.Index(all, s)
+		if i < 0 {
+			return false
+		}
+		all = all[i+1:]
+	}
+	return true
 }
 
 // helpGaps names each key of keys that the key help leaves out, or shows in

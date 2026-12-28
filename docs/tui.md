@@ -268,15 +268,15 @@ In an agent, every key is the agent's, `ctrl-h`, `ctrl-j`, `ctrl-k` and `ctrl-l`
 
 Moving the focus to another pane also ends full screen, except `alt-g` between the code and the agent, which keeps it; when it ends, every pane has the size it would have had without it. In insert mode and in a terminal inside Neovim, `ctrl-h` and `ctrl-l` are Neovim's, as usual, and aphelion takes no `ctrl-j` or `ctrl-k` anywhere ([ADR 0044](decisions/0044-only-alt-keys-belong-to-aphelion-in-an-agent.md)). aphelion's tmux server takes `alt-w`, `alt-g`, `alt-n` and `alt-s` before Neovim or the agent sees them, which is why they work when Neovim does not read keys.
 
-The key line names these keys in short words, the `alt` keys together after `alt:`, so that each line fits 80 columns. It leaves out a key that does nothing there, such as `ctrl-l` and `alt-g` in the list while no code and no agent is shown, and while a question or the key help is shown it names only its keys ([ADR 0054](decisions/0054-the-key-line-names-only-keys-that-do-something-there.md)):
+The key line names these keys in short words, the `alt` keys together after `alt:`. In a window too narrow for a whole line, whole items leave it, the least important first, and the `alt` keys and `?` stay; in the list `ctrl-l code` leaves first, then `q quit`, `a new` and `enter open` ([draft ADR 0058](decisions/0058-the-key-review-one-rule-for-aphelions-keys-and-what-changes.md)). It leaves out a key that does nothing there, such as `ctrl-l` and `alt-g` in the list while no code and no agent is shown, and while a question or the key help is shown it names only its keys ([ADR 0054](decisions/0054-the-key-line-names-only-keys-that-do-something-there.md)):
 
 | Where | Key line |
 |---|---|
 | the list, with code and an agent | `enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full` |
 | the list, with code | `enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full` |
 | the list alone | `enter open · a new · ? keys · q quit · alt: n next` |
-| the code, with an agent | `ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full` |
-| the code, without an agent | `ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full` |
+| the code, with an agent | `ctrl-h ctrl-l splits, list · alt: w list g agent n next s full` |
+| the code, without an agent | `ctrl-h ctrl-l splits, list · alt: w list n next s full` |
 | an agent, with code | `alt: w list g code n next s full` |
 | an agent alone | `alt: w list n next s full` |
 | the quit question | `y quit · any other key stay` |

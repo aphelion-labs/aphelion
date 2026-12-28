@@ -83,6 +83,11 @@ func rows(k window.Key, panes []string) []row {
 		}
 		out = append(out, row{Key: each[0] + " in Neovim", Each: each, In: []string{inNormal}, Does: k.VimHelp, How: how})
 	}
+	if k.Leaves != 0 {
+		for i := range out {
+			out[i].How += fmt.Sprintf("; a key line too narrow for it drops it at rank %d, 1 first", k.Leaves)
+		}
+	}
 	return out
 }
 

@@ -174,8 +174,9 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // so that it names only the keys that do something there, or the keys of
 // the question the list asks while the list has the focus (AskKeys;
 // requirement "The key line names the keys of the pane with the focus";
-// draft ADR 0054); both are cut with … where they do not fit, as tmux cuts
-// a list. Until the list sends its colours (Colours), tmux draws them all
+// draft ADR 0054), whose items leave by their Rank where the window is too
+// narrow for them (LineFormat); both are cut with … where they do not fit
+// all the same, as tmux cuts a list. Until the list sends its colours (Colours), tmux draws them all
 // without colour, the keys of the key line bold. The edge of the
 // pane with the focus is coloured over its whole length also where the
 // window has two panes, where tmux from 3.3 on colours only half of it
@@ -219,12 +220,12 @@ func settings(tmux string) [][]string {
 		[]string{"set-option", "-g", "pane-border-status", "top"},
 		[]string{"set-option", "-gq", "pane-border-indicators", "off"},
 		[]string{"set-option", "-g", "pane-border-format", cutList(barFormat)},
-		[]string{"set-option", "-g", optKeysList, lineFormat(func(k Key) Does { return k.List })},
-		[]string{"set-option", "-g", optKeysCode, lineFormat(func(k Key) Does { return k.Code })},
-		[]string{"set-option", "-g", optKeysAgent, lineFormat(func(k Key) Does { return k.Agent })},
+		[]string{"set-option", "-g", optKeysList, LineFormat(Keys, func(k Key) Does { return k.List })},
+		[]string{"set-option", "-g", optKeysCode, LineFormat(Keys, func(k Key) Does { return k.Code })},
+		[]string{"set-option", "-g", optKeysAgent, LineFormat(Keys, func(k Key) Does { return k.Agent })},
 		[]string{
 			"set-option", "-g", "status-format[0]",
-			cutList(" #{?" + optKeysAsked + ",#{E:" + optKeysAsked + "},#{?" + optAgent + ",#{E:" + optKeysAgent + "}," +
+			cutList(keyLead + "#{?" + optKeysAsked + ",#{E:" + optKeysAsked + "},#{?" + optAgent + ",#{E:" + optKeysAgent + "}," +
 				"#{?" + optSession + ",#{E:" + optKeysCode + "},#{E:" + optKeysList + "}}}}"),
 		},
 		[]string{"set-option", "-g", "status-style", "default"},

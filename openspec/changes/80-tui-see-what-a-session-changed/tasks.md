@@ -10,9 +10,9 @@ Acceptance criteria (AC) in the order issue #80 lists them: AC1 committed, uncom
 
 ## 2. The key line by width (D 7; AC6)
 
-- [ ] 2.1 Give each key in `internal/window/keys.go` its place in the line and its rank for leaving, with the list's order and leaving order of the requirement "The key line names the keys of the pane with the focus", and the code's words `splits, list`; verify with unit tests of every scenario of that requirement
-- [ ] 2.2 Make the tmux format of each key line choose by `#{client_width}` the items that fit, keep the `alt` keys and `?`, and cut with `…` only when those do not fit; verify with real-tmux tests at 120, 80, 60, 50 and 30 columns and at every width from 120 down that no item is cut and no line is wider than the window (tui "One line shows aphelion's keys"), with tmux 3.2a and 3.6
-- [ ] 2.3 Run `make keymap` and read again the words of the map about each changed key line (CLAUDE.md, rule 13); verify its test passes
+- [x] 2.1 Give each key in `internal/window/keys.go` its place in the line and its rank for leaving, with the list's order and leaving order of the requirement "The key line names the keys of the pane with the focus", and the code's words `splits, list`; verify with unit tests of every scenario of that requirement
+- [x] 2.2 Make the tmux format of each key line choose by `#{client_width}` the items that fit, keep the `alt` keys and `?`, and cut with `…` only when those do not fit; verify with real-tmux tests at 120, 80, 60, 50 and 30 columns and at every width from 120 down that no item is cut and no line is wider than the window (tui "One line shows aphelion's keys"), with tmux 3.2a and 3.6
+- [x] 2.3 Run `make keymap` and read again the words of the map about each changed key line (CLAUDE.md, rule 13); verify its test passes
 
 ## 3. Reading the changes with git (D 1, D 2, D 3; AC1, AC4, AC6)
 
