@@ -411,10 +411,10 @@ func TestNeovimStartsAtItsSize(t *testing.T) {
 func enterAgain(t *testing.T, priv tmuxServer) {
 	t.Helper()
 	priv.run("send-keys", "-t", listPane, "Enter", "?")
-	waitUntil(t, "the list shows its help", priv.shows(listPane, "Marks"))
+	waitUntil(t, "the list shows its help", priv.shows(listPane, helpShown))
 	priv.run("send-keys", "-t", listPane, "?")
 	waitUntil(t, "the list closes its help", func() (bool, string) {
-		ok, saw := priv.shows(listPane, "Marks")()
+		ok, saw := priv.shows(listPane, helpShown)()
 		return !ok, saw
 	})
 }

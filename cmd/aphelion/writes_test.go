@@ -64,7 +64,7 @@ func TestTUIWritesOnlyItsSockets(t *testing.T) {
 	publish(t, h, evs[1:]...)
 	waitUntil(t, "the list shows one session", priv.listShows(sessionsBar+"1"))
 	priv.run("send-keys", "-t", listPane, "?")
-	waitUntil(t, "the key help", priv.shows(listPane, "Marks"))
+	waitUntil(t, "the key help", priv.shows(listPane, helpShown))
 	priv.run("send-keys", "-t", listPane, "?")
 	waitUntil(t, "the key help closes", priv.shows(listPane, "session-b"))
 	priv.run("send-keys", "-t", listPane, "q")

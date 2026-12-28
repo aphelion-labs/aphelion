@@ -84,8 +84,8 @@ func TestCtrlLAlwaysReachesCode(t *testing.T) {
 		name, shows string
 		do          func()
 	}{
-		{"key help", "Marks", func() { typeKeys(user, "?") }},
-		{"key help closed", "session-a", func() { typeKeys(user, "?") }},
+		{"key help", helpShown, func() { typeKeys(user, "?") }},
+		{"key help closed by ctrl-l", "session-a", func() {}},
 		{"quit question", askedYes, func() { typeKeys(user, "q") }},
 		{"no sessions", noSessions, func() { publish(t, h) }},
 		{"no daemon", "daemon stopped", e.stopHub},
