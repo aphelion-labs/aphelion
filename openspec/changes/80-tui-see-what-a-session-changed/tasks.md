@@ -39,8 +39,8 @@ Acceptance criteria (AC) in the order issue #80 lists them: AC1 committed, uncom
 
 ## 6. Documentation
 
-- [ ] 6.1 Describe the page, what it compares with, its keys, that `d` needs git and what git settings it overrides in `docs/tui.md`, and what works in `README.md`; verify by reading them against the archived spec
-- [ ] 6.2 Change the keyboard map's hand-written rows of `d`, `]c`, `[c` and `enter` on the page to what this change says, add the page's `q`, and mark them as working once built (CLAUDE.md, rule 13); verify the map's test passes and the words of each row match the changes requirements "The page's keys" and "d shows what changed in a session's folder"
+- [x] 6.1 Describe the page, what it compares with, its keys, that `d` needs git and what git settings it overrides in `docs/tui.md`, and what works in `README.md`; verify by reading them against the archived spec
+- [x] 6.2 Change the keyboard map's hand-written rows of `d`, `]c`, `[c` and `enter` on the page to what this change says, add the page's `q`, and mark them as working once built (CLAUDE.md, rule 13); verify the map's test passes and the words of each row match the changes requirements "The page's keys" and "d shows what changed in a session's folder"
 
 ## 7. Integration
 
