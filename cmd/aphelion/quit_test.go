@@ -172,10 +172,18 @@ func TestClosingTerminalKeepsWindow(t *testing.T) {
 	}
 }
 
+// waitsForKey is a prompt that waits for a key and does not answer over the
+// socket meanwhile, with each Neovim that aphelion accepts (ADR 0025): a
+// loop of Lua that asks for a key without waiting, after it wrote the file
+// waiting in its folder. Neovim 0.13.0 answers in its hit-enter prompt
+// (issue #146, docs/tmux-and-neovim.md). The first key ends it, so quitKeys
+// end the Neovim.
+const waitsForKey = ":lua vim.fn.writefile({}, 'waiting') while vim.fn.getchar(0) == 0 do end"
+
 // q with code open names the sessions whose code is open and A's unsaved
-// hub.go; n keeps everything; B, held in Neovim's hit-enter prompt, is named
-// as not answering, and y still quits. Every key is typed in the terminal,
-// with B's prompt in front (requirements "Quitting asks and closes
+// hub.go; n keeps everything; B, held in a prompt that waits for a key, is
+// named as not answering, and y still quits. Every key is typed in the
+// terminal, with B's prompt in front (requirements "Quitting asks and closes
 // everything", scenarios "An unsaved edit" and "Keep working", and "The quit
 // question waits for no clock", scenario "A Neovim that does not answer";
 // AC2, task 5.2 of change 79).
@@ -190,8 +198,11 @@ func TestQuitAsksAndKeeps(t *testing.T) {
 	codeAfter(t, e, priv, func() { priv.run("send-keys", "-t", listPane, "Enter") })
 	pids := priv.run("list-panes", "-a", "-F", "#{pane_id} #{pane_pid}")
 
-	priv.run("send-keys", "-t", codePane, `:echo "a\nb"`, "Enter")
-	waitUntil(t, "session-b's Neovim waits in its prompt", priv.shows(codePane, "Press ENTER"))
+	priv.run("send-keys", "-t", codePane, waitsForKey, "Enter")
+	waitUntil(t, "session-b's Neovim waits in its prompt", func() (bool, string) {
+		_, err := os.Stat(filepath.Join(e.base, "b", "waiting"))
+		return err == nil, fmt.Sprint(err)
+	})
 	asksFromTerminal(t, user, priv)
 	waitUntil(t, "the question names hub.go", lineAfter(priv, "Not saved, would be lost", "hub.go"))
 	waitUntil(t, "the question names session-a", lineAfter(priv, "Code that would close", "session-a"))
