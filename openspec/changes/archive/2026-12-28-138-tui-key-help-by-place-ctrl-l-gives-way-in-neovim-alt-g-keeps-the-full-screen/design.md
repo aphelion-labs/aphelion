@@ -64,10 +64,20 @@ Considered and rejected:
 
 ### D 5. ctrl-l in the rightmost split runs what was there before aphelion
 
-When `editor.lua` maps `<C-l>` after `VimEnter`, it first reads the normal-mode mapping it replaces from `vim.api.nvim_get_keymap("n")`: the user's own or Neovim's default mapping. Not `vim.fn.maparg("<C-l>", "n", false, true)`, because Neovim 0.7.0's `maparg` gives a Lua callback as a number that cannot be called, and `nvim_get_keymap` gives it as a function on 0.7.0 and 0.11.6 (tried in task 3.3); it lists only global mappings, which is what aphelion's global mapping replaces. In the rightmost split it runs that mapping: its Lua callback if it has one, else its right-hand side through `nvim_feedkeys` after `nvim_replace_termcodes`, remapped or not as the mapping says, evaluated first if it is an `<expr>` mapping. Without any mapping it runs `normal! <C-L>`. `ctrl-h` does not change: at its edge aphelion needs it to go to the list. A buffer-local mapping of the user's already wins over aphelion's global one in that buffer, as today.
+In the rightmost split Neovim itself runs the normal-mode mapping that aphelion's replaced, the user's own or Neovim's default, in its own place: aphelion never evaluates it or types its right-hand side. `editor.lua` maps `<C-l>` after `VimEnter` and first reads the mapping it replaces from `vim.api.nvim_get_keymap("n")`. In the rightmost split:
+
+1. aphelion's mapping, an `<expr>` mapping, types a `<Plug>` name of aphelion's.
+2. The mapping of that name, also `<expr>`, puts the user's mapping back on `<C-l>` with `nvim_set_keymap` and all its flags, or removes aphelion's where there was none, and types `<C-l>`, which Neovim now resolves as without aphelion.
+3. As soon as Neovim has resolved the key (`vim.on_key`), aphelion's mapping takes the place again and reads anew what it replaces, so a plugin that loads on `ctrl-l` and makes its own mapping keeps it.
+
+A mapping whose right side is a Lua function and which is no `<expr>` mapping types no keys, so the `<Plug>` name simply is that mapping; replacing it in step 3 would free the function before Neovim calls it. Because both mappings are `<expr>`, a count or a register typed before the key holds for the user's mapping. `internal/window/editor_test.go` compares every kind of mapping with the same Neovim without aphelion, and passes with Neovim 0.7.0, 0.8.3, 0.9.5 and 0.11.6 (2026-12-28).
+
+Not `mapset()` and `maparg()`: Neovim 0.7.0 has no `mapset()`, and its `maparg()` gives a Lua callback as a number that cannot be called. `nvim_get_keymap` gives it as a function, and gives the right-hand side in the notation that `nvim_set_keymap` reads, with `<SID>` already resolved. It lists only global mappings, which is what aphelion's global mapping replaces. `ctrl-h` does not change: at its edge aphelion needs it to go to the list. A mapping of the user's for one buffer, or one made after the start, wins over aphelion's in every split, as today.
 
 Considered and rejected:
 
+- Running the mapping by hand: calling its Lua callback, or typing its right-hand side with `nvim_feedkeys`, evaluated first for an `<expr>` mapping. This was built first, and the review of #140 found it wrong: `nvim_get_keymap` gives the right-hand side in `<…>` notation, so an `<expr>` mapping typed key names as text or failed on a `<`, and `nmap <C-l> <C-l>zz` called aphelion's mapping without end. A count and a register were lost too.
+- Keeping the user's mapping under the `<Plug>` name for good: Neovim does not map the start of a right-hand side again where it is the mapping's own left-hand side (`:help recursive_mapping`), so under another name `nmap <C-l> <C-l>zz` runs without end.
 - Mapping `<C-l>` only while a split is on the right, with autocommands on `WinNew`, `WinClosed` and `WinEnter`: more events to follow, and a window opened by a plugin without those events would leave the wrong mapping.
 - Always running Neovim's default at the edge: the acceptance criteria ask for the user's own mapping where aphelion does not need the key.
 
@@ -80,7 +90,7 @@ Considered and rejected: `resize-pane -Z` after `select-pane`: two commands, and
 ## Risks / Trade-offs
 
 - [The help's zoom fires `window-layout-changed`, which sets the list's width] → the scenario "Back as before" checks the widths and heights after the help with tmux 3.2a and 3.6.
-- [A mapping replayed through `nvim_feedkeys` differs from the original, for example one with `<SID>` or `<silent>`] → `nvim_get_keymap`'s dictionaries give the right-hand side with `<SNR>` already put in and the flags; the tests cover a Lua callback, a remapped and a non-remapped mapping, and Neovim's default. A mapping a plugin makes later still replaces aphelion's, as today.
+- [The user's mapping, put back with `nvim_set_keymap`, differs from the original, for example one with `<SID>` or `<silent>`] → `nvim_get_keymap`'s dictionaries give the right-hand side with `<SNR>` already put in and the flags; the tests compare every kind of mapping with the same Neovim without aphelion. A mapping a plugin makes later still replaces aphelion's, as today.
 - [Neovim 0.7.0 may not give a mapping's Lua callback] → tried with Neovim 0.7.0 (task 3.3): its `maparg` gives the callback as a number that cannot be called, its `nvim_get_keymap` as a function, so the build reads the mapping with `nvim_get_keymap`. Had neither given it, the build would have stopped and asked the owner, because raising the oldest Neovim is ADR 0025's to change.
 - [A way out of the list that keeps the zoom would leave the help shown in another pane's place] → none is known (D 1); the tests press each key of the window in the help and check that the help is either still shown over the whole window or closed.
 - [`q` in the help no longer quits, and muscle memory may press it twice] → the second `q` quits from the list, as asked.

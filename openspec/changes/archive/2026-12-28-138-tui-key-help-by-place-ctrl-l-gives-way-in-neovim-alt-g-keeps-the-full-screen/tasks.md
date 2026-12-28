@@ -14,7 +14,7 @@ Acceptance criteria (AC) in the order issue #138 lists them: AC1 the help shows 
 
 ## 3. ctrl-l in Neovim's rightmost split (D 5)
 
-- [x] 3.1 In `editor.lua`, read the normal-mode mapping of `<C-l>` before aphelion's replaces it, and in the rightmost split run it (Lua callback, or right-hand side through `nvim_feedkeys` with its remap and `<expr>` flags), or `normal! <C-L>` without one; verify with real-Neovim tests that with one split and no mapping of the user's a highlighted search is cleared and the focus stays in the code, that a user's own mapping (a Lua callback, a `noremap` and a remapping one) runs there, and that with a split on the right `ctrl-l` moves to it and the user's mapping does not run (AC3; tui "ctrl-h and ctrl-l in Neovim go through its splits first", "ctrl-l in Neovim's rightmost split works as without aphelion")
+- [x] 3.1 In `editor.lua`, read the normal-mode mapping of `<C-l>` before aphelion's replaces it, and in the rightmost split let Neovim run it in its own place, or Neovim's own `ctrl-l` without one; verify with real-Neovim tests that with one split and no mapping of the user's a highlighted search is cleared and the focus stays in the code, that a user's own mapping (a Lua callback, a `noremap` and a remapping one) runs there, and that with a split on the right `ctrl-l` moves to it and the user's mapping does not run (AC3; tui "ctrl-h and ctrl-l in Neovim go through its splits first", "ctrl-l in Neovim's rightmost split works as without aphelion")
 - [x] 3.2 Keep `ctrl-h`, insert mode and the key line's code text unchanged; verify the existing scenarios "Neovim's splits first" and "Insert mode" still pass and the code's key line still reads `ctrl-h ctrl-l splits and list (normal mode) · …`
 - [x] 3.3 Try task 3.1's tests with Neovim 0.7.0, the oldest Neovim aphelion accepts; verify they pass, or stop, label the issue `status:blocked` and ask the owner if a feature needs a newer Neovim (ADR 0025)
 
@@ -36,7 +36,7 @@ Acceptance criteria (AC) in the order issue #138 lists them: AC1 the help shows 
 
 - [x] 6.1 Update the keyboard map's hand-written rows: `ctrl-l in Neovim` (Neovim's own in the rightmost split), `alt-g` (keeps the full screen), the help's `esc`, `q` and `?`, `]w` and `[w` as dropped and `m` as planned for asking a session (draft ADR 0058); verify by reading the map in a browser and with the keyboard map's test (CLAUDE.md, rule 13)
 - [x] 6.2 Update `docs/tui.md` where it describes the key help, `q`, `ctrl-l` in Neovim and `alt-g`; verify by reading it against the delta specs
-- [x] 6.3 Add a row to `docs/tmux-and-neovim.md` for each tmux or Neovim feature the build newly uses (`select-pane -Z`, `resize-pane -Z`, `nvim_get_keymap`, `nvim_feedkeys`, `nvim_replace_termcodes`), with the first version that has it and its source, as that page asks (ADR 0025); verify none is newer than tmux 3.2a or Neovim 0.7.0, or stop and ask the owner, because only then does ADR 0025 need a record that amends it
+- [x] 6.3 Add a row to `docs/tmux-and-neovim.md` for each tmux or Neovim feature the build newly uses (`select-pane -Z`, `resize-pane -Z`, `nvim_get_keymap`, `nvim_set_keymap`, `nvim_del_keymap`, `vim.on_key`), with the first version that has it and its source, as that page asks (ADR 0025); verify none is newer than tmux 3.2a or Neovim 0.7.0, or stop and ask the owner, because only then does ADR 0025 need a record that amends it
 
 ## 7. Integration
 
