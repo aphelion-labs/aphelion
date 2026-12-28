@@ -244,9 +244,9 @@ The states SHALL stand to the right of the keys where both fit side by side with
 - **WHEN** the terminal is 100 by 40 and the user presses `?`
 - **THEN** `What a session does` and its states stand below the keys, with the empty rows between the groups
 
-### Requirement: The key help leaves out empty rows first, then the states
+### Requirement: The key help leaves out empty rows first, then the states, then the rule
 
-Where the rows between the title bar and the key line are too few for the rule, the keys, the states and the empty rows between them, the help SHALL leave out the empty rows where that makes everything fit, as the list does (window-look requirement "Short of rows, the parts stay apart longest"), and otherwise leave out the states and keep the empty rows that then fit. The states SHALL be shown whole or not at all (issue #138; draft ADR 0058).
+Short of rows, the help SHALL leave out the empty rows where that makes everything fit (window-look requirement "Short of rows, the parts stay apart longest"), otherwise the states, whole, and then the rule, each time keeping the empty rows that then fit (issue #138; owner's comment on #138, 2026-12-28; draft ADR 0058).
 
 #### Scenario: Without the empty rows
 
@@ -258,11 +258,16 @@ Where the rows between the title bar and the key line are too few for the rule, 
 - **WHEN** the terminal is 80 by 24 and the user presses `?`
 - **THEN** the rule and every key are shown with the empty rows between the groups, and no state is shown
 
+#### Scenario: Without the rule
+
+- **WHEN** the terminal is 80 by 19 and the user presses `?`
+- **THEN** every key is shown whole, the rule and the states are not, and no row ends in `…`
+
 ### Requirement: A key help cut by the height ends with a sign
 
-The rule and the keys SHALL never be left out for the states or the empty rows. Where even the rule and the keys do not fit without empty rows, the help SHALL show the rows that fit and end the last one with `…` (requirement "Details cut by the height end with a sign").
+No key SHALL be left out for the states, the rule or the empty rows. Where even the keys do not fit without them, the help SHALL show the rows of keys that fit and end the last one with `…` (requirement "Details cut by the height end with a sign").
 
 #### Scenario: A very short terminal
 
 - **WHEN** the terminal is 80 by 12 and the user presses `?`
-- **THEN** the help shows no empty row and no state, its last row ends in `…`, and no line is wider than 80 columns
+- **THEN** the help shows no rule, no empty row and no state, its last row ends in `…`, and no line is wider than 80 columns

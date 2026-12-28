@@ -21,7 +21,7 @@ The owner's decisions are in the comment of 2026-12-28 on #112 and in issue #138
 **Non-Goals:**
 
 - The other results of #112 (`shift-enter` #137, `alt-z` #81, the planned list keys #60, #62, #80): draft ADR 0058 records them; their tickets build them.
-- Which keys the key line names when not all fit (still open on #112).
+- Which keys the key line names when not all fit. The owner decided it on 2026-12-28 (comment on #138): as many keys as fit, the most important first; draft ADR 0058 records it, and the first ticket that adds a key to the list builds it (#80).
 - Users changing keys (#82).
 
 ## Decisions
@@ -59,7 +59,7 @@ Considered and rejected:
 - **The groups come from the table of keys**: a key whose first name starts with `alt-` is in `Everywhere`, which is the rule itself; a key the list reads (`Tea`) is in `In the list`; a key Neovim maps (`Vim`) is in `In your code (normal mode)`. `ctrl-l` is in both of the last two. A key that fits no group fails the test of completeness.
 - **Each key gets a help text for each place**, as it has a key-line text for each kind of pane (`Does`), so `ctrl-l`'s two texts come from the table and the keyboard map can show them.
 - **The key column is as wide as the widest key names and the gap the help uses today** (`colGap`), and the states' column as wide as the widest state with its icon; no width is chosen (ADR 0001). The states stand beside the keys where both columns fit with no text wrapped; otherwise below.
-- **What goes first when rows are short**: the empty rows, where that makes the states fit, then the states, whole. Considered and rejected: cutting states one by one from the bottom, because a part of the list of states reads as if it were all of them.
+- **What goes first when rows are short**: the empty rows, where that makes the states fit, then the states, whole, then the rule, and never a key (owner's comment on #138, 2026-12-28: #80, #81, #60 and #62 add keys, and a key matters more than the sentence). Considered and rejected: cutting states one by one from the bottom, because a part of the list of states reads as if it were all of them.
 - Narrower than 80 columns, texts wrap and are never cut (requirement "Rows fit the terminal" has no smallest size).
 
 ### D 5. ctrl-l in the rightmost split runs what was there before aphelion
@@ -91,4 +91,4 @@ None. Nothing is stored; the keys change with the binary.
 
 ## Open Questions
 
-None. D 1 to D 6 are recommendations for the owner's review of this proposal.
+None. The owner approved D 1 to D 6 as proposed on 2026-12-28 (comment on #138), with two corrections folded in above: the key line is decided, and the rule leaves before any key when rows are short.
