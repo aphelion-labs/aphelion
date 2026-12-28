@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -82,43 +83,50 @@ func noWrongRequests(t *testing.T, tmux, sent string) {
 	}
 }
 
+// shifted are the characters that a US keyboard types with shift and that
+// xterm sends in their long form in mode 2; it sends others, such as ? and :,
+// as they are.
+const shifted = "ABCDEFGHIJKLMNOPQRSTUVWXYZ@^_{|}~"
+
 // xterm are the bytes, in hex for send-keys -H, that xterm sends for key, a
-// key as tmux names it, in mode, its mode of modifyOtherKeys: in mode 0
-// shift-enter and ctrl-enter are enter, as in a terminal that cannot send
-// them; in mode 2 every key with ctrl, alt or shift but a printable one with
-// shift alone is CSI 27 ; modifier ; code ~ (xterm's ctlseqs, "Alt and Meta
-// Keys", modifyOtherKeys).
+// key as tmux names it, in mode, its mode of modifyOtherKeys. In mode 0 ctrl
+// leaves five bits of a character and alt puts esc before it, so shift-enter
+// and ctrl-enter are enter, as in a terminal that cannot send them. In mode 2
+// a key with ctrl, alt or shift is CSI 27 ; modifiers ; code ~, but not
+// shift-tab and ctrl-backspace (xterm 407, tried 2026-12-28; draft ADR
+// 0059).
 func xterm(mode int, key string) []string {
-	const ctrl, alt, shift = "5", "3", "2"
-	var b string
-	long := func(mod string, c byte) string { return fmt.Sprintf("\x1b[27;%s;%d~", mod, c) }
+	const shift, alt, ctrl = 1, 2, 4 // the long form gives their sum and 1
+	name, mods := key, 0
+	for _, m := range []struct {
+		prefix string
+		mod    int
+	}{{"C-", ctrl}, {"M-", alt}, {"S-", shift}} {
+		if after, ok := strings.CutPrefix(name, m.prefix); ok {
+			name, mods = after, mods|m.mod
+		}
+	}
+	if strings.Contains(shifted, name) {
+		mods |= shift
+	}
+	if c, ok := map[string]string{"Enter": "\r", "Escape": "\x1b", "BSpace": "\x7f", "Space": " "}[name]; ok {
+		name = c
+	}
+	b := name
 	switch {
-	case key == "Enter":
-		b = "\r"
-	case key == "Escape":
-		b = "\x1b"
-	case key == "Up", key == "Down":
-		b = "\x1b[" + map[string]string{"Up": "A", "Down": "B"}[key]
-	case mode == 0 && (key == "S-Enter" || key == "C-Enter"):
-		b = "\r"
-	case mode == 0 && key == "M-Enter":
-		b = "\x1b\r"
-	case mode == 0 && strings.HasPrefix(key, "C-"):
-		b = string(key[2] & 0x1f)
-	case mode == 0 && strings.HasPrefix(key, "M-"):
-		b = "\x1b" + key[2:]
-	case key == "S-Enter":
-		b = long(shift, '\r')
-	case key == "C-Enter":
-		b = long(ctrl, '\r')
-	case key == "M-Enter":
-		b = long(alt, '\r')
-	case strings.HasPrefix(key, "C-"):
-		b = long(ctrl, key[2])
-	case strings.HasPrefix(key, "M-"):
-		b = long(alt, key[2])
-	default:
-		b = key
+	case key == "Up", key == "Down", key == "BTab":
+		b = "\x1b[" + map[string]string{"Up": "A", "Down": "B", "BTab": "Z"}[key]
+	case key == "C-BSpace":
+		b = "\b"
+	case mode == 0:
+		if mods&ctrl != 0 {
+			b = string(name[0] & 0x1f)
+		}
+		if mods&alt != 0 {
+			b = "\x1b" + b
+		}
+	case mods != 0:
+		b = fmt.Sprintf("\x1b[27;%d;%d~", mods+1, name[0])
 	}
 	var hex []string
 	for _, c := range []byte(b) {
@@ -221,6 +229,61 @@ func TestShiftEnterInList(t *testing.T) {
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
 	mode := terminalMode(t, tmux, sent)
 	codeAfter(t, e, priv, func() { pressXterm(user, mode, "S-Enter") })
+	noWrongRequests(t, tmux, sent())
+}
+
+// Each key does in the folder question what it does with a tmux that passes
+// no key on in its long form, from a terminal like xterm, with every tmux:
+// the keys that delete, move and type do so, shift-tab, ctrl-i, ctrl-j and
+// ctrl-space leave the line alone, ctrl-m is enter and ctrl-[ is esc
+// (requirement "Other keys arrive as before"; draft ADR 0059).
+func TestFolderKeysFromXterm(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	withStandIn(t, e)
+	sent := recordTerminal(t, e)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, listShown)
+	mode := terminalMode(t, tmux, sent)
+	press := func(keys ...string) { pressXterm(user, mode, keys...) }
+	v, _ := exec.Command(tmux, "-V").Output()
+	is35 := strings.TrimSpace(string(v)) == "tmux 3.5"
+
+	press("a")
+	folderQuestion(t, priv)
+	for _, k := range []struct{ key, want string }{ // what the line reads after ab cd, key and z
+		{"S-BSpace", "ab cz"},
+		{"C-BSpace", "ab cz"},
+		{"M-BSpace", "ab z"},
+		{"C-h", "ab cz"},
+		{"C-w", "ab z"},
+		{"C-A", "zab cd"},
+		{"M-b", "ab zcd"},
+		{"S-Space", "ab cd z"},
+		{"BTab", "ab cdz"},
+		{"C-i", "ab cdz"},
+		{"C-j", "ab cdz"},
+		{"C-Space", "ab cdz"},
+		{"A", "ab cdAz"},
+		{"~", "ab cd~z"},
+		{"_", "ab cd_z"},
+		{"?", "ab cd?z"},
+		{":", "ab cd:z"},
+		{"é", "ab cdéz"},
+		{"É", "ab cdÉz"},
+	} {
+		if is35 && (k.key == "S-BSpace" || k.key == "M-BSpace") {
+			continue // tmux 3.5 sends every program a character of its own for them, 3.5a no longer (its CHANGES)
+		}
+		press("C-e", "C-u", "a", "b", "Space", "c", "d", k.key, "z")
+		waitUntil(t, k.key+" in the folder question", func() (bool, string) {
+			out, _ := priv.try("capture-pane", "-p", "-t", listPane)
+			return slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool { return strings.TrimSpace(l) == k.want }), out
+		})
+	}
+	press("C-m")
+	waitUntil(t, "ctrl-m checks the folder", func() (bool, string) { return showsWrapped(priv, "A folder starts with") })
+	press("C-[")
+	waitUntil(t, "ctrl-[ closes the folder question", func() (bool, string) { ok, out := showsWrapped(priv, "Start an agent in"); return !ok, out })
 	noWrongRequests(t, tmux, sent())
 }
 

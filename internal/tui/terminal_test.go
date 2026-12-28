@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"os"
 	"slices"
 	"testing"
 
@@ -57,6 +58,25 @@ func drawnWith(t *testing.T, f *fakeWindow, m Model, want *scheme) {
 	}
 	if got, w := f.colours[len(f.colours)-1], m.tmuxColours(); got != w || (want == nil) != (got == noColours) {
 		t.Errorf("the window got %+v, want %+v", got, w)
+	}
+}
+
+// The list asks its terminal for no key in its long form, although Bubble
+// Tea does, and writes everything else as it is (requirement "Other keys
+// arrive as before"; draft ADR 0059).
+func TestListAsksForNoLongKeys(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	b := ansi.SetModeAltScreen + ansi.SetModifyOtherKeys2 + "a list" + ansi.ResetModifyOtherKeys
+	if n, err := (shortKeys{f}).Write([]byte(b)); n != len(b) || err != nil {
+		t.Errorf("wrote %d of %d bytes, %v", n, len(b), err)
+	}
+	got, _ := os.ReadFile(f.Name())
+	if want := ansi.SetModeAltScreen + "a list" + ansi.ResetModifyOtherKeys; string(got) != want {
+		t.Errorf("the terminal got %q, want %q", got, want)
 	}
 }
 

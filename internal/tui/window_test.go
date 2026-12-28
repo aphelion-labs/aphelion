@@ -445,25 +445,6 @@ func TestEnterShowsCode(t *testing.T) {
 	}
 }
 
-// shift-enter and ctrl-enter, which reach the list told apart from enter
-// from tmux 3.5 on, open the selected session's code as enter does, and
-// alt-enter does not (requirement "Other keys arrive as before", scenario
-// "shift-enter in the list"; task 3.2 of change 137).
-func TestShiftEnterShowsCode(t *testing.T) {
-	for _, c := range []struct {
-		mod   tea.KeyMod
-		opens bool
-	}{{tea.ModShift, true}, {tea.ModCtrl, true}, {tea.ModAlt, false}} {
-		f := &fakeWindow{width: largeW}
-		m := inWindow(f, largeW, largeH, feed.Event{SessionID: "0000", Name: "a", Status: session.StatusWorking, CWD: t.TempDir()})
-		k := tea.KeyPressMsg{Code: tea.KeyEnter, Mod: c.mod}
-		update(m, k)
-		if got := len(f.shown) == 1; got != c.opens {
-			t.Errorf("%s opens the code: %v, want %v", k, got, c.opens)
-		}
-	}
-}
-
 // A session whose folder is gone, or that runs on another machine, says so
 // in place of the details until the next key, and nothing starts; another
 // machine wins also when the same folder exists here (requirement "A

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"image/color"
@@ -13,6 +14,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/term"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
@@ -234,12 +237,30 @@ func Run(sock, home string, win Window, agent session.Starter, aphelion string) 
 	// where a terminal has 256 colours, by the rule whose contrast is tested
 	// (design.md of change 125, D 6; window-look requirement "With 256
 	// colours the scheme keeps its contrast").
-	final, err := tea.NewProgram(m, tea.WithColorProfile(colorprofile.TrueColor)).Run()
+	final, err := tea.NewProgram(m, tea.WithColorProfile(colorprofile.TrueColor), tea.WithOutput(shortKeys{os.Stdout})).Run()
 	if err != nil {
 		return err
 	}
 	m, _ = final.(Model)
 	return m.finish()
+}
+
+// shortKeys is the list's terminal without Bubble Tea's request for keys in
+// their long form, which Bubble Tea makes for every program and has no
+// setting against. So the list is a program that did not ask: from tmux 3.5
+// on, where the window's tmux passes long forms on, it still gets shift-enter
+// as enter, ctrl-[ as esc and shift-backspace as backspace (requirement
+// "Other keys arrive as before", scenario "shift-enter in the list"; draft
+// ADR 0059).
+type shortKeys struct{ term.File }
+
+// Write writes b, which Bubble Tea fills with whole sequences, without the
+// request.
+func (t shortKeys) Write(b []byte) (int, error) {
+	if _, err := t.File.Write(bytes.ReplaceAll(b, []byte(ansi.SetModifyOtherKeys2), nil)); err != nil {
+		return 0, err
+	}
+	return len(b), nil
 }
 
 // finish is what Run does once the list has quit: it ends the asks still
@@ -300,19 +321,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return next, tea.Batch(cmds...)
 }
 
-// plainEnter is k, but shift-enter and ctrl-enter are enter. The list asks
-// for keys in their long form, as Bubble Tea does for every program
-// (modifyOtherKeys mode 2), so from tmux 3.5 on the window's tmux passes the
-// two keys on to it told apart from enter; the list reads them as it did
-// before, when they reached it as enter (requirement "Other keys arrive as
-// before", scenario "shift-enter in the list"; draft ADR 0059).
-func plainEnter(k tea.KeyPressMsg) tea.KeyPressMsg {
-	if k.Code == tea.KeyEnter {
-		k.Mod &^= tea.ModShift | tea.ModCtrl
-	}
-	return k
-}
-
 // handle is Update without the waits for the agents it found (awaitAgent).
 func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -341,7 +349,6 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		return m, m.askColours
 	case tea.KeyPressMsg:
 		m.note = ""
-		msg = plainEnter(msg)
 		switch {
 		case m.asking != nil:
 			return m.answerKey(msg)

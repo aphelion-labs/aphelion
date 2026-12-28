@@ -27,7 +27,7 @@ None.
 
 ## Impact
 
-- Code: the tmux settings of the window in `internal/window/window.go` (`settings`), the list's reading of `shift-enter` and `ctrl-enter` in `internal/tui/model.go` (design.md D5), and the window's tests in `internal/window` and `cmd/aphelion`, which need a stand-in terminal that sends keys in their long form.
+- Code: the tmux settings of the window in `internal/window/window.go` (`settings`), the request that the list leaves out in `internal/tui/model.go` (design.md D5), and the window's tests in `internal/window` and `cmd/aphelion`, which need a stand-in terminal that sends keys in their long form.
 - `internal/window/keys.go` does not change: no key of aphelion's is added, changed or dropped.
 - Documentation: `docs/tui.md`. The keyboard map gets a hand-written row for Claude Code's `shift-enter`, and its note on terminals (rule 13 of `CLAUDE.md`).
 - Decisions: draft ADR 0059, and two rows in the table of tmux features in `docs/tmux-and-neovim.md` (ADR 0025) (`extended-keys`, `terminal-features`).
