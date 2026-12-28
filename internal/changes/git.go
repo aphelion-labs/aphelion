@@ -27,9 +27,12 @@ var gitVersionRE = regexp.MustCompile(`git version (\d+)\.(\d+)(?:\.(\d+))?`)
 
 // gitError is a git that ran and ended with a status other than 0.
 type gitError struct {
-	code   int
-	stderr string // what git said, as it said it
+	code   int    // bySignal when a signal ended it
+	stderr string // what git said, as it said it, or the signal that ended it when it said nothing
 }
+
+// bySignal is the code of a git that a signal ended (os.ProcessState.ExitCode).
+const bySignal = -1
 
 func (e *gitError) Error() string { return e.stderr }
 
@@ -117,10 +120,14 @@ func (g *git) args(args []string) []string {
 // colours, each file as itself, and a submodule only as its commit, because
 // git asks a submodule for its changes, or its diff, by running git in it,
 // which would read the submodule's own configuration without the overrides
-// (found while building this package, 2026-12-28; draft ADR 0060).
+// (found while building this package, 2026-12-28; draft ADR 0060). The
+// prefixes are git's own, whatever diff.noprefix, diff.mnemonicPrefix or
+// diff.srcPrefix say, so that the line that begins each file's diff is known
+// before git writes it (diffHeader; #153).
 var diffArgs = []string{
 	"--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
 	"--ignore-submodules=dirty", "--submodule=short",
+	"--src-prefix=a/", "--dst-prefix=b/",
 }
 
 // run runs git with args and returns what it printed. A git that ends with
@@ -142,7 +149,30 @@ func (g *git) runWith(ctx context.Context, extra []string, args ...string) (stri
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
-		return out, &gitError{code: exit.ExitCode(), stderr: strings.TrimSpace(stderr.String())}
+		said := strings.TrimSpace(stderr.String())
+		if said == "" && exit.ExitCode() == bySignal {
+			said = "git was ended by a signal: " + strings.TrimPrefix(exit.Error(), "signal: ")
+		}
+		return out, &gitError{code: exit.ExitCode(), stderr: said}
+	}
+	return out, err
+}
+
+// diff runs git diff with diffArgs and args and returns what it printed; that
+// the files differ, which --no-index tells with 1, is no error.
+//
+// A file that goes, or is cut short, while git reads it ends git ("stat 'x'",
+// "cannot hash x", SIGBUS), and an agent may do so at any time. So a git that
+// fails, for whatever reason, runs once more, and the error of the second is
+// the one that d shows (review of #154).
+func (g *git) diff(ctx context.Context, args ...string) (string, error) {
+	args = slices.Concat([]string{"diff"}, diffArgs, args)
+	out, err := g.run(ctx, args...)
+	if err != nil && !exitedWith(err, 1) {
+		out, err = g.run(ctx, args...)
+	}
+	if exitedWith(err, 1) {
+		err = nil
 	}
 	return out, err
 }

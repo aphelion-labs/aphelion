@@ -2,62 +2,97 @@ package changes
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // changedLines returns the page's lines for every file that changed since
 // commit, then for every new file that git does not track or ignore (changes
 // requirement "The page shows committed, uncommitted and new files";
-// design.md D 1). Each file is its own diff, so that every line's file comes
-// from git's -z list of names; nil when nothing changed.
+// design.md D 1). The files that git tracks are one diff, whatever their
+// number, and every line's file comes from git's -z list of names (#153); a
+// new file is a diff of its own, as git compares a file that it does not
+// track only by --no-index, one at a time. nil when nothing changed.
+//
+// An agent may write in the folder all the while. The new files are listed
+// first, so that a file that joins the index in between is on the page once
+// rather than not at all (review of #154).
 func changedLines(ctx context.Context, g *git, commit string) ([]Line, error) {
-	out, err := g.run(ctx, append(append([]string{"diff"}, diffArgs...), "--name-only", "-z", commit, "--")...)
+	out, err := g.run(ctx, "ls-files", "--others", "--exclude-standard", "-z")
 	if err != nil {
 		return nil, err
 	}
-	var lines []Line
-	seen := map[string]bool{} // an unmerged file can be named twice
-	for _, name := range names(out) {
-		if seen[name] {
+	fresh := names(out)
+	lines, tracked, err := trackedLines(ctx, g, commit)
+	if err != nil {
+		return nil, err
+	}
+	shown := map[string]bool{}
+	for _, name := range tracked {
+		shown[name] = true
+	}
+	for _, name := range fresh {
+		// A repository of its own is named with a / at its end, and not gone into.
+		path, repo := strings.CutSuffix(name, "/")
+		info, err := os.Lstat(filepath.Join(g.dir, name))
+		switch {
+		case err != nil || shown[path]:
+			continue // gone, or in the index, since git listed it
+		case repo && info.IsDir():
+			lines = appendDiff(lines, g.dir, []string{name}, diffHeader(name, false)+
+				"\nnew folder that is a git repository of its own, so its content is not shown\n")
+			continue
+		case !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0:
+			// A folder now, or a pipe, which git never lists as new and would
+			// read until it ends, which may be never.
 			continue
 		}
-		seen[name] = true
-		// :(literal): the name is only a name, also with * or a colon.
-		text, err := g.run(ctx, append(append([]string{"diff"}, diffArgs...), commit, "--", ":(literal)"+name)...)
+		// git ends with 1 because the files differ, which is the point, or
+		// because the file is gone, and then without a diff.
+		text, err := g.diff(ctx, "--no-index", "--", os.DevNull, name)
 		if err != nil {
 			return nil, err
 		}
-		lines = appendDiff(lines, filepath.Join(g.dir, name), text)
-	}
-	out, err = g.run(ctx, "ls-files", "--others", "--exclude-standard", "-z")
-	if err != nil {
-		return nil, err
-	}
-	for _, name := range names(out) {
-		file := filepath.Join(g.dir, name)
-		info, err := os.Lstat(file)
-		switch {
-		case err == nil && info.IsDir(): // named with a / at its end, and not gone into
-			lines = appendDiff(lines, file, "diff --git "+quoted("a/"+name)+" "+quoted("b/"+name)+
-				"\nnew folder that is a git repository of its own, so its content is not shown\n")
-			continue
-		case err != nil || (!info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0):
-			// Gone since git listed it, or a pipe now, which git never lists
-			// as new and would read until it ends, which may be never.
-			continue
-		}
-		// git ends with 1 because the files differ, which is the point.
-		text, err := g.run(ctx, append(append([]string{"diff"}, diffArgs...), "--no-index", "--", os.DevNull, name)...)
-		if err != nil && !exitedWith(err, 1) {
-			return nil, err
-		}
-		lines = appendDiff(lines, file, text)
+		lines = appendDiff(lines, g.dir, []string{name}, text)
 	}
 	return lines, nil
+}
+
+// trackedLines returns the page's lines for the files that git tracks and
+// that changed since commit, and the names of those that are not deleted.
+// The names and the text are of one git, so that no change of the folder
+// comes between them (review of #154).
+func trackedLines(ctx context.Context, g *git, commit string) (lines []Line, here []string, err error) {
+	out, err := g.diff(ctx, "--patch-with-raw", "-z", commit, "--")
+	if err != nil {
+		return nil, nil, err
+	}
+	all, here, text := cutRaw(out)
+	return appendDiff(nil, g.dir, all, text), here, nil
+}
+
+// cutRaw splits what git diff --patch-with-raw -z writes: for each file
+// ":<old mode> <mode> <old object> <object> <status>" and its name as it is,
+// each with a NUL after it; then, when there is a file, a NUL and the diff,
+// with its names quoted as without -z (tried with git 2.26.0 to 2.98.0,
+// 2026-12-28). all are the names, here those that git does not call deleted.
+func cutRaw(out string) (all, here []string, text string) {
+	for strings.HasPrefix(out, ":") {
+		var meta, name string
+		meta, out, _ = strings.Cut(out, "\x00")
+		name, out, _ = strings.Cut(out, "\x00")
+		all = append(all, name)
+		if !strings.HasSuffix(meta, " D") {
+			here = append(here, name)
+		}
+	}
+	return all, here, strings.TrimPrefix(out, "\x00")
 }
 
 // names splits git's -z list of names.
@@ -72,16 +107,46 @@ func names(out string) []string {
 // left out is 1 (git's diff format, "Unified format").
 var hunkRE = regexp.MustCompile(`^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
 
-// appendDiff adds the lines of text, git's diff of file, to lines, with the
-// line of file that each stands for and its kind.
-func appendDiff(lines []Line, file, text string) []Line {
-	if text == "" {
-		return lines
+// appendDiff adds the lines of text, git's diff of the files called names in
+// folder top, to lines, with the file and line that each stands for and its
+// kind.
+//
+// The text is not trusted to tell where a file's diff begins (#153). A line
+// is a file's first one only when it is exactly the line that git writes
+// first for one of names, built here from the name. No other line can be that
+// line: git writes a "+", "-" or space before each line of a file, and a
+// newline or other control character in a name with an escape, so that a name
+// cannot begin a line of its own; and two names never give the same line. A
+// line that begins with "diff " and names none of names begins lines that
+// stand for no file, rather than for the wrong one. A name that git lists
+// without a diff, as a file whose time changed but not its content, has no
+// lines.
+func appendDiff(lines []Line, top string, names []string, text string) []Line {
+	files := map[string]string{} // by the line that begins its diff, the file
+	for _, name := range names {
+		// core.quotePath, which may be either, says whether git writes the
+		// bytes of UTF-8 with escapes.
+		files[diffHeader(name, true)] = filepath.Join(top, name)
+		files[diffHeader(name, false)] = filepath.Join(top, name)
 	}
+	file := ""               // the file whose diff the lines are, "" for none
 	var header []int         // the header lines that wait for their first change
 	next := 0                // the line of file that the next added or unchanged line is
 	oldLeft, newLeft := 0, 0 // the lines of the hunk still to come, of each side
-	for _, t := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
+	for t := range strings.Lines(text) {
+		t = strings.TrimSuffix(t, "\n")
+		if strings.HasPrefix(t, "diff ") {
+			for _, i := range header {
+				lines[i].Line = 1 // a file without a change of lines
+			}
+			// A file that changed while git wrote its hunk can leave the
+			// counts too high.
+			file, header, oldLeft, newLeft = files[t], nil, 0, 0
+		}
+		if file == "" {
+			lines = append(lines, Line{Text: t, Kind: Heading})
+			continue
+		}
 		l := Line{Text: t, File: file}
 		m := hunkRE.FindStringSubmatch(t)
 		switch {
@@ -133,13 +198,38 @@ func count(s string) int {
 	return n
 }
 
-// quoted is a name as git writes it in a diff header when it holds a
-// character that git quotes there, a control character, `"` or `\`: in
-// quotes, with escapes, so that it cannot start a line of the page. Go's
-// escapes differ from git's for a few characters; both are only text.
-func quoted(name string) string {
-	if strings.ContainsFunc(name, func(r rune) bool { return r < ' ' || r == '"' || r == '\\' || r == '\x7f' }) {
-		return strconv.Quote(name)
+// diffHeader is the line that git writes first in the diff of the file called
+// name, with the prefixes that diffArgs set; full is core.quotePath.
+func diffHeader(name string, full bool) string {
+	return "diff --git " + gitQuoted("a/"+name, full) + " " + gitQuoted("b/"+name, full)
+}
+
+// gitQuoted is name as git writes it in a diff header (quote_c_style of git's
+// quote.c, the same from 2.26.0 to 2.98.0): as it is, unless it holds a
+// control character, `"` or `\`, or, when full, a byte of UTF-8 beyond ASCII;
+// then in quotes, with \a to \r, \" and \\ for those, and three octal digits
+// for any other. So a name cannot start a line of the page.
+func gitQuoted(name string, full bool) string {
+	quote := func(c byte) bool {
+		return c < ' ' || c == '"' || c == '\\' || c == '\x7f' || (full && c >= utf8.RuneSelf)
 	}
-	return name
+	if !slices.ContainsFunc([]byte(name), quote) {
+		return name
+	}
+	var b strings.Builder
+	b.WriteByte('"')
+	for i := range len(name) {
+		switch c := name[i]; {
+		case !quote(c):
+			b.WriteByte(c)
+		case c == '"' || c == '\\':
+			b.WriteString(`\` + string(c))
+		case '\a' <= c && c <= '\r':
+			b.WriteString(`\` + string("abtnvfr"[c-'\a']))
+		default:
+			fmt.Fprintf(&b, `\%03o`, c)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }
