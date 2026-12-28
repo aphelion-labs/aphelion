@@ -1,0 +1,173 @@
+package changes
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// MinGit is the oldest git that d works with: the oldest release with which
+// every test of this package passed; with 2.25.5, the last release before
+// it, they fail, as its `git config` knows no --show-scope (draft ADR 0060,
+// "Oldest git"; design.md of change 80, OD 9; task 1.3, 2026-12-28).
+const MinGit = "2.26.0"
+
+// gitVersionRE finds the release in `git version`, as in "git version 2.53.0",
+// "git version 2.39.3 (Apple Git-146)" or "git version 2.43.0.windows.1".
+var gitVersionRE = regexp.MustCompile(`git version (\d+)\.(\d+)(?:\.(\d+))?`)
+
+// gitError is a git that ran and ended with a status other than 0.
+type gitError struct {
+	code   int
+	stderr string // what git said, as it said it
+}
+
+func (e *gitError) Error() string { return e.stderr }
+
+// exitedWith says whether err is a git that ended with code.
+func exitedWith(err error, code int) bool {
+	var g *gitError
+	return errors.As(err, &g) && g.code == code
+}
+
+// git runs every git command of d (draft ADR 0060, review point: no other
+// code of d starts git). Each command is an argument list, never a shell
+// (ADR 0023), ends when its context ends, and waits for no clock (ADR 0001;
+// design.md D 1). Each carries the overrides of design.md D 2, so that git
+// starts no program that the folder names (ADR 0029).
+type git struct {
+	dir     string   // the folder git runs in, given as -C
+	filters []string // the filters that the folder's own configuration defines
+}
+
+// env is the environment of every git of d: the user's own, without the
+// variables that point git at another repository than the folder's, such as
+// the GIT_DIR that git sets for its hooks, and with
+//   - GIT_OPTIONAL_LOCKS=0, so that git does not write the index (changes
+//     requirement "Reading the changes writes nothing"; design.md D 1);
+//   - GIT_NO_LAZY_FETCH=1, so that a partial clone fetches no missing object
+//     (design.md D 2; an older git ignores it, and protocol.allow=never then
+//     keeps the transport from starting alone).
+func env() []string {
+	return append(slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		switch name {
+		case "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+			"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES":
+			return true
+		}
+		return false
+	}), "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1")
+}
+
+// args are git's options of design.md D 2 that come before the command, for
+// every command; then the command's own args.
+func (g *git) args(args []string) []string {
+	all := []string{
+		"-C", g.dir,
+		"--no-pager", // core.pager, pager.*
+		// Always off (OD 8). Empty rather than false: a git older than
+		// 2.36 reads false as the path of a hook and runs a program called
+		// false; every git reads the empty value as off (tests with git
+		// 2.26.0 to 2.98.0, 2026-12-28; draft ADR 0060).
+		"-c", "core.fsmonitor=",
+		"-c", "protocol.allow=never", // no transport, so no remote helper or core.sshCommand
+		// git diff otherwise writes the index when a file's time changed but
+		// not its content, also with GIT_OPTIONAL_LOCKS=0, and runs the hook
+		// post-index-change (tried with git 2.53, 2026-12-28; draft ADR
+		// 0060). Such a file then has an empty diff, which the page leaves out.
+		"-c", "diff.autoRefreshIndex=false",
+	}
+	for _, f := range g.filters {
+		all = append(all,
+			"-c", "filter."+f+".clean=",
+			"-c", "filter."+f+".process=",
+			"-c", "filter."+f+".required=false")
+	}
+	return append(all, args...)
+}
+
+// diffArgs come after `diff` on every diff of d (design.md D 2): no external
+// diff or diff driver's command, no text conversion, git's own text without
+// colours, each file as itself, and a submodule only as its commit, because
+// git asks a submodule for its changes, or its diff, by running git in it,
+// which would read the submodule's own configuration without the overrides
+// (found while building this package, 2026-12-28; draft ADR 0060).
+var diffArgs = []string{
+	"--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
+	"--ignore-submodules=dirty", "--submodule=short",
+}
+
+// run runs git with args and returns what it printed. A git that ends with
+// a status other than 0 is a *gitError; when ctx ends, the error is ctx's.
+func (g *git) run(ctx context.Context, args ...string) (string, error) {
+	return g.runWith(ctx, nil, "", args...)
+}
+
+// runWith is run with extra variables in git's environment and stdin as its
+// input; git's input is empty otherwise.
+func (g *git) runWith(ctx context.Context, extra []string, stdin string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", g.args(args)...)
+	cmd.Env = append(env(), extra...)
+	cmd.Stdin = strings.NewReader(stdin)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return string(out), &gitError{code: exit.ExitCode(), stderr: strings.TrimSpace(stderr.String())}
+	}
+	return string(out), err
+}
+
+// checkVersion asks git for its version and says why it is not one d works
+// with, or returns nil. `git version` reads no repository, so it runs in the
+// list's own folder, without the overrides, which an old git might refuse
+// before it could say its version.
+func checkVersion(ctx context.Context) error {
+	cmd := exec.CommandContext(ctx, "git", "version")
+	cmd.Env = env()
+	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if errors.Is(err, exec.ErrNotFound) {
+		return &NoPage{Reason: NoGit, Text: "d needs git, which is not on PATH"}
+	}
+	first, _, _ := strings.Cut(string(out), "\n")
+	if err != nil {
+		return &NoPage{Reason: GitFailed, Text: fmt.Sprintf("git version failed: %v", err)}
+	}
+	found := gitVersionRE.FindString(first)
+	if found == "" || !atLeast(found, MinGit) {
+		return &NoPage{
+			Reason: OldGit,
+			Text:   fmt.Sprintf("d needs git %s or newer, and found %q", MinGit, strings.TrimSpace(first)),
+		}
+	}
+	return nil
+}
+
+// atLeast says whether the release in found is need or newer; both read as
+// gitVersionRE finds them, and a missing number counts as 0.
+func atLeast(found, need string) bool {
+	f, n := gitVersionRE.FindStringSubmatch(found), gitVersionRE.FindStringSubmatch("git version "+need)
+	for i := 1; i < len(f); i++ {
+		a, _ := strconv.Atoi(f[i]) // the pattern matched digits, or nothing for 0
+		b, _ := strconv.Atoi(n[i])
+		if a != b {
+			return a > b
+		}
+	}
+	return true
+}
