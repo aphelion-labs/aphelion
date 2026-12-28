@@ -11,8 +11,9 @@ Aphelion = {}
 -- does what the key did before aphelion's mapping (was). The mappings are
 -- made once the user's configuration and every other VimEnter handler have
 -- run, so they replace the user's own normal-mode mappings of these keys
--- and no other mode's (requirement "ctrl-h and ctrl-l in Neovim go through
--- its splits first"; draft ADR 0058).
+-- and no other mode's (requirements "ctrl-h and ctrl-l in Neovim go through
+-- its splits first" and "ctrl-l in Neovim's rightmost split works as without
+-- aphelion"; draft ADR 0058).
 function Aphelion.keys(keys)
   local function codes(s)
     return vim.api.nvim_replace_termcodes(s, true, true, true)

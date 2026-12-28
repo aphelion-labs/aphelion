@@ -81,8 +81,8 @@ func helpKeys() []window.Item {
 
 // helpStates are the states of ADR 0053's table, in its order, each as a row
 // of the list has it, with the help's text for it; compacting is the status
-// aphelion does not know that ADR 0053 names (requirement "The key help lists
-// every active key").
+// aphelion does not know that ADR 0053 names (requirement "The key help
+// explains what a session does").
 var helpStates = []struct {
 	r    row
 	text string
@@ -120,9 +120,10 @@ var helpLayouts = []helpLayout{
 // helpLines draws the key help over the list's pane: the rule, the groups of
 // the window's one table of keys, and what a session does, beside the keys
 // where both fit unwrapped and else below them, as many of them as the rows
-// allow; keys that do not fit end in … (requirements "The key help lists
-// every active key", "The states stand beside the keys where there is room"
-// and "A key help cut by the height ends with a sign").
+// allow; keys that do not fit end in … (requirements "The key help starts
+// with the rule of its groups", "The key help lists every active key", "The
+// key help explains what a session does", "The states stand beside the keys
+// where there is room" and "A key help cut by the height ends with a sign").
 func (m Model) helpLines() []string {
 	on, w, room := surfaceDetails, m.width, m.room()
 	groups, keysW := m.helpGroupLines(w)

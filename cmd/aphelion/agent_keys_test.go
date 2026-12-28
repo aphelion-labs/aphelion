@@ -178,9 +178,9 @@ const (
 // back, and the pane it moves to fills the window and has the focus; alt-s
 // then brings back the list as wide as before and the code and the agent as
 // high as before; from the list in full screen alt-g brings back the whole
-// window, as alt-w does from the code (agents requirement "alt-g switches
-// between the code and the agent", scenarios "Full screen there and back",
-// "The sizes after full screen" and "From the list in full screen"; tui
+// window, as alt-w does from the code (agents requirement "alt-g between the
+// code and the agent keeps the full screen", scenarios "Full screen there and
+// back", "The sizes after full screen" and "From the list in full screen"; tui
 // requirements "alt-s is full screen and back", scenario "Switching in full
 // screen", and "alt-w goes to the list from anywhere", scenario "From full
 // screen"; tasks 4.1 and 4.2 of change 138).

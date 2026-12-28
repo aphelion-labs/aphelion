@@ -81,6 +81,7 @@ const moveText = "splits and list (normal mode)"
 
 // The keys of the window (requirements "Keys", "ctrl-l moves from the list
 // to the code", "ctrl-h and ctrl-l in Neovim go through its splits first",
+// "ctrl-l in Neovim's rightmost split works as without aphelion",
 // "alt-w goes to the list from anywhere" and "alt-s is full screen and
 // back"; ADRs 0022 and 0044). tmux takes alt-w before the pane in front, so it works
 // whatever that pane does (owner decision, issue #111, 2026-12-26).
@@ -157,8 +158,8 @@ const (
 )
 
 // HelpRule is the key help's first line, the rule that its groups teach; its
-// first word is a key's name (tui requirement "The key help lists every active
-// key"; draft ADR 0058).
+// first word is a key's name (tui requirement "The key help starts with the
+// rule of its groups"; draft ADR 0058).
 const HelpRule = "alt with a letter is aphelion's and works everywhere; every other key belongs to the area you are in."
 
 // HelpGroup is one group of the key help: its heading and its keys, in the
@@ -211,8 +212,9 @@ func HelpGroups(keys []Key) []HelpGroup {
 // select-pane brings back the whole window when one pane filled it
 // (docs/tmux-and-neovim.md, "select-pane -t"), as alt-g from the list does;
 // between the code and the agent select-pane -Z moves the full screen to the
-// pane it selects instead (tmux 3.1 and later, cmd-select-pane.c; owner
-// decision on #112, 2026-12-28; design.md of change 138, D 6). An agent's
+// pane it selects instead (tmux 3.1 and later, cmd-select-pane.c;
+// requirement "alt-g between the code and the agent keeps the full screen";
+// owner decision on #112, 2026-12-28; design.md of change 138, D 6). An agent's
 // optAgent can begin with 0, which if-shell -F takes for false by its first
 // character (cmd_if_shell_exec in tmux's cmd-if-shell.c), so a conditional
 // turns it into 1 or 0.

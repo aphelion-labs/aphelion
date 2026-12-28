@@ -2,12 +2,12 @@
 
 ### Requirement: Keys
 
-`j` and the down arrow SHALL select the next session, `k` and the up arrow the previous one, `enter` SHALL open the selected session's code, `ctrl-l` SHALL move to the code, `alt-s` SHALL show the list full screen and back, `?` SHALL show the key help, and `q` and `ctrl+c` SHALL quit; the requirements below say how. While the key help is shown, `esc`, `q` and `?` SHALL close it instead, and `q` SHALL NOT quit (requirement "The key help takes the list's keys"; owner decision on #112, 2026-12-28; draft ADR 0058). Owner decision, #9, 2026-12-25: the list answers to no other key; #79 adds `enter`, `ctrl-l` and `alt-s` (ADR 0022), #111 `alt-w`, #10 `a`, `alt-g` and `alt-n`, and #138 `esc` in the key help.
+`j` and the down arrow SHALL select the next session, `k` and the up arrow the previous one, `enter` SHALL open the selected session's code, `ctrl-l` SHALL move to the code, `alt-s` SHALL show the list full screen and back, `?` SHALL show the key help, and `q` and `ctrl+c` SHALL quit; the requirements below say how, and what changes while the key help is shown. The list SHALL answer to no other key but `alt-w`, `a`, `alt-g`, `alt-n` and, in the key help, `esc`.
 
 #### Scenario: Other keys do nothing
 
 - **WHEN** the list is open and the user presses `g`, `G` or `/`
-- **THEN** the screen does not change
+- **THEN** the screen does not change (owner decision, #9, 2026-12-25; keys added since: #79 `enter`, `ctrl-l` and `alt-s` (ADR 0022), #111 `alt-w`, #10 `a`, `alt-g` and `alt-n`, #138 `esc` in the key help)
 
 #### Scenario: Leave
 
@@ -26,7 +26,12 @@
 
 ### Requirement: The key help lists every active key
 
-The key help SHALL list every key of the window, each in the group of the place where it works and with what it does there, whatever screen of the list it was opened from, and no key that is only planned (issue #138; owner decision on #112, 2026-12-28). Its first line SHALL be the rule that the groups teach: "`alt` with a letter is aphelion's and works everywhere; every other key belongs to the area you are in." (draft ADR 0058). Then the groups SHALL follow in this order, each under its heading, with these keys in this order and these texts, which are the picture's that the owner chose for the window's look where the picture has the key (`moonfly/07-key-help.png` of issue #125):
+The key help SHALL list every key of the window, each in the group of the place where it works and with what it does there, whatever screen of the list it was opened from, and no key that is only planned (issue #138; owner decision on #112, 2026-12-28). The groups, their order, their keys and the texts SHALL be those of the scenario "The groups, their keys and texts".
+
+#### Scenario: The groups, their keys and texts
+
+- **WHEN** the key help is shown
+- **THEN** the groups follow in this order, each under its heading, with these keys in this order and these texts, which are the picture's that the owner chose for the window's look where the picture has the key (`moonfly/07-key-help.png` of issue #125):
 
 | Group | Keys | Text |
 |---|---|---|
@@ -43,8 +48,6 @@ The key help SHALL list every key of the window, each in the group of the place 
 | | `q` `ctrl+c` | quit |
 | `In your code (normal mode)` | `ctrl-h` | to the split on the left; from the leftmost, to the list |
 | | `ctrl-l` | to the split on the right; from the rightmost, Neovim's own |
-
-The help SHALL also explain what a session does, under the heading `What a session does`: each state of ADR 0053's table with its icon and its word, in its colour, and the picture's text: `wants your permission`, `wants your answer`, `is at work`, `a word of the agent's own` for a status aphelion does not know, `idle for more than a minute`, `has finished its turn`, `has ended`, and `only its code is still here` for open code. Headings SHALL be bold in the strong text, key names bold in blue and texts in the normal text, on the details' surface (window-look requirement "Each colour has one meaning").
 
 #### Scenario: Help is complete
 
@@ -102,7 +105,7 @@ In the list, `ctrl-l` SHALL move the focus to the code when code is beside the l
 
 ### Requirement: ctrl-h and ctrl-l in Neovim go through its splits first
 
-In Neovim's normal mode, `ctrl-h` SHALL move to Neovim's split on the left, and from the leftmost split to the list; `ctrl-l` SHALL move to the split on the right, and in the rightmost split SHALL do what it does in that Neovim without aphelion: the user's own normal-mode mapping of `ctrl-l` where the user's configuration made one, and otherwise Neovim's own `ctrl-l`, which redraws the screen and, by Neovim's default mapping, clears the search highlighting (ADR 0022; owner decision on #112, 2026-12-28; draft ADR 0058). aphelion SHALL add these two keys to the Neovims it starts, in normal mode only, after the user's configuration has loaded. In every other mode they keep their meaning in the user's Neovim.
+In Neovim's normal mode, `ctrl-h` SHALL move to Neovim's split on the left, and from the leftmost split to the list; `ctrl-l` SHALL move to the split on the right (ADR 0022), and from the rightmost do what the requirement "ctrl-l in Neovim's rightmost split works as without aphelion" says. aphelion SHALL add these two keys to the Neovims it starts, in normal mode only, after the user's configuration has loaded. In every other mode they keep their meaning in the user's Neovim.
 
 #### Scenario: Neovim's splits first
 
@@ -114,24 +117,14 @@ In Neovim's normal mode, `ctrl-h` SHALL move to Neovim's split on the left, and 
 - **WHEN** the session's Neovim is in insert mode and the user presses `ctrl-h`
 - **THEN** the focus stays in Neovim and Neovim handles the key as it would without aphelion
 
-#### Scenario: One split clears the search highlighting
-
-- **WHEN** the session's Neovim has one split, the user's configuration does not map `ctrl-l`, a search has highlighted its matches, and the user presses `ctrl-l` in normal mode
-- **THEN** the matches are no longer highlighted, the focus stays in the code and the panes do not change
-
 #### Scenario: A split on the right
 
 - **WHEN** the session's Neovim has two splits side by side, the cursor is in the left one in normal mode, and the user's configuration maps `ctrl-l` in normal mode
 - **THEN** `ctrl-l` moves the cursor to the right split and the user's mapping does not run
 
-#### Scenario: The user's own mapping
-
-- **WHEN** the user's configuration maps `ctrl-l` in normal mode to a command of its own, the session's Neovim has one split, and the user presses `ctrl-l` in normal mode
-- **THEN** that command runs and the focus stays in the code
-
 ### Requirement: alt-s is full screen and back
 
-`alt-s` SHALL show the pane with the focus over the whole window, except the key line, and `alt-s` again SHALL bring back the window as it was. It SHALL work in the list, in Neovim in every mode and in an agent (ADR 0022). Moving the focus to another pane SHALL bring back the whole window, except `alt-g` between the code and the agent, which keeps the full screen (agents requirement "alt-g switches between the code and the agent"; owner decision on #112, 2026-12-28).
+`alt-s` SHALL show the pane with the focus over the whole window, except the key line, and `alt-s` again SHALL bring back the window as it was. It SHALL work in the list, in Neovim in every mode and in an agent (ADR 0022). Moving the focus to another pane SHALL bring back the whole window, except `alt-g` between the code and the agent, which keeps the full screen (agents requirement "alt-g between the code and the agent keeps the full screen"; owner decision on #112, 2026-12-28).
 
 #### Scenario: Full screen and back
 
@@ -155,7 +148,7 @@ In Neovim's normal mode, `ctrl-h` SHALL move to Neovim's split on the left, and 
 
 ### Requirement: One line shows aphelion's keys
 
-The window's last line SHALL always show the keys that aphelion claims in the pane with the focus, each with what it does, and SHALL change when the focus moves (ADR 0022). The line SHALL stay in full screen, SHALL tell keys and words apart (window-look requirement "The key line tells keys and words apart"), and SHALL be cut at the right with `…` when the window is narrower than it (requirement "Rows fit the terminal"). While a question or the key help is shown, it SHALL show only the keys of the question or of the help instead (draft ADRs 0054 and 0058).
+The window's last line SHALL always show the keys that aphelion claims in the pane with the focus, each with what it does, and SHALL change when the focus moves (ADR 0022). The line SHALL stay in full screen, SHALL tell keys and words apart (window-look spec), and SHALL be cut at the right with `…` when the window is narrower than it (requirement "Rows fit the terminal"). While a question or the key help is shown, it SHALL show only their keys instead (draft ADRs 0054 and 0058).
 
 #### Scenario: In full screen
 
@@ -173,6 +166,47 @@ The window's last line SHALL always show the keys that aphelion claims in the pa
 - **THEN** the last line reads `esc q ? close` and names none of the list's other keys
 
 ## ADDED Requirements
+
+### Requirement: The key help starts with the rule of its groups
+
+The key help's first line SHALL be the rule that the groups teach: "`alt` with a letter is aphelion's and works everywhere; every other key belongs to the area you are in." Then the groups SHALL follow (owner decision on #112, 2026-12-28; draft ADR 0058).
+
+#### Scenario: The rule above the groups
+
+- **WHEN** the terminal is 180 by 48 and the user presses `?`
+- **THEN** the help's first line is the rule, and `Everywhere` is the first heading below it
+
+### Requirement: The key help explains what a session does
+
+Under the heading `What a session does`, the key help SHALL show each state of ADR 0053's table with its icon and its word, in its colour, and the picture's text (`moonfly/07-key-help.png` of issue #125): `wants your permission`, `wants your answer`, `is at work`, `a word of the agent's own` for a status aphelion does not know, `idle for more than a minute`, `has finished its turn`, `has ended`, and `only its code is still here` for open code.
+
+#### Scenario: Every state
+
+- **WHEN** the terminal is 180 by 48 and the user presses `?`
+- **THEN** `What a session does` stands above every state of ADR 0053's table, a status aphelion does not know and open code among them, each with its icon, its word and its text
+
+### Requirement: The key help tells headings, keys and texts apart
+
+In the key help, headings SHALL be bold in the strong text, key names bold in blue and texts in the normal text, on the details' surface (window-look requirement "Each colour has one meaning").
+
+#### Scenario: A heading, a key and its text
+
+- **WHEN** the key help is shown in colour
+- **THEN** `Everywhere` is bold in the strong text, `alt-w` bold in blue and `to the list, from anywhere` in the normal text, all on the details' surface
+
+### Requirement: ctrl-l in Neovim's rightmost split works as without aphelion
+
+In Neovim's normal mode, `ctrl-l` in the rightmost split SHALL do what it does in that Neovim without aphelion: the user's own normal-mode mapping of `ctrl-l` where the user's configuration made one, and otherwise Neovim's own `ctrl-l`, which redraws the screen and, by Neovim's default mapping, clears the search highlighting (owner decision on #112, 2026-12-28; draft ADR 0058).
+
+#### Scenario: One split clears the search highlighting
+
+- **WHEN** the session's Neovim has one split, the user's configuration does not map `ctrl-l`, a search has highlighted its matches, and the user presses `ctrl-l` in normal mode
+- **THEN** the matches are no longer highlighted, the focus stays in the code and the panes do not change
+
+#### Scenario: The user's own mapping
+
+- **WHEN** the user's configuration maps `ctrl-l` in normal mode to a command of its own, the session's Neovim has one split, and the user presses `ctrl-l` in normal mode
+- **THEN** that command runs and the focus stays in the code
 
 ### Requirement: The key help fills the window
 
@@ -204,7 +238,7 @@ Closing the help with `esc`, `q` or `?` SHALL bring back the window as it was be
 
 ### Requirement: The key help takes the list's keys
 
-While the key help is shown, `esc`, `q` and `?` SHALL close it and do nothing else, and every other key of the list but `ctrl-l` and `ctrl+c`, `j`, `k`, the arrows, `enter` and `a` among them, SHALL do nothing (issue #138; draft ADR 0058).
+While the key help is shown, `esc`, `q` and `?` SHALL close it and do nothing else, so `q` SHALL NOT quit, and every other key of the list but `ctrl-l` and `ctrl+c`, `j`, `k`, the arrows, `enter` and `a` among them, SHALL do nothing (issue #138; owner decision on #112, 2026-12-28; draft ADR 0058).
 
 #### Scenario: esc closes
 

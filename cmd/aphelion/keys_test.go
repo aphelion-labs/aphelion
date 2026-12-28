@@ -169,10 +169,9 @@ end
 // search highlighting, the focus stays in the code and the panes do not
 // change; the user's own mapping runs, a Lua function, one that does not
 // remap and one that does; with a split on the right ctrl-l moves there and
-// the user's mapping does not run (requirement "ctrl-h and ctrl-l in Neovim
-// go through its splits first", scenarios "One split clears the search
-// highlighting", "The user's own mapping" and "A split on the right"; task
-// 3.1 of change 138).
+// the user's mapping does not run (requirements "ctrl-l in Neovim's rightmost
+// split works as without aphelion" and "ctrl-h and ctrl-l in Neovim go through
+// its splits first", scenario "A split on the right"; task 3.1 of change 138).
 func TestCtrlLRightmost(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)

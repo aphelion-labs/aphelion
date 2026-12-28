@@ -26,7 +26,7 @@ None.
 ## Impact
 
 - Code: `internal/tui` (the help's drawing, its keys, the list's pane over the whole window while the help is shown), `internal/window` (the help texts and groups in `keys.go`, `alt-g`'s tmux command, the help's key line, `editor.lua` for `ctrl-l` in the rightmost split), the window's real-tmux tests in `cmd/aphelion`.
-- Specs: `tui` changes six requirements and adds seven; `agents` changes one.
+- Specs: `tui` changes six requirements and adds eleven; `agents` adds one.
 - Decisions: draft ADR 0058, which amends accepted ADR 0022 (`]w` and `[w` dropped; `ctrl-l` at Neovim's last split) and draft ADRs 0024, 0037 and 0054 (the key help and the key line while it is shown). `docs/tmux-and-neovim.md` gets a row for each tmux or Neovim feature the build newly uses (ADR 0025); the design expects none to raise the oldest versions.
 - Docs: the keyboard map, `docs/keyboard-map/index.html`, through `make keymap` and in its hand-written rows (CLAUDE.md, rule 13); `docs/tui.md` where it describes the help or these keys.
 - Dependencies: none.

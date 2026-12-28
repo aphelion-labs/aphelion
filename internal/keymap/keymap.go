@@ -227,7 +227,8 @@ func encode(keys []window.Key, panes []string) ([]byte, error) {
 }
 
 // helpOf is the key help's rule and its groups of keys, as the list draws
-// them (tui requirement "The key help lists every active key").
+// them (tui requirements "The key help starts with the rule of its groups"
+// and "The key help lists every active key").
 func helpOf(keys []window.Key) any {
 	type key struct {
 		Names []string `json:"names"`

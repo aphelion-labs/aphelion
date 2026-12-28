@@ -54,7 +54,7 @@ var helpWant = []string{
 }
 
 // statesWant are the states the help explains, each its word and text
-// (requirement "The key help lists every active key").
+// (requirement "The key help explains what a session does").
 var statesWant = []string{
 	"permission | wants your permission",
 	"question | wants your answer",
@@ -120,9 +120,10 @@ func helpParts(m Model) (rule string, keys, states []string, inner int) {
 
 // The help shows the rule, then every key of the window's one table in its
 // group with its text, whatever the list shows, and the states with theirs
-// where the rows allow (requirement "The key help lists every active key",
-// scenarios "Help is complete" and "Help with an empty list"; task 5.4 of
-// change 138).
+// where the rows allow (requirements "The key help lists every active key",
+// scenarios "The groups, their keys and texts", "Help is complete" and "Help
+// with an empty list", "The key help starts with the rule of its groups" and
+// "The key help explains what a session does"; task 5.4 of change 138).
 func TestHelpIsComplete(t *testing.T) {
 	for name, evs := range map[string][]feed.Event{"sessions": drawn(), "no session": nil} {
 		m, _ := helpIn(smallW, smallH, evs...)
@@ -252,9 +253,9 @@ func TestHelpScreens(t *testing.T) {
 
 // The help's headings are bold in the strong text, its key names and the
 // rule's key bold in blue, its texts in the normal text, and each state's
-// icon and word in the colour the list gives them (requirement "The key
-// help lists every active key"; window-look requirement "Each colour has one
-// meaning").
+// icon and word in the colour the list gives them (requirements "The key
+// help tells headings, keys and texts apart" and "The key help explains what
+// a session does"; window-look requirement "Each colour has one meaning").
 func TestHelpColours(t *testing.T) {
 	for _, s := range schemes {
 		th := nord
