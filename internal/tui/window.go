@@ -88,6 +88,11 @@ type Window interface {
 	// Unsaved asks the Neovim on sock for the names of its buffers with
 	// unsaved edits, and waits for its answer until ctx ends.
 	Unsaved(ctx context.Context, sock string) ([]string, error)
+	// ShowChanges shows p in the Neovim e, in a tab of its own with the
+	// focus, or replaces the page it shows, waiting for a Neovim that has
+	// just started, until ctx ends; CloseChanges closes that page.
+	ShowChanges(ctx context.Context, e window.Editor, p window.Page) error
+	CloseChanges(ctx context.Context, e window.Editor) error
 	// End ends the Neovim e by itself, and returns once its process has
 	// ended, by itself or because Kill or Close killed it; waits says that
 	// it did not answer the quit question and may wait in a prompt.

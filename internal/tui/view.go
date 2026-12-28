@@ -509,6 +509,12 @@ func (m Model) detailRows(w int) (lines []string, head int) {
 		lines = append(lines, m.onEach(on, w, m.inMargin(w, texts))...)
 	}
 	gap := func() { add(det, "") }
+	if reading := m.readingLines(); len(reading) > 0 { // until each reading has come back
+		for _, l := range reading {
+			add(det, wrap(l, iw, "", "")...)
+		}
+		gap()
+	}
 	if m.note != "" { // a note stands in place of the details
 		add(det, wrap(m.note, iw, "", "")...)
 		return lines, len(lines)

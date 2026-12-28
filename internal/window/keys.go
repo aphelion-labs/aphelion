@@ -138,11 +138,6 @@ var (
 	KeyAgent = Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start a new agent in a folder", List: Does{"new", Always}, Leaves: leavesNew}
 	// KeyChanges shows what changed in the selected session's folder (issue
 	// #80; changes requirement "d shows what changed in a session's folder").
-	// It is not in Keys until the list reads d (task 5.1 of change 80), so
-	// that neither the key line nor the key help names a key that does
-	// nothing (draft ADR 0054; tui requirement "The key help lists every
-	// active key"); putting it into Keys after KeyAgent turns it on in both,
-	// in the map and in tmux's line at once.
 	KeyChanges = Key{Names: []string{"d"}, Tea: []string{"d"}, Help: "show what changed in its folder", List: Does{"changes", Always}, Leaves: leavesChanges}
 	KeyLeft    = Key{
 		Names: []string{"ctrl-h"}, Vim: "<C-h>", Split: "h", Edge: []string{"select-pane", "-t", listPane},
@@ -185,7 +180,7 @@ var (
 
 // Keys is every key of the window, in the order of the help and the key
 // line.
-var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyLeft, KeyRight, KeyList, KeySwitch, KeyWaiting, KeyFull, KeyHelp, KeyQuit}
+var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyChanges, KeyLeft, KeyRight, KeyList, KeySwitch, KeyWaiting, KeyFull, KeyHelp, KeyQuit}
 
 // The headings of the key help's groups, in their order: a key is in the
 // group of each place where it works (tui requirement "The key help lists

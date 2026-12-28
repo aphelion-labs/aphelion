@@ -5,7 +5,6 @@ package main
 // format of each kind of pane.
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,22 +13,6 @@ import (
 
 	"github.com/aphelion-labs/aphelion/internal/window"
 )
-
-// widthKeys are the window's keys with d, which the list's key line names
-// (scenario "The order in the list"): until the list reads d, d is not in
-// window.Keys (window.KeyChanges, task 5.1 of change 80), and the test puts
-// it into the list's line itself.
-func widthKeys(t *testing.T, priv tmuxServer) []window.Key {
-	t.Helper()
-	isD := func(k window.Key) bool { return k.Names[0] == window.KeyChanges.Names[0] }
-	if slices.ContainsFunc(window.Keys, isD) {
-		return window.Keys
-	}
-	i := slices.IndexFunc(window.Keys, func(k window.Key) bool { return k.Names[0] == window.KeyAgent.Names[0] })
-	keys := slices.Insert(slices.Clone(window.Keys), i+1, window.KeyChanges)
-	priv.run("set-option", "-g", "@aphelion_keys_list", window.LineFormat(keys, func(k window.Key) window.Does { return k.List }))
-	return keys
-}
 
 // widthIs makes the user's terminal width columns wide.
 func widthIs(user tmuxServer, width int) {
@@ -63,7 +46,7 @@ func TestKeyLineByWidth(t *testing.T) {
 	a := withStandIn(t, e)
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, listShown)
 	startAgentIn(t, a, user, priv, e.folder(t, "app"))
-	keys := widthKeys(t, priv)
+	keys := window.Keys
 	both := window.Beside{Code: true, Agent: true}
 	list := func(k window.Key) window.Does { return k.List }
 	code := func(k window.Key) window.Does { return k.Code }

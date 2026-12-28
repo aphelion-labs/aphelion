@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"image/color"
 	"os"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
 
+	"github.com/aphelion-labs/aphelion/internal/changes"
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/session"
 	"github.com/aphelion-labs/aphelion/internal/window"
@@ -70,17 +72,19 @@ func need(status string) int {
 }
 
 // keyMap holds every key the TUI answers to.
-type keyMap struct{ next, prev, open, agent, code, list, swap, waiting, full, help, quit key.Binding }
+type keyMap struct{ next, prev, open, agent, changes, code, list, swap, waiting, full, help, quit key.Binding }
 
 // keys are the keys of requirement "Keys", and no others (owner decision 8,
 // issue #9, 2026-12-25), from the window's table of keys; enter, ctrl-l and
-// alt-s only in the window (issue #79), alt-w (issue #111), and a, alt-g and
-// alt-n in the window (issue #10). tmux takes alt-w, alt-g and alt-s before
-// the list sees them, so their bindings match no key; alt-n it hands to the
-// list from every pane (design.md of change 10, D4).
+// alt-s only in the window (issue #79), alt-w (issue #111), a, alt-g and
+// alt-n in the window (issue #10), and d in the window (issue #80). tmux
+// takes alt-w, alt-g and alt-s before the list sees them, so their bindings
+// match no key; alt-n it hands to the list from every pane (design.md of
+// change 10, D4).
 var keys = keyMap{
 	next: binding(window.KeyNext), prev: binding(window.KeyPrev), open: binding(window.KeyOpen),
-	agent: binding(window.KeyAgent), code: binding(window.KeyRight), list: binding(window.KeyList),
+	agent: binding(window.KeyAgent), changes: binding(window.KeyChanges),
+	code: binding(window.KeyRight), list: binding(window.KeyList),
 	swap: binding(window.KeySwitch), waiting: binding(window.KeyWaiting),
 	full: binding(window.KeyFull), help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
 }
@@ -200,6 +204,11 @@ type Model struct {
 	dressed   map[string]window.Bar
 	grounds   map[string]window.Style
 	keysAsked []window.Item
+	// reads are the readings of changes that d started and that have not
+	// come back, nil before the first; readChanges reads a folder's
+	// changes, changes.Read unless a test gives another.
+	reads       *reads
+	readChanges func(ctx context.Context, folder string) (*changes.Page, error)
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when
@@ -265,14 +274,17 @@ func (t shortKeys) Write(b []byte) (int, error) {
 }
 
 // finish is what Run does once the list has quit: it ends the asks still
-// waiting and, after y or with the pane of an agent that has ended, closes
-// the window, which kills each Neovim and agent not ended yet (requirements
-// "Quitting lets each Neovim end by itself", "Quitting lets each agent end
-// by itself" and "Nothing of the window runs after quitting").
+// waiting and every git of d, and waits until they have ended, and, after y
+// or with the pane of an agent that has ended, closes the window, which
+// kills each Neovim and agent not ended yet (requirements "Quitting lets
+// each Neovim end by itself", "Quitting lets each agent end by itself" and
+// "Nothing of the window runs after quitting"; changes requirement "A slow
+// git leaves the window usable").
 func (m Model) finish() error {
 	if m.asking != nil {
 		m.asking.stop()
 	}
+	m.reads.end(true)
 	if m.closing {
 		return m.win.Close()
 	}
@@ -374,6 +386,8 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 			m.move(-1)
 		case m.win != nil && key.Matches(msg, keys.open):
 			m = m.open()
+		case m.win != nil && key.Matches(msg, keys.changes):
+			return m.changesKey()
 		}
 	case tea.PasteMsg:
 		if m.folder != nil {
@@ -400,6 +414,14 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 	case answerMsg:
 		if msg.q == m.asking && msg.err == nil {
 			m.asking.answers[msg.socket] = msg.files
+		}
+	case readMsg:
+		return m.read(msg)
+	case pageMsg:
+		m = m.pageShown(msg)
+	case closedMsg:
+		if msg.err != nil && !errors.Is(msg.err, context.Canceled) {
+			m.note = msg.err.Error()
 		}
 	case endedMsg:
 		return m.ended(msg)

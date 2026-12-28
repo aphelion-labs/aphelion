@@ -169,6 +169,7 @@ type endedMsg struct {
 func (m Model) end() (Model, tea.Cmd) {
 	q := m.asking
 	q.cancel()
+	m.reads.end(false) // finish waits for them
 	m.closing = true
 	var waiting []leaving
 	for _, e := range q.editors {

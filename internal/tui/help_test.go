@@ -45,6 +45,7 @@ var helpWant = []string{
 	"k ↑ | previous session",
 	"enter | open its code",
 	"a | start a new agent in a folder",
+	"d | show what changed in its folder",
 	"ctrl-l | from the list to the code",
 	"? | this help; esc, q or ? closes it",
 	"q ctrl+c | quit",
@@ -173,7 +174,7 @@ func TestHelpLayout(t *testing.T) {
 		{"Beside the keys", largeHelpW, largeHelpH, true, true, true, true, false},
 		{"Below the keys", belowW, belowH, true, true, true, false, false},
 		{"Without the empty rows", smallW, noEmptyH, true, false, true, false, false},
-		{"At 80x24", smallW, smallH, true, true, false, false, false},
+		{"At 80x24", smallW, smallH, true, false, false, false, false},
 		{"Without the rule", smallW, noRuleH, false, false, false, false, false},
 		{"A very short terminal", smallW, tinyH, false, false, false, false, true},
 	} {
@@ -215,13 +216,18 @@ func TestHelpLayout(t *testing.T) {
 }
 
 // At 80x24, over code and an agent, the help fills the 22 rows between the
-// list's title bar and the key line and no line ends in … (scenario "Over
-// code and agent at 80x24").
+// list's title bar and the key line, every key and its text whole, and no
+// line ends in … (scenario "Over code and agent at 80x24"). Since d (issue
+// #80) its keys and rule leave rows at its end, as its empty rows no longer
+// fit (scenario "At 80x24").
 func TestHelpFillsEightyByTwentyFour(t *testing.T) {
 	m, _ := helpIn(smallW, smallH, drawn()...)
 	lines := below(m)
-	if len(trimEnd(lines)) != len(lines) {
-		t.Errorf("the help leaves rows empty at its end:\n%s", plain(m))
+	if want := smallH - keyLineRow - titleRow; len(lines) != want {
+		t.Errorf("the help has %d rows, want %d:\n%s", len(lines), want, plain(m))
+	}
+	if _, keys, _, _ := helpParts(m); !slices.Equal(keys, helpWant) {
+		t.Errorf("the keys are\n%q\nwant every one whole:\n%q", keys, helpWant)
 	}
 	for _, l := range lines {
 		if strings.HasSuffix(l, tail) {

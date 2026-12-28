@@ -25,10 +25,10 @@ func TestKeyLine(t *testing.T) {
 		beside Beside
 		want   string
 	}{
-		{list, both, "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
-		{list, codeOnly, "enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full"},
-		{list, agentOnly, "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
-		{list, Beside{}, "enter open · a new · ? keys · q quit · alt: n next"},
+		{list, both, "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
+		{list, codeOnly, "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: n next s full"},
+		{list, agentOnly, "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
+		{list, Beside{}, "enter open · a new · d changes · ? keys · q quit · alt: n next"},
 		{code, both, "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full"},
 		{code, codeOnly, "ctrl-h ctrl-l splits, list · alt: w list n next s full"},
 		{agent, both, "alt: w list g code n next s full"},
@@ -40,17 +40,10 @@ func TestKeyLine(t *testing.T) {
 	}
 }
 
-// withChanges is Keys with d, as task 5.1 of change 80 turns it on: after a
-// (KeyChanges).
-func withChanges() []Key {
-	i := slices.IndexFunc(Keys, func(k Key) bool { return k.Names[0] == KeyAgent.Names[0] })
-	return slices.Insert(slices.Clone(Keys), i+1, KeyChanges)
-}
-
 // The key line in a window of each width of the scenarios of requirements
 // "The key line names the keys of the pane with the focus" and "One line
-// shows aphelion's keys", with d among the list's keys (task 2.1 of change
-// 80). At 30 columns only the items that stay are left, which tmux then cuts.
+// shows aphelion's keys" (tasks 2.1 and 5.1 of change 80). At 30 columns
+// only the items that stay are left, which tmux then cuts.
 func TestKeyLineIn(t *testing.T) {
 	list := func(k Key) Does { return k.List }
 	code := func(k Key) Does { return k.Code }
@@ -74,7 +67,7 @@ func TestKeyLineIn(t *testing.T) {
 		{"Focus in an agent", agent, both, 120, "alt: w list g code n next s full"},
 		{"Too narrow for the keys that stay", list, both, 30, "? keys · alt: g agent n next s full"},
 	} {
-		if got := KeyLineIn(withChanges(), c.does, c.beside, c.width); got != c.want {
+		if got := KeyLineIn(Keys, c.does, c.beside, c.width); got != c.want {
 			t.Errorf("scenario %q: at %d columns the key line is %q, want %q", c.scenario, c.width, got, c.want)
 		}
 	}
@@ -87,7 +80,7 @@ func TestKeyLineIn(t *testing.T) {
 func TestKeyLineLeaves(t *testing.T) {
 	list := func(k Key) Does { return k.List }
 	both := Beside{Code: true, Agent: true}
-	keys := withChanges()
+	keys := Keys
 	whole := strings.Split(KeyLine(keys, list, both), keySep)
 	if want := []string{"enter open", "a new", "d changes", "ctrl-l code", "? keys", "q quit", "alt: g agent n next s full"}; !slices.Equal(whole, want) {
 		t.Errorf("the list's items are %q, want %q", whole, want)
@@ -178,6 +171,7 @@ func TestHelpGroups(t *testing.T) {
 		"k ↑: previous session",
 		"enter: open its code",
 		"a: start a new agent in a folder",
+		"d: show what changed in its folder",
 		"ctrl-l: from the list to the code",
 		"?: this help; esc, q or ? closes it",
 		"q ctrl+c: quit",

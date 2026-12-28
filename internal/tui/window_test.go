@@ -70,6 +70,10 @@ type fakeWindow struct {
 	exits int
 	// palette: what Palette says.
 	palette bool
+	// pages: each call of ShowChanges; pageCloses: the Neovim of each
+	// call of CloseChanges.
+	pages      []pageCall
+	pageCloses []window.Editor
 }
 
 // beside is what stands beside the list: the panes of the code and of the
@@ -244,6 +248,22 @@ func (f *fakeWindow) Unsaved(ctx context.Context, sock string) ([]string, error)
 	}
 	<-ctx.Done()
 	return nil, ctx.Err()
+}
+
+// pageCall is one call of ShowChanges.
+type pageCall struct {
+	window.Editor
+	window.Page
+}
+
+func (f *fakeWindow) ShowChanges(_ context.Context, e window.Editor, p window.Page) error {
+	f.pages = append(f.pages, pageCall{e, p})
+	return nil
+}
+
+func (f *fakeWindow) CloseChanges(_ context.Context, e window.Editor) error {
+	f.pageCloses = append(f.pageCloses, e)
+	return nil
 }
 
 func (f *fakeWindow) End(e window.Editor, waits bool) { f.ends = append(f.ends, endCall{e, waits}) }

@@ -147,3 +147,22 @@ The key line SHALL name the keys that do something in the pane with the focus, i
 
 - **WHEN** the window is made narrower one column at a time, from 120 columns down to the width of the items that always stay
 - **THEN** at every width each item of the last line is whole, and the line is not wider than the window
+
+### Requirement: The key help leaves out empty rows first, then the states, then the rule
+
+Short of rows, the help SHALL leave out the empty rows where that makes everything fit (window-look requirement "Short of rows, the parts stay apart longest"), otherwise the states, whole, and then the rule, each time keeping the empty rows that then fit (issue #138; owner's comment on #138, 2026-12-28; draft ADR 0058).
+
+#### Scenario: Without the empty rows
+
+- **WHEN** the terminal is 80 by 30 and the user presses `?`
+- **THEN** the rule, every key and every state are shown, and no row between them is empty
+
+#### Scenario: At 80x24
+
+- **WHEN** the terminal is 80 by 24 and the user presses `?`
+- **THEN** the rule and every key are shown, no row between them is empty, and no state is shown (with `d`, issue #80, the empty rows between the groups no longer fit)
+
+#### Scenario: Without the rule
+
+- **WHEN** the terminal is 80 by 19 and the user presses `?`
+- **THEN** every key is shown whole, the rule and the states are not, and no row ends in `…`
