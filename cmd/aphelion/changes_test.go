@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -115,11 +116,27 @@ const stateExpr = `json_encode({'tabs': tabpagenr('$'), 'tab': tabpagenr(), ` +
 	`'first': map(gettabinfo(1)[0].windows, {_, w -> [luaeval('vim.api.nvim_buf_get_name(_A)', winbufnr(w)), ` +
 	`string(getbufvar(winbufnr(w), '&modified')), string(line('.', w))]})})`
 
+// stateText is nvimState as the Neovim on sock writes it, over a file:
+// Neovim 0.7.0 cuts what --remote-expr prints to some 1,900 characters (tried
+// on 2026-12-28).
+func stateText(e *windowEnv, sock string) (string, error) {
+	file := filepath.Join(e.base, "nvim-state")
+	if out, err := nvimExpr(e, sock, "writefile(["+stateExpr+"], '"+file+"')"); err != nil || out != "0" {
+		return out, fmt.Errorf("Neovim wrote no state: %q, %w", out, err)
+	}
+	b, err := os.ReadFile(file)
+	return string(b), err
+}
+
 // stateOf returns the state of the Neovim on sock.
 func stateOf(t *testing.T, e *windowEnv, sock string) nvimState {
 	t.Helper()
 	var s nvimState
-	if err := json.Unmarshal([]byte(mustExpr(t, e, sock, stateExpr)), &s); err != nil {
+	out, err := stateText(e, sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(out), &s); err != nil {
 		t.Fatalf("the state of the Neovim on %s: %v", sock, err)
 	}
 	return s
@@ -131,7 +148,7 @@ func stateIs(t *testing.T, e *windowEnv, sock, what string, ok func(nvimState) b
 	t.Helper()
 	var s nvimState
 	waitUntil(t, what, func() (bool, string) {
-		out, err := nvimExpr(e, sock, stateExpr)
+		out, err := stateText(e, sock)
 		s = nvimState{}
 		if err != nil || json.Unmarshal([]byte(out), &s) != nil {
 			return false, out
@@ -165,8 +182,10 @@ func enterOn(t *testing.T, e *windowEnv, priv tmuxServer, sock string, s nvimSta
 	priv.run("send-keys", "-t", codePane, "Enter")
 }
 
-// pressD presses d in the list.
-func pressD(priv tmuxServer) { priv.run("send-keys", "-t", listPane, "d") }
+// pressD presses d in the list, with the focus there, as a user has it.
+func pressD(priv tmuxServer) {
+	priv.run("select-pane", "-t", listPane, ";", "send-keys", "-t", listPane, "d")
+}
 
 // d on a session whose code was never opened starts its Neovim in its
 // folder beside the list with the focus and shows the page in a tab of its
@@ -192,7 +211,7 @@ func TestDFirstAndAgain(t *testing.T) {
 		t.Errorf("the Neovim runs in %s, want %s", got, dir)
 	}
 	s := pageShows(t, e, sock, "+uno")
-	if s.Tabs != 2 || s.Tab != 2 || s.Name != "" || !slices.Contains(s.Lines, "-one") {
+	if s.Tabs != 2 || s.Tab != 2 || s.Name != "aphelion://changes" || !slices.Contains(s.Lines, "-one") {
 		t.Errorf("the page: %d tabs, in front %d, named %q:\n%s", s.Tabs, s.Tab, s.Name, strings.Join(s.Lines, "\n"))
 	}
 	if want := "This folder has no remote origin, so the page shows what is not committed, since HEAD"; s.Lines[0] != want {
@@ -676,7 +695,6 @@ func TestDSaysWhy(t *testing.T) {
 	sock := codeAfter(t, e, priv, func() { pressD(priv) })
 	pageShows(t, e, sock, "+y")
 	gitIn(t, e, changed, "commit", "-q", "-am", "y")
-	priv.run("select-pane", "-t", listPane)
 	pressD(priv)
 	says(t, priv, "session-d: Nothing changed since HEAD.")
 	stateIs(t, e, sock, "the page closed", func(s nvimState) bool { return s.Tabs == 1 && s.Buftype == "" })
