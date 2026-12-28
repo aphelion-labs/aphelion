@@ -28,8 +28,8 @@ function Aphelion.keys(keys)
       expr = m.expr == 1,
       noremap = m.noremap == 1,
       nowait = m.nowait == 1,
-      -- Unknown to 0.7.0; 0.13.0 reports 0 for every mapping, and 0 is true
-      -- in Lua, so only 1 is handed on (issue 147).
+      -- Unknown to 0.7.0; 0.13.0 reports 0 for a mapping without the flag,
+      -- and 0 is true in Lua, so only 1 is handed on (issue 147).
       replace_keycodes = m.replace_keycodes == 1 or nil,
       script = m.script == 1,
       silent = m.silent == 1,
