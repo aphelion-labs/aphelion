@@ -108,21 +108,6 @@ var bodies = map[state][]string{
 	},
 }
 
-// helpEntry is a line of the key help: a key or a mark, what it does or says,
-// and its meaning, whose colour it has there as in the rest of the window
-// (window-look requirement "Each colour has one meaning").
-type helpEntry struct {
-	label, says string
-	meaning     meaning
-}
-
-// marks are explained in the help of the list (drawing G of issue #9).
-var marks = []helpEntry{
-	{markSelected, "the selected session", meaningKeys},
-	{iconPermission + iconGap + iconQuestion + iconGap + iconWaiting + iconGap, "waits for you", meaningWait},
-	{iconBusy + iconGap + "word", "a status aphelion does not know, shown as the agent reported it", meaningBusy},
-}
-
 // View draws the whole screen in the alternate screen, with the terminal's
 // cursor in the line of the folder question while it is shown.
 func (m Model) View() tea.View {
@@ -699,34 +684,6 @@ func (m Model) when(t time.Time) string {
 		return t.Format(timeToday)
 	}
 	return t.Format(timeOther)
-}
-
-// helpLines draws the keys of the screen the help was opened from, from the
-// same key map that handles them, and on the list the marks (drawing G of
-// issue #9).
-func (m Model) helpLines() []string {
-	var entries []helpEntry
-	for _, b := range m.active() {
-		entries = append(entries, helpEntry{b.Help().Key, b.Help().Desc, meaningKeys})
-	}
-	labelW := 0
-	for _, e := range slices.Concat(entries, marks) {
-		labelW = max(labelW, ansi.StringWidth(e.label))
-	}
-	draw := func(e helpEntry, bold bool) string {
-		return textIndent + m.word(e.meaning, surfaceDetails).Bold(bold).Render(e.label) + spaces(labelW-ansi.StringWidth(e.label)) + colGap + e.says
-	}
-	lines := []string{""}
-	for _, e := range entries {
-		lines = append(lines, draw(e, true))
-	}
-	if m.hasList() {
-		lines = append(lines, "", textIndent+m.ink(textStrong, surfaceDetails).Bold(true).Render("Marks"))
-		for _, e := range marks {
-			lines = append(lines, draw(e, false))
-		}
-	}
-	return m.onEach(surfaceDetails, m.width, lines)
 }
 
 // Clean replaces every control character (Unicode category Cc) and every

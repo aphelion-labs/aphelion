@@ -46,6 +46,8 @@ type Window interface {
 	ShowAgent(id string, listW int) error
 	// Whole brings back the whole window when one pane fills it.
 	Whole() error
+	// ZoomList fills the window with the list's pane, above the key line.
+	ZoomList() error
 	// Say shows text in place of the key line until the next key.
 	Say(text string) error
 	// EvenAgent shares the height of the code and the agent beside the
@@ -122,6 +124,13 @@ func (m *Model) arrange() {
 		return
 	}
 	m.windowW, m.code = w, code
+	if m.help && code && !zoomed {
+		// Something else ended the full screen of the list's pane, or moved
+		// the focus out of the list, which ends it (requirement "Closing the
+		// key help brings back the window as it was"; design.md of change
+		// 138, D 1).
+		m.help, m.helpZoomed = false, false
+	}
 	if !code || !m.hasList() {
 		return
 	}

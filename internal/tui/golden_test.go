@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/x/exp/teatest/v2"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
+	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
 // Sizes of drawings C and D of issue #72, below 80 columns (design.md of
@@ -42,13 +43,13 @@ func TestScreens(t *testing.T) {
 		{name: "D-80x24", w: smallW, h: smallH, sock: true, want: "no daemon"},
 		{name: "E-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, then: "stop", want: "daemon stopped"},
 		{name: "F-80x24", w: smallW, h: smallH, want: "hub off"},
-		{name: "G-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, then: "?", want: "Marks"},
+		{name: "G-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, then: "?", want: window.HelpList},
 		{name: "H-80x24", w: smallW, h: smallH, sock: true, then: "empty", want: sessionsBar + "0"},
 		// The details' name starts a line only below the list.
 		{name: "beside-code-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, want: "\n" + margin + iconPermission + iconGap + "9-tui-list", code: true},
 		// The key help in the window names every key with its full words
 		// (task 4.5 of change 10).
-		{name: "G-window-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, then: "?", want: "Marks", code: true},
+		{name: "G-window-80x24", w: smallW, h: smallH, hub: drawn(), sock: true, then: "?", want: window.HelpList, code: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -80,8 +81,14 @@ func TestScreens(t *testing.T) {
 				shot.waitText(t, listed)
 				tm.Type(c.then)
 			}
-			shot.waitText(t, c.want)
-			teatest.RequireEqualOutput(t, []byte(quit(t, tm)))
+			screen := shot.waitText(t, c.want)
+			if c.then == "?" { // the key help takes q, and ? closes it
+				tm.Type("?")
+			}
+			if final := quit(t, tm); c.then != "?" {
+				screen = final
+			}
+			teatest.RequireEqualOutput(t, []byte(screen))
 		})
 	}
 }

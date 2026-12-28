@@ -121,7 +121,7 @@ func (m Model) nextWaiting() Model {
 		if r.need != needWaiting {
 			continue
 		}
-		m.sel, m.selID, m.help = i, r.id, false
+		m.sel, m.selID, m.help, m.helpZoomed = i, r.id, false, false
 		if err := m.win.Whole(); err != nil {
 			m.note = err.Error()
 			return m

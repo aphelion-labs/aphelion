@@ -156,6 +156,11 @@ const (
 	HelpCode       = "In your code (normal mode)"
 )
 
+// HelpRule is the key help's first line, the rule that its groups teach; its
+// first word is a key's name (tui requirement "The key help lists every active
+// key"; draft ADR 0058).
+const HelpRule = "alt with a letter is aphelion's and works everywhere; every other key belongs to the area you are in."
+
 // HelpGroup is one group of the key help: its heading and its keys, in the
 // order of Keys.
 type HelpGroup struct {

@@ -61,12 +61,14 @@ const (
 	lineEnd = "end now"
 )
 
-// askedKeys are the keys of the question shown, as the key line names them
-// in place of the list's own, or none (requirement "One line shows
-// aphelion's keys", scenario "A question"; window-look requirement "The key
-// line tells keys and words apart").
+// askedKeys are the keys of the question or the key help shown, as the key
+// line names them in place of the list's own, or none (requirement "One line
+// shows aphelion's keys", scenarios "A question" and "The key help";
+// window-look requirement "The key line tells keys and words apart").
 func (m Model) askedKeys() []window.Item {
 	switch {
+	case m.help:
+		return helpKeys()
 	case m.folder != nil:
 		return []window.Item{{Keys: folderStart.Keys()[0], Does: lineStart}, {Keys: folderCancel.Keys()[0], Does: folderCancels}}
 	case m.asking == nil:
@@ -268,7 +270,6 @@ func (m Model) quitKey() (Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	var cmd tea.Cmd
-	m.help = false
 	m.asking, cmd = m.ask(eds, running)
 	return m, cmd
 }
