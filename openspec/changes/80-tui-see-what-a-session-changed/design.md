@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for why. The owner decided the main questions on 2026-12-28 (comments on #80): what the page compares with, one page with all changes, a Neovim tab of its own, the page's keys, no clock, git only for `d`, a downloaded folder not trusted (ADR 0029), no time limit for a slow git, and the key line that shows as many keys as fit. The prototype `~/DEV/aphelion-poc/07-one-window/` (`changes.go`, `editor.lua`) showed the behaviour; it wrote the diff to a file and opened it with `:tabnew`, and ran git with the folder's own settings. Neither is kept.
+See proposal.md for why. The owner decided the main questions on 2026-12-28 (comments on #80): what the page compares with, one page with all changes, a Neovim tab of its own, the page's keys, no clock, git only for `d`, a downloaded folder not trusted (ADR 0029), no time limit for a slow git, and the key line that shows as many keys as fit. Later that day the owner approved the plan and answered its open decisions (section "Decisions answered by the owner"). The prototype `~/DEV/aphelion-poc/07-one-window/` (`changes.go`, `editor.lua`) showed the behaviour; it wrote the diff to a file and opened it with `:tabnew`, and ran git with the folder's own settings. Neither is kept.
 
 What exists: the list drives each session's Neovim over its socket (ADR 0023), and the Lua that aphelion gives Neovim on its command line already reports unsaved buffers. The TUI writes only its sockets (requirement "The TUI writes only its sockets"). The key line is a tmux format made from `internal/window/keys.go`, with conditions on what is shown beside the list.
 
@@ -40,13 +40,13 @@ A folder whose configuration names another working tree (`core.worktree`) is rea
 
 ### D 3. What the page compares with
 
-One rule covers the owner's three cases. With `refs/remotes/origin/HEAD` pointing to `origin/<default>`, the commit is `merge-base HEAD origin/<default>`. On a branch of its own that is where it left the default branch; on the default branch itself it is the last pushed commit, so the page shows what is not pushed yet. Only the first line differs. Without `origin`, the commit is `HEAD`. `refs/remotes/origin/HEAD` is what `git clone` records; reading it needs no network. Without a commit, every file is new.
+One rule covers the owner's three cases. With `refs/remotes/origin/HEAD` pointing to `origin/<default>`, the commit is `merge-base HEAD origin/<default>`. On a branch of its own that is where it left the default branch; on the default branch itself it is the last pushed commit, so the page shows what is not pushed yet. Only the first line differs. Without `origin`, the commit is `HEAD`; so it is when `refs/remotes/origin/HEAD` is missing or `HEAD` shares no commit with it, and the first line says why (OD 2). `refs/remotes/origin/HEAD` is what `git clone` records; reading it needs no network. Without a commit, every file is new.
 
 ### D 4. The page reaches Neovim as data
 
 The list sends the page to the session's Neovim over its socket as one call to a function of aphelion's Lua, with the lines and, for each line, the file and line number it stands for, as values of the call (msgpack strings and numbers). No text of the folder is put into a command line, a Lua chunk or an expression. The Lua makes a buffer with `buftype=nofile`, `swapfile` off, `modeline` off and `modifiable` off, in a tab of its own; a second `d` replaces its lines. The page's map from line to file comes from git's `-z` lists of names and the hunk headers' numbers, never from reading a name back out of the page's text, so quoting in git's diff headers cannot confuse it.
 
-`enter` looks up its file in that map and opens it with `bufadd` and `nvim_win_set_buf`, which read no file name pattern, `|` or backtick, unlike `:edit`. A buffer that is already loaded is not read again, so its unsaved edits stay.
+`enter` looks up its file in that map and opens it, in the window of OD 3, with `bufadd` and `nvim_win_set_buf`, which read no file name pattern, `|` or backtick, unlike `:edit`. A buffer that is already loaded is not read again, so its unsaved edits stay.
 
 A file name's control characters, newlines included, are shown on the page as Neovim shows them in a buffer (`^J`), so a name cannot start a line of its own.
 
@@ -62,94 +62,79 @@ The list knows every listed session's `cwd`. Those of this machine whose `cwd` i
 
 Each line is a tmux format, so it is drawn by tmux for each terminal's width without the list redrawing. The format chooses, by `#{client_width}`, the longest prefix of the items in the order they leave that fits, and keeps the fixed order on screen. `keys.go` gets, for each key, its place in the line and its rank for leaving. The code's words become `splits, list` (owner, 2026-12-28).
 
-## Open decisions for the owner
+## Decisions answered by the owner
 
-The owner asked that anything not decided come with all workable options, a pick and the reason (comment on #80, 2026-12-28).
+The plan asked the owner for each point not decided yet, with all workable options, a pick and the reason. The owner approved the plan on 2026-12-28 (comment on #80) and answered OD 2, OD 3 and OD 9 one by one; OD 4 to OD 7, OD 10 and OD 11 were shown as small points and their picks stand; OD 1 and OD 8 were not shown one by one, and the owner's session confirmed their picks. No decision of this change is open. Options turned down are named with each answer.
 
 ### OD 1. ADR 0022 and keys that leave the line
 
-Accepted ADR 0022 says "The keys that are special to aphelion are always visible on screen". The owner's decision keeps the `alt` keys and `?` always, and lets the list's own keys leave in a narrow window.
+Answer: ADR 0022's "The keys that are special to aphelion are always visible on screen" means the keys aphelion takes from other programs, the `alt` keys, plus `?`, which names every key; ADR 0022 is not amended. Draft ADR 0060 records this reading.
 
-1. Read "special to aphelion" as the keys aphelion takes from other programs, the `alt` keys, plus `?`, which names every key; no amendment. Draft ADR 0058 says so.
-2. Amend ADR 0022 in draft ADR 0058.
-
-Pick 1: the owner's reason for keeping the `alt` keys ("taken from other programs and nobody can guess them") is the reason they are special, and `?` keeps every key one press away. Draft ADR 0054 turned down an earlier drop of keys because of ADR 0022, so the owner should confirm.
+Reason: it follows from the owner's rule for the key line, which keeps the `alt` keys because "they are taken from other programs and nobody can guess them", and `?` keeps every key one press away. Turned down: amending ADR 0022.
 
 ### OD 2. When git cannot give the commit
 
-When `origin` exists but `refs/remotes/origin/HEAD` does not (a remote added by hand), or `HEAD` shares no commit with it:
+Answer: when `origin` exists but `refs/remotes/origin/HEAD` does not (a remote added by hand), or `HEAD` shares no commit with it, the page compares with `HEAD`, as without `origin`, and its first line says why. Where it helps, in the first case, it names `git remote set-head origin --auto`, which records the default branch.
 
-1. Compare with `HEAD`, as without `origin`, and say why; for the first case name `git remote set-head origin --auto`, which records it.
-2. Guess `main` or `master`, as the prototype did.
-3. Ask `origin` for its default branch.
-
-Pick 1: it says what it shows. Option 2 guesses, and option 3 contacts the network and could run the folder's transport (D 2).
+Reason: the page says what it shows. Turned down: guessing `main` or `master`, as the prototype did, which is a guess; asking `origin` for its default branch, which contacts the network and could run the folder's transport (D 2).
 
 ### OD 3. Where enter opens the file
 
-1. In a window of that Neovim that already shows the file, in any tab; otherwise in the window that was current in the tab in front before the page, as `:edit` there would.
-2. Always in a new tab.
-3. In the page's own window, in place of the page.
+Answer: in a window of that Neovim that already shows the file, in any tab; otherwise in the window, other than the page's, that had the focus last. The page stays in its tab.
 
-Pick 1: no file is open twice, a file with unsaved edits is shown with them, and the page stays in its tab for the next file. Option 2 piles up tabs; option 3 loses the page after each file.
+Reason: no file is open twice, a file with unsaved edits is shown with them, the file opens where the user worked last, and the page is still there for the next file. Turned down: always in a new tab, which piles up tabs; in the page's own window, which loses the page after each file.
 
 ### OD 4. The key line on the page
 
-1. The page names `]c`, `[c`, `enter` and `q` below its first line; the window's key line does not change while the page is in front.
-2. Neovim tells the list when the page is in front, and the key line names the page's keys.
+Answer: the page names `]c`, `[c`, `enter` and `q` below its first line; the window's key line does not change while the page is in front.
 
-Pick 1: tmux does not know which tab Neovim shows; option 2 needs a new message from every Neovim for four keys that the page itself can name.
+Reason: tmux does not know which tab Neovim shows. Turned down: Neovim telling the list when the page is in front, which needs a new message from every Neovim for four keys that the page itself can name.
 
 ### OD 5. Order and leaving among the list's keys
 
-The owner gave the order in which `ctrl-l code`, `q quit` and the planned keys leave, and that `enter`, `a` and `d` stay longest.
+Answer, within the owner's order in which `ctrl-l code`, `q quit` and the planned keys leave, and that `enter`, `a` and `d` stay longest:
 
-- Where `d changes` stands: after `a new` (pick), as in the owner's line at 80 columns, or after `ctrl-l code`.
-- Which of `enter`, `a` and `d` leaves first: `d`, then `a`, then `enter` (pick), because `enter` is the one key that opens anything and `d` is new; or the reverse of their order on the line.
-- When even `?` and the `alt` keys do not fit: cut the line at the right with `…`, as today (pick), or leave `?` out too.
+- `d changes` stands after `a new`, as in the owner's line at 80 columns.
+- Of `enter`, `a` and `d`, `d` leaves first, then `a`, then `enter`, because `enter` is the one key that opens anything and `d` is new.
+- When even `?` and the `alt` keys do not fit, the line is cut at the right with `…`, as today.
+
+Turned down: `d changes` after `ctrl-l code`; the reverse of their order on the line; leaving `?` out too.
 
 ### OD 6. d while git still reads
 
-1. End that git and start a new one.
-2. Say that it still reads, and do nothing.
+Answer: `d` again ends that git and starts a new one.
 
-Pick 1: git may never end, and with option 2 the user could not read that session's changes again until quitting.
+Reason: git may never end; if `d` only said that it still reads, the user could not read that session's changes again until quitting.
 
 ### OD 7. A page that is open when there is nothing to show any more
 
-1. Close it, and say why in the list.
-2. Keep it, and say why in the list.
-3. Show the message on the page.
+Answer: the page closes, and the list says why.
 
-Pick 1: a page kept open would show changes that are gone. Option 3 would start a Neovim for a folder without git.
+Reason: a page kept open would show changes that are gone. Turned down: keeping it; showing the message on the page, which would start a Neovim for a folder without git.
 
 ### OD 8. core.fsmonitor from the user's own configuration
 
-1. Always off for `d`.
-2. Kept when the user's own configuration sets it, as filters are.
+Answer: `core.fsmonitor` is always off for `d`.
 
-Pick 1: it only makes git faster, and a path in it would be read relative to the folder, which may be a download's. Option 2 would need a rule for paths.
+Reason: it only makes git faster, and a path in it would be read relative to the folder, which may be a download's. Turned down: keeping it when the user's own configuration sets it, as filters are, which would need a rule for paths.
 
 ### OD 9. The oldest git
 
-1. As ADR 0025 does for tmux and Neovim: the oldest release that has every feature `d` uses (`--show-scope`, `protocol.allow`, `--no-textconv`, `diff --no-index`), found by running the tests against it in the build, and written into draft ADR 0060 with its source.
-2. No check: an older git fails with its own message.
+Answer: as ADR 0025 does for tmux and Neovim, the oldest git is the oldest release that has every feature `d` uses (`--show-scope`, `protocol.allow`, `--no-textconv`, `diff --no-index`), found by running the tests against it in the build (task 1.3), and written into draft ADR 0060 with its source. With an older git, `d` says which version it needs and which it found, and only `d` is unavailable; the rest of the window works.
 
-Pick 1: a git without `--show-scope` could not tell the user's filters from the folder's, and D 2 would then fail open or closed without saying why.
+Reason: a git without `--show-scope` could not tell the user's filters from the folder's, and D 2 would then fail open or closed without saying why. Turned down: no check, where an older git fails with its own message.
 
 ### OD 10. How the page says unsaved edits are missing
 
-1. Only when that Neovim has unsaved edits, naming the files (pick, as in the spec).
-2. Always, in one line.
+Answer: only when that Neovim has unsaved edits, naming the files.
 
-Pick 1: a line that is always there is soon not read.
+Reason: a line that is always there is soon not read. Turned down: always, in one line.
 
 ### OD 11. Which sessions count as working in the same folder
 
-1. Listed sessions of this machine whose `cwd` is inside the page's working tree (pick).
-2. Only those with exactly the same `cwd`.
+Answer: the listed sessions of this machine whose `cwd` is inside the page's working tree.
 
-Pick 1: an agent in a subfolder changes the same working tree.
+Reason: an agent in a subfolder changes the same working tree. Turned down: only those with exactly the same `cwd`.
 
 ## Risks / Trade-offs
 

@@ -10,7 +10,7 @@ consulted: Claude, propose run for issue #80, 2026-12-28
 
 ## Context and problem statement
 
-Issue #80 adds `d`: it shows what a session changed, in that session's Neovim. git does not record which branch another one started from. A folder is not trusted (ADR 0029): its git configuration and attributes can name programs that git starts. The product is general purpose (ADR 0033), so only `d` may need git. The owner decided on 2026-12-28 what the page compares with, that it is one page in a Neovim tab of its own, that nothing reads it again on a clock, that no time limit is made up for a slow git, and that each setting that starts a program is kept from running and tested (comments on #80). This record decides how.
+Issue #80 adds `d`: it shows what a session changed, in that session's Neovim. git does not record which branch another one started from. A folder is not trusted (ADR 0029): its git configuration and attributes can name programs that git starts. The product is general purpose (ADR 0033), so only `d` may need git. The owner decided on 2026-12-28 what the page compares with, that it is one page in a Neovim tab of its own, that nothing reads it again on a clock, that no time limit is made up for a slow git, and that each setting that starts a program is kept from running and tested (comments on #80). Later that day the owner approved the plan of change 80 and answered its open decisions (comment on #80, 2026-12-28; design.md of change 80, "Decisions answered by the owner"). This record decides how.
 
 ## Decision drivers
 
@@ -44,11 +44,12 @@ How the page reaches Neovim:
 
 Chosen: option 1 in each group.
 
-- **Compared with.** `merge-base HEAD origin/<default>`, where `<default>` comes from `refs/remotes/origin/HEAD`. On a branch of its own that is where it left the default branch; on the default branch it is the last pushed commit, so the page shows what is not pushed. Without `origin`, or when `origin`'s default branch is not recorded or shares no commit with `HEAD`, the page compares with `HEAD` and its first line says why (design.md of change 80, OD 2). Without a commit, every file is new. Nothing contacts a remote.
-- **git's settings.** Every git command of `d` runs with `GIT_OPTIONAL_LOCKS=0`, `GIT_NO_LAZY_FETCH=1`, `-c core.fsmonitor=false`, `-c protocol.allow=never` and `--no-pager`; every diff with `--no-ext-diff` and `--no-textconv`; and each filter that the folder's own configuration defines (scope `local` or `worktree`, includes inherit their scope) with its `clean` and `process` emptied and `required` false. Filters of the user's own configuration stay. The commands used run no hook. Tested with git 2.53 on 2026-12-28: without these, `git diff` ran the folder's `core.fsmonitor`, `diff.external` and filter, and `git status` its `core.fsmonitor`; with them, none ran. `--attr-source` alone did not stop a filter named in `.git/info/attributes`.
-- **The page in Neovim.** The lines, and the file and line each stands for, go as values of one call to aphelion's Lua (ADR 0023), into a buffer with no file, no swap file and no modeline, in a tab of its own. `enter` opens its file with `bufadd` and `nvim_win_set_buf`, which read no pattern, `|` or backtick. No file is written.
-- **No clock.** git runs in the list's process in the background; `d` again ends a reading that has not finished and starts a new one, and quitting ends every one. Nothing waits a fixed time.
-- **Oldest git.** Open decision (design.md of change 80, OD 9): the oldest release that has every feature used, found as ADR 0025 found tmux's and Neovim's, and written here with its source before this record is accepted.
+- **Compared with.** `merge-base HEAD origin/<default>`, where `<default>` comes from `refs/remotes/origin/HEAD`. On a branch of its own that is where it left the default branch; on the default branch it is the last pushed commit, so the page shows what is not pushed. Without `origin`, or when `origin`'s default branch is not recorded or shares no commit with `HEAD`, the page compares with `HEAD` and its first line says why; where `origin`'s default branch is not recorded, it names `git remote set-head origin --auto`, which records it (owner's answer to OD 2 of change 80). Without a commit, every file is new. Nothing contacts a remote.
+- **git's settings.** Every git command of `d` runs with `GIT_OPTIONAL_LOCKS=0`, `GIT_NO_LAZY_FETCH=1`, `-c core.fsmonitor=false` (always, also when the user's own configuration sets it; OD 8), `-c protocol.allow=never` and `--no-pager`; every diff with `--no-ext-diff` and `--no-textconv`; and each filter that the folder's own configuration defines (scope `local` or `worktree`, includes inherit their scope) with its `clean` and `process` emptied and `required` false. Filters of the user's own configuration stay. The commands used run no hook. Tested with git 2.53 on 2026-12-28: without these, `git diff` ran the folder's `core.fsmonitor`, `diff.external` and filter, and `git status` its `core.fsmonitor`; with them, none ran. `--attr-source` alone did not stop a filter named in `.git/info/attributes`.
+- **The page in Neovim.** The lines, and the file and line each stands for, go as values of one call to aphelion's Lua (ADR 0023), into a buffer with no file, no swap file and no modeline, in a tab of its own. `enter` opens its file with `bufadd` and `nvim_win_set_buf`, which read no pattern, `|` or backtick: in a window that already shows the file, in any tab, otherwise in the window, other than the page's, that had the focus last; the page stays in its tab (owner's answer to OD 3). No file is written.
+- **No clock.** git runs in the list's process in the background; `d` again ends a reading that has not finished and starts a new one, and quitting ends every one (OD 6). Nothing waits a fixed time.
+- **Oldest git.** The oldest release that has every feature `d` uses (`--show-scope`, `protocol.allow`, `--no-textconv`, `diff --no-index`), found by running the tests against older releases, as ADR 0025 found tmux's and Neovim's (owner's answer to OD 9). With an older git, `d` says which version it needs and which it found, and only `d` is unavailable; the rest of the window works. **To be filled by task 1.3 of change 80, before this record is accepted:** the version, and the release notes or test run it comes from. No version is named here until the tests have found it.
+- **Keys that leave the key line.** ADR 0022's "The keys that are special to aphelion are always visible on screen" is read as the keys aphelion takes from other programs, the `alt` keys, plus `?`, which names every key; those always stay on the key line, and ADR 0022 is not amended (OD 1, confirmed by the owner's session, 2026-12-28). The key line itself follows the owner's decision that draft ADR 0058 records.
 
 ### Consequences
 
@@ -58,10 +59,11 @@ Chosen: option 1 in each group.
 - Bad, because a file that only the folder's own filter converts shows as it is on the disk, so it may show as changed.
 - Bad, because a new setting in a later git that starts a program needs a new override; the test folder must follow git's documentation.
 - Bad, because a remote added by hand without `git remote set-head` shows only what is not committed, until the user records the default branch.
+- Bad, because `d` does not work with a git older than the release named above.
 
 ### Confirmation
 
-- Tests of the tui requirements "git starts no program that the folder names", "Reading the changes writes nothing", "File names and contents are only text to Neovim", "A slow git leaves the window usable" and "The page compares with where the branch left origin's default branch", with real git, tmux and Neovim.
+- Tests of the changes requirements "git starts no program that the folder names", "Reading the changes writes nothing", "File names and contents are only text to Neovim", "A slow git leaves the window usable", "The page compares with where the branch left origin's default branch", "The page shows what git cannot compare with as it is", "enter on the page keeps open files as they are" and "The window needs git only for d", with real git, tmux and Neovim, and with the oldest git named above and the newest.
 - Review: every git command of `d` goes through one function that adds the overrides; no other code starts git for `d`.
 
 ## Pros and cons of the options
@@ -109,7 +111,7 @@ Chosen: option 1 in each group.
 ## More information
 
 - Issue #80, the owner's comments of 2026-12-28.
-- Change folder `openspec/changes/80-tui-see-what-a-session-changed/`, design.md D 1 to D 7 and OD 1 to OD 11.
+- Change folder `openspec/changes/80-tui-see-what-a-session-changed/`, design.md D 1 to D 7 and the owner's answers to OD 1 to OD 11.
 - Prototype `~/DEV/aphelion-poc/07-one-window/changes.go` and `editor.lua` (2026-12-25).
 - git 2.53 documentation: `git-config` (`core.fsmonitor`, `diff.external`, `filter.<driver>.*`, `protocol.allow`, `--show-scope`), `gitattributes` (`diff`, `filter`, `textconv`), `git` (`GIT_OPTIONAL_LOCKS`, `GIT_NO_LAZY_FETCH`, `--attr-source`), checked 2026-12-28.
 - ADR 0001, ADR 0023, ADR 0025, ADR 0029, ADR 0033.
