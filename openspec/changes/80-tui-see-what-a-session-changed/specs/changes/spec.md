@@ -57,11 +57,16 @@ Reading the changes SHALL NOT contact `origin` or any other remote; what git rec
 
 ### Requirement: The page shows what git cannot compare with as it is
 
-When `origin`'s default branch is not recorded locally, or `HEAD` shares no commit with it, the page SHALL compare with `HEAD`, as without a remote `origin`, and its first line SHALL say why; where `origin`'s default branch is not recorded, it SHALL name `git remote set-head origin --auto`, which records it (owner, issue #80, 2026-12-28, OD 2). A folder whose branch has no commit yet SHALL show every file as new.
+When `origin`'s default branch is not known locally, because it is not recorded or the recorded branch is gone, or `HEAD` shares no commit with it, the page SHALL compare with `HEAD`, as without a remote `origin`, and its first line SHALL say why; where the branch is not known, it SHALL name `git remote set-head origin --auto`, which records it (owner, issue #80, 2026-12-28, OD 2). A folder whose branch has no commit yet SHALL show every file as new.
 
 #### Scenario: origin without a recorded default branch
 
 - **WHEN** the folder has a remote `origin` but no `refs/remotes/origin/HEAD`, and the user presses `d`
+- **THEN** the page shows what is not committed, and its first line says that the default branch of `origin` is not known here and names `git remote set-head origin --auto`
+
+#### Scenario: origin renamed its default branch
+
+- **WHEN** `refs/remotes/origin/HEAD` points to `origin/main`, which is gone since `origin` renamed the branch and the folder fetched with `--prune`, and the user presses `d`
 - **THEN** the page shows what is not committed, and its first line says that the default branch of `origin` is not known here and names `git remote set-head origin --auto`
 
 #### Scenario: No commit shared with origin
@@ -76,7 +81,7 @@ When `origin`'s default branch is not recorded locally, or `HEAD` shares no comm
 
 ### Requirement: The page shows committed, uncommitted and new files
 
-The page SHALL show, as text in git's unified diff format, every file that changed since the commit the page compares with: in commits, in the folder without a commit, staged or not, deleted, and new files that git does not track yet. New files that git ignores SHALL NOT be shown. A new file that is not a regular file or a symbolic link, such as a pipe, SHALL be named without its content, so that reading it cannot wait for ever.
+The page SHALL show, as text in git's unified diff format, every file that changed since the commit the page compares with: in commits, in the folder without a commit, staged or not, deleted, and new files that git does not track yet. New files that git ignores, and pipes, sockets and devices, which git never lists, SHALL NOT be shown. A new folder that is a git repository of its own SHALL be named without its content.
 
 #### Scenario: Committed, uncommitted and new
 
@@ -90,8 +95,41 @@ The page SHALL show, as text in git's unified diff format, every file that chang
 
 #### Scenario: A new pipe
 
-- **WHEN** a new file `fifo` in the folder is a named pipe and the user presses `d`
-- **THEN** the page opens, names `fifo`, and shows no content for it
+- **WHEN** a new file `fifo` in the folder is a named pipe, `d.go` is new too, and the user presses `d`
+- **THEN** the page opens, shows `d.go`, and does not name `fifo`
+
+#### Scenario: A repository inside the folder
+
+- **WHEN** the new folder `inner` is a git repository of its own and the user presses `d`
+- **THEN** the page names `inner` and says that it is a repository of its own, and shows none of its files
+
+### Requirement: The page tells its lines apart by the user's colours
+
+The page SHALL draw added lines, removed lines, the line that begins a place in a file (`@@`) and each file's heading apart, over the whole row, in the colours that the user's colour scheme, dark or light, gives highlight groups every Neovim has (owner, issue #80, 2026-12-28; design.md, D 8). They SHALL NOT need `:syntax`, treesitter or a file type, and nothing of the user's for a file type SHALL run on the page. Without colours, `+` and `-` SHALL still tell the lines apart.
+
+#### Scenario: The scheme's colours
+
+- **WHEN** the user's configuration sets a colour scheme and switches `:syntax` off, and the page shows an added, a removed and an unchanged line
+- **THEN** the rows of the added line, the removed line, the `@@` line and the file's heading have the scheme's `DiffAdd`, `DiffDelete`, `Folded` and `Title` from their first cell to their last, and the unchanged line has none of them
+
+#### Scenario: Nothing for a file type
+
+- **WHEN** the user's configuration runs a function for every file type and every syntax, and the user presses `d`
+- **THEN** the page is shown in its colours, and the function did not run for it
+
+### Requirement: The page has a name of its own
+
+The page's buffer SHALL be called `aphelion://changes`, so that the user's tab and status line say what it is and nobody takes it for a file on the disk. Neovim SHALL read and write no file by that name, and SHALL NOT keep it among the files opened last (owner, issue #80, 2026-12-28; design.md, D 9).
+
+#### Scenario: The name
+
+- **WHEN** the user presses `d` in a folder that holds a file `changes` in a folder `aphelion:`
+- **THEN** the page's buffer is called `aphelion://changes` and shows the changes, not that file, and `:write` on the page leaves that file as it was
+
+#### Scenario: Files opened last
+
+- **WHEN** the page is open, Neovim quits, and the user opens Neovim again
+- **THEN** its files opened last (`:help v:oldfiles`) do not hold `aphelion://changes`
 
 ### Requirement: The page says that unsaved edits are not on it
 
@@ -175,7 +213,7 @@ When a window of the session's Neovim already shows the file, in any tab, `enter
 
 ### Requirement: d again reads the changes again
 
-The page SHALL show the changes as they were when `d` read them. `d` again on the session SHALL read them again and replace the page in its tab, with no second page; nothing SHALL read them again on a clock (owner, issue #80, 2026-12-28). `d` while that session's changes are still being read SHALL end that reading and start a new one (design.md, OD 6).
+The page SHALL show the changes as they were when `d` read them. `d` again on the session SHALL read them again and replace the page in its tab, with no second page, unless a reading waits to be shown ("The page never takes the focus from where the user is"); nothing SHALL read them again on a clock (owner, issue #80, 2026-12-28). `d` while that session's changes are still being read SHALL end that reading and start a new one (design.md, OD 6).
 
 #### Scenario: d again
 
@@ -236,7 +274,7 @@ When `d` finds nothing to show while a page of that session is open, that page S
 
 ### Requirement: git starts no program that the folder names
 
-A folder is not trusted (ADR 0029). Reading its changes SHALL NOT start a program that the folder's own git configuration, `.gitattributes` or `.git/info/attributes` name: no file system monitor, external diff, text conversion, filter, hook, transport or pager (owner, issue #80, 2026-12-28; draft ADR 0060). Filters that the user's own git configuration defines SHALL still be used, so that the files they convert do not all show as changed.
+A folder is not trusted (ADR 0029). Reading its changes SHALL NOT start a program that the folder's own git configuration, `.gitattributes` or `.git/info/attributes` name: no file system monitor, external diff, text conversion, filter, hook, transport or pager, whatever that configuration allows (owner, issue #80, 2026-12-28; draft ADR 0060). Filters that the user's own git configuration defines SHALL still be used, so that the files they convert do not all show as changed.
 
 #### Scenario: A folder that names programs
 
@@ -245,8 +283,13 @@ A folder is not trusted (ADR 0029). Reading its changes SHALL NOT start a progra
 
 #### Scenario: A missing object of a partial clone
 
-- **WHEN** the folder is a partial clone whose changed file's old content is missing, its `origin` uses a `core.sshCommand` that writes a file, and the user presses `d`
-- **THEN** that file does not exist, and no connection is made
+- **WHEN** the folder is a partial clone whose changed file's old content is missing, its configuration names a program for the fetch by `core.sshCommand`, an `ext::` address, `remote.origin.uploadpack` or a protocol git does not know, and allows the protocol by `protocol.<name>.allow`, and the user presses `d` with any git from the oldest that `d` accepts
+- **THEN** none of these programs runs, and no connection is made
+
+#### Scenario: A bundle for a missing object
+
+- **WHEN** that folder sets `fetch.bundleURI` to an `https` address or to a file, has a hook `reference-transaction`, and the user presses `d`
+- **THEN** git reads no bundle, no connection is made, and the hook does not run
 
 #### Scenario: The user's own filter
 
@@ -283,7 +326,7 @@ Every file name and every line that the page shows SHALL reach Neovim as data an
 
 ### Requirement: A slow git leaves the window usable
 
-Reading the changes SHALL NOT keep the list or any Neovim from answering keys, however long git takes, and SHALL wait for no fixed time (ADR 0001; owner, issue #80, 2026-12-28). While it reads, the list's pane SHALL say that it reads the changes of that session. Quitting the window SHALL end every git that `d` started.
+Reading the changes SHALL NOT keep the list or any Neovim from answering keys, however long git takes, and SHALL wait for no fixed time (ADR 0001; owner, issue #80, 2026-12-28). While it reads, the list's pane SHALL say that it reads the changes of that session. Quitting the window SHALL end every git that `d` started, and every program that git started.
 
 #### Scenario: git that does not end
 
@@ -294,3 +337,27 @@ Reading the changes SHALL NOT keep the list or any Neovim from answering keys, h
 
 - **WHEN** a stand-in `git` on `PATH` never ends, the user presses `d`, then `q` and `y`
 - **THEN** the window closes, and no git process that `d` started still runs
+
+#### Scenario: A program that git leaves behind
+
+- **WHEN** a stand-in `git` on `PATH` starts a program that never ends and holds git's output open, the user presses `d`, then `q` and `y`, before or after that git has ended
+- **THEN** the window closes, and neither that git nor that program still runs
+
+### Requirement: The page never takes the focus from where the user is
+
+When a reading comes back while a question or the key help is shown, or while the focus is not in the list, it SHALL change nothing in the window, so that no focus moves and no key typed there reaches Neovim (review of #141; design.md, D 10). The list SHALL then say that the changes of that session are read, and `d` on it SHALL show what the reading found, also why there is no page, without reading again.
+
+#### Scenario: While the folder question is shown
+
+- **WHEN** the user presses `d` on session A, then `a`, types `~/ne` into the folder question, git ends, and the user types `w`
+- **THEN** the question reads `~/new`, the focus stays in the list, and once the question is closed the list says that A's changes are read and `d` shows them
+
+#### Scenario: In another session's code
+
+- **WHEN** the user presses `d` on session A, then `j` and `enter` to open session B's code, and git ends
+- **THEN** B's code stays in front with the focus, and the list says that A's changes are read
+
+#### Scenario: d on a reading that waits
+
+- **WHEN** the list says that A's changes are read and the user presses `d` on A
+- **THEN** A's Neovim shows the page with the focus, and git is not started again

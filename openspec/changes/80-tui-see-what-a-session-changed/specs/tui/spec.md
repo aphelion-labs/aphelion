@@ -123,6 +123,11 @@ The key line SHALL name the keys that do something in the pane with the focus, i
 - **WHEN** no code and no agent is shown and the window is 80 columns wide
 - **THEN** the last line reads `enter open · a new · d changes · ? keys · q quit · alt: n next`, without `ctrl-l` and `alt-g`, which do nothing there
 
+#### Scenario: No session in the list
+
+- **WHEN** the list has no row, because no daemon runs or the hub lists no session, and the window is 80 columns wide
+- **THEN** the last line reads `a new · ? keys · q quit · alt: n next`, without `enter` and `d`, which need a selected row; it names them again once a session is listed
+
 #### Scenario: Focus in the code
 
 - **WHEN** the code has the focus, an agent is shown below it, and the window is 80 columns wide
@@ -150,7 +155,12 @@ The key line SHALL name the keys that do something in the pane with the focus, i
 
 ### Requirement: The key help leaves out empty rows first, then the states, then the rule
 
-Short of rows, the help SHALL leave out the empty rows where that makes everything fit (window-look requirement "Short of rows, the parts stay apart longest"), otherwise the states, whole, and then the rule, each time keeping the empty rows that then fit (issue #138; owner's comment on #138, 2026-12-28; draft ADR 0058).
+Short of rows, the help SHALL leave out empty rows first: the one at its top, then those between the rule, the groups and the states, the lowest first, so that the parts stay apart longest from the top down (window-look requirement "Short of rows, the parts stay apart longest"). Where that is not enough it SHALL leave out the states, whole, and then the rule, each time keeping the empty rows that then fit (owner, #138 and #80, 2026-12-28; draft ADR 0058).
+
+#### Scenario: The empty row at the top goes first
+
+- **WHEN** the terminal is 80 by 34 and the user presses `?`
+- **THEN** the help begins with the rule in its first row, every key and every state are shown, and an empty row stands between the rule, each group and the states
 
 #### Scenario: Without the empty rows
 
@@ -160,7 +170,7 @@ Short of rows, the help SHALL leave out the empty rows where that makes everythi
 #### Scenario: At 80x24
 
 - **WHEN** the terminal is 80 by 24 and the user presses `?`
-- **THEN** the rule and every key are shown, no row between them is empty, and no state is shown (with `d`, issue #80, the empty rows between the groups no longer fit)
+- **THEN** the rule stands in the help's first row and every key is shown, an empty row stands above each group, no state is shown, and the last key stands in the help's last row
 
 #### Scenario: Without the rule
 

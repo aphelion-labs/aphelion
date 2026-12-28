@@ -18,7 +18,7 @@ Acceptance criteria (AC) in the order issue #80 lists them: AC1 committed, uncom
 
 - [x] 3.1 Add one package that runs every git command of `d` as an argument list with the overrides of D 2, ends a run on request, and waits for no clock; verify with a test that no other code of `d` starts git (review point of draft ADR 0060)
 - [x] 3.2 Find the commit to compare with as D 3 and OD 2 say, and the first line for each case; verify with tests on real repositories of every scenario of changes "The page compares with where the branch left origin's default branch" and "The page shows what git cannot compare with as it is", and of "Reading the changes contacts no remote" with a listening test server (AC4)
-- [x] 3.3 Collect committed, uncommitted, staged, deleted and new files, leave out ignored ones, and name new files that are not regular files or links without content; verify with tests of changes "The page shows committed, uncommitted and new files" (AC1)
+- [x] 3.3 Collect committed, uncommitted, staged, deleted and new files, leave out ignored ones, and name a new repository inside the folder without content; verify with tests of changes "The page shows committed, uncommitted and new files" (AC1)
 - [x] 3.4 Override every setting of D 2's table; verify with a test folder that sets each of them, and a filter through `include.path`, each program writing a file, that none of the files exists, that the user's own filter still applies, and that a partial clone with a missing object makes no connection (changes "git starts no program that the folder names")
 - [x] 3.5 Verify that reading writes nothing: a test compares every file of the folder and its git directory, the index included, by content and modification time before and after `d` and `q` (changes "Reading the changes writes nothing")
 
@@ -42,10 +42,21 @@ Acceptance criteria (AC) in the order issue #80 lists them: AC1 committed, uncom
 - [x] 6.1 Describe the page, what it compares with, its keys, that `d` needs git and what git settings it overrides in `docs/tui.md`, and what works in `README.md`; verify by reading them against the archived spec
 - [x] 6.2 Change the keyboard map's hand-written rows of `d`, `]c`, `[c` and `enter` on the page to what this change says, add the page's `q`, and mark them as working once built (CLAUDE.md, rule 13); verify the map's test passes and the words of each row match the changes requirements "The page's keys" and "d shows what changed in a session's folder"
 
-## 7. Integration
+## 7. What the owner and the reviewer bot found (2026-12-28)
 
-- [ ] 7.1 Run `make check`, and the window's tests with the oldest and the newest accepted tmux and Neovim and the oldest git of task 1.3; verify all pass
-- [x] 7.2 Try the scenarios of AC1 to AC5 by hand in the real window on a repository with a branch, on its default branch, without `origin`, without git and without changes; verify each behaves as the spec says, and note the result in the pull request
+- [x] 7.1 Draw added lines, removed lines, places and headings apart in the groups of D 8, and call the page `aphelion://changes` (D 9); verify with tests of changes "The page tells its lines apart by the user's colours" and "The page has a name of its own" with Neovim 0.7.0 and 0.11.6, on the screen with `:syntax off`, and with pictures in a dark, a light and a plain Neovim
+- [x] 7.2 Give up the empty rows of the key help one by one, the one at the top first; verify with a test of every height from 17 to 34 rows (tui "The key help leaves out empty rows first, then the states, then the rule")
+- [x] 7.3 Leave `enter` and `d` out of the key line without a selected row; verify with a real-tmux test without a daemon, with a session and without one again (tui "The key line names the keys of the pane with the focus", scenario "No session in the list"), and `make keymap`
+- [x] 7.4 Take the walk for pipes out; verify that the page opens beside a pipe and does not name it (changes "The page shows committed, uncommitted and new files")
+- [x] 7.5 Keep a partial clone's missing object from starting any transport or bundle, whatever the folder allows, and check every setting and variable again (D 2; draft ADR 0060); verify with a test for each way, each with a control run in which the program does run, with git 2.26.0, 2.36.6, 2.43.0, 2.53.0 and 2.98.0
+- [x] 7.6 Treat a default branch of `origin` that is gone as one that is not known (D 3); verify with a test of the scenario "origin renamed its default branch"
+- [x] 7.7 Keep a page that comes late until `d` asks for it (D 10); verify with a real-tmux test that types on in the folder question and one in another session's code (changes "The page never takes the focus from where the user is")
+- [x] 7.8 End every program that git started with it (D 1); verify with a git that leaves a child, still running and ended, and that quitting ends both
+
+## 8. Integration
+
+- [ ] 8.1 Run `make check`, and the window's tests with the oldest and the newest accepted tmux and Neovim and the oldest git of task 1.3; verify all pass
+- [x] 8.2 Try the scenarios of AC1 to AC5 by hand in the real window on a repository with a branch, on its default branch, without `origin`, without git and without changes; verify each behaves as the spec says, and note the result in the pull request
 
 ## Workflow follow-up
 

@@ -16,11 +16,11 @@ What exists: the list drives each session's Neovim over its socket (ADR 0023), a
 
 ### D 1. git runs in the list, as a command that can be ended
 
-`d` starts git from the list's process in the background and draws its answer when it comes, so the list keeps answering keys. Each run can be ended: `d` again on the same session ends it (OD 6), and quitting ends every run. No run waits a fixed time (ADR 0001). git runs with `GIT_OPTIONAL_LOCKS=0`, so it does not write the index (requirement "Reading the changes writes nothing"), and as an argument list, never through a shell (ADR 0023).
+`d` starts git from the list's process in the background and draws its answer when it comes, so the list keeps answering keys. Each run can be ended: `d` again on the same session ends it (OD 6), and quitting ends every run. A program that git started, such as a filter of the user's, can outlive a killed git and hold its output open, so that quitting would wait for it; so each git runs in a session of its own (`setsid`), whose whole process group is ended, also when git itself has ended by then (review of #141). No run waits a fixed time (ADR 0001). git runs with `GIT_OPTIONAL_LOCKS=0`, so it does not write the index (requirement "Reading the changes writes nothing"), and as an argument list, never through a shell (ADR 0023).
 
-The steps: `rev-parse` for the working tree's top folder and whether `HEAD` has a commit; `symbolic-ref refs/remotes/origin/HEAD` and `merge-base` for the commit to compare with (D 3); `diff <commit>` for committed, uncommitted and staged changes; `ls-files --others --exclude-standard -z` for new files, and for each new regular file or link `diff --no-index /dev/null <file>`. A new file that is not a regular file or a link is named without content, because git would wait for ever on a pipe.
+The steps: `rev-parse` for the working tree's top folder and whether `HEAD` has a commit; `symbolic-ref refs/remotes/origin/HEAD` and `merge-base` for the commit to compare with (D 3); `diff <commit>` for committed, uncommitted and staged changes; `ls-files --others --exclude-standard -z` for new files, and for each new regular file or link `diff --no-index /dev/null <file>`. A new folder that is a git repository of its own, which git names with a `/` at the end, is named without content.
 
-Found in the build (task 3.3, 2026-12-28): git lists no pipe, socket or device as a new file (`ls-files --others`, `status`; git 2.26, 2.36 and 2.53). So `internal/changes` looks for such files in the working tree itself, going into no `.git`, no repository of its own and no folder that git ignores as a whole, such as `node_modules`, so that a large ignored folder costs no time: `git ls-files --others --ignored --exclude-standard --directory -z` names those folders with a `/` at the end, and goes into none of them itself. Of the files found, it leaves out those that `git check-ignore` names, ignored by a pattern for files such as `*.log`. `GIT_OPTIONAL_LOCKS=0` alone does not keep `git diff` from writing the index; see D 2.
+Found in the build (task 3.3, 2026-12-28): git lists no pipe, socket or device as a new file (`ls-files --others`, `status`; git 2.26, 2.36 and 2.53). The first build therefore looked through the working tree itself to name them. The owner took that out the same day: walking the whole folder only for that is not worth it, so the page does not name them. `GIT_OPTIONAL_LOCKS=0` alone does not keep `git diff` from writing the index; see D 2.
 
 ### D 2. How each setting that starts a program is kept from running
 
@@ -35,8 +35,11 @@ A folder can bring its own `.git/config`, `.gitattributes` and `.git/info/attrib
 | a filter whose name holds `=` | `-c` ends the name at the first `=`, so it cannot be overridden; `d` refuses such a folder and says why (build, 2026-12-28) |
 | hooks, `core.hooksPath` | the commands of D 1 run no hook; a test checks it with a hook for every event. `git diff` writes the index when a file's time changed but its content did not, also with `GIT_OPTIONAL_LOCKS=0`, and then runs `post-index-change`; `-c diff.autoRefreshIndex=false` keeps it from both, and such a file's empty diff is left out (git 2.53, build, 2026-12-28) |
 | a submodule's own configuration | `--ignore-submodules=dirty --submodule=short` on every diff: otherwise git runs `git status` in a submodule to see whether it changed, and `git diff` in it for `diff.submodule=diff`, and those read the submodule's own filters and settings without the overrides (git 2.53, build, 2026-12-28). A submodule shows as its commit |
-| a transport for a missing object (partial clone), `core.sshCommand`, `remote.*` helpers | `GIT_NO_LAZY_FETCH=1` and `-c protocol.allow=never`, so no transport can start, whatever git's version |
+| a transport for a missing object (partial clone), `core.sshCommand`, `remote.*` helpers, `protocol.<name>.allow` | `GIT_NO_LAZY_FETCH=1`, and for a git that ignores it `GIT_ALLOW_PROTOCOL` with no protocol, so no transport can start, whatever git's version. The first build used `-c protocol.allow=never`, which gives way to the folder's `protocol.<name>.allow`: with git 2.26.0, 2.36.6 and 2.43.0 the folder's program ran (review of #141, tried on 2026-12-28) |
+| `fetch.bundleURI` (git 2.40.0 and later) | `-c fetch.bundleURI=`. The fetch of a missing object reads the bundle before it looks at any protocol, over https with `git-remote-https`, or from a file, whose refs run the hook `reference-transaction`; both ran with git 2.43.0 (found on 2026-12-28, after the review) |
 | `core.pager`, `pager.*` | `--no-pager`; git's output goes to a pipe anyway |
+
+Draft ADR 0060, "Settings that name a program", lists every setting and variable that was checked, also those that cannot start a program for `d`.
 
 Filters of the user's own configuration (`global`, `system`) stay, because without them every file that, for example, Git LFS converts would show as changed. A filter is the user's own program, which the user installed; a folder can only choose to use it.
 
@@ -44,11 +47,11 @@ A folder whose configuration names another working tree (`core.worktree`) is rea
 
 ### D 3. What the page compares with
 
-One rule covers the owner's three cases. With `refs/remotes/origin/HEAD` pointing to `origin/<default>`, the commit is `merge-base HEAD origin/<default>`. On a branch of its own that is where it left the default branch; on the default branch itself it is the last pushed commit, so the page shows what is not pushed yet. Only the first line differs. Without `origin`, the commit is `HEAD`; so it is when `refs/remotes/origin/HEAD` is missing or `HEAD` shares no commit with it, and the first line says why (OD 2). `refs/remotes/origin/HEAD` is what `git clone` records; reading it needs no network. Without a commit, every file is new.
+One rule covers the owner's three cases. With `refs/remotes/origin/HEAD` pointing to `origin/<default>`, the commit is `merge-base HEAD origin/<default>`. On a branch of its own that is where it left the default branch; on the default branch itself it is the last pushed commit, so the page shows what is not pushed yet. Only the first line differs. Without `origin`, the commit is `HEAD`; so it is when `refs/remotes/origin/HEAD` is missing, when it names a branch that is gone, as after `origin` renamed its default branch (review of #141), or when `HEAD` shares no commit with it, and the first line says why (OD 2). `refs/remotes/origin/HEAD` is what `git clone` records; reading it needs no network. Without a commit, every file is new.
 
 ### D 4. The page reaches Neovim as data
 
-The list sends the page to the session's Neovim over its socket as one call to a function of aphelion's Lua, with the lines and, for each line, the file and line number it stands for, as values of the call (msgpack strings and numbers). No text of the folder is put into a command line, a Lua chunk or an expression. The Lua makes a buffer with `buftype=nofile`, `swapfile` off, `modeline` off and `modifiable` off, in a tab of its own; a second `d` replaces its lines. The page's map from line to file comes from git's `-z` lists of names and the hunk headers' numbers, never from reading a name back out of the page's text, so quoting in git's diff headers cannot confuse it.
+The list sends the page to the session's Neovim over its socket as one call to a function of aphelion's Lua, with the lines and, for each line, the file and line number it stands for and its kind (D 8), as values of the call (msgpack strings and numbers). No text of the folder is put into a command line, a Lua chunk or an expression. The Lua makes a buffer with `buftype=nofile`, `swapfile` off, `modeline` off and `modifiable` off, in a tab of its own; a second `d` replaces its lines. The page's map from line to file comes from git's `-z` lists of names and the hunk headers' numbers, never from reading a name back out of the page's text, so quoting in git's diff headers cannot confuse it.
 
 `enter` looks up its file in that map and opens it, in the window of OD 3, with `bufadd` and `nvim_win_set_buf`, which read no file name pattern, `|` or backtick, unlike `:edit`. A buffer that is already loaded is not read again, so its unsaved edits stay.
 
@@ -65,6 +68,37 @@ The list knows every listed session's `cwd`. Those of this machine whose `cwd` i
 ### D 7. The key line by width
 
 Each line is a tmux format, so it is drawn by tmux for each terminal's width without the list redrawing. The format chooses, by `#{client_width}`, the longest prefix of the items in the order they leave that fits, and keeps the fixed order on screen. `keys.go` gets, for each key, its place in the line and its rank for leaving. The code's words become `splits, list` (owner, 2026-12-28).
+
+`enter open` and `d changes` need a selected row, so without one, as without a daemon, the line leaves them out (draft ADR 0054; owner, 2026-12-28). The list tells tmux with an option of its pane whether a row is selected, as it does for a question's keys, and the format reads it.
+
+### D 8. The page's colours
+
+The owner tried the page on 2026-12-28 and could not tell added and removed lines apart. `internal/changes` knows what each line is, as it reads git's diff to find its file and line, so it says so with a word for each line; aphelion's Lua gives each of those lines a mark (`nvim_buf_set_extmark` with `hl_eol`) over the whole row in one of Neovim's own highlight groups. A group is named, not a colour, so the page has the colours of the user's scheme, dark or light, also when the scheme changes while the page is open.
+
+| Line | Group | Why this one |
+|---|---|---|
+| added | `DiffAdd` | what Neovim's own diff mode uses |
+| removed | `DiffDelete` | the same |
+| a place in a file (`@@`) | `Folded` | git left unchanged lines out there, which is what a closed fold stands for. `Directory` was tried first and looks like `Title` in every NvChad theme and in `retrobox` |
+| a file's heading, all its lines | `Title` | git's own colours mark all its lines the same way too |
+
+These groups exist without `:syntax on` (`:help highlight-groups`). In every scheme that Neovim 0.7.0, 0.9.5 and 0.11.6 ship, dark and light, the four look different, except where a scheme gives one of them no look: `Folded` in 0.11.6's own scheme in a terminal without 24-bit colours, and `Title` in three others. A scheme decides whether a group has a background; Neovim's own `DiffDelete` since 0.10 has only a red text colour, so in a plain Neovim a removed line has no background.
+
+Turned down: the file type `diff`, which needs `:syntax` or a treesitter parser, switched off in the owner's configuration, and runs the user's file type plugins on a page that is no file; `:syntax` rules or `matchadd()` of aphelion's own, which would read back from the text what is known; colours of aphelion's own, which would not fit the user's scheme. Measured on 2026-12-28: the call that shows a page of 6,000 lines takes 7 ms with the colours and 4 ms without, with Neovim 0.7.0 and 0.11.6.
+
+### D 9. The page's name
+
+The buffer is called `aphelion://changes`. Without a name, the user's status line called it "Empty" (owner, 2026-12-28). With the form of an address Neovim makes no path of the folder of it, as it would of `Changes`, and a tab or status line that shows only the last part says `changes`. The buffer keeps `buftype=nofile`, set before the name, so Neovim neither reads nor writes a file by it. Neovim writes the marks of every buffer with a name to its ShaDa file, from which it later fills `v:oldfiles`, so the page is wiped out on `VimLeavePre`.
+
+Turned down: the session's name in it, which can hold any character and is on the page's second line; the variable `b:term_title` or a status line of aphelion's own, which would replace the user's.
+
+### D 10. A page that comes late
+
+`d` answers when git has ended, which may be long after the key. Showing the page moves the focus to Neovim, so a user who has gone on would type into it (review of #141, for the folder question). So when a reading comes back, the list looks whether the user is still there: no question and no key help is shown, and tmux says that the list's pane has the focus. If not, nothing in the window changes; the list keeps what the reading found, says `The changes of … are read: d shows them.`, and the next `d` on that session shows it, without git. This holds for a reading that found no page too.
+
+It asks tmux for the focus rather than using the focus events the list gets, because those also say that the whole terminal lost the focus, and then the page can be shown.
+
+Turned down: throwing the page away and reading again on the next `d`, which a slow git makes long; showing it by itself once the user is back in the list, which moves the focus without a key; opening it out of sight in the session's Neovim, which would change the tab under a user who types there, and needs a Neovim that may not run.
 
 ## Decisions answered by the owner
 
@@ -128,7 +162,7 @@ Answer: as ADR 0025 does for tmux and Neovim, the oldest git is the oldest relea
 
 Reason: a git without `--show-scope` could not tell the user's filters from the folder's, and D 2 would then fail open or closed without saying why. Turned down: no check, where an older git fails with its own message.
 
-Found by task 1.3 (2026-12-28): **git 2.26.0**. The tests of group 3 (`go test ./internal/changes/`) pass with git 2.26.0, 2.26.3, 2.30.9, 2.31.8, 2.35.8, 2.36.6, 2.43.7, 2.44.4, 2.53.0 and 2.98.0, the newest release, each built from the kernel.org tarball. With 2.25.5, the last release before 2.26, every test that reads a repository fails with `error: unknown option 'show-scope'` (with the version check lowered for that run); with the check, `d` refuses it. `GIT_NO_LAZY_FETCH` is in the source of 2.43.7 and 2.44.4 but not of 2.36.6; an older git ignores it, and `-c protocol.allow=never` alone kept the partial clone from connecting with every release from 2.26.0. The oldest is named once, as `changes.MinGit`.
+Found by task 1.3 (2026-12-28): **git 2.26.0**. The tests of group 3 (`go test ./internal/changes/`) pass with git 2.26.0, 2.26.3, 2.30.9, 2.31.8, 2.35.8, 2.36.6, 2.43.7, 2.44.4, 2.53.0 and 2.98.0, the newest release, each built from the kernel.org tarball. With 2.25.5, the last release before 2.26, every test that reads a repository fails with `error: unknown option 'show-scope'` (with the version check lowered for that run); with the check, `d` refuses it. After the fixes of the review of #141 they pass with the same releases, 2.39.0 and 2.43.0. git knows `GIT_NO_LAZY_FETCH` from 2.45.0, and in later releases of 2.39 to 2.44; an older git ignores it (D 2). The oldest is named once, as `changes.MinGit`.
 
 ### OD 10. How the page says unsaved edits are missing
 
@@ -149,6 +183,8 @@ Reason: an agent in a subfolder changes the same working tree. Turned down: only
 - [A git setting that starts a program and is not in D 2's table] → the table follows git's documentation of 2026-12-28 for the commands of D 1; the test folder sets every setting named there, and the build checks the documentation of the oldest and newest git again.
 - [A very large change makes a long page] → no limit is made up (ADR 0001); Neovim holds it as one buffer. If that is measured to be too slow, the owner decides.
 - [Overriding filters makes a file that only the folder's filter converts show as changed] → that is what the file holds on the disk; the page shows git's own text.
+- [git in a session of its own gets no signal when the window's terminal goes away] → quitting ends it (D 1); if the list itself is killed, a git still running ends when it next writes, as nothing reads its output any more.
+- [A user's scheme gives one of the page's groups no look] → `+`, `-`, `@@` and `diff --git` still say what each line is.
 - [The key line format grows with each key] → it is one condition per width step; tests at every width from 120 down check it.
 
 ## Migration Plan
