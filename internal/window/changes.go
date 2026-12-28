@@ -17,6 +17,10 @@ type Page struct {
 	// none, and the line of that file, from 1, 0 for none.
 	Files []string
 	Rows  []int
+	// Kinds: for each of Lines, what it is, which gives it its colour
+	// (colours of editor.lua): "added", "removed", "place", the line that
+	// begins a place in a file, "file", a line of a file's heading, or "".
+	Kinds []string
 	// Starts are the indexes of Lines, from 1, where a change starts.
 	Starts []int
 }
@@ -34,7 +38,7 @@ func (s Server) ShowChanges(ctx context.Context, e Editor, p Page) error {
 			return err
 		}
 	}
-	_, err := callLua(ctx, e.Socket, "Aphelion.changes(...)", p.Head, p.Lines, p.Files, p.Rows, p.Starts)
+	_, err := callLua(ctx, e.Socket, "Aphelion.changes(...)", p.Head, p.Lines, p.Files, p.Rows, p.Kinds, p.Starts)
 	return err
 }
 

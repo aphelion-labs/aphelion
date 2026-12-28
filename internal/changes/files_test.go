@@ -141,15 +141,28 @@ func TestChangeLines(t *testing.T) {
 	write(t, filepath.Join(dir, "f.txt"), "uno\n2\n3\n4\n5\n6\n7\n8\n9\n10\n-11\n+12\n")
 	write(t, filepath.Join(dir, "g.txt"), "y\n")
 
-	var changes []string
+	var changes, kinds []string
 	for _, l := range read(t, dir).Lines {
 		if l.Change {
 			changes = append(changes, l.Text)
 		}
+		kinds = append(kinds, string(l.Kind))
 	}
 	want := []string{"-1", "+uno", "-+12", `\ No newline at end of file`, "++12", "-x", "+y"}
 	if !slices.Equal(changes, want) {
 		t.Errorf("the changes are %q, want %q", changes, want)
+	}
+	// What each line is, for its colour (changes requirement "The page tells
+	// its lines apart by the user's colours"): f.txt with two places, whose
+	// last line lacked its newline, then g.txt.
+	wantKinds := []string{
+		"file", "file", "file", "file",
+		"place", "removed", "added", "", "", "",
+		"place", "", "", "", "removed", "", "added",
+		"file", "file", "file", "file", "place", "removed", "added",
+	}
+	if !slices.Equal(kinds, wantKinds) {
+		t.Errorf("the lines are %q, want %q", kinds, wantKinds)
 	}
 }
 

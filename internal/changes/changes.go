@@ -49,11 +49,27 @@ type Line struct {
 	// A file without a change of lines, as an empty or a binary file or a
 	// repository of its own, points at line 1. It is 0 when File is "".
 	Line int
+	// Kind is what the line is, for its colour (changes requirement "The
+	// page tells its lines apart by the user's colours").
+	Kind Kind
 	// Change: the line is an added or a removed line of a hunk, or git's
 	// "\ No newline at end of file" after one; a run of them is one change
 	// of the page's ]c and [c (changes requirement "The page's keys").
 	Change bool
 }
+
+// Kind is what a line of the page is, "" for an unchanged line and for
+// git's "\ No newline at end of file".
+type Kind string
+
+// The kinds of lines that the page draws apart. Page.Kinds of
+// internal/window hands them on to editor.lua, which names their colours.
+const (
+	Added   Kind = "added"
+	Removed Kind = "removed"
+	Place   Kind = "place" // the line that begins a place in a file, "@@ ..."
+	Heading Kind = "file"  // a line of a file's heading, before its first place
+)
 
 // Reason is why there is no page (changes requirement "d says why it shows no
 // page").

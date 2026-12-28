@@ -73,7 +73,7 @@ func names(out string) []string {
 var hunkRE = regexp.MustCompile(`^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
 
 // appendDiff adds the lines of text, git's diff of file, to lines, with the
-// line of file that each stands for.
+// line of file that each stands for and its kind.
 func appendDiff(lines []Line, file, text string) []Line {
 	if text == "" {
 		return lines
@@ -90,11 +90,11 @@ func appendDiff(lines []Line, file, text string) []Line {
 		case oldLeft > 0 || newLeft > 0:
 			switch {
 			case strings.HasPrefix(t, "+"):
-				l.Line, l.Change = next, true
+				l.Line, l.Kind, l.Change = next, Added, true
 				next++
 				newLeft--
 			case strings.HasPrefix(t, "-"):
-				l.Line, l.Change = max(next, 1), true
+				l.Line, l.Kind, l.Change = max(next, 1), Removed, true
 				oldLeft--
 			default: // an unchanged line, "" with diff.suppressBlankEmpty
 				l.Line = next
@@ -107,12 +107,13 @@ func appendDiff(lines []Line, file, text string) []Line {
 			if newLeft == 0 {
 				next++ // git names the line before the removed ones
 			}
-			l.Line = max(next, 1)
+			l.Line, l.Kind = max(next, 1), Place
 			for _, i := range header {
 				lines[i].Line = l.Line
 			}
 			header = nil
 		default:
+			l.Kind = Heading
 			header = append(header, len(lines))
 		}
 		lines = append(lines, l)

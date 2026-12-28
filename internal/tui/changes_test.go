@@ -74,11 +74,11 @@ func (r *reader) Read(_ context.Context, folder string) (*changes.Page, error) {
 func pageOf(top string) *changes.Page {
 	a := filepath.Join(top, "a.go")
 	return &changes.Page{First: "What is not pushed to origin/main yet, committed or not: the changes since 1a2b3c4", Top: top, Lines: []changes.Line{
-		{Text: "diff --git a/a.go b/a.go", File: a, Line: 2},
-		{Text: "@@ -1,2 +1,2 @@", File: a, Line: 2},
+		{Text: "diff --git a/a.go b/a.go", File: a, Line: 2, Kind: changes.Heading},
+		{Text: "@@ -1,2 +1,2 @@", File: a, Line: 2, Kind: changes.Place},
 		{Text: " one", File: a, Line: 1},
-		{Text: "-two", File: a, Line: 2, Change: true},
-		{Text: "+zwei", File: a, Line: 2, Change: true},
+		{Text: "-two", File: a, Line: 2, Kind: changes.Removed, Change: true},
+		{Text: "+zwei", File: a, Line: 2, Kind: changes.Added, Change: true},
 	}}
 }
 
@@ -121,6 +121,7 @@ func TestDShowsThePage(t *testing.T) {
 		Lines:  []string{"diff --git a/a.go b/a.go", "@@ -1,2 +1,2 @@", " one", "-two", "+zwei"},
 		Files:  slices.Repeat([]string{filepath.Join(dir, "a.go")}, 5),
 		Rows:   []int{2, 2, 1, 2, 2},
+		Kinds:  []string{"file", "place", "", "removed", "added"},
 		Starts: []int{4},
 	}
 	if !slicesEqual(p, want) {
@@ -134,7 +135,7 @@ func TestDShowsThePage(t *testing.T) {
 // slicesEqual says whether two pages hold the same values.
 func slicesEqual(a, b window.Page) bool {
 	return slices.Equal(a.Head, b.Head) && slices.Equal(a.Lines, b.Lines) && slices.Equal(a.Files, b.Files) &&
-		slices.Equal(a.Rows, b.Rows) && slices.Equal(a.Starts, b.Starts)
+		slices.Equal(a.Rows, b.Rows) && slices.Equal(a.Kinds, b.Kinds) && slices.Equal(a.Starts, b.Starts)
 }
 
 // d on a row of open code that the hub no longer lists reads the folder of

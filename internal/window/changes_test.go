@@ -201,8 +201,109 @@ func testPage(dir string) Page {
 		},
 		Files: []string{a, a, a, a, a, a, a, a, a, a, a, b, b, b, b, b, b, gone, gone, gone, gone, gone, gone},
 		Rows:  []int{1, 1, 1, 1, 1, 1, 2, 10, 10, 11, 12, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+		Kinds: []string{
+			"file", "file", "file", "place", "removed", "added", "", "place", "", "added", "added",
+			"file", "file", "file", "file", "place", "added", "file", "file", "file", "file", "place", "removed",
+		},
 		// Starts: -one, +eleven, +bee and -gone.
 		Starts: []int{5, 10, 17, 23},
+	}
+}
+
+// coloursLua returns, for each line of the page, the group that aphelion
+// draws it in and whether over the whole row, "" for none.
+const coloursLua = `
+local ns = vim.api.nvim_get_namespaces().aphelion_changes
+local out = {}
+for i = 1, vim.api.nvim_buf_line_count(0) do out[i] = "" end
+for _, m in ipairs(vim.api.nvim_buf_get_extmarks(0, ns, 0, -1, { details = true })) do
+  local d = m[4]
+  local whole = m[3] == 0 and d.end_row == m[2] + 1 and d.end_col == 0 and d.hl_eol
+  out[m[2] + 1] = out[m[2] + 1] .. d.hl_group .. (whole and "" or " not over the whole row")
+end
+return out`
+
+// The page draws added lines, removed lines, places and headings in groups
+// of the user's colour scheme over the whole row, and nothing else, also
+// without :syntax and with no file type, and d again draws only what the
+// new page has (changes requirement "The page tells its lines apart by the
+// user's colours").
+func TestPageColours(t *testing.T) {
+	dir := t.TempDir()
+	files(t, dir)
+	sock := pageNvim(t, dir, "--cmd", "syntax off", "hub.go")
+	p := testPage(dir)
+	groups := map[string]string{"added": "DiffAdd", "removed": "DiffDelete", "place": "Folded", "file": "Title", "": ""}
+	check := func() {
+		t.Helper()
+		show(t, sock, p)
+		s := look(t, sock)
+		head := len(s.Lines) - len(p.Lines)
+		got := lua(t, sock, coloursLua).([]any)
+		for i, l := range s.Lines {
+			want := ""
+			if i >= head {
+				want = groups[p.Kinds[i-head]]
+			}
+			if got[i] != want {
+				t.Errorf("the page's line %q is drawn in %q, want %q", l, got[i], want)
+			}
+		}
+	}
+	check()
+	if out := lua(t, sock, `return vim.bo.filetype .. vim.bo.syntax`); out != "" {
+		t.Errorf("the page has the file type or syntax %q", out)
+	}
+	p.Lines, p.Files, p.Rows, p.Kinds, p.Starts = p.Lines[11:17], p.Files[11:17], p.Rows[11:17], p.Kinds[11:17], []int{6}
+	check()
+}
+
+// pageName is the page's name (scenario "The name").
+const pageName = "aphelion://changes"
+
+// The page has a name that no file has: Neovim neither reads nor writes a
+// file by it, also when one is there, and does not keep it among the files
+// that were open (changes requirement "The page has a name of its own").
+func TestPageName(t *testing.T) {
+	dir := t.TempDir()
+	files(t, dir)
+	if err := os.MkdirAll(filepath.Join(dir, "aphelion:"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	named := filepath.Join(dir, "aphelion:", "changes")
+	if err := os.WriteFile(named, []byte("on the disk\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	shada := filepath.Join(dir, "shada")
+	sock := pageNvim(t, dir, "-i", shada, "hub.go")
+	show(t, sock, testPage(dir))
+	s := look(t, sock)
+	if s.Name != pageName || strings.Contains(s.TextOfBuf, "on the disk") {
+		t.Errorf("the page is called %q, want %q:\n%s", s.Name, pageName, s.TextOfBuf)
+	}
+	typeKeys(t, sock, ":silent! write<CR>:silent! write!<CR>")
+	if b, err := os.ReadFile(named); err != nil || string(b) != "on the disk\n" {
+		t.Errorf("%s now holds %q (%v)", named, b, err)
+	}
+	if slices.Contains(s.Listed, pageName) {
+		t.Errorf("the page is among the listed buffers: %q", s.Listed)
+	}
+	for range 2 { // the name is free again after q
+		typeKeys(t, sock, "q")
+		show(t, sock, testPage(dir))
+	}
+	typeKeys(t, sock, "Gix<Esc>]c")                     // a jump, and a change that the page refuses
+	_, _ = callLua(t.Context(), sock, `vim.cmd("qa!")`) // Neovim ends before it answers
+	var b []byte
+	for len(b) == 0 { // written whole under another name, then renamed
+		if t.Context().Err() != nil {
+			t.Fatal("Neovim wrote no record of files")
+		}
+		time.Sleep(10 * time.Millisecond)
+		b, _ = os.ReadFile(shada)
+	}
+	if !strings.Contains(string(b), "hub.go") || strings.Contains(string(b), pageName) {
+		t.Errorf("Neovim's record of files does not hold hub.go, or holds the page:\n%q", b)
 	}
 }
 
@@ -254,7 +355,7 @@ func TestPageInATabOfItsOwn(t *testing.T) {
 	if !s.Tabs[0][1].Modified || s.Tabs[0][1].Line != 12 || !strings.HasSuffix(s.Tabs[0][1].Name, "hub.go") {
 		t.Errorf("hub.go lost its unsaved edit or its cursor: %+v", s.Tabs[0])
 	}
-	if s.Name != "" || s.Buftype != "nofile" || s.Swapfile || s.Modeline || s.Modify {
+	if s.Name != pageName || s.Buftype != "nofile" || s.Swapfile || s.Modeline || s.Modify {
 		t.Errorf("the page's buffer: name %q, buftype %q, swapfile %v, modeline %v, modifiable %v", s.Name, s.Buftype, s.Swapfile, s.Modeline, s.Modify)
 	}
 	if s.Lines[0] != p.Head[0] || s.Lines[1] != p.Head[1] || !slices.Contains(s.Lines, p.Lines[0]) || s.Line != 1 {
@@ -342,6 +443,7 @@ func TestPageEnter(t *testing.T) {
 	p.Lines = append(p.Lines, "diff --git a/fifo b/fifo")
 	p.Files = append(p.Files, filepath.Join(dir, "fifo"))
 	p.Rows = append(p.Rows, 1)
+	p.Kinds = append(p.Kinds, "file")
 	show(t, sock, p)
 	head := slices.Index(look(t, sock).Lines, p.Lines[0])
 	at := func(i int) string { return ":" + strconv.Itoa(head+i) + "<CR>" } // the page's line of p.Lines[i-1]
@@ -415,6 +517,7 @@ func TestPageOnlyText(t *testing.T) {
 		p.Lines = append(p.Lines, "+++ b/"+n, "+vim: set shiftwidth=1 :", "+]] | !touch "+pwned)
 		p.Files = append(p.Files, file, file, file)
 		p.Rows = append(p.Rows, 1, 1, 1)
+		p.Kinds = append(p.Kinds, "file", "added", "added")
 	}
 	show(t, sock, p)
 	if s := look(t, sock); s.Shiftw != before {

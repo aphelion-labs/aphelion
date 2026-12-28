@@ -142,6 +142,22 @@ local pageUnsaved = "Edits that are not saved are not on this page: "
 local fileGone = "The file is gone: "
 local fileOdd = "Not a regular file, so enter does not open it: "
 
+-- pageName is the page's name, which its tab and status line show: like an
+-- address, so that it is no file of the folder (changes requirement "The
+-- page has a name of its own").
+local pageName = "aphelion://changes"
+
+-- colours are the highlight groups of the kinds of lines that the page tells
+-- apart, all of them groups that Neovim itself has, so that every colour
+-- scheme sets them and none of them needs :syntax (`:help
+-- highlight-groups`; changes requirement "The page tells its lines apart by
+-- the user's colours"; design.md of change 80, D 8). A place begins where
+-- git left unchanged lines out, which a closed fold is too; Directory, the
+-- other choice, looks like Title in many schemes. drawn is the namespace of
+-- their marks.
+local colours = { added = "DiffAdd", removed = "DiffDelete", place = "Folded", file = "Title" }
+local drawn = vim.api.nvim_create_namespace("aphelion_changes")
+
 -- shown says whether the page is open.
 local function shown()
   return page.buf ~= nil and vim.api.nvim_buf_is_valid(page.buf)
@@ -235,14 +251,15 @@ local function close()
   page.buf = nil
 end
 
--- newPage makes the page's buffer: no file, no swap file, no modeline, not
--- listed, gone once no window shows it, with the page's keys for it alone,
+-- newPage makes the page's buffer: no file, no swap file, no modeline, no
+-- file type, so that no plugin for one runs on it, pageName, not listed, gone once no window shows it, with the page's keys for it alone,
 -- in normal mode (changes requirements "Reading the changes writes nothing",
 -- "File names and contents are only text to Neovim" and "The page's keys").
 local function newPage()
   local buf = vim.api.nvim_create_buf(false, true)
   local bo = vim.bo[buf]
   bo.buftype, bo.swapfile, bo.modeline, bo.bufhidden = "nofile", false, false, "wipe"
+  vim.api.nvim_buf_set_name(buf, pageName)
   for lhs, fn in pairs({
     ["]c"] = function() jump(false) end,
     ["[c"] = function() jump(true) end,
@@ -260,6 +277,17 @@ local function newPage()
       end
     end,
   })
+  -- Gone before Neovim writes its ShaDa file, which else keeps the marks and
+  -- jumps of the page as those of a file, among the files opened last
+  -- (`:help v:oldfiles`; tried with 0.7.0 and 0.11.6, 2026-12-28).
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    group = group,
+    callback = function()
+      if shown() then
+        vim.api.nvim_buf_delete(page.buf, { force = true })
+      end
+    end,
+  })
   return buf
 end
 
@@ -268,18 +296,19 @@ end
 -- when this Neovim holds unsaved edits, the line that names their files;
 -- the line that names the page's keys; an empty line; and lines. files[i]
 -- and rows[i] are the file and the line that lines[i] stands for, "" and 0
--- for none, and starts the indexes into lines where a change starts. All of
+-- for none, kinds[i] is its kind, a key of colours or "", which colours its
+-- whole row, and starts are the indexes into lines where a change starts. All of
 -- them reach Neovim as values of one call (design.md of change 80, D 4 and
 -- D 5; OD 4 and OD 10). Before VimEnter, as for a Neovim that d starts, the
 -- page waits for it, so that the user's configuration has loaded. The tabs,
 -- windows and buffers that are open stay as they are.
-function Aphelion.changes(head, lines, files, rows, starts)
+function Aphelion.changes(head, lines, files, rows, kinds, starts)
   if vim.v.vim_did_enter == 0 then
     vim.api.nvim_create_autocmd("VimEnter", {
       once = true,
       callback = function()
         vim.schedule(function()
-          Aphelion.changes(head, lines, files, rows, starts)
+          Aphelion.changes(head, lines, files, rows, kinds, starts)
         end)
       end,
     })
@@ -305,6 +334,13 @@ function Aphelion.changes(head, lines, files, rows, starts)
   vim.api.nvim_buf_set_lines(page.buf, 0, -1, false, text)
   vim.bo[page.buf].modifiable = false
   vim.bo[page.buf].modified = false
+  vim.api.nvim_buf_clear_namespace(page.buf, drawn, 0, -1)
+  for i, kind in ipairs(kinds) do
+    if colours[kind] then
+      local row = page.top + i - 1
+      vim.api.nvim_buf_set_extmark(page.buf, drawn, row, 0, { end_row = row + 1, end_col = 0, hl_group = colours[kind], hl_eol = true })
+    end
+  end
   if vim.api.nvim_get_current_buf() ~= page.buf then
     page.before, page.last = vim.api.nvim_get_current_tabpage(), vim.api.nvim_get_current_win()
   end

@@ -272,7 +272,7 @@ func (m Model) closePage(id string) tea.Cmd {
 
 // windowPage is p as the Neovim of ses shows it: its first line, the line
 // that names the sessions in its folder, and git's lines, each with its
-// file and line, and where each change starts (design.md of change 80, D 4
+// file, line and kind, and where each change starts (design.md of change 80, D 4
 // and D 6).
 func (m Model) windowPage(ses window.Session, p *changes.Page) window.Page {
 	wp := window.Page{Head: []string{p.First, m.workers(ses, p.Top)}}
@@ -280,6 +280,7 @@ func (m Model) windowPage(ses window.Session, p *changes.Page) window.Page {
 		wp.Lines = append(wp.Lines, l.Text)
 		wp.Files = append(wp.Files, l.File)
 		wp.Rows = append(wp.Rows, l.Line)
+		wp.Kinds = append(wp.Kinds, string(l.Kind))
 		if l.Change && (i == 0 || !p.Lines[i-1].Change) {
 			wp.Starts = append(wp.Starts, i+1)
 		}

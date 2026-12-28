@@ -369,6 +369,59 @@ func TestDNamesAreOnlyText(t *testing.T) {
 	}
 }
 
+// The page's lines are on the screen in the colours of the user's scheme,
+// from the first cell of the row to its last, in a Neovim whose
+// configuration switched :syntax off, and nothing for a file type runs on
+// the page (changes requirement "The page tells its lines apart by the
+// user's colours").
+func TestPageColoursOnTheScreen(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	needGit(t)
+	e := newWindowEnv(t)
+	e.tuiEnv = []string{noSystemGit}
+	e.nvimInit = `vim.cmd("syntax off")
+vim.o.termguicolors = true
+vim.cmd("hi DiffAdd guibg=#010203 | hi DiffDelete guibg=#040506 | hi Folded guibg=#070809 | hi Title guibg=#0a0b0c")
+vim.g.filetypes = 0
+vim.api.nvim_create_autocmd({ "FileType", "Syntax" }, { callback = function() vim.g.filetypes = vim.g.filetypes + 1 end })
+`
+	dir := repo(t, e, "a", "x.txt", "one\ntwo\n")
+	writeFiles(t, dir, "x.txt", "uno\ntwo\n")
+	serveHub(t, e, codeSession(t, "a", "session-a", dir))
+	_, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+	sock := codeAfter(t, e, priv, func() { pressD(priv) })
+	pageShows(t, e, sock, "+uno")
+	width, err := strconv.Atoi(priv.format(codePane, "#{pane_width}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	colours := map[string]string{
+		"+uno": "48;2;1;2;3", "-one": "48;2;4;5;6", "@@ -1,2 +1,2 @@": "48;2;7;8;9", "diff --git a/x.txt": "48;2;10;11;12", " two": "",
+	}
+	for text, colour := range colours {
+		waitUntil(t, "the row of "+text+" in "+colour, func() (bool, string) {
+			out := priv.run("capture-pane", "-p", "-e", "-N", "-t", codePane)
+			for row := range strings.SplitSeq(out, "\n") {
+				if strings.HasPrefix(sgr.ReplaceAllString(row, ""), text) {
+					if colour != "" {
+						return paintedCells(row) >= width && strings.Contains(row, colour), row
+					}
+					for _, c := range colours { // an unchanged line has none of them
+						if c != "" && strings.Contains(row, c) {
+							return false, row
+						}
+					}
+					return true, row
+				}
+			}
+			return false, out
+		})
+	}
+	if n := mustExpr(t, e, sock, "g:filetypes"); n != "0" {
+		t.Errorf("%s autocommands for a file type or a syntax ran on the page", n)
+	}
+}
+
 // fileStates are the content and modification time of every file below dir,
 // and the modification time of every folder, by path.
 func fileStates(t *testing.T, dir string) map[string]fileState {
