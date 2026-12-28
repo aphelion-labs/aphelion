@@ -397,14 +397,16 @@ func TestKeyLine(t *testing.T) {
 	keyLineIs(t, user, listCodeKeys)
 
 	// At the smallest width of requirement "On a narrow terminal the details
-	// go below the list" both long lines are whole (scenario "80 columns").
+	// go below the list" the code's line is whole, and the list's without
+	// ctrl-l code (scenario "80 columns").
 	const smallest = 80
+	listAt80 := window.KeyLineIn(window.Keys, func(k window.Key) window.Does { return k.List }, window.Beside{Code: true}, smallest)
 	user.run("resize-window", "-t", "user", "-x", strconv.Itoa(smallest))
-	keyLineIs(t, user, listCodeKeys)
+	keyLineIs(t, user, listAt80)
 	typeKeys(user, "C-l")
 	keyLineIs(t, user, codeAloneKeys)
 	typeKeys(user, "M-w")
-	keyLineIs(t, user, listCodeKeys)
+	keyLineIs(t, user, listAt80)
 
 	keysAndWords(t, user, priv)
 

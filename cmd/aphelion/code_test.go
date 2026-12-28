@@ -244,10 +244,12 @@ func TestSessionTextOnlyText(t *testing.T) {
 			priv.run("send-keys", "-t", listPane, "j")
 		}
 		openCode(t, e, priv)
-		// The line above the panes is the first line of the window.
+		// The line above the panes is the first line of the window. Where a
+		// long folder does not fit it, the name ends the line, whose last
+		// spaces tmux 3.6's capture-pane leaves out.
 		waitUntil(t, "the title shows "+name, func() (bool, string) {
 			top, _, _ := strings.Cut(user.run("capture-pane", "-p", "-t", "user:0.0"), "\n")
-			return strings.Contains(top, " "+name+" "), top
+			return strings.Contains(top+" ", " "+name+" "), top
 		})
 		top, _, _ := strings.Cut(user.run("capture-pane", "-p", "-e", "-t", "user:0.0"), "\n")
 		if strings.Contains(top, "\x1b[31m") {
