@@ -204,8 +204,8 @@ func Sync(page []byte, keys []window.Key) ([]byte, error) {
 }
 
 // encode writes the rows of keys, one line each so that a change shows in a
-// diff, and the key lines of the list, the code and an agent as the program
-// makes them.
+// diff, the key lines of the list, the code and an agent, and the key help's
+// rule and groups, as the program makes them.
 func encode(keys []window.Key, panes []string) ([]byte, error) {
 	var lines [][]byte
 	for _, r := range allRows(keys, panes) {
@@ -219,7 +219,36 @@ func encode(keys []window.Key, panes []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return fmt.Appendf(nil, "{\"keys\": [\n%s\n],\n\"lines\": %s}", bytes.Join(lines, []byte(",\n")), keyLines), nil
+	keyHelp, err := marshal(helpOf(keys))
+	if err != nil {
+		return nil, err
+	}
+	return fmt.Appendf(nil, "{\"keys\": [\n%s\n],\n\"lines\": %s,\n\"help\": %s}", bytes.Join(lines, []byte(",\n")), keyLines, keyHelp), nil
+}
+
+// helpOf is the key help's rule and its groups of keys, as the list draws
+// them (tui requirement "The key help lists every active key").
+func helpOf(keys []window.Key) any {
+	type key struct {
+		Names []string `json:"names"`
+		Text  string   `json:"text"`
+	}
+	type group struct {
+		Heading string `json:"heading"`
+		Keys    []key  `json:"keys"`
+	}
+	var groups []group
+	for _, g := range window.HelpGroups(keys) {
+		out := group{Heading: g.Heading}
+		for _, k := range g.Keys {
+			out.Keys = append(out.Keys, key{k.Names, k.Text})
+		}
+		groups = append(groups, out)
+	}
+	return struct {
+		Rule   string  `json:"rule"`
+		Groups []group `json:"groups"`
+	}{window.HelpRule, groups}
 }
 
 // What can be shown beside the list, by the names the page reads the key
