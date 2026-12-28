@@ -388,6 +388,37 @@ func TestDNamesAreOnlyText(t *testing.T) {
 	}
 }
 
+// A user who types in the code, goes to the list with alt-w and presses d
+// gets a page whose keys work, and q brings back their text (changes
+// requirement "The page opens in normal mode").
+func TestDFromInsertMode(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	needGit(t)
+	e := newWindowEnv(t)
+	e.tuiEnv = []string{noSystemGit}
+	dir := repo(t, e, "a", "x.go", "one\n")
+	writeFiles(t, dir, "x.go", "uno\n")
+	serveHub(t, e, codeSession(t, "a", "session-a", dir))
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+	sock := openCode(t, e, priv)
+	keysMapped(t, e, sock)
+	typeKeys(user, "i", "typed")
+	waitUntil(t, "insert mode", func() (bool, string) {
+		out, err := nvimExpr(e, sock, "mode() . getline(1)")
+		return err == nil && out == "ityped", out
+	})
+	typeKeys(user, "M-w")
+	focusIs(t, priv, "0")
+	typeKeys(user, "d")
+	pageShows(t, e, sock, "+uno")
+	focusIs(t, priv, "1")
+	typeKeys(user, "q")
+	s := stateIs(t, e, sock, "the page closed", func(s nvimState) bool { return s.Tabs == 1 })
+	if mode := mustExpr(t, e, sock, "mode()"); mode != "n" || !slices.Equal(s.Lines, []string{"typed"}) || s.Modified != 1 {
+		t.Errorf("after q: mode %q, lines %q, modified %d", mode, s.Lines, s.Modified)
+	}
+}
+
 // The page's lines are on the screen in the colours of the user's scheme,
 // from the first cell of the row to its last, in a Neovim whose
 // configuration switched :syntax off, and nothing for a file type runs on

@@ -491,6 +491,95 @@ func TestPageEnter(t *testing.T) {
 	}
 }
 
+// modeIs waits until the Neovim on sock is in the mode whose name, that of
+// mode() of Vim, begins with mode.
+func modeIs(t *testing.T, sock, mode string) {
+	t.Helper()
+	for {
+		now, _ := lua(t, sock, "return vim.api.nvim_get_mode().mode").(string)
+		if strings.HasPrefix(now, mode) {
+			return
+		}
+		if t.Context().Err() != nil {
+			t.Fatalf("Neovim is in mode %q, want %q", now, mode)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// The page's keys work whatever mode the user left the Neovim in, and none
+// of them ends in the window that they were in, which keeps its text and its
+// line, as the other window does (changes requirement "The page opens in
+// normal mode"; second review of #141).
+func TestPageInNormalMode(t *testing.T) {
+	for _, c := range []struct {
+		name, keys, mode string
+		text             string // the first line of the window that the user was in
+	}{
+		{"normal", "", "n", "hub"},
+		{"insert", "iab ", "i", "ab hub"},
+		{"insert at the end", "A ab", "i", "hub ab"},
+		{"replace", "Rx", "R", "xub"},
+		{"visual", "v", "v", "hub"},
+		{"visual by lines", "Vj", "V", "hub"},
+		{"visual by blocks", "<C-v>", "\x16", "hub"},
+		{"select", "gh", "s", "hub"},
+		{"an operator that waits", "d", "no", "hub"},
+		{"a command being typed", ":s/hub/x/", "c", "hub"},
+		{"a terminal", ":terminal cat<CR>i", "t", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			files(t, dir)
+			sock := pageNvim(t, dir, "hub.go")
+			typeKeys(t, sock, ":split a.go<CR>5G<C-w>j3G") // hub.go below a.go, with the focus
+			lua(t, sock, "vim.api.nvim_input(...)", c.keys)
+			modeIs(t, sock, c.mode)
+
+			p := testPage(dir)
+			show(t, sock, p)
+			modeIs(t, sock, "n")
+			s := look(t, sock)
+			if s.Name != pageName || s.Tab != 2 || len(s.Tabs) != 2 {
+				t.Fatalf("in front is %q in tab %d of %d", s.Name, s.Tab, len(s.Tabs))
+			}
+			head := slices.Index(s.Lines, p.Lines[0])
+			lua(t, sock, "vim.api.nvim_input(...)", "]c")
+			for look(t, sock).Line != head+p.Starts[0] {
+				if t.Context().Err() != nil {
+					t.Fatalf("after ]c the cursor is on line %d, want %d", look(t, sock).Line, head+p.Starts[0])
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			lua(t, sock, "vim.api.nvim_input(...)", "q")
+			for len(look(t, sock).Tabs) != 1 {
+				if t.Context().Err() != nil {
+					t.Fatal("q did not close the page")
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			modeIs(t, sock, "n")
+			s = look(t, sock)
+			if len(s.Tabs[0]) != 2 || !strings.HasSuffix(s.Tabs[0][0].Name, "/a.go") || s.Tabs[0][0].Line != 5 || s.Tabs[0][0].Modified {
+				t.Errorf("the other window of the tab changed: %+v", s.Tabs[0])
+			}
+			if c.mode == "t" {
+				if s.Buftype != "terminal" {
+					t.Errorf("after q the window shows a buffer of type %q, want the terminal", s.Buftype)
+				}
+				return
+			}
+			line := 3
+			if c.name == "visual by lines" {
+				line = 4
+			}
+			if s.Line != line || s.Lines[2] != c.text || len(s.Lines) != 20 {
+				t.Errorf("the user's window: line %d reads %q of %d lines, want line %d and %q", s.Line, s.Lines[2], len(s.Lines), line, c.text)
+			}
+		})
+	}
+}
+
 // Lines that look like commands, a modeline among them, and names that are
 // commands elsewhere are only text: enter opens each file as it is called,
 // and nothing runs (changes requirement "File names and contents are only

@@ -13,10 +13,12 @@ import (
 	"strings"
 )
 
-// MinGit is the oldest git that d works with: the oldest release with which
-// every test of this package passed; with 2.25.5, the last release before
-// it, they fail, as its `git config` knows no --show-scope (draft ADR 0060,
-// "Oldest git"; design.md of change 80, OD 9; task 1.3, 2026-12-28).
+// MinGit is the oldest git that d works with, and the oldest release that the
+// tests of this package run with. It was the first whose `git config` knows
+// --show-scope, which d used until it switched off every filter. The code
+// works with 2.22.5 too; the release stays because a lower one would make
+// nothing simpler (draft ADR 0060, "Oldest git"; design.md of change 80,
+// OD 9; 2026-12-28).
 const MinGit = "2.26.0"
 
 // gitVersionRE finds the release in `git version`, as in "git version 2.53.0",

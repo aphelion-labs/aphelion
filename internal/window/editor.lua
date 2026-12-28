@@ -292,29 +292,16 @@ local function newPage()
   return buf
 end
 
--- changes shows the page of changes in a tab of its own with the focus, or
+-- show shows the page of changes in a tab of its own with the focus, or
 -- replaces the lines of the page that is open: head, its first lines; then,
 -- when this Neovim holds unsaved edits, the line that names their files;
 -- the line that names the page's keys; an empty line; and lines. files[i]
 -- and rows[i] are the file and the line that lines[i] stands for, "" and 0
 -- for none, kinds[i] is its kind, a key of colours or "", which colours its
--- whole row, and starts are the indexes into lines where a change starts.
--- All of them reach Neovim as values of one call (design.md of change 80,
--- D 4, D 5 and D 8; OD 4 and OD 10). Before VimEnter, as for a Neovim that d starts, the
--- page waits for it, so that the user's configuration has loaded. The tabs,
+-- whole row, and starts are the indexes into lines where a change starts
+-- (design.md of change 80, D 4, D 5 and D 8; OD 4 and OD 10). The tabs,
 -- windows and buffers that are open stay as they are.
-function Aphelion.changes(head, lines, files, rows, kinds, starts)
-  if vim.v.vim_did_enter == 0 then
-    vim.api.nvim_create_autocmd("VimEnter", {
-      once = true,
-      callback = function()
-        vim.schedule(function()
-          Aphelion.changes(head, lines, files, rows, kinds, starts)
-        end)
-      end,
-    })
-    return
-  end
+local function show(head, lines, files, rows, kinds, starts)
   if not shown() then
     page.buf = newPage()
   end
@@ -352,6 +339,36 @@ function Aphelion.changes(head, lines, files, rows, kinds, starts)
     vim.cmd("tab sbuffer " .. page.buf)
   end
   vim.api.nvim_win_set_cursor(0, { 1, 0 })
+end
+
+-- changes shows the page with the arguments of show, which reach Neovim as
+-- values of one call (design.md of change 80, D 4). Before VimEnter, as for a
+-- Neovim that d starts, the page waits for it, so that the user's
+-- configuration has loaded. In any other mode than normal mode it types
+-- <C-\><C-n>, which goes to normal mode from every mode (`:help CTRL-\_CTRL-N`),
+-- and shows the page once Neovim has read that, so that the mode ends in the
+-- window that the user was in, as with esc there, and the page's keys work
+-- (changes requirement "The page opens in normal mode").
+function Aphelion.changes(...)
+  local args = { ... }
+  if vim.v.vim_did_enter == 0 then
+    vim.api.nvim_create_autocmd("VimEnter", {
+      once = true,
+      callback = function()
+        vim.schedule(function()
+          Aphelion.changes(unpack(args))
+        end)
+      end,
+    })
+  elseif vim.api.nvim_get_mode().mode ~= "n" then
+    Aphelion.later = function()
+      show(unpack(args))
+    end
+    local keys = vim.api.nvim_replace_termcodes("<C-\\><C-n><Cmd>lua Aphelion.later()<CR>", true, false, true)
+    vim.api.nvim_feedkeys(keys, "n", false)
+  else
+    show(...)
+  end
 end
 
 -- closeChanges closes the page when it is open, as q does (changes

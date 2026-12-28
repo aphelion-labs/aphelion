@@ -285,7 +285,7 @@ func TestAMissingObjectOfAPartialClone(t *testing.T) {
 	commit(t, src, "f.txt", "one\n")
 	sh(t, src, "config", "uploadpack.allowFilter", "true")
 	bundle := filepath.Join(t.TempDir(), "all.bundle")
-	sh(t, src, "bundle", "create", "-q", bundle, "main")
+	sh(t, src, "bundle", "create", bundle, "main")
 	for _, c := range []struct {
 		name string
 		// url is origin's; SERVER is a listening server's address, MARK the
