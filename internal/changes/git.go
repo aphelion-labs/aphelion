@@ -100,6 +100,9 @@ func (g *git) args(args []string) []string {
 		"-c", "diff.autoRefreshIndex=false",
 	}
 	for _, f := range g.filters {
+		// An empty process alone keeps git from starting clean and smudge
+		// (apply_filter in git's convert.c; tried by leaving each out,
+		// 2026-12-28); they are emptied too, so that nothing rests on that.
 		all = append(all,
 			"-c", "filter."+f+".clean=",
 			"-c", "filter."+f+".smudge=",
