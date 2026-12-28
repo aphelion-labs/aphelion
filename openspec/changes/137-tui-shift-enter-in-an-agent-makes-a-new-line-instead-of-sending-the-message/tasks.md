@@ -26,7 +26,7 @@
 - [x] 4.1 In `docs/tui.md`, say which terminals send `shift-enter` and `ctrl-enter` without a setting (tmux knows iTerm2, foot, xterm and mintty), which need a setting and the line to add (Kitty, Alacritty), where the keys cannot work (GNOME Terminal, Ptyxis), and the two settings the user's own tmux needs when aphelion runs inside it, as under "Inside your own tmux"; verify each line by trying it, or mark the terminal "not checked" (acceptance criterion 3).
 - [x] 4.2 Add rows for `extended-keys` and `terminal-features` (both tmux 3.2, `CHANGES` "FROM 3.1c TO 3.2") to the table in `docs/tmux-and-neovim.md` (ADR 0025), and a row for whatever version open decision 2 sets; verify that the oldest tmux in `docs/tui.md` and in the check of `aphelion tui` still agree with the table.
 - [x] 4.3 Add to the keyboard map's hand-written rows Claude Code's `shift-enter` (new line) in an agent, and a note that `shift-enter` and `ctrl-enter` reach an agent only from a terminal that sends them; verify by opening `docs/keyboard-map/index.html` and by `make keymap` leaving `window-keys` unchanged (rule 13 of `CLAUDE.md`).
-- [ ] 4.4 Before the merge, the owner's session tries `shift-enter` and `ctrl-enter` with a real Claude Code in the window, with the oldest and newest tmux; record the result and the date in draft ADR 0059 (definition of done of #137).
+- [x] 4.4 Before the merge, the owner's session tries `shift-enter` and `ctrl-enter` with a real Claude Code in the window, with the oldest and newest tmux; record the result and the date in draft ADR 0059 (definition of done of #137).
 
 ## Workflow follow-up
 

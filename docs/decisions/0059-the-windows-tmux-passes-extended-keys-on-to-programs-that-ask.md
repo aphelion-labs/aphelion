@@ -10,7 +10,7 @@ consulted: Claude, propose and apply runs for issue #137, 2026-12-28
 
 ## Context and problem statement
 
-In Claude Code and opencode, `shift-enter` and `ctrl-enter` make a new line, in terminals that send them. In an agent inside aphelion's window they arrive as `enter`, and a half-written message is sent (issue #137). aphelion's tmux server causes it: `extended-keys` is `off` by default, so tmux neither asks the terminal for the long form of a key nor passes one on. The owner decided on 2026-12-28, in the key review (#112), that aphelion's tmux passes these keys on. The ways to do it differ in what they ask of terminals, what they do inside the user's own tmux, and what they do with old tmux versions.
+In Claude Code `shift-enter` makes a new line and `ctrl-enter` sends the queued messages now; in opencode both make a new line; each in terminals that send them. In an agent inside aphelion's window they arrive as `enter`, and a half-written message is sent (issue #137). aphelion's tmux server causes it: `extended-keys` is `off` by default, so tmux neither asks the terminal for the long form of a key nor passes one on. The owner decided on 2026-12-28, in the key review (#112), that aphelion's tmux passes these keys on. The ways to do it differ in what they ask of terminals, what they do inside the user's own tmux, and what they do with old tmux versions.
 
 The issue gives what the owner tried with tmux 3.6. The propose run for #137 tried on 2026-12-28 with tmux 3.2a and 3.6 inside a tmux 3.6 that stood in for the terminal; its results are in the table of design.md of the change `137-tui-shift-enter-in-an-agent-makes-a-new-line-instead-of-sending-the-message`. In short: both pass the two keys on to a program that asked, 3.2a as `ESC[13;2u` and 3.6 as `ESC[27;2;13~`; and 3.2a drops both keys for a program that did not ask, where 3.6 sends `enter`. The apply run tried every version from 3.2a to 3.6 with a terminal that sends keys as xterm does; see "What each tmux does".
 
@@ -88,7 +88,7 @@ Chosen: option 1, `extended-keys on`, set with `set-option -s` among the window'
 - Good, because an agent tells `shift-enter` and `ctrl-enter` apart from `enter` in every terminal that sends them, with tmux 3.5 or newer.
 - Good, because no version of tmux or Neovim is raised: `extended-keys` and `terminal-features` came with tmux 3.2 (`CHANGES` "FROM 3.1c TO 3.2"), and with tmux 3.2a to 3.4 the window uses neither.
 - Neutral, because with tmux 3.2a to 3.4 an agent in the window still gets `shift-enter` as `enter`, as before this decision.
-- Neutral, because from 3.5 on tmux sends a program the xterm form, `ESC[27;2;13~`, which Claude Code is tried with before the merge (definition of done of #137).
+- Neutral, because from 3.5 on tmux sends a program the xterm form, `ESC[27;2;13~`, which Claude Code reads (tried 2026-12-28, see "Confirmation").
 - Bad, because Neovim asks for extended keys itself (mode 2, Neovim 0.7.0 and 0.11.6 alike) and then gets keys in their long form. Tried on 2026-12-28 with tmux 3.6, a terminal like xterm and a configuration of a few lines in normal mode: a mapping of `<Tab>` alone or of `<C-i>` alone runs on both keys in Neovim 0.11.6, with or without extended keys. With both mapped, `ctrl-i` ran the mapping of `<Tab>` before and runs that of `<C-i>` now. Neovim 0.7.0 tells the two keys apart only in their long form: a mapping of `<Tab>` ran on `ctrl-i` before and no longer does, and a mapping of `<C-i>` ran on neither key before and runs on `ctrl-i` now. This is what Neovim does without tmux in a terminal that sends the long form.
 - Bad, because Kitty and Alacritty do not answer tmux's way of asking, and their users add a line to their terminal's settings; GNOME Terminal and Ptyxis cannot send the keys at all (issue #137).
 - Bad, because inside the user's tmux the keys arrive only when that tmux has the same two settings; aphelion does not change it. Tried on 2026-12-28 with the user's tmux 3.2a, 3.4, 3.5 and 3.6, each with the two settings, around the window's tmux 3.4, 3.5 and 3.6: with the window's tmux 3.5 or 3.6 a program that asked got both keys in their long form from each of them. With the window's tmux 3.4, the user's tmux 3.2a and 3.4 dropped `ctrl-enter`, because the window's tmux had not asked for it, and 3.5 and 3.6 sent `enter`; the documentation says so.
@@ -96,7 +96,16 @@ Chosen: option 1, `extended-keys on`, set with `set-option -s` among the window'
 ### Confirmation
 
 - The window's tests send `shift-enter` and `ctrl-enter` in their long form to a stand-in agent that asked, and every key of `internal/window/keys.go`, `esc` and `enter` in the list, in Neovim and in an agent, from a terminal that sends keys as xterm does, with tmux 3.2a, 3.5 and 3.6 and with Neovim 0.7.0 and 0.11.6 (`cmd/aphelion/extended_keys_test.go`, tried 2026-12-28).
-- Before the merge, the owner's session tries it with a real Claude Code (definition of done of #137).
+- Tried with a real Claude Code by the owner's session on 2026-12-28 (Claude Code 2.1.358, head 30f6ce5; definition of done of #137). aphelion's window ran inside a stand-in for the user's own tmux 3.6; the message was `… alpha`, the key, `beta`.
+
+  | aphelion's tmux | The user's tmux has the two lines | `shift-enter` | `ctrl-enter` |
+  |---|---|---|---|
+  | 3.6 | yes | a new line; both lines arrived as one message | sends the message |
+  | 3.6 | no | sends the message, as before | sends the message, as before |
+  | 3.2a | yes | sends the message, as before | sends the message, as before |
+  | none (Claude Code directly in tmux 3.6) | yes | a new line | sends the message, in both forms of the key |
+
+  So the window does what Claude Code does without aphelion.
 - Review of each change to the window's tmux settings: the table in `docs/tmux-and-neovim.md` has a row for each tmux feature used.
 
 ## More information

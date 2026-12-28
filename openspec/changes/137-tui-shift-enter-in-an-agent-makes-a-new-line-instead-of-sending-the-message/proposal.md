@@ -4,7 +4,7 @@ Issue: #137
 
 ## Why
 
-In Claude Code and opencode, `shift-enter` and `ctrl-enter` make a new line, in terminals that send them. In an agent inside aphelion's window they arrive as a plain `enter`, so a half-written message is sent. aphelion's own tmux causes this: it neither asks the terminal for these keys nor passes them on. The owner decided on 2026-12-28, in the key review (#112), that aphelion's tmux passes them on.
+In Claude Code `shift-enter` makes a new line and `ctrl-enter` sends the queued messages now; in opencode both make a new line; each in terminals that send them. In an agent inside aphelion's window they arrive as a plain `enter`, so a half-written message is sent. aphelion's own tmux causes this: it neither asks the terminal for these keys nor passes them on. The owner decided on 2026-12-28, in the key review (#112), that aphelion's tmux passes them on.
 
 ## What Changes
 
