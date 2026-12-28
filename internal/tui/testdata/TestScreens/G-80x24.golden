@@ -14,6 +14,7 @@
   k  ↑       previous session
   enter      open its code
   a          start a new agent in a folder
+  d          show what changed in its folder
   ctrl-l     from the list to the code
   ?          this help; esc, q or ? closes it
   q  ctrl+c  quit

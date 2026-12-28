@@ -297,7 +297,8 @@ func (m Model) ground() window.Style {
 
 // dress gives the window the title bars of the list and of each pane of code
 // and of an agent, each agent's pane its ground, and the key line the keys
-// of the question shown, that changed since it last did.
+// of the question shown and whether a row is selected, that changed since it
+// last did.
 func (m *Model) dress() {
 	if m.win == nil {
 		return
@@ -337,6 +338,13 @@ func (m *Model) dress() {
 		grounds[p.pane] = st
 	}
 	m.grounds = grounds
+	if yes := m.hasList(); yes != m.selected {
+		if err := m.win.SelectedRow(yes); err != nil {
+			m.note = err.Error()
+			return
+		}
+		m.selected = yes
+	}
 	if asked := m.askedKeys(); !slices.Equal(asked, m.keysAsked) {
 		if err := m.win.AskKeys(asked); err != nil {
 			m.note = err.Error()

@@ -1,6 +1,6 @@
 # aphelion tui
 
-`aphelion tui` opens one window with a keyboard-only list of the agent sessions on this machine and, beside it, the code of a session in your own Neovim, with an agent below it that you started there (ADR 0007, ADR 0022). The list takes the sessions from the [hub](daemon.md#the-hub) of `aphelion daemon` and follows every change without a key press. It reads nothing else: no transcript, no agent file and nothing from GitHub. It writes nothing except to the terminal and its sockets.
+`aphelion tui` opens one window with a keyboard-only list of the agent sessions on this machine and, beside it, the code of a session in your own Neovim, with an agent below it that you started there (ADR 0007, ADR 0022). The list takes the sessions from the [hub](daemon.md#the-hub) of `aphelion daemon` and follows every change without a key press. It reads nothing else: no transcript, no agent file and nothing from GitHub; only `d` reads what changed in a session's folder, with git ([What a session changed](#what-a-session-changed)). It writes nothing except to the terminal and its sockets.
 
 ```sh
 make build
@@ -36,7 +36,7 @@ This is the list alone at 80 columns, without its colours. The icons need a Nerd
 
 ## What it needs
 
-The window needs tmux 3.2a or newer and Neovim 0.7.0 or newer on `PATH`. These are the oldest versions that have every feature the window uses ([the table](tmux-and-neovim.md)), and tmux 3.2 often draws the list wrongly ([ADR 0025](decisions/0025-oldest-tmux-and-neovim-come-from-the-features-the-window-uses.md)). `aphelion tui` checks both before anything starts, and when one is missing or older it names each with the version it needs, and starts nothing. `aphelion daemon` needs neither.
+The window needs tmux 3.2a or newer and Neovim 0.7.0 or newer on `PATH`. These are the oldest versions that have every feature the window uses ([the table](tmux-and-neovim.md)), and tmux 3.2 often draws the list wrongly ([ADR 0025](decisions/0025-oldest-tmux-and-neovim-come-from-the-features-the-window-uses.md)). `aphelion tui` checks both before anything starts, and when one is missing or older it names each with the version it needs, and starts nothing. `aphelion daemon` needs neither. Only `d` needs git, 2.26.0 or newer; the rest of the window works without it ([d needs git](#d-needs-git)).
 
 The window also needs a [Nerd Font](https://www.nerdfonts.com/) in the terminal, because it draws an icon beside each state, place and area ([ADR 0052](decisions/0052-the-window-needs-a-nerd-font.md)). Any Nerd Font will do, its "Mono" variant or its normal one. Without one, boxes or empty cells stand in place of the icons; the words beside them stay, so the window still says everything. A program cannot find out which font a terminal draws with, so `aphelion tui` does not check this and says nothing about it. `aphelion daemon` and every other command need no Nerd Font.
 
@@ -49,7 +49,7 @@ The window is a tmux window on a tmux server of aphelion's own, with the socket 
 - **The code.** `enter` opens the selected session's code beside the list, in your own Neovim, started in the session's folder with no file, as `nvim` alone would start there. Your Neovim configuration loads as usual. The code's title bar names its session and, where there is room, its folder. Each session gets a Neovim of its own. Opening another session puts the shown Neovim out of sight, where it keeps running with its unsaved edits, cursor and undo, and opening its session again shows it as it was. When you end the shown Neovim, for example with `:qa`, its pane closes, and the list takes the whole window again; when the session's agent still runs, the agent takes the code's place, and `enter` starts a new Neovim above it.
 - **The agent.** An agent you start in the window ([Starting an agent](#starting-an-agent)) stands below its session's code, as wide as the code; the two share the height evenly, the agent taking the odd line. Its title bar names its session and the session's status, and, where there is room, its folder; until the hub lists its session, it shows the last part of its folder. The agent goes out of sight and comes back together with its code, and keeps running meanwhile; aphelion never types into it. A session started in another terminal has no agent pane: its code takes the whole height.
 - **The width.** Beside code, the list is as wide as its rows need, but at most a third of the window; the code takes the rest. Past a third, names give way, each only in its own row. Beside code, the details are always below the list.
-- **The key line**, the window's last line, names the keys of aphelion's that do something in the pane with the focus, in one short text that fits 80 columns, with the `alt` keys together at the end ([Keys](#keys)). It stays in full screen. The key help (`?`) says the same in full words.
+- **The key line**, the window's last line, names as many of aphelion's keys that do something in the pane with the focus as fit the window's width, in short words, with the `alt` keys together at the end ([Keys](#keys)). It stays in full screen. The key help (`?`) says the same in full words.
 - **The focus.** The area with the focus has its title bar on the focus surface, its kind in blue, and its edge on the same surface ([The look](#the-look)). Without colour, the kind in its title bar is bold.
 - **A session that cannot be opened.** `enter` on a session of another machine says on which machine it runs and opens nothing. `enter` on a session whose folder is gone says so. The message takes the place of the details until the next key. When an agent of the window belongs to the session, `enter` then shows that agent alone and moves the focus to it.
 - **Open code stays reachable**, whatever happens to its session ([ADR 0024](decisions/0024-the-windows-layout-key-line-focus-and-quitting.md)). While the daemon does not list its session, or no daemon runs, the code has a quiet row at the end of the list, with the name the session had and `code open` in place of a status. `enter` shows it, also when its folder is gone. The row goes when you end that Neovim.
@@ -76,6 +76,59 @@ Each agent started here gets aphelion's seven hooks with `--settings`, as `comma
 - **`disableAllHooks: true`** in your Claude Code settings turns aphelion's hooks off too; aphelion does not override it, because that would turn your own hooks back on. Such an agent's session then shows what it shows without hooks: what the registry and the transcript say.
 - **A `claude` that is a script** around the real program, which starts it as a child instead of becoming it with `exec`, gives the session another process id than the pane's. The session then looks like one started elsewhere, and the agent keeps its own `agent open` row; you can still reach and answer it there. Starting the real program with `exec` at the end of the script avoids that.
 - **Agent teams.** With Claude Code's agent teams turned on and `teammateMode` `auto`, Claude Code opens teammates as tmux panes when it runs inside tmux, which it does in aphelion's window. They would open beside the agent. Both settings are off by default, and aphelion does not change them.
+
+## What a session changed
+
+`d` in the list shows what changed in the selected session's folder, on one page in that session's Neovim. The page has a tab of its own, beside the list, and gets the focus. A Neovim that does not run yet starts, as `enter` starts it. The Neovim's other tabs, windows, cursors and unsaved edits stay as they were. `d` works on every row with a folder, also on a row `code open`.
+
+- **Its name.** The page is called `aphelion://changes`, which your tab line and status line show. It is no file: Neovim reads and writes none by that name, and does not keep it among the files opened last.
+- **Its colours.** Added and removed lines, the line that begins a place in a file (`@@`) and each file's heading stand apart over the whole row, in the colours that your own colour scheme gives Neovim's groups `DiffAdd`, `DiffDelete`, `Folded` and `Title`. Where a scheme gives a group only a text colour, as Neovim's own does for `DiffDelete`, only the text has it. The colours need neither `:syntax` nor treesitter, and the page has no file type, so nothing of yours for a file type runs on it. Without colours, `+` and `-` still say what each line is.
+- **What it compares with.** The page shows the changes since the last commit that `HEAD` shares with `origin`'s default branch, as `refs/remotes/origin/HEAD` records it. On a branch of its own, that is where the branch left the default branch; on the default branch itself, the page shows what is not pushed yet. Its first line says which, naming the branch and the commit.
+- **When there is no such commit.** Without a remote `origin`, the page compares with `HEAD`, so it shows what is not committed. So it does when `HEAD` shares no commit with `origin`'s default branch, and when that branch is not known here: not recorded, as with a remote added by hand, or gone, as after `origin` renamed it. The first line then says why. `git remote set-head origin --auto` records the default branch; `git clone` records it already. On a branch with no commit yet, every file is new.
+- **No network.** Reading the changes contacts no remote. It uses only what git records here.
+- **What it shows.** Every file that changed since that commit, as git's unified diff: in commits, not committed, staged or not, deleted, and new files that git does not track yet. Files that git ignores are left out. So are named pipes, sockets and devices, which git never lists. A folder that is a git repository of its own is named without its content. A renamed file shows as deleted and new, and a submodule as its commit.
+- **Saved files only.** The page shows the files as they are saved. When the session's Neovim holds unsaved edits, the page says that they are not on it and names those files.
+- **Several sessions in one folder.** The page's second line names the working tree and the session that works there. When other sessions of this machine work in the same working tree, also in a folder inside it, it names them too, and does not call the changes the selected session's.
+- **No clock.** The page shows the changes as they were when `d` read them. `d` again reads them again and replaces the page; there is never a second page. Nothing reads them again by itself.
+- **No page.** When there is nothing to show, the list's pane says why until the next key, and no Neovim starts: without git or with a git that is too old, in a folder that is not in a git working tree, when nothing changed, naming what it compared with, when the folder is gone, and for a session of another machine. When git fails for another reason, the list shows git's own message. In each case a page of that session that is open closes, so that no page shows changes that are gone.
+- **A slow git.** git runs in the background, so the list and every Neovim keep answering keys, and the list says that it reads that session's changes. `d` again ends that git and starts a new one, and quitting ends every git that `d` started, with the programs that git started. No clock ends a slow git.
+- **A page that comes late.** When git is done while you answer a question of the list, read the key help or are in the code or an agent, the page takes neither the focus nor your keys. The list then says `The changes of … are read: d shows them.`, and `d` on that session shows them without reading again.
+- **Only text.** The page is a Neovim buffer with no file, no swap file and no modelines, and `d` writes no file. Every file name and line reaches Neovim as data, never as a command, so a name such as `` `touch x` ``, `a|b` or `%` is only text, and `enter` opens exactly that file. A name with a newline or another control character starts no line of its own: git writes it in quotes with escapes, such as `"b/new\nline"`.
+
+The page names its keys below its first line. They work in normal mode, on the page only, and the page opens in normal mode, also when you left that Neovim in insert mode or any other:
+
+| Key | Does |
+|---|---|
+| `]c` | move to the first line of the next change, as in Neovim's diff mode; at the last change the cursor stays |
+| `[c` | move to the first line of the previous change; at the first change the cursor stays |
+| `enter` | open the file at that line, in normal mode: an added or unchanged line at its line, a removed line where it was removed, a file's header at its first change. A window that shows the file already, in any tab, shows it there, with its unsaved edits; otherwise it opens in the window other than the page's that had the focus last. The page stays in its tab. For a deleted file it says that the file is gone |
+| `q` | close the page and show the tab that was in front before `d` |
+
+Elsewhere `q` is Neovim's own. The window's key line does not change while the page is in front, because tmux cannot see which tab Neovim shows.
+
+### d needs git
+
+Only `d` needs git: git 2.26.0 or newer on `PATH`, the oldest release it is tested with ([draft ADR 0060](decisions/0060-the-changes-page-compares-with-origins-default-branch-and-runs-git-with-the-folders-programs-off.md)). `aphelion tui` does not check for git, and the rest of the window works without it. With no git, or an older one, `d` says which version it needs and which it found.
+
+A folder is not trusted ([ADR 0029](decisions/0029-projects-of-one-or-more-repositories.md)): its own git configuration, `.gitattributes` and `.git/info/attributes` can name programs that git would start, and a program of your own, such as Git LFS, can run what the folder names. So `d` starts no program but git, neither the folder's nor yours. It runs git with these settings overridden, whoever set them:
+
+| Setting | Overridden by |
+|---|---|
+| `core.fsmonitor` | `-c core.fsmonitor=`. Empty, not `false`: a git older than 2.36 runs a program called `false` |
+| `diff.external`, `diff.<driver>.command` | `--no-ext-diff` |
+| `diff.<driver>.textconv` | `--no-textconv` |
+| `filter.<name>.clean`, `.smudge`, `.process` and `.required`, for each filter that git's configuration defines, the folder's, yours or the system's | `-c filter.<name>.clean= -c filter.<name>.smudge= -c filter.<name>.process= -c filter.<name>.required=false` |
+| hooks, `core.hooksPath`, `hook.<name>.command` | the commands of `d` run no hook; `-c diff.autoRefreshIndex=false` keeps `git diff` from writing the index, and so from running `post-index-change` |
+| a submodule's own configuration | `--ignore-submodules=dirty --submodule=short` on every diff, so git runs nothing inside a submodule |
+| a transport that fetches a missing object of a partial clone, and with it `core.sshCommand`, `core.gitProxy`, `remote.<name>.uploadpack` and `.vcs`, `url.<base>.insteadOf`, `credential.helper` and every remote helper, also when the folder sets `protocol.<name>.allow` | `GIT_NO_LAZY_FETCH=1`, and for a git that does not know it `GIT_ALLOW_PROTOCOL` with no protocol, which wins over every `protocol.*` setting |
+| `fetch.bundleURI`, which such a fetch reads first, without a look at the allowed protocols | `-c fetch.bundleURI=` |
+| `core.pager`, `pager.*` | `--no-pager` |
+
+Each git runs as an argument list, never through a shell, with `GIT_OPTIONAL_LOCKS=0`, so that it writes no index, and without the variables that point git at another repository, such as `GIT_DIR`. Its diffs have no colour and no renames (`--no-color --no-renames`).
+
+**With Git LFS or git-crypt**, a changed file shows on the page as it is on your disk, or only by its name when it is binary, and an unchanged one does not show. A file that was only touched, and every such file right after a clone, shows as changed too, until you run `git status` in the folder.
+
+When a filter's name holds `=`, `-c` cannot override it, so `d` shows no page and says why. A folder whose configuration names another working tree (`core.worktree`) is read where git says, and the page's second line names that folder.
 
 ## Quitting
 
@@ -237,6 +290,7 @@ In the list:
 | `k`, `↑` | select the previous session |
 | `enter` | open the session's code, and its agent below it when it has one |
 | `a` | ask for a folder and start an agent there ([Starting an agent](#starting-an-agent)) |
+| `d` | show what changed in the session's folder, on a page in its Neovim ([What a session changed](#what-a-session-changed)) |
 | `ctrl-l` | move to the code beside the list, from every screen of the list, also with an agent below it; to the agent only when it stands there alone; the quit question closes |
 | `alt-w` | nothing in the list; listed in the key help because it comes here from the code and from an agent |
 | `alt-g` | move to the agent on screen; when the list fills the window, the whole window comes back |
@@ -268,15 +322,15 @@ In an agent, every key is the agent's, `ctrl-h`, `ctrl-j`, `ctrl-k` and `ctrl-l`
 
 Moving the focus to another pane also ends full screen, except `alt-g` between the code and the agent, which keeps it; when it ends, every pane has the size it would have had without it. In insert mode and in a terminal inside Neovim, `ctrl-h` and `ctrl-l` are Neovim's, as usual, and aphelion takes no `ctrl-j` or `ctrl-k` anywhere ([ADR 0044](decisions/0044-only-alt-keys-belong-to-aphelion-in-an-agent.md)). aphelion's tmux server takes `alt-w`, `alt-g`, `alt-n` and `alt-s` before Neovim or the agent sees them, which is why they work when Neovim does not read keys.
 
-The key line names these keys in short words, the `alt` keys together after `alt:`, so that each line fits 80 columns. It leaves out a key that does nothing there, such as `ctrl-l` and `alt-g` in the list while no code and no agent is shown, and while a question or the key help is shown it names only its keys ([ADR 0054](decisions/0054-the-key-line-names-only-keys-that-do-something-there.md)):
+The key line names these keys in short words, the `alt` keys together after `alt:`. In a window too narrow for a whole line, whole items leave it, the least important first, and the `alt` keys and `?` stay; in the list `ctrl-l code` leaves first, then `q quit`, `d changes`, `a new` and `enter open`, so at 80 columns beside code and an agent the line reads `enter open · a new · d changes · ? keys · q quit · alt: g agent n next s full` ([draft ADR 0058](decisions/0058-the-key-review-one-rule-for-aphelions-keys-and-what-changes.md)). It leaves out a key that does nothing there, such as `ctrl-l` and `alt-g` in the list while no code and no agent is shown, or `enter` and `d` while the list has no session, and while a question or the key help is shown it names only its keys ([ADR 0054](decisions/0054-the-key-line-names-only-keys-that-do-something-there.md)):
 
 | Where | Key line |
 |---|---|
-| the list, with code and an agent | `enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full` |
-| the list, with code | `enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full` |
-| the list alone | `enter open · a new · ? keys · q quit · alt: n next` |
-| the code, with an agent | `ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full` |
-| the code, without an agent | `ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full` |
+| the list, with code and an agent | `enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: g agent n next s full` |
+| the list, with code | `enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: n next s full` |
+| the list alone | `enter open · a new · d changes · ? keys · q quit · alt: n next` |
+| the code, with an agent | `ctrl-h ctrl-l splits, list · alt: w list g agent n next s full` |
+| the code, without an agent | `ctrl-h ctrl-l splits, list · alt: w list n next s full` |
 | an agent, with code | `alt: w list g code n next s full` |
 | an agent alone | `alt: w list n next s full` |
 | the quit question | `y quit · any other key stay` |
@@ -322,9 +376,9 @@ Neovim tells `ctrl-i` apart from `tab` once it gets keys in their long form, so 
 
 ### The key help
 
-`?` shows the key help over the whole window, also while code and an agent are open; the panes beside the list keep running and get no key. Its first line is the rule: `alt` with a letter is aphelion's and works everywhere; every other key belongs to the area you are in. Then every key of the window follows, grouped by where it works, `Everywhere`, `In the list` and `In your code (normal mode)`, with what it does there, and `What a session does`: each state with its icon, its word and what it means. The states stand beside the keys where both fit without wrapping, else below them. Short of rows the help leaves out the empty rows first, then the states, then the rule, and never a key; at 80x24 it shows the rule and every key. In a terminal too short even for the keys, the last row ends in `…`.
+`?` shows the key help over the whole window, also while code and an agent are open; the panes beside the list keep running and get no key. Its first line is the rule: `alt` with a letter is aphelion's and works everywhere; every other key belongs to the area you are in. Then every key of the window follows, grouped by where it works, `Everywhere`, `In the list` and `In your code (normal mode)`, with what it does there, and `What a session does`: each state with its icon, its word and what it means. The states stand beside the keys where both fit without wrapping, else below them. Short of rows the help leaves out empty rows first, the one at the top before those between its parts, and of those the lowest first, then the states, then the rule, and never a key; at 80x24 it shows the rule and every key, with an empty row above each group. In a terminal too short even for the keys, the last row ends in `…`.
 
-While it is shown the help takes the list's keys, as a question does: `esc`, `q` and `?` close it and bring back the window as it was, `ctrl-l` closes it and moves to the code, `ctrl+c` quits as in the list, and the list's other keys, `j`, `k`, `enter` and `a` among them, do nothing. The `alt` keys work as everywhere; those that move the focus or end the full screen close the help. The key line reads `esc q ? close`.
+While it is shown the help takes the list's keys, as a question does: `esc`, `q` and `?` close it and bring back the window as it was, `ctrl-l` closes it and moves to the code, `ctrl+c` quits as in the list, and the list's other keys, `j`, `k`, `enter`, `a` and `d` among them, do nothing. The `alt` keys work as everywhere; those that move the focus or end the full screen close the help. The key line reads `esc q ? close`.
 
 ### Key clashes
 

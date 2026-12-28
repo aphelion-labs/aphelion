@@ -12,6 +12,7 @@
   [1mk  ↑[m       previous session                                             󰅴 code open   only its code is still here
   [1menter[m      open its code
   [1ma[m          start a new agent in a folder
+  [1md[m          show what changed in its folder
   [1mctrl-l[m     from the list to the code
   [1m?[m          this help; esc, q or ? closes it
   [1mq  ctrl+c[m  quit
@@ -19,7 +20,6 @@
   [1mIn your code (normal mode)[m
   [1mctrl-h[m     to the split on the left; from the leftmost, to the list
   [1mctrl-l[m     to the split on the right; from the rightmost, Neovim's own
-
 
 
 

@@ -123,11 +123,15 @@ func TestEveryFieldOfAKeyReachesThePage(t *testing.T) {
 		},
 		{
 			"Code", "alt-w", func(k *window.Key) { k.Code = window.Does{Text: "home"} },
-			`(normal mode) · alt: w home g agent`, `key alt-w changed in`,
+			`splits, list · alt: w home g agent`, `key alt-w changed in`,
 		},
 		{
 			"Agent", "alt-g", func(k *window.Key) { k.Agent = window.Does{Text: "swap", When: window.WithCode} },
 			`"code and agent":"alt: w list g swap n next`, `key alt-g changed in`,
+		},
+		{
+			"Leaves", "?", func(k *window.Key) { k.Leaves = 1 },
+			`the list reads ?; a key line too narrow for it drops it at rank 1, 1 first`, `key ? changed in`,
 		},
 	}
 	known := map[string]bool{}
@@ -158,7 +162,7 @@ func TestAddedAndRemovedKey(t *testing.T) {
 		Names: []string{"ctrl-alt-q"}, Tmux: []string{"M-C-q", "kill-pane"}, Help: "close $1", Code: window.Does{Text: "close"},
 	})
 	drawn, left := syncedCheck(t, added)
-	for _, want := range []string{`"key":"ctrl-alt-q"`, `"does":"close $1"`, `(normal mode) · ctrl-alt-q close · alt: w list`} {
+	for _, want := range []string{`"key":"ctrl-alt-q"`, `"does":"close $1"`, `splits, list · ctrl-alt-q close · alt: w list`} {
 		if !strings.Contains(drawn, want) {
 			t.Errorf("the page does not show %q:\n%s", want, drawn)
 		}

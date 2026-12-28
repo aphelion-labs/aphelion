@@ -45,6 +45,7 @@ var helpWant = []string{
 	"k ↑ | previous session",
 	"enter | open its code",
 	"a | start a new agent in a folder",
+	"d | show what changed in its folder",
 	"ctrl-l | from the list to the code",
 	"? | this help; esc, q or ? closes it",
 	"q ctrl+c | quit",
@@ -214,14 +215,70 @@ func TestHelpLayout(t *testing.T) {
 	}
 }
 
+// helpShape is the help of m as a word: R the rule, 1 to 3 the groups, S the
+// states, each once whatever its rows, and . each empty row before the last
+// row that is not.
+func helpShape(m Model) string {
+	parts := map[string]string{window.HelpEverywhere: "1", window.HelpList: "2", window.HelpCode: "3", helpStatesHeading: "S"}
+	shape := ""
+	for _, l := range trimEnd(below(m)) {
+		text := strings.TrimSpace(l)
+		switch part := parts[text]; {
+		case text == "":
+			shape += "."
+		case part != "":
+			shape += part
+		case strings.Trim(shape, ".") == "":
+			shape += "R"
+		}
+	}
+	return shape
+}
+
+// As the rows get fewer, the empty row at the top goes first, then those
+// between the parts, the lowest first, then the states, then the rule, each
+// time with the empty rows that then fit (requirement "The key help leaves
+// out empty rows first, then the states, then the rule").
+func TestHelpEmptyRows(t *testing.T) {
+	for _, c := range []struct {
+		rows  int // of the help, below its title bar and above the key line
+		shape string
+	}{
+		{34, ".R.1.2.3.S"},
+		{33, ".R.1.2.3.S"},
+		{32, "R.1.2.3.S"},
+		{31, "R.1.2.3S"},
+		{30, "R.1.23S"},
+		{29, "R.123S"},
+		{28, "R123S"},
+		{27, ".R.1.2.3"},
+		{23, ".R.1.2.3"},
+		{22, "R.1.2.3"}, // 80x24
+		{21, "R.1.23"},
+		{20, "R.123"},
+		{19, "R123"},
+		{18, "1.23"},
+		{17, "123"},
+	} {
+		m, _ := helpIn(smallW, c.rows+keyLineRow+titleRow, drawn()...)
+		if got := helpShape(m); got != c.shape {
+			t.Errorf("in %d rows the help is %s, want %s:\n%s", c.rows, got, c.shape, plain(m))
+		}
+	}
+}
+
 // At 80x24, over code and an agent, the help fills the 22 rows between the
-// list's title bar and the key line and no line ends in … (scenario "Over
-// code and agent at 80x24").
+// list's title bar and the key line to the last, every key and its text
+// whole, and no line ends in … (scenarios "Over code and agent at 80x24" and
+// "At 80x24").
 func TestHelpFillsEightyByTwentyFour(t *testing.T) {
 	m, _ := helpIn(smallW, smallH, drawn()...)
 	lines := below(m)
-	if len(trimEnd(lines)) != len(lines) {
-		t.Errorf("the help leaves rows empty at its end:\n%s", plain(m))
+	if want := smallH - keyLineRow - titleRow; len(trimEnd(lines)) != want {
+		t.Errorf("the help has %d rows, want %d:\n%s", len(lines), want, plain(m))
+	}
+	if _, keys, _, _ := helpParts(m); !slices.Equal(keys, helpWant) {
+		t.Errorf("the keys are\n%q\nwant every one whole:\n%q", keys, helpWant)
 	}
 	for _, l := range lines {
 		if strings.HasSuffix(l, tail) {

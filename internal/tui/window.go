@@ -69,6 +69,8 @@ type Window interface {
 	// SetGround gives the agent's pane with the id pane the style st for
 	// the cells the agent gives no colour of its own.
 	SetGround(pane string, st window.Style) error
+	// ListActive says whether the list's pane has the focus in the window.
+	ListActive() (bool, error)
 	// FocusCode moves the focus to the code beside the list.
 	FocusCode() error
 	// Colours draws tmux's own parts of the window in the styles c; the
@@ -77,6 +79,9 @@ type Window interface {
 	// AskKeys names the keys of the question the list asks on the key line
 	// while the list has the focus; none names the list's own keys again.
 	AskKeys(its []window.Item) error
+	// SelectedRow says whether a row of the list is selected, so that the
+	// key line names enter and d only then.
+	SelectedRow(yes bool) error
 	// Palette says whether at least one terminal shows the window and every
 	// one that does has 256 colours.
 	Palette() (bool, error)
@@ -88,6 +93,11 @@ type Window interface {
 	// Unsaved asks the Neovim on sock for the names of its buffers with
 	// unsaved edits, and waits for its answer until ctx ends.
 	Unsaved(ctx context.Context, sock string) ([]string, error)
+	// ShowChanges shows p in the Neovim e, in a tab of its own with the
+	// focus, or replaces the page it shows, waiting for a Neovim that has
+	// just started, until ctx ends; CloseChanges closes that page.
+	ShowChanges(ctx context.Context, e window.Editor, p window.Page) error
+	CloseChanges(ctx context.Context, e window.Editor) error
 	// End ends the Neovim e by itself, and returns once its process has
 	// ended, by itself or because Kill or Close killed it; waits says that
 	// it did not answer the quit question and may wait in a prompt.

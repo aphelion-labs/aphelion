@@ -6,6 +6,7 @@ package main
 // window.
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -74,7 +75,7 @@ func TestKeyHelpOverWindow(t *testing.T) {
 	heightsAre(t, priv, smallCodeLines, smallAgentLines)
 	typeKeys(user, "M-w")
 	focusIs(t, priv, "0")
-	keyLineIs(t, user, listKeys)
+	keyLineIs(t, user, listKeys80)
 	layout := panesNow(priv)
 	sock := codeSocket(e, priv)
 
@@ -83,8 +84,10 @@ func TestKeyHelpOverWindow(t *testing.T) {
 		t.Errorf("the list and its title are %s over the help, want the window's %s", got, want)
 	}
 	rows := strings.Split(priv.run("capture-pane", "-p", "-t", listPane), "\n")
-	if len(rows) != helpRows || !strings.Contains(rows[helpRows-1], helpLast) {
-		t.Errorf("the help has %d rows, the last %q; want %d, the last %q", len(rows), rows[len(rows)-1], helpRows, helpLast)
+	// Since d (issue #80) the help's empty rows no longer fit at 80x24, and
+	// its last key leaves rows below it (tui scenario "At 80x24").
+	if len(rows) != helpRows || !slices.ContainsFunc(rows, func(r string) bool { return strings.Contains(r, helpLast) }) {
+		t.Errorf("the help has %d rows, want %d, with %q:\n%s", len(rows), helpRows, helpLast, strings.Join(rows, "\n"))
 	}
 	for _, r := range rows {
 		if strings.HasSuffix(strings.TrimRight(r, " "), "…") {
@@ -103,7 +106,7 @@ func TestKeyHelpOverWindow(t *testing.T) {
 		helpGone(t, priv)
 		zoomedIs(t, priv, false)
 		focusIs(t, priv, "0")
-		keyLineIs(t, user, listKeys)
+		keyLineIs(t, user, listKeys80)
 		if got := panesNow(priv); got != layout {
 			t.Errorf("after %s the panes are\n%s\nwant\n%s", k, got, layout)
 		}

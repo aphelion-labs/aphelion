@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -101,80 +102,70 @@ var helpStates = []struct {
 const helpStatesHeading = "What a session does"
 
 // helpLayout is what the key help shows of its parts besides the keys.
-type helpLayout struct{ rule, states, empty bool }
+type helpLayout struct{ rule, states bool }
 
-// helpLayouts are the key help's layouts, the fullest first: short of rows it
-// leaves out the empty rows, then the states, then the rule, each time
-// keeping the empty rows where they then fit, and never a key (requirement
-// "The key help leaves out empty rows first, then the states, then the rule";
-// window-look requirement "Short of rows, the parts stay apart longest").
-var helpLayouts = []helpLayout{
-	{rule: true, states: true, empty: true},
-	{rule: true, states: true},
-	{rule: true, empty: true},
-	{rule: true},
-	{empty: true},
-	{},
-}
+// helpLayouts are the key help's layouts, the fullest first: where one does
+// not fit even without an empty row, it leaves out the states, then the
+// rule, and never a key (requirement "The key help leaves out empty rows
+// first, then the states, then the rule").
+var helpLayouts = []helpLayout{{rule: true, states: true}, {rule: true}, {}}
 
 // helpLines draws the key help over the list's pane: the rule, the groups of
 // the window's one table of keys, and what a session does, beside the keys
 // where both fit unwrapped and else below them, as many of them as the rows
-// allow; keys that do not fit end in … (requirements "The key help starts
-// with the rule of its groups", "The key help lists every active key", "The
-// key help explains what a session does", "The states stand beside the keys
-// where there is room" and "A key help cut by the height ends with a sign").
+// allow, with an empty row at the top and between the parts; short of rows
+// the one at the top goes first, then the lowest, so that the upper parts
+// stay apart longest (window-look requirement "Short of rows, the parts stay
+// apart longest"). Keys that do not fit end in … (requirements "The key help
+// starts with the rule of its groups", "The key help lists every active
+// key", "The key help explains what a session does", "The states stand
+// beside the keys where there is room" and "A key help cut by the height
+// ends with a sign").
 func (m Model) helpLines() []string {
 	on, w, room := surfaceDetails, m.width, m.room()
 	groups, keysW := m.helpGroupLines(w)
 	states, statesW := m.helpStateLines(w - ansi.StringWidth(textIndent))
 	beside := keysW+ansi.StringWidth(colGap)+statesW <= w
-	compose := func(l helpLayout) []string {
-		var lines []string
-		gap := func() {
-			if l.empty {
-				lines = append(lines, "")
-			}
-		}
-		gap()
-		if l.rule {
-			lines = append(lines, m.helpRule(w)...)
-			gap()
-		}
-		var keyRows []string
-		for i, g := range groups {
-			if i > 0 && l.empty {
-				keyRows = append(keyRows, "")
-			}
-			keyRows = append(keyRows, g...)
-		}
-		switch {
-		case !l.states:
-			lines = append(lines, keyRows...)
-		case beside:
-			for i := range max(len(keyRows), len(states)) {
-				row := ""
-				if i < len(keyRows) {
-					row = keyRows[i]
-				}
-				if i < len(states) {
-					row += spaces(keysW-ansi.StringWidth(row)) + colGap + states[i]
-				}
-				lines = append(lines, row)
-			}
-		default:
-			lines = append(lines, keyRows...)
-			gap()
-			for _, s := range states {
-				lines = append(lines, textIndent+s)
-			}
-		}
-		return lines
-	}
 	var lines []string
 	for _, l := range helpLayouts {
-		if lines = compose(l); len(lines) <= room {
-			return m.onEach(on, w, lines)
+		parts := slices.Clone(groups)
+		if l.rule {
+			parts = slices.Insert(parts, 0, m.helpRule(w))
+		}
+		if l.states && !beside {
+			var below []string
+			for _, s := range states {
+				below = append(below, textIndent+s)
+			}
+			parts = append(parts, below)
+		}
+		for empty := len(parts); empty >= 0; empty-- {
+			lines = nil
+			if empty == len(parts) {
+				lines = append(lines, "")
+			}
+			keysAt := 0 // the row of the first group
+			for i, p := range parts {
+				if i > 0 && i <= empty {
+					lines = append(lines, "")
+				}
+				if i == len(parts)-len(groups) {
+					keysAt = len(lines)
+				}
+				lines = append(lines, p...)
+			}
+			if l.states && beside {
+				for i, s := range states {
+					if keysAt+i == len(lines) {
+						lines = append(lines, "")
+					}
+					row := lines[keysAt+i]
+					lines[keysAt+i] = row + spaces(keysW-ansi.StringWidth(row)) + colGap + s
+				}
+			}
+			if len(lines) <= room {
+				return m.onEach(on, w, lines)
+			}
 		}
 	}
 	lines = lines[:room]

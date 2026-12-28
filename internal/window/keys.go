@@ -1,6 +1,12 @@
 package window
 
-import "strings"
+import (
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+)
 
 // Key is one key of the window. Keys is the one table of them: the list's
 // key handling and key help, tmux's bindings, Neovim's mappings and the key
@@ -20,35 +26,63 @@ type Key struct {
 	List    Does // what it does, in the key line with the focus in the list
 	Code    Does // what it does, in the key line with the focus in the code
 	Agent   Does // what it does, in the key line with the focus in an agent
+	// Its place in the key line is its place in Keys; Leaves is when it
+	// leaves a line too narrow for it, in every kind of pane.
+	Leaves Rank
 }
 
 // Does is what a key does in one kind of pane, as the key line names it, ""
-// when the line does not name it there, and what must be shown beside the
-// list for the key to do it.
+// when the line does not name it there, and what must be shown for the key
+// to do it.
 type Does struct {
 	Text string
 	When Shown
 }
 
-// Shown is what must be shown beside the list for a key to do something, so
-// that the key line names it (draft ADR 0054; design.md of change 125, D 9).
+// Rank is when a key's item leaves a key line too narrow for all of its
+// items: whole items leave, those of rank 1 first, then those of 2 and so
+// on, and those that stay never, so that no word is cut (requirement "The
+// key line names the keys of the pane with the focus"; draft ADR 0058;
+// design.md of change 80, D 7).
+type Rank int
+
+// The ranks of the items. The alt keys and ? stay (draft ADR 0058; design.md
+// of change 80, OD 1). In the list ctrl-l code leaves first, then q quit, d
+// changes, a new and enter open (scenario "The order in the list"; owner,
+// 2026-12-28; design.md of change 80, OD 5); in the code ctrl-h ctrl-l
+// leaves before the alt keys (scenario "The code in a narrow window").
+const (
+	stays         Rank = iota
+	leavesFirst        // ctrl-l code in the list, ctrl-h ctrl-l in the code
+	leavesQuit         // q quit
+	leavesChanges      // d changes
+	leavesNew          // a new
+	leavesOpen         // enter open
+)
+
+// Shown is what must be shown for a key to do something, so that the key
+// line names it (draft ADR 0054; design.md of change 125, D 9).
 type Shown int
 
-// What a key needs beside the list.
+// What a key needs beside the list, or in it.
 const (
 	Always    Shown = iota // whatever is shown
 	WithOther              // code or an agent
 	WithCode               // code
 	WithAgent              // an agent
+	WithRow                // a selected row in the list; only for keys of the list
 )
 
 // Beside is what the window shows beside the list: code, an agent, both or
-// nothing.
-type Beside struct{ Code, Agent bool }
+// nothing; Empty says that the list has no row that could be selected, as
+// without a daemon.
+type Beside struct{ Code, Agent, Empty bool }
 
-// holds says whether the key does something with b beside the list.
+// holds says whether the key does something with b shown.
 func (w Shown) holds(b Beside) bool {
 	switch w {
+	case WithRow:
+		return !b.Empty
 	case WithOther:
 		return b.Code || b.Agent
 	case WithCode:
@@ -60,10 +94,13 @@ func (w Shown) holds(b Beside) bool {
 }
 
 // tmux is w as a condition of a tmux format on the window shown, "" for
-// Always: more panes than the list's, or a pane of code (optSession) or of an
-// agent (optAgent) among the window's panes.
+// Always: the option optSelected of the list's pane, which has the focus
+// where the list's keys are named; more panes than the list's, or a pane of
+// code (optSession) or of an agent (optAgent) among the window's panes.
 func (w Shown) tmux() string {
 	switch w {
+	case WithRow:
+		return "#{" + optSelected + "}"
 	case WithOther:
 		return "#{!=:#{window_panes},1}"
 	case WithCode:
@@ -76,8 +113,9 @@ func (w Shown) tmux() string {
 
 // moveText is the key line's text of ctrl-h and ctrl-l in the code, which
 // Neovim maps in normal mode only (requirement "The key line names the keys
-// of the pane with the focus").
-const moveText = "splits and list (normal mode)"
+// of the pane with the focus", scenario "Focus in the code"; owner,
+// 2026-12-28; design.md of change 80, D 7).
+const moveText = "splits, list"
 
 // The keys of the window (requirements "Keys", "ctrl-l moves from the list
 // to the code", "ctrl-h and ctrl-l in Neovim go through its splits first",
@@ -88,34 +126,37 @@ const moveText = "splits and list (normal mode)"
 // select-pane on the pane that has the focus already returns before it
 // touches full screen (cmd_select_pane_exec in tmux's cmd-select-pane.c,
 // 3.2 to 3.6), so alt-w in the list changes nothing, also in full screen.
-// The key line's texts are one word each, so that every line names every
-// key of its pane in 80 columns (owner decision, issue #10, 2026-12-26, "one
-// short text for every width"; draft ADR 0037). A key that does nothing
+// The key line's texts are short, and where a line does not fit the window
+// whole items leave it by their Rank (owner, 2026-12-28, which replaces "one
+// short text for every width" of issue #10; draft ADR 0058). A key that does nothing
 // where the focus is, with what is shown beside the list, is left out of
 // the line (draft ADR 0054): ctrl-l in the list moves to the pane beside it;
-// alt-g in the list and the code needs an agent, and in an agent the code
-// above it (toLoneAgent, toCodeOrAgent); alt-s needs a pane besides the
+// enter and d there need a row; alt-g in the list and the code needs an
+// agent, and in an agent the code above it (toLoneAgent, toCodeOrAgent); alt-s needs a pane besides the
 // list's to fill the window. The key help's texts are those of the tui
 // requirement "The key help lists every active key", the picture's that the
 // owner chose (issue #138; draft ADR 0058).
 var (
 	KeyNext = Key{Names: []string{"j", "↓"}, Tea: []string{"j", "down"}, Help: "next session"}
 	KeyPrev = Key{Names: []string{"k", "↑"}, Tea: []string{"k", "up"}, Help: "previous session"}
-	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open its code", List: Does{"open", Always}}
+	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open its code", List: Does{"open", WithRow}, Leaves: leavesOpen}
 	// KeyAgent asks for a folder and starts an agent there, in the list only
 	// (owner decision, issue #10, 2026-12-26, OD 2; ADR 0036).
-	KeyAgent = Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start a new agent in a folder", List: Does{"new", Always}}
-	KeyLeft  = Key{
+	KeyAgent = Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start a new agent in a folder", List: Does{"new", Always}, Leaves: leavesNew}
+	// KeyChanges shows what changed in the selected session's folder (issue
+	// #80; changes requirement "d shows what changed in a session's folder").
+	KeyChanges = Key{Names: []string{"d"}, Tea: []string{"d"}, Help: "show what changed in its folder", List: Does{"changes", WithRow}, Leaves: leavesChanges}
+	KeyLeft    = Key{
 		Names: []string{"ctrl-h"}, Vim: "<C-h>", Split: "h", Edge: []string{"select-pane", "-t", listPane},
 		VimHelp: "to the split on the left; from the leftmost, to the list",
-		Code:    Does{moveText, Always},
+		Code:    Does{moveText, Always}, Leaves: leavesFirst,
 	}
 	// KeyRight in Neovim's rightmost split does what it did there before
 	// aphelion's mapping (Aphelion.keys of editor.lua; draft ADR 0058).
 	KeyRight = Key{
 		Names: []string{"ctrl-l"}, Tea: []string{"ctrl+l"}, Vim: "<C-l>", Split: "l",
 		Help: "from the list to the code", VimHelp: "to the split on the right; from the rightmost, Neovim's own",
-		List: Does{"code", WithOther}, Code: Does{moveText, Always},
+		List: Does{"code", WithOther}, Code: Does{moveText, Always}, Leaves: leavesFirst,
 	}
 	KeyList = Key{
 		Names: []string{"alt-w"}, Tmux: []string{"M-w", "select-pane", "-t", listPane},
@@ -141,12 +182,12 @@ var (
 		List: Does{"full", WithOther}, Code: Does{"full", WithOther}, Agent: Does{"full", WithOther},
 	}
 	KeyHelp = Key{Names: []string{"?"}, Tea: []string{"?"}, Help: "this help; esc, q or ? closes it", List: Does{"keys", Always}}
-	KeyQuit = Key{Names: []string{"q", "ctrl+c"}, Tea: []string{"q", "ctrl+c"}, Help: "quit", List: Does{"quit", Always}}
+	KeyQuit = Key{Names: []string{"q", "ctrl+c"}, Tea: []string{"q", "ctrl+c"}, Help: "quit", List: Does{"quit", Always}, Leaves: leavesQuit}
 )
 
 // Keys is every key of the window, in the order of the help and the key
 // line.
-var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyLeft, KeyRight, KeyList, KeySwitch, KeyWaiting, KeyFull, KeyHelp, KeyQuit}
+var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyChanges, KeyLeft, KeyRight, KeyList, KeySwitch, KeyWaiting, KeyFull, KeyHelp, KeyQuit}
 
 // The headings of the key help's groups, in their order: a key is in the
 // group of each place where it works (tui requirement "The key help lists
@@ -242,11 +283,23 @@ const (
 type Item struct{ Keys, Does string }
 
 // item is an Item of a kind of pane's key line, whether it is an alt key,
-// named by its letter after altHead, and what must be shown for it.
+// named by its letter after altHead, what must be shown for it and when it
+// leaves a line too narrow for it.
 type item struct {
 	Item
-	alt  bool
-	when Shown
+	alt    bool
+	when   Shown
+	leaves Rank
+}
+
+// part is it as the key line shows it, with what stands between it and the
+// next item: an alt key after a space, every other item before keySep, as
+// the line ends with the alt keys.
+func (it item) part() string {
+	if it.alt {
+		return " " + it.Keys + " " + it.Does
+	}
+	return it.Keys + " " + it.Does + keySep
 }
 
 // items are the key line's items of keys for one kind of pane: each key that
@@ -261,30 +314,63 @@ func items(keys []Key, does func(Key) Does) []item {
 			continue
 		}
 		if letter, ok := strings.CutPrefix(k.Names[0], altPrefix); ok {
-			out = append(out, item{Item{letter, d.Text}, true, d.When})
+			out = append(out, item{Item{letter, d.Text}, true, d.When, k.Leaves})
 			continue
 		}
 		names = append(names, k.Names[0])
-		if i+1 < len(keys) && does(keys[i+1]) == d && !strings.HasPrefix(keys[i+1].Names[0], altPrefix) {
+		if i+1 < len(keys) && does(keys[i+1]) == d && keys[i+1].Leaves == k.Leaves && !strings.HasPrefix(keys[i+1].Names[0], altPrefix) {
 			continue
 		}
-		out = append(out, item{Item{strings.Join(names, " "), d.Text}, false, d.When})
+		out = append(out, item{Item{strings.Join(names, " "), d.Text}, false, d.When, k.Leaves})
 		names = nil
 	}
 	return out
 }
 
-// KeyLine is the key line's text for one kind of pane with b beside the
-// list: the items of keys that do something there, the alt keys last,
-// together. The keyboard map shows the same lines (issue 115).
+// KeyLine is the key line's text for one kind of pane with b shown, as wide as it is: the items of keys that do something there, the alt
+// keys last, together. The keyboard map shows the same lines (issue 115).
 func KeyLine(keys []Key, does func(Key) Does, b Beside) string {
-	var parts, alts []string
+	return KeyLineIn(keys, does, b, math.MaxInt)
+}
+
+// keyLead stands before the key line, at the window's left edge (scenario
+// "80 columns", "with tmux's space before it").
+const keyLead = " "
+
+// KeyLineIn is KeyLine in a window width columns wide: whole items leave by
+// their Rank until keyLead and the line fit; when only the items that stay
+// are left, they are all there, and tmux cuts them (requirements "One line
+// shows aphelion's keys" and "The key line names the keys of the pane with
+// the focus"). LineFormat has tmux choose the same items.
+func KeyLineIn(keys []Key, does func(Key) Does, b Beside, width int) string {
+	var its []item
 	for _, it := range items(keys, does) {
-		switch {
-		case !it.when.holds(b):
-		case it.alt:
+		if it.when.holds(b) {
+			its = append(its, it)
+		}
+	}
+	for gone := stays; ; gone++ {
+		var left []item
+		more := false // whether an item of left can still leave
+		for _, it := range its {
+			if it.leaves == stays || it.leaves > gone {
+				left = append(left, it)
+			}
+			more = more || it.leaves > gone
+		}
+		if line := text(left); !more || ansi.StringWidth(keyLead+line) <= width {
+			return line
+		}
+	}
+}
+
+// text is the key line of its, the alt keys last, together.
+func text(its []item) string {
+	var parts, alts []string
+	for _, it := range its {
+		if it.alt {
 			alts = append(alts, it.Keys+" "+it.Does)
-		default:
+		} else {
 			parts = append(parts, it.Keys+" "+it.Does)
 		}
 	}
@@ -311,8 +397,11 @@ const (
 )
 
 // format is it as a format of tmux: the keys in their style, then what they
-// do in the words' style.
-func (it Item) format() string { return keyFormat + it.Keys + wordFormat + " " + it.Does }
+// do in the words' style, a comma as #, so that a text such as moveText
+// stays whole inside a conditional (`man tmux`, "FORMATS").
+func (it Item) format() string {
+	return keyFormat + strings.ReplaceAll(it.Keys, ",", "#,") + wordFormat + " " + strings.ReplaceAll(it.Does, ",", "#,")
+}
 
 // itemsFormat is a key line of its as a format of tmux, as a question's.
 func itemsFormat(its []Item) string {
@@ -323,19 +412,26 @@ func itemsFormat(its []Item) string {
 	return strings.Join(parts, sepFormat)
 }
 
-// lineFormat is KeyLine of the window's own keys as a format of tmux, which
-// names an item only where its condition holds on the window shown. The
-// first item of each line and alt-n are named wherever the line is shown, so
-// the separators need no condition of their own (Keys).
-func lineFormat(does func(Key) Does) string {
+// LineFormat is KeyLineIn of keys as a format of tmux, for every width and
+// whatever is shown, which tmux draws for each terminal without the list
+// drawing it again (design.md of change 80, D 7). It names an item where its
+// condition holds on the window shown, and an item that leaves only where
+// the line of it and of the items that stay longer fits #{client_width}.
+// Every kind of pane has alt keys, alt-n among them wherever the line is
+// shown (Keys), so the line ends with them and each other item ends with
+// its separator, whichever items leave.
+func LineFormat(keys []Key, does func(Key) Does) string {
+	its := items(keys, does)
 	var line, alts string
-	for _, it := range items(Keys, does) {
+	for _, it := range its {
 		f := it.format()
-		switch {
-		case it.alt:
+		if it.alt {
 			f = " " + f
-		case line != "":
-			f = sepFormat + f
+		} else {
+			f += sepFormat
+		}
+		if it.leaves != stays {
+			f = "#{?#{e|<=|:" + widthFormat(its, it.leaves) + ",#{client_width}}," + f + ",}"
 		}
 		if c := it.when.tmux(); c != "" {
 			f = "#{?" + c + "," + f + ",}"
@@ -346,11 +442,30 @@ func lineFormat(does func(Key) Does) string {
 			line += f
 		}
 	}
-	if alts == "" {
-		return line
-	}
-	if line != "" {
-		line += sepFormat
-	}
 	return line + wordFormat + altHead + alts
+}
+
+// widthFormat is, as a format of tmux, the width of keyLead and the key line
+// of the items of its that leave at r or later or stay, each counted where
+// its condition holds. tmux 3.2a, the oldest the window accepts (ADR 0025),
+// has the arithmetic of #{e|+|:} and #{e|<=|:}; #{<=:} compares text.
+func widthFormat(its []item, r Rank) string {
+	n := ansi.StringWidth(keyLead + altHead)
+	var terms []string
+	for _, it := range its {
+		if it.leaves != stays && it.leaves < r {
+			continue
+		}
+		w := ansi.StringWidth(it.part())
+		if c := it.when.tmux(); c != "" {
+			terms = append(terms, "#{?"+c+","+strconv.Itoa(w)+",0}")
+		} else {
+			n += w
+		}
+	}
+	f := strconv.Itoa(n)
+	for _, t := range terms {
+		f = "#{e|+|:" + f + "," + t + "}"
+	}
+	return f
 }

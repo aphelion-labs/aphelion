@@ -37,7 +37,8 @@ func TestCtrlLAsWithoutAphelion(t *testing.T) {
 		{"none", "nunmap <C-l>", "", `highlight=1`},
 		{"Neovim's default", "", "", `highlight=0`},
 		{
-			// Neovim 0.13.0 reports replace_keycodes 0 for every mapping (issue 147).
+			// Neovim 0.13.0 reports replace_keycodes 0 for a mapping without the
+			// flag, and 1 for one with it (issue 147).
 			"Neovim's default with replace_keycodes 0", "lua local get = vim.api.nvim_get_keymap " +
 				"vim.api.nvim_get_keymap = function(mode) local ms = get(mode) " +
 				"for _, m in ipairs(ms) do m.replace_keycodes = m.replace_keycodes or 0 end return ms end",

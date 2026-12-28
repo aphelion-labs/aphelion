@@ -121,6 +121,17 @@ func (s Server) Layout() (width int, code, zoomed bool, err error) {
 	return width, panes != "1", zoom == "1", nil
 }
 
+// ListActive says whether the list's pane has the focus in the window, also
+// while the terminal itself has not (changes requirement "The page never
+// takes the focus from where the user is").
+func (s Server) ListActive() (bool, error) {
+	out, err := s.Command("display-message", "-p", "-t", listPane, "#{pane_active}").Output()
+	if err != nil {
+		return false, fmt.Errorf("ask tmux for the pane with the focus: %w", err)
+	}
+	return strings.TrimSpace(string(out)) == "1", nil
+}
+
 // FitList sets the list's pane to listW columns; the code takes the rest
 // (requirement "The list stands beside the code"). While one pane fills the
 // window it waits until that ends, because resize-pane would end it
@@ -392,17 +403,37 @@ func (s Server) editorCmd(pane string) string {
 		}
 		maps = append(maps, m+"}")
 	}
-	var record, redraw []string
+	var record, recorded, redraw []string
 	for _, a := range []string{"tmux", "-S", s.Socket, "set-option", "-p", "-t", pane, optPid} {
 		record = append(record, luaString(a))
+	}
+	for _, a := range []string{";", "wait-for", "-S", recordedChannel(pane)} {
+		recorded = append(recorded, luaString(a))
 	}
 	for _, a := range []string{"tmux", "-S", s.Socket, "refresh-client"} {
 		redraw = append(redraw, luaString(a))
 	}
-	chunk := editorLua + "\nAphelion.keys({" + strings.Join(maps, ",") + "})\n" +
-		"Aphelion.record({" + strings.Join(record, ",") + "})\n" +
+	chunk := withoutComments(editorLua) + "\nAphelion.keys({" + strings.Join(maps, ",") + "})\n" +
+		"Aphelion.record({" + strings.Join(record, ",") + "},{" + strings.Join(recorded, ",") + "})\n" +
 		"Aphelion.drawn({" + strings.Join(redraw, ",") + "})\n"
 	return `lua assert(loadstring(` + luaString(chunk) + `, "=aphelion"))()`
+}
+
+// withoutComments is lua without its lines that hold only a comment. The
+// tmux commands that start a Neovim and an agent go to the server as one
+// message, which tmux's client refuses as "command too long" beyond the
+// size of a message (client_main in client.c, MAX_IMSGSIZE of imsg.h,
+// 16384 bytes, tmux 3.2 to 3.6), and editor.lua's comments are half of the
+// Lua (issue #80, 2026-12-28).
+// No string of editor.lua spans lines, so no such line is inside one.
+func withoutComments(lua string) string {
+	var code []string
+	for l := range strings.SplitSeq(lua, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(l), "--") {
+			code = append(code, l)
+		}
+	}
+	return strings.Join(code, "\n")
 }
 
 // luaString is s as a Lua string literal of printable ASCII: every other

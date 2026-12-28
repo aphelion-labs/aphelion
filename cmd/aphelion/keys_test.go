@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
+	"github.com/aphelion-labs/aphelion/internal/window"
 )
 
 // userPane is the pane of the user's tmux that shows the window.
@@ -26,11 +26,13 @@ const userPane = "user:0.0"
 // the owner's words of issue #10, and while a question is shown (change 10,
 // task 4.5; draft ADR 0054).
 const (
-	listKeys       = "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"
-	listCodeKeys   = "enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full"
-	listAloneKeys  = "enter open · a new · ? keys · q quit · alt: n next"
-	codeKeys       = "ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"
-	codeAloneKeys  = "ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full"
+	listKeys       = "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: g agent n next s full"
+	listKeys80     = "enter open · a new · d changes · ? keys · q quit · alt: g agent n next s full" // at 80 columns
+	listCodeKeys   = "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: n next s full"
+	listAloneKeys  = "enter open · a new · d changes · ? keys · q quit · alt: n next"
+	listEmptyKeys  = "a new · ? keys · q quit · alt: n next" // with no session in the list
+	codeKeys       = "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full"
+	codeAloneKeys  = "ctrl-h ctrl-l splits, list · alt: w list n next s full"
 	agentKeys      = "alt: w list g code n next s full"
 	agentAloneKeys = "alt: w list n next s full"
 	quitKeys       = "y quit · any other key stay"
@@ -80,7 +82,7 @@ func exprIs(t *testing.T, e *windowEnv, sock, expr, want string) {
 // Neovim makes once the user's configuration has loaded.
 func keysMapped(t *testing.T, e *windowEnv, sock string) {
 	t.Helper()
-	exprIs(t, e, sock, "get(maparg('<C-h>', 'n', 0, 1), 'desc', '')", "splits and list (normal mode)")
+	exprIs(t, e, sock, "get(maparg('<C-h>', 'n', 0, 1), 'desc', '')", "splits, list")
 }
 
 // lastLine is the last line of the window, the key line, as the user's
@@ -373,7 +375,7 @@ func TestEscapeThenS(t *testing.T) {
 }
 
 // The key line names the keys that do something in the pane with the focus,
-// also in full screen, and is cut with … on a narrow window: with the list
+// also in full screen, and loses whole items on a narrow window: with the list
 // alone, without alt-g, alt-s and ctrl-l, and beside the code of a session
 // started elsewhere without alt-g (requirements "One line shows aphelion's
 // keys", scenario "In full screen", "The key line names the keys of the pane
@@ -396,25 +398,22 @@ func TestKeyLine(t *testing.T) {
 	keyLineIs(t, user, listCodeKeys)
 
 	// At the smallest width of requirement "On a narrow terminal the details
-	// go below the list" both long lines are whole (scenario "80 columns").
+	// go below the list" the code's line is whole, and the list's without
+	// ctrl-l code (scenario "80 columns").
 	const smallest = 80
+	listAt80 := window.KeyLineIn(window.Keys, func(k window.Key) window.Does { return k.List }, window.Beside{Code: true}, smallest)
 	user.run("resize-window", "-t", "user", "-x", strconv.Itoa(smallest))
-	keyLineIs(t, user, listCodeKeys)
+	keyLineIs(t, user, listAt80)
 	typeKeys(user, "C-l")
 	keyLineIs(t, user, codeAloneKeys)
 	typeKeys(user, "M-w")
-	keyLineIs(t, user, listCodeKeys)
+	keyLineIs(t, user, listAt80)
 
 	keysAndWords(t, user, priv)
 
+	// Narrower, whole items leave the line (TestKeyLineByWidth).
 	const narrow = 40
-	user.run("resize-window", "-t", "user", "-x", strconv.Itoa(narrow))
-	waitUntil(t, "the key line cut with …", func() (bool, string) {
-		l := lastLine(user)
-		shown, cut := strings.CutSuffix(l, "…")
-		whole := " " + listCodeKeys
-		return cut && ansi.StringWidth(l) == narrow && strings.HasPrefix(whole, shown), l
-	})
+	keyLineFits(t, user, narrow, window.KeyLineIn(window.Keys, func(k window.Key) window.Does { return k.List }, window.Beside{Code: true}, narrow))
 }
 
 // keysAndWords checks that the list's key line draws its keys bold in the

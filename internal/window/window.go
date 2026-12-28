@@ -174,8 +174,9 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // so that it names only the keys that do something there, or the keys of
 // the question the list asks while the list has the focus (AskKeys;
 // requirement "The key line names the keys of the pane with the focus";
-// draft ADR 0054); both are cut with … where they do not fit, as tmux cuts
-// a list. Until the list sends its colours (Colours), tmux draws them all
+// draft ADR 0054), whose items leave by their Rank where the window is too
+// narrow for them (LineFormat); both are cut with … where they do not fit
+// all the same, as tmux cuts a list. Until the list sends its colours (Colours), tmux draws them all
 // without colour, the keys of the key line bold. The edge of the
 // pane with the focus is coloured over its whole length also where the
 // window has two panes, where tmux from 3.3 on colours only half of it
@@ -219,12 +220,12 @@ func settings(tmux string) [][]string {
 		[]string{"set-option", "-g", "pane-border-status", "top"},
 		[]string{"set-option", "-gq", "pane-border-indicators", "off"},
 		[]string{"set-option", "-g", "pane-border-format", cutList(barFormat)},
-		[]string{"set-option", "-g", optKeysList, lineFormat(func(k Key) Does { return k.List })},
-		[]string{"set-option", "-g", optKeysCode, lineFormat(func(k Key) Does { return k.Code })},
-		[]string{"set-option", "-g", optKeysAgent, lineFormat(func(k Key) Does { return k.Agent })},
+		[]string{"set-option", "-g", optKeysList, LineFormat(Keys, func(k Key) Does { return k.List })},
+		[]string{"set-option", "-g", optKeysCode, LineFormat(Keys, func(k Key) Does { return k.Code })},
+		[]string{"set-option", "-g", optKeysAgent, LineFormat(Keys, func(k Key) Does { return k.Agent })},
 		[]string{
 			"set-option", "-g", "status-format[0]",
-			cutList(" #{?" + optKeysAsked + ",#{E:" + optKeysAsked + "},#{?" + optAgent + ",#{E:" + optKeysAgent + "}," +
+			cutList(keyLead + "#{?" + optKeysAsked + ",#{E:" + optKeysAsked + "},#{?" + optAgent + ",#{E:" + optKeysAgent + "}," +
 				"#{?" + optSession + ",#{E:" + optKeysCode + "},#{E:" + optKeysList + "}}}}"),
 		},
 		[]string{"set-option", "-g", "status-style", "default"},
@@ -359,16 +360,29 @@ func (s Server) SetGround(pane string, st Style) error {
 // style or a command (requirement "Text from sessions is only text to tmux").
 func Literal(s string) string { return strings.ReplaceAll(s, "#", "##") }
 
-// Global options with the key line's format for each kind of pane, and the
-// list's pane option with the keys of the question it asks, "" while it
-// asks none (requirement "The key line names the keys of the pane with the
-// focus"; draft ADR 0024, draft ADR 0054).
+// Global options with the key line's format for each kind of pane, and two
+// options of the list's pane: the keys of the question it asks, "" while it
+// asks none, and whether one of its rows is selected, "" while it has none
+// (requirement "The key line names the keys of the pane with the focus";
+// draft ADR 0024, draft ADR 0054).
 const (
 	optKeysList  = "@aphelion_keys_list"
 	optKeysCode  = "@aphelion_keys_code"
 	optKeysAgent = "@aphelion_keys_agent"
 	optKeysAsked = "@aphelion_keys_asked"
+	optSelected  = "@aphelion_selected"
 )
+
+// SelectedRow says whether a row of the list is selected, so that the key
+// line names the keys that act on it (requirement "The key line names the
+// keys of the pane with the focus", scenario "No session in the list").
+func (s Server) SelectedRow(yes bool) error {
+	value := ""
+	if yes {
+		value = "1"
+	}
+	return s.run("set-option", "-p", "-t", listPane, optSelected, value)
+}
 
 // AskKeys shows the keys of a question that the list asks, its, on the key
 // line while the list has the focus; none shows the list's own keys again
