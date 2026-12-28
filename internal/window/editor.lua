@@ -7,18 +7,61 @@ Aphelion = {}
 
 -- keys maps each of keys, {lhs, split, desc, edge}, in normal mode: it
 -- moves to Neovim's split in the direction split, and from the last split
--- that way runs the tmux command edge, when there is one. The mappings are
+-- that way runs the tmux command edge, when there is one, and otherwise
+-- does what the key did before aphelion's mapping (was). The mappings are
 -- made once the user's configuration and every other VimEnter handler have
 -- run, so they replace the user's own normal-mode mappings of these keys
 -- and no other mode's (requirement "ctrl-h and ctrl-l in Neovim go through
--- its splits first").
+-- its splits first"; draft ADR 0058).
 function Aphelion.keys(keys)
-  local function move(k)
+  local function codes(s)
+    return vim.api.nvim_replace_termcodes(s, true, true, true)
+  end
+  -- before is the global normal-mode mapping of lhs that aphelion's
+  -- replaces, the user's own or Neovim's default, nil without one.
+  -- nvim_get_keymap lists no buffer-local mapping, which wins over
+  -- aphelion's in its buffer anyway, and gives a Lua callback as a function,
+  -- which maparg() of Neovim 0.7.0 gives only as a number.
+  local function before(lhs)
+    for _, m in ipairs(vim.api.nvim_get_keymap("n")) do
+      if codes(m.lhs) == codes(lhs) then
+        return m
+      end
+    end
+  end
+  -- was does what the mapping m did: it calls its Lua callback, or types its
+  -- right-hand side, the result of either for an <expr> mapping, remapped
+  -- unless m is noremap, before the keys typed after lhs. Without m it runs
+  -- Neovim's own lhs.
+  local function was(m, lhs)
+    if not m then
+      vim.cmd("normal! " .. codes(lhs))
+      return
+    end
+    local typed
+    if m.callback then
+      typed = m.callback()
+      if m.expr ~= 1 then
+        return
+      end
+      if m.replace_keycodes == 1 then
+        typed = codes(typed)
+      end
+    elseif m.expr == 1 then
+      typed = vim.fn.eval(m.rhs)
+    else
+      typed = codes(m.rhs)
+    end
+    vim.api.nvim_feedkeys(typed, m.noremap == 1 and "ni" or "mi", false)
+  end
+  local function move(k, m)
     return function()
       if vim.fn.winnr() ~= vim.fn.winnr(k.split) then
         vim.cmd("wincmd " .. k.split)
       elseif k.edge then
         vim.fn.system(k.edge)
+      else
+        was(m, k.lhs)
       end
     end
   end
@@ -27,7 +70,7 @@ function Aphelion.keys(keys)
     callback = function()
       vim.schedule(function()
         for _, k in ipairs(keys) do
-          vim.keymap.set("n", k.lhs, move(k), { desc = k.desc })
+          vim.keymap.set("n", k.lhs, move(k, before(k.lhs)), { desc = k.desc })
         end
       end)
     end,

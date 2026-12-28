@@ -100,8 +100,8 @@ func keyLineIs(t *testing.T, user tmuxServer, want string) {
 }
 
 // In normal mode ctrl-h goes through Neovim's splits and then to the list,
-// ctrl-l goes back to the code and through the splits, and does nothing in
-// the rightmost split; in insert mode ctrl-h stays with Neovim and runs the
+// ctrl-l goes back to the code and through the splits, and stays in the
+// rightmost split; in insert mode ctrl-h stays with Neovim and runs the
 // user's own mapping, which aphelion's replaced only in normal mode
 // (requirements "ctrl-h and ctrl-l in Neovim go through its splits first",
 // scenarios "Neovim's splits first" and "Insert mode", and "ctrl-l moves
@@ -128,7 +128,7 @@ func TestCtrlHCtrlL(t *testing.T) {
 	focusIs(t, priv, "1")
 	typeKeys(user, "C-l")
 	exprIs(t, e, sock, "winnr()", "2")
-	// In the rightmost split ctrl-l does nothing: once the command typed
+	// In the rightmost split ctrl-l is Neovim's own: once the command typed
 	// after it ran, Neovim took ctrl-l, and the focus and the split stay.
 	typeKeys(user, "C-l", ":let g:after = 1", "Enter")
 	exprIs(t, e, sock, "get(g:, 'after', 0)", "1")
@@ -143,6 +143,91 @@ func TestCtrlHCtrlL(t *testing.T) {
 	typeKeys(user, "i", "C-h", "Escape")
 	exprIs(t, e, sock, "get(g:, 'user_ch', 0)", "1")
 	exprIs(t, e, sock, "mode()", "n")
+	focusIs(t, priv, "1")
+}
+
+// userConfigCtrlL maps ctrl-l in normal mode in the test's Neovim
+// configuration by the name of its folder, as a user's own configuration
+// may: in lua to a Lua function that counts its presses in g:user_cl, in
+// noremap to x without remapping x, which is mapped to set g:user_x, and in
+// remap to a <Plug> mapping that sets g:user_plug. In plain it leaves
+// Neovim's default mapping.
+const userConfigCtrlL = `local folder = vim.fn.fnamemodify(vim.fn.getcwd(), ':t')
+if folder == 'lua' then
+  vim.keymap.set('n', '<C-l>', function() vim.g.user_cl = (vim.g.user_cl or 0) + 1 end)
+elseif folder == 'noremap' then
+  vim.cmd('nmap x <Cmd>let g:user_x = 1<CR>')
+  vim.cmd('nnoremap <C-l> x')
+elseif folder == 'remap' then
+  vim.cmd('nnoremap <Plug>(user-cl) <Cmd>let g:user_plug = 1<CR>')
+  vim.cmd('nmap <C-l> <Plug>(user-cl)')
+end
+`
+
+// In Neovim's rightmost split ctrl-l does what it does without aphelion:
+// with one split and no mapping of the user's, Neovim's default clears the
+// search highlighting, the focus stays in the code and the panes do not
+// change; the user's own mapping runs, a Lua function, one that does not
+// remap and one that does; with a split on the right ctrl-l moves there and
+// the user's mapping does not run (requirement "ctrl-h and ctrl-l in Neovim
+// go through its splits first", scenarios "One split clears the search
+// highlighting", "The user's own mapping" and "A split on the right"; task
+// 3.1 of change 138).
+func TestCtrlLRightmost(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	e.nvimInit = userConfigCtrlL
+	serveHub(t, e,
+		codeSession(t, "a", "session-a", e.folder(t, "plain")), codeSession(t, "b", "session-b", e.folder(t, "lua")),
+		codeSession(t, "c", "session-c", e.folder(t, "noremap")), codeSession(t, "d", "session-d", e.folder(t, "remap")))
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
+	panes := func() string {
+		return priv.run("list-panes", "-t", "aphelion:0", "-F", "#{pane_index} #{pane_width}x#{pane_height}")
+	}
+	next := func() string {
+		t.Helper()
+		priv.run("send-keys", "-t", listPane, "j")
+		sock := openCode(t, e, priv)
+		keysMapped(t, e, sock)
+		return sock
+	}
+
+	sock := openCode(t, e, priv)
+	keysMapped(t, e, sock)
+	before := panes()
+	mustExpr(t, e, sock, "setline(1, 'foo bar foo')")
+	typeKeys(user, "/foo", "Enter")
+	exprIs(t, e, sock, "v:hlsearch", "1")
+	typeKeys(user, "C-l")
+	exprIs(t, e, sock, "v:hlsearch", "0")
+	focusIs(t, priv, "1")
+	if got := panes(); got != before {
+		t.Errorf("after ctrl-l the panes are\n%s\nwant\n%s", got, before)
+	}
+
+	sock = next()
+	typeKeys(user, "C-l")
+	exprIs(t, e, sock, "get(g:, 'user_cl', 0)", "1")
+	focusIs(t, priv, "1")
+	mustExpr(t, e, sock, "execute('vsplit')")
+	exprIs(t, e, sock, "winnr()", "1")
+	typeKeys(user, "C-l")
+	exprIs(t, e, sock, "winnr()", "2")
+	if got := mustExpr(t, e, sock, "get(g:, 'user_cl', 0)"); got != "1" {
+		t.Errorf("ctrl-l to the split on the right ran the user's mapping: %s presses", got)
+	}
+
+	sock = next()
+	mustExpr(t, e, sock, "setline(1, 'abc')")
+	typeKeys(user, "C-l")
+	exprIs(t, e, sock, "getline(1)", "bc")
+	if got := mustExpr(t, e, sock, "get(g:, 'user_x', 0)"); got != "0" {
+		t.Error("the user's nnoremap of ctrl-l was remapped")
+	}
+
+	sock = next()
+	typeKeys(user, "C-l")
+	exprIs(t, e, sock, "get(g:, 'user_plug', 0)", "1")
 	focusIs(t, priv, "1")
 }
 
