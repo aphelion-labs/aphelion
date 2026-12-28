@@ -5,10 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -29,9 +27,12 @@ var gitVersionRE = regexp.MustCompile(`git version (\d+)\.(\d+)(?:\.(\d+))?`)
 
 // gitError is a git that ran and ended with a status other than 0.
 type gitError struct {
-	code   int
-	stderr string // what git said, as it said it
+	code   int    // bySignal when a signal ended it
+	stderr string // what git said, as it said it, or the signal that ended it when it said nothing
 }
+
+// bySignal is the code of a git that a signal ended (os.ProcessState.ExitCode).
+const bySignal = -1
 
 func (e *gitError) Error() string { return e.stderr }
 
@@ -148,7 +149,11 @@ func (g *git) runWith(ctx context.Context, extra []string, args ...string) (stri
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
-		return out, &gitError{code: exit.ExitCode(), stderr: strings.TrimSpace(stderr.String())}
+		said := strings.TrimSpace(stderr.String())
+		if said == "" && exit.ExitCode() == bySignal {
+			said = "git was ended by a signal: " + strings.TrimPrefix(exit.Error(), "signal: ")
+		}
+		return out, &gitError{code: exit.ExitCode(), stderr: said}
 	}
 	return out, err
 }
@@ -156,51 +161,20 @@ func (g *git) runWith(ctx context.Context, extra []string, args ...string) (stri
 // diff runs git diff with diffArgs and args and returns what it printed; that
 // the files differ, which --no-index tells with 1, is no error.
 //
-// A file that goes, or that is cut short, while git reads it ends git ("stat
-// 'x'", "cannot hash x", SIGBUS). git then runs once more, as the next state
-// of the folder is as good. When that ends too, because files changed again,
-// moved is true and out what git printed until then; so nothing tries again
-// and again while an agent writes. When the files that git was to read, which
-// files returns from its output, are as they were before the second run, git
-// fails for another reason, and that is the error (changes requirement "No
-// page shows changes that are gone"; review of #154).
-func (g *git) diff(ctx context.Context, files func(out string) []string, args ...string) (out string, moved bool, err error) {
+// A file that goes, or is cut short, while git reads it ends git ("stat 'x'",
+// "cannot hash x", SIGBUS), and an agent may do so at any time. So a git that
+// fails, for whatever reason, runs once more, and the error of the second is
+// the one that d shows (review of #154).
+func (g *git) diff(ctx context.Context, args ...string) (string, error) {
 	args = slices.Concat([]string{"diff"}, diffArgs, args)
-	out, err = g.run(ctx, args...)
-	if err == nil || exitedWith(err, 1) {
-		return out, false, nil
+	out, err := g.run(ctx, args...)
+	if err != nil && !exitedWith(err, 1) {
+		out, err = g.run(ctx, args...)
 	}
-	before := g.stamps(files(out))
-	out, err = g.run(ctx, args...)
-	if err == nil || exitedWith(err, 1) {
-		return out, false, nil
+	if exitedWith(err, 1) {
+		err = nil
 	}
-	var ge *gitError
-	if !errors.As(err, &ge) {
-		return "", false, err
-	}
-	after := g.stamps(files(out))
-	if still := before != nil && after != nil && maps.Equal(before, after); still && ge.code != bySignal {
-		return "", false, err
-	}
-	return out, true, nil
-}
-
-// bySignal is the code of a git that a signal ended (os.ProcessState.ExitCode).
-const bySignal = -1
-
-// stamps are the time, size and mode of each file of names in the folder, or
-// nil when one of them is not there.
-func (g *git) stamps(names []string) map[string]string {
-	all := map[string]string{}
-	for _, name := range names {
-		info, err := os.Lstat(filepath.Join(g.dir, name))
-		if err != nil {
-			return nil
-		}
-		all[name] = fmt.Sprint(info.ModTime(), info.Size(), info.Mode())
-	}
-	return all
+	return out, err
 }
 
 // output runs cmd, a git of ctx, and returns what it printed. When ctx ends,

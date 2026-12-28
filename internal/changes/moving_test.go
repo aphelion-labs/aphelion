@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,9 +18,8 @@ import (
 	"testing"
 )
 
-// The tests of a folder that an agent changes while d reads it (review of
-// #154): between two gits of d, and while one git reads. There is a page all
-// the same.
+// The tests of a folder that an agent changes while d reads it, between two
+// gits of d and while one git reads, and of a git that fails (review of #154).
 
 // standIn puts a git first on PATH that runs the shell text do in dir, with
 // n the number of this git of d, from 1, and git the real one, and then the
@@ -160,88 +160,87 @@ func held(while string) string {
 esac`
 }
 
-// A file that goes while git reads ends git. The folder stands still for the
-// second run, so the page shows everything, and the file as deleted.
-func TestAFileGoesWhileGitReads(t *testing.T) {
+// A file that goes while git reads ends git. The second run finds it gone, so
+// the page shows everything, for one git more.
+func TestGitFailsOnce(t *testing.T) {
 	isolate(t)
 	dir := changedSession(t)
 	calls := standIn(t, dir, held(`[ $first = no ] || rm m.txt`))
 	p := read(t, dir)
-	t.Logf("%d gits", calls())
+	failed := calls()
 	mustContain(t, "m.txt", strings.Join(p.of(dir, "m.txt"), "\n"), "deleted file mode", "-m1")
 	mustContain(t, "the page", p.text(), "+a7\n", "+z2\n", "+new\n")
-	if strings.Contains(p.text(), stopped) {
-		t.Error("the page says that git stopped")
+	again := read(t, dir) // m.txt is gone already
+	if n := calls(); failed != n+1 {
+		t.Errorf("d started %d gits when one failed, and %d when none did", failed, n)
+	}
+	if !slices.Equal(p.Lines, again.Lines) {
+		t.Error("the page after a git that failed is another than without")
 	}
 }
 
-// A file that goes in each run too: the page shows what git had read, says
-// that files changed, and names the others.
-func TestAFileGoesWhileGitReadsEachTime(t *testing.T) {
+// When git fails each time, there is no page but git's own message, in a
+// folder that changes and in one that stands still (changes requirement "No
+// page shows changes that are gone").
+func TestGitFailsEachTime(t *testing.T) {
 	isolate(t)
-	dir := changedSession(t)
-	standIn(t, dir, `echo m2 >m.txt; `+held(`rm m.txt`))
-	p := read(t, dir)
-	mustContain(t, "the page", p.text(), "+a7\n", "+a39999\n", stopped+"\n", "+new\n")
-	for _, name := range []string{"m.txt", "z.txt"} {
-		if got, want := p.of(dir, name), []string{"diff --git a/" + name + " b/" + name}; !slices.Equal(got, want) {
-			t.Errorf("the lines of %s are %q, want %q", name, got, want)
-		}
-	}
-	if n := strings.Count(p.text(), stopped); n != 1 {
-		t.Errorf("the page says %d times that git stopped", n)
-	}
-	for _, l := range p.Lines {
-		if (l.File == "") != (l.Text == stopped) || (l.File == "") != (l.Line == 0) {
-			t.Errorf("%q points at %q:%d", l.Text, l.File, l.Line)
-		}
-	}
-}
-
-// A file cut short while git has it in memory ends git by a signal, wherever
-// its output is, also in the middle of its list or of a line: every changed
-// file is on the page. SIGKILL stands for its SIGBUS, as it leaves no core.
-func TestASignalEndsGit(t *testing.T) {
-	isolate(t)
-	dir := changedSession(t)
 	path := os.Getenv("PATH")
-	for _, bytes := range []int{0, 1, 100, 200, 300, 5000, 300000} {
-		t.Run(strconv.Itoa(bytes), func(t *testing.T) {
-			t.Setenv("PATH", path)
-			standIn(t, dir, fmt.Sprintf(`case "$*" in *--no-index*) ;; *--patch-with-raw*)
-	"$git" "$@" | head -c %d; kill -KILL $$ ;;
-esac`, bytes))
-			p := read(t, dir)
-			for _, name := range []string{"a.txt", "m.txt", "z.txt", "new.txt"} {
-				if p.of(dir, name) == nil {
-					t.Errorf("the page does not name %s", name)
-				}
+	for _, c := range []struct {
+		name string
+		// set changes the folder or puts a standIn on PATH, and returns what
+		// git's message holds.
+		set func(t *testing.T, dir string) []string
+	}{
+		{"a file goes in each run", func(t *testing.T, dir string) []string {
+			standIn(t, dir, `echo m2 >m.txt; `+held(`rm m.txt`))
+			return []string{"fatal: ", "stat 'm.txt'"}
+		}},
+		{"a pipe in place of a file", func(t *testing.T, dir string) []string {
+			if err := os.Remove(filepath.Join(dir, "m.txt")); err != nil {
+				t.Fatal(err)
 			}
-			mustContain(t, "the page", p.text(), stopped, "+new\n")
+			if err := syscall.Mkfifo(filepath.Join(dir, "m.txt"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return []string{"fatal: ", "cannot hash m.txt"}
+		}},
+		{"a missing blob in a sparse checkout", func(t *testing.T, dir string) []string {
+			// sub/s.txt came in a commit and is not in the folder, and its
+			// content is missing.
+			commit(t, dir, "sub/s.txt", "sparse\n")
+			blob := sh(t, dir, "rev-parse", "HEAD:sub/s.txt")
+			sh(t, dir, "config", "core.sparseCheckout", "true")
+			write(t, filepath.Join(dir, ".git", "info", "sparse-checkout"), "/*\n!/sub/\n")
+			sh(t, dir, "read-tree", "-m", "-u", "HEAD")
+			if _, err := os.Stat(filepath.Join(dir, "sub", "s.txt")); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("sub/s.txt is in the folder: %v", err)
+			}
+			if err := os.Remove(filepath.Join(dir, ".git", "objects", blob[:2], blob[2:])); err != nil {
+				t.Fatal(err)
+			}
+			return []string{"fatal: ", blob}
+		}},
+		{"a signal", func(t *testing.T, dir string) []string {
+			standIn(t, dir, `case "$*" in *--patch-with-raw*) kill -KILL $$ ;; esac`)
+			return []string{"git was ended by a signal: killed"}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("PATH", path) // set back after the case, which may change it
+			dir := changedSession(t)
+			want := c.set(t, dir)
+			n := noPage(t, dir)
+			if n.Reason != GitFailed {
+				t.Errorf("the reason is %d", n.Reason)
+			}
+			mustContain(t, "the message", n.Text, want...)
 		})
-	}
-}
-
-// When git fails in a folder that stands still, as for a pipe in place of a
-// file that git tracks, there is no page but git's message (changes
-// requirement "No page shows changes that are gone").
-func TestGitFailsInAFolderThatStandsStill(t *testing.T) {
-	isolate(t)
-	dir := changedSession(t)
-	if err := os.Remove(filepath.Join(dir, "m.txt")); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command("mkfifo", filepath.Join(dir, "m.txt")).CombinedOutput(); err != nil {
-		t.Fatalf("mkfifo: %v: %s", err, out)
-	}
-	if n := noPage(t, dir); n.Reason != GitFailed || !strings.Contains(n.Text, "cannot hash m.txt") {
-		t.Errorf("got %d %q", n.Reason, n.Text)
 	}
 }
 
 // An agent writes, cuts short, replaces, moves and deletes files, tracked
 // and new, without a pause, while d is pressed many times: each time there is
-// a page, which shows still.txt, that nobody writes, whole.
+// a page, which shows still.txt, that nobody writes, whole, or git's message.
 func TestAnAgentKeepsWriting(t *testing.T) {
 	isolate(t)
 	dir := newRepo(t)
@@ -254,7 +253,8 @@ func TestAnAgentKeepsWriting(t *testing.T) {
 	write(t, filepath.Join(dir, "still.txt"), "still 2\n")
 
 	// A git that a signal ends leaves no core and no crash report: with a limit
-	// of 1 byte the kernel starts no program for one either (do_coredump in its fs/coredump.c).
+	// of 1 byte the kernel starts no program for one either (do_coredump in
+	// Linux's fs/coredump.c).
 	var core syscall.Rlimit
 	if err := syscall.Getrlimit(syscall.RLIMIT_CORE, &core); err != nil {
 		t.Fatal(err)
@@ -292,19 +292,22 @@ func TestAnAgentKeepsWriting(t *testing.T) {
 		})
 	}
 	const presses = 60 // some seconds
-	incomplete := 0
+	failed := 0
 	for i := range presses {
 		p, err := Read(t.Context(), dir)
-		if err != nil {
-			t.Fatalf("d %d: %v", i, err)
+		var n *NoPage
+		if errors.As(err, &n) && n.Reason == GitFailed && n.Text != "" {
+			failed++
+			continue
 		}
-		if strings.Contains(p.text(), stopped) {
-			incomplete++
-		} else if got := p.of(dir, "still.txt"); len(got) == 0 || !slices.Equal(got[len(got)-2:], []string{"-still 1", "+still 2"}) {
+		if err != nil {
+			t.Fatalf("d %d: %#v", i, err)
+		}
+		if got := p.of(dir, "still.txt"); len(got) == 0 || !slices.Equal(got[len(got)-2:], []string{"-still 1", "+still 2"}) {
 			t.Fatalf("d %d: the lines of still.txt are %q", i, got)
 		}
 	}
-	t.Logf("%d of %d pages say that git stopped", incomplete, presses)
+	t.Logf("%d of %d times git failed twice", failed, presses)
 }
 
 // A line that begins a diff but names no file of git's list begins one that
