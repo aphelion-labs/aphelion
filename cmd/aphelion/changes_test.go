@@ -482,8 +482,9 @@ func TestDWithSlowGit(t *testing.T) {
 
 	priv.run("send-keys", "-t", listPane, "j")
 	waitUntil(t, "session-b selected", func() (bool, string) { return showsWrapped(priv, "session-b") })
-	codeAfter(t, e, priv, func() { priv.run("send-keys", "-t", listPane, "Enter") })
+	sock := codeAfter(t, e, priv, func() { priv.run("send-keys", "-t", listPane, "Enter") })
 	titleReads(t, user, "session-b")
+	keysMapped(t, e, sock)
 	typeKeys(user, "C-h")
 	focusIs(t, priv, "0")
 	lastLineSays(t, priv, reading("session-a"))
