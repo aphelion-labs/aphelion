@@ -26,9 +26,10 @@ const userPane = "user:0.0"
 // the owner's words of issue #10, and while a question is shown (change 10,
 // task 4.5; draft ADR 0054).
 const (
-	listKeys       = "enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full"
-	listCodeKeys   = "enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full"
-	listAloneKeys  = "enter open · a new · ? keys · q quit · alt: n next"
+	listKeys       = "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: g agent n next s full"
+	listKeys80     = "enter open · a new · d changes · ? keys · q quit · alt: g agent n next s full" // at 80 columns
+	listCodeKeys   = "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: n next s full"
+	listAloneKeys  = "enter open · a new · d changes · ? keys · q quit · alt: n next"
 	codeKeys       = "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full"
 	codeAloneKeys  = "ctrl-h ctrl-l splits, list · alt: w list n next s full"
 	agentKeys      = "alt: w list g code n next s full"
