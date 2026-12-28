@@ -198,6 +198,7 @@ button.kbd:hover{border-color:var(--ink)}
 .below .ttl{color:var(--w-keys);font-weight:700}
 .below .dim{color:var(--w-quiet)}
 .below .field{background:var(--w-pane);margin:2px 0}
+.below .hh{font-weight:700;color:var(--w-strong);margin-top:1.45em} /* a group's heading in the key help, after an empty row */
 .helpk,.k{color:var(--w-keys);font-weight:700}
 .wd{color:var(--w-soft)}
 .code{padding:2px 0;white-space:pre;overflow:hidden}
@@ -362,7 +363,7 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
 <!--
   THE KEY DATA. One JSON object, separate from the drawing code below.
   aphelion's keys that work today are not in it. They are in the block "window-keys", which `make keymap` writes from
-  internal/window/keys.go: the keys, where they work, what they do, and the key lines of the drawn window.
+  internal/window/keys.go: the keys, where they work, what they do, and the key lines and key help of the drawn window.
   words{}     what a person adds to each of those keys: label, why and src as below, and
     does    only for a key whose place the program's own help does not describe (the key's entry in "window-keys" has no "does")
     seen    stands for the key as it was when a person last read these words. When keys.go changes the key, a test fails
@@ -437,6 +438,9 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   "i111": {"short": "issue 111", "title": "aphelion issue 111", "url": "https://github.com/aphelion-labs/aphelion/issues/111", "how": "read"},
   "i137": {"short": "issue 137", "title": "aphelion issue 137 and draft ADR 0059, shift-enter in an agent", "url": "https://github.com/aphelion-labs/aphelion/issues/137", "how": "read; tried with tmux 3.2a to 3.6, xterm, Kitty and Alacritty on 2026-12-28"},
   "i112": {"short": "issue 112", "title": "aphelion issue 112, the review of all keys", "url": "https://github.com/aphelion-labs/aphelion/issues/112", "how": "read"},
+  "i62": {"short": "issue 62", "title": "aphelion issue 62, which asks a session a question from the list", "url": "https://github.com/aphelion-labs/aphelion/issues/62", "how": "read"},
+  "i138": {"short": "issue 138", "title": "aphelion issue 138, the key help by place, ctrl-l in Neovim and alt-g in full screen", "url": "https://github.com/aphelion-labs/aphelion/issues/138", "how": "read"},
+  "adr58": {"short": "ADR 0058", "title": "aphelion, draft ADR 0058, the key review", "how": "read"},
   "cc": {"short": "Claude Code keys", "title": "Claude Code, Customize keyboard shortcuts", "url": "https://code.claude.com/docs/en/keybindings", "how": "read"},
   "ccim": {"short": "Claude Code interactive mode", "title": "Claude Code, Interactive mode", "url": "https://code.claude.com/docs/en/interactive-mode", "how": "read"},
   "oc": {"short": "opencode keybinds", "title": "opencode, Keybinds", "url": "https://opencode.ai/docs/keybinds", "how": "read; a sample of the defaults was found again in the opencode 2.5.1 program"},
@@ -469,8 +473,8 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   "alt-g": {"label": "code ⇄ agent", "why": "It also works from a Neovim that hangs. With no agent on screen, or no code above the agent, it does nothing, and the key line leaves it out. When the code or the agent fills the window, the other one fills it after alt-g; from the list it brings back the whole window.", "src": ["keys", "c10", "spec"], "seen": "98893715"},
   "alt-n": {"label": "next waiting", "why": "It goes through the sessions whose status begins with waiting, after the selected one, and selects the one it goes to. For a session started elsewhere it shows the code and says that the session is answered in its own terminal. Its words stand in place of the key line until the next key.", "src": ["keys", "c10"], "seen": "0d90cf43"},
   "alt-s": {"label": "full screen", "why": "With the list alone it does nothing, and the key line leaves it out.", "src": ["keys", "spec"], "seen": "41916dfe"},
-  "?": {"label": "key help", "src": ["keys", "tui"], "seen": "b81cfa69"},
-  "q": {"label": "quit", "why": "It asks first when code is open or an agent runs.", "src": ["keys", "tui"], "seen": "0ba3817f"}
+  "?": {"label": "key help", "why": "The help fills the window, also with code and an agent open, and groups the keys by where they work. While it is shown it takes the list's keys: esc, q and ? close it, ctrl-l closes it and moves to the code, ctrl-c quits, and the list's other keys do nothing.", "src": ["keys", "tui", "i138", "adr58"], "seen": "b81cfa69"},
+  "q": {"label": "quit", "why": "It asks first when code is open or an agent runs. In the key help it closes the help and does not quit.", "src": ["keys", "tui", "i138"], "seen": "0ba3817f"}
 },
 
 "bindings": [
@@ -485,9 +489,11 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   {"by": "aphelion", "keys": ["g", "g"], "in": ["list"], "does": "move as in vim, to the first row", "why": "ADR 0022 names the key; no spec says yet what it does in the list.", "label": "gg first", "status": "decided", "src": ["adr22"]},
   {"by": "aphelion", "keys": ["G"], "in": ["list"], "does": "move as in vim, to the last row", "why": "ADR 0022 names the key; no spec says yet what it does in the list.", "label": "last", "status": "decided", "src": ["adr22"]},
   {"by": "aphelion", "keys": ["/"], "in": ["list"], "does": "search the list, as in vim", "why": "ADR 0022 names the key; no spec yet.", "label": "search", "status": "decided", "src": ["adr22", "c10"]},
-  {"by": "aphelion", "keys": ["]", "w"], "in": ["list"], "does": "go to the next session that waits", "label": "]w next", "status": "decided", "src": ["adr22"]},
-  {"by": "aphelion", "keys": ["[", "w"], "in": ["list"], "does": "go to the previous session that waits", "label": "[w previous", "status": "decided", "src": ["adr22"]},
+  {"by": "aphelion", "keys": ["]", "w"], "in": ["list"], "does": "go to the next session that waits", "why": "ADR 0022 named it. The owner dropped it in the key review on 28 Dec 2026; alt-n goes to the next session that waits.", "status": "dropped", "src": ["adr22", "adr58", "i112"]},
+  {"by": "aphelion", "keys": ["[", "w"], "in": ["list"], "does": "go to the previous session that waits", "why": "ADR 0022 named it. The owner dropped it in the key review on 28 Dec 2026, together with ]w.", "status": "dropped", "src": ["adr22", "adr58", "i112"]},
+  {"by": "aphelion", "each": ["esc", "q", "?"], "in": ["list"], "when": "while the key help is shown", "does": "close the help and bring back the window as it was; q does not quit here", "status": "today", "src": ["i138", "adr58"]},
 
+  {"by": "aphelion", "keys": ["m"], "in": ["list"], "does": "ask the selected session a question", "why": "The owner gave it m in the key review on 28 Dec 2026, because a starts an agent.", "label": "ask", "status": "planned", "src": ["i62", "adr58", "i112"]},
   {"by": "aphelion", "keys": ["d"], "in": ["list"], "does": "show what the session changed since its branch began, in that session's Neovim", "label": "changes", "status": "planned", "src": ["i80"]},
   {"by": "aphelion", "keys": ["]", "c"], "in": ["nvim-normal"], "when": "in the view of a session's changes", "does": "go to the next change, as in Neovim's own diff mode", "status": "planned", "src": ["i80"]},
   {"by": "aphelion", "keys": ["[", "c"], "in": ["nvim-normal"], "when": "in the view of a session's changes", "does": "go to the previous change, as in Neovim's own diff mode", "status": "planned", "src": ["i80"]},
@@ -817,7 +823,8 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   {"key":"?","each":["?"],"in":["list"],"does":"this help; esc, q or ? closes it","how":"the list reads ?"},
   {"key":"q","each":["q","ctrl-c"],"in":["list"],"does":"quit","how":"the list reads q, ctrl+c"}
 ],
-"lines": {"agent":{"agent":"alt: w list n next s full","code and agent":"alt: w list g code n next s full"},"code":{"code":"ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full","code and agent":"ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"},"list":{"agent":"enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full","code":"enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full","code and agent":"enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full","nothing":"enter open · a new · ? keys · q quit · alt: n next"}}}
+"lines": {"agent":{"agent":"alt: w list n next s full","code and agent":"alt: w list g code n next s full"},"code":{"code":"ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full","code and agent":"ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"},"list":{"agent":"enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full","code":"enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full","code and agent":"enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full","nothing":"enter open · a new · ? keys · q quit · alt: n next"}},
+"help": {"rule":"alt with a letter is aphelion's and works everywhere; every other key belongs to the area you are in.","groups":[{"heading":"Everywhere","keys":[{"names":["alt-w"],"text":"to the list, from anywhere"},{"names":["alt-g"],"text":"to the agent; from the agent, to the code"},{"names":["alt-n"],"text":"to the next session that waits"},{"names":["alt-s"],"text":"this area over the whole window, and back"}]},{"heading":"In the list","keys":[{"names":["j","↓"],"text":"next session"},{"names":["k","↑"],"text":"previous session"},{"names":["enter"],"text":"open its code"},{"names":["a"],"text":"start a new agent in a folder"},{"names":["ctrl-l"],"text":"from the list to the code"},{"names":["?"],"text":"this help; esc, q or ? closes it"},{"names":["q","ctrl+c"],"text":"quit"}]},{"heading":"In your code (normal mode)","keys":[{"names":["ctrl-h"],"text":"to the split on the left; from the leftmost, to the list"},{"names":["ctrl-l"],"text":"to the split on the right; from the rightmost, Neovim's own"}]}]}}
 </script>
 
 <script>
@@ -1122,11 +1129,12 @@ const CODE = ['package hub', '', 'import (', '    "context"', '    "net/http"', 
 const LINE = WINDOW.lines;
 const esc = s => s.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
 const agentOn = () => sim.shown >= 0 && sim.own.includes(sim.shown);
-const ASKED = {quit: [['y', 'quit'], ['any other key', 'stay']], folder: [['enter', 'start'], ['esc', 'cancel']]};   // a question's keys, which the program names in place of the list's (ADR 0054); written by hand
-// The key line's items, each its parts of keys and words: a question's while it is asked and the list has the focus, else the
-// line of "window-keys" for the pane with the focus, read as the program writes it: an item's keys first, alt: then letters and words.
+const ASKED = {quit: [['y', 'quit'], ['any other key', 'stay']], folder: [['enter', 'start'], ['esc', 'cancel']], help: [['esc q ?', 'close']]};   // a question's keys and the key help's, which the program names in place of the list's (ADR 0054, draft ADR 0058); written by hand
+// The key line's items, each its parts of keys and words: a question's or the key help's while it is shown and the list has the focus,
+// else the line of "window-keys" for the pane with the focus, read as the program writes it: an item's keys first, alt: then letters and words.
 function keyItems() {
   if (sim.ask && sim.focus === 'list') return ASKED[sim.ask].map(p => [p]);
+  if (sim.help && sim.focus === 'list') return ASKED.help.map(p => [p]);
   return LINE[sim.focus][agentOn() ? 'code and agent' : sim.shown >= 0 ? 'code' : 'nothing'].split(' · ').map(item => {
     const t = item.split(' ');
     if (t[0] === 'alt:') { const parts = [['', 'alt:']]; for (let i = 1; i + 1 < t.length; i += 2) parts.push([t[i], t[i + 1]]); return parts; }
@@ -1135,7 +1143,16 @@ function keyItems() {
   });
 }
 const keyHTML = items => items.map(parts => parts.map(([k, w]) => (k ? `<b class="k">${esc(k)}</b> ` : '') + `<span class="wd">${esc(w)}</span>`).join(' ')).join(' · ');
-const go = pane => { sim.focus = pane; sim.full = false; };
+const go = pane => { if (pane !== 'list') sim.help = false; sim.focus = pane; sim.full = false; };   // leaving the list ends the help's full screen, which closes the help
+// The key help as the program draws it from "window-keys": the rule, then each group's heading and its keys, their names in a column
+// as wide as the widest names and the gap that the list puts between columns (colGap in internal/tui/view.go).
+const GAP = '  ';
+function helpHTML() {
+  const names = k => k.names.join(GAP), w = Math.max(...WINDOW.help.groups.flatMap(g => g.keys.map(k => names(k).length)));
+  const [first, ...rest] = WINDOW.help.rule.split(' ');
+  return `<span class="below"><span><b class="k">${esc(first)}</b> ${esc(rest.join(' '))}</span>` + WINDOW.help.groups.map(g => `<span class="hh">${esc(g.heading)}</span>`
+    + g.keys.map(k => `<span><b class="helpk">${esc(names(k).padEnd(w) + GAP)}</b>${esc(k.text)}</span>`).join('')).join('') + '</span>';
+}
 function simReset() { Object.assign(sim, JSON.parse(JSON.stringify(START))); log.length = 0; }
 function simPress(st) {
   const id = st.id, t = tell(st, ctxId());
@@ -1146,6 +1163,7 @@ function simPress(st) {
   if (sim.quit) return nothing('aphelion has quit; reset the window to go on');
   sim.msg = '';
   if (key === 'alt-s' && sim.shown < 0) return nothing('only the list is shown, so alt-s does nothing');
+  if (key === 'alt-s' && sim.help) { sim.help = sim.full = false; return ap('the whole window is back, which closes the key help'); }
   if (key === 'alt-s') { sim.full = !sim.full; return ap(sim.full ? 'this pane fills the window' : 'the whole window is back'); }
   if (key === 'alt-w') { if (sim.focus === 'list') return nothing('alt-w does nothing in the list'); go('list'); return ap('to the list'); }
   if (key === 'alt-g') {
@@ -1180,7 +1198,11 @@ function simPress(st) {
     if (id === 'esc' || id === 'ctrl+c') { sim.ask = null; return ap('the folder question closes and nothing starts', 'today'); }
     if (id !== 'ctrl+l' && !st.mods.includes('ctrl') && !st.mods.includes('alt')) return ap('typed into the folder line, which this drawing does not edit', 'today');
   }
-  if (sim.help && !['?', 'q', 'ctrl-l'].includes(key)) return nothing('while the help is shown only ?, q, ctrl-c, ctrl-l and alt-s do something');
+  if (sim.help) {   // the help takes the list's keys, like a question (draft ADR 0058)
+    if (id === 'esc' || id === 'q' || key === '?') { sim.help = false; return ap('the key help closes and the window is as it was', 'today'); }
+    if (key !== 'ctrl-l' && id !== 'ctrl+c') return nothing('while the key help is shown only esc, q, ?, ctrl-l, ctrl-c and the alt keys do something');
+    sim.help = false;   // ctrl-l closes it and moves, ctrl-c closes it and quits as in the list
+  }
   switch (key) {
     case 'j': sim.sel = Math.min(SESS.length - 1, sim.sel + 1); return ap(SESS[sim.sel].name + ' is selected');
     case 'k': sim.sel = Math.max(0, sim.sel - 1); return ap(SESS[sim.sel].name + ' is selected');
@@ -1201,10 +1223,10 @@ function setFocus(pane, mode) {
 function renderWin() {
   const w = $('#win'), s = sim, sel = SESS[s.sel], sess = SESS[Math.max(0, s.shown)];
   w.dataset.focus = s.focus;
-  w.className = 'win' + (s.full ? ' full' : '') + (s.shown < 0 ? ' nocode' : '') + (agentOn() ? '' : ' noagent') + (s.quit ? ' quit' : '') + (s.ask ? ' asks' : '');
+  w.className = 'win' + (s.full || s.help ? ' full' : '') + (s.shown < 0 ? ' nocode' : '') + (agentOn() ? '' : ' noagent') + (s.quit ? ' quit' : '') + (s.ask ? ' asks' : '');
   const waiting = SESS.filter(x => x.wait).length;
   let body;
-  if (s.help) body = B.filter(b => b.by === 'aphelion' && b.status === 'today' && b.in.includes('list') && !b.when).map(b => `<span class="srow"><span class="mk"> </span><span class="helpk">${esc(b.seq.padEnd(7))}</span><span class="nm">${esc(b.does)}</span></span>`).join('');
+  if (s.help) body = helpHTML();
   else {
     body = SESS.map((x, i) => `<span class="srow ${x.kind}${i === s.sel ? ' sel' : ''}${x.gap ? ' gap' : ''}"><span class="mk">${i === s.sel ? '▌' : ' '}</span><span class="ic">${x.icon}</span><span class="nm">${esc(x.name)}</span><span class="st">${esc(x.st)}</span></span>`).join('');
     const open = s.shown >= 0 ? esc(sess.name) : '';
