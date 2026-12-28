@@ -117,10 +117,14 @@ func (g *git) args(args []string) []string {
 // colours, each file as itself, and a submodule only as its commit, because
 // git asks a submodule for its changes, or its diff, by running git in it,
 // which would read the submodule's own configuration without the overrides
-// (found while building this package, 2026-12-28; draft ADR 0060).
+// (found while building this package, 2026-12-28; draft ADR 0060). The
+// prefixes are git's own, whatever diff.noprefix, diff.mnemonicPrefix or
+// diff.srcPrefix say, so that the line that begins each file's diff is known
+// before git writes it (diffHeader; #153).
 var diffArgs = []string{
 	"--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
 	"--ignore-submodules=dirty", "--submodule=short",
+	"--src-prefix=a/", "--dst-prefix=b/",
 }
 
 // run runs git with args and returns what it printed. A git that ends with
