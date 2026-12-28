@@ -20,17 +20,21 @@ What exists: the list drives each session's Neovim over its socket (ADR 0023), a
 
 The steps: `rev-parse` for the working tree's top folder and whether `HEAD` has a commit; `symbolic-ref refs/remotes/origin/HEAD` and `merge-base` for the commit to compare with (D 3); `diff <commit>` for committed, uncommitted and staged changes; `ls-files --others --exclude-standard -z` for new files, and for each new regular file or link `diff --no-index /dev/null <file>`. A new file that is not a regular file or a link is named without content, because git would wait for ever on a pipe.
 
+Found in the build (task 3.3, 2026-12-28): git lists no pipe, socket or device as a new file (`ls-files --others`, `status`; git 2.26, 2.36 and 2.53). So `internal/changes` looks for such files in the working tree itself, going into no `.git` and no repository of its own, and leaves out those that `git check-ignore` names. `GIT_OPTIONAL_LOCKS=0` alone does not keep `git diff` from writing the index; see D 2.
+
 ### D 2. How each setting that starts a program is kept from running
 
 A folder can bring its own `.git/config`, `.gitattributes` and `.git/info/attributes` (ADR 0029). Tested with git 2.53 on 2026-12-28: a plain `git diff` in such a folder ran its `core.fsmonitor`, its `diff.external` and its filter's `clean`, and `git status` ran its `core.fsmonitor`. With the overrides below none of them ran.
 
 | Setting | Kept from running by |
 |---|---|
-| `core.fsmonitor` | `-c core.fsmonitor=false` on every git command (OD 8) |
+| `core.fsmonitor` | `-c core.fsmonitor=` on every git command (OD 8). Empty, not `false`: a git older than 2.36 reads `false` as the path of a hook and runs a program called `false` from `PATH`, which the tests showed with 2.26.3 to 2.35.8; every git from 2.26.0 to 2.98.0 reads the empty value as off (build, 2026-12-28) |
 | `diff.external`, `diff.<driver>.command` | `--no-ext-diff` |
 | `diff.<driver>.textconv` | `--no-textconv` |
 | `filter.<driver>.clean`, `.process`, `.required` | for each filter that the folder's own configuration defines (scope `local` or `worktree` in `git config --show-scope`), `-c filter.<name>.clean= -c filter.<name>.process= -c filter.<name>.required=false`. `--attr-source` alone does not help: `.git/info/attributes` still applies, as the test showed |
-| hooks, `core.hooksPath` | the commands of D 1 run no hook; a test checks it with a hook for every event |
+| a filter whose name holds `=` | `-c` ends the name at the first `=`, so it cannot be overridden; `d` refuses such a folder and says why (build, 2026-12-28) |
+| hooks, `core.hooksPath` | the commands of D 1 run no hook; a test checks it with a hook for every event. `git diff` writes the index when a file's time changed but its content did not, also with `GIT_OPTIONAL_LOCKS=0`, and then runs `post-index-change`; `-c diff.autoRefreshIndex=false` keeps it from both, and such a file's empty diff is left out (git 2.53, build, 2026-12-28) |
+| a submodule's own configuration | `--ignore-submodules=dirty --submodule=short` on every diff: otherwise git runs `git status` in a submodule to see whether it changed, and `git diff` in it for `diff.submodule=diff`, and those read the submodule's own filters and settings without the overrides (git 2.53, build, 2026-12-28). A submodule shows as its commit |
 | a transport for a missing object (partial clone), `core.sshCommand`, `remote.*` helpers | `GIT_NO_LAZY_FETCH=1` and `-c protocol.allow=never`, so no transport can start, whatever git's version |
 | `core.pager`, `pager.*` | `--no-pager`; git's output goes to a pipe anyway |
 
@@ -123,6 +127,8 @@ Reason: it only makes git faster, and a path in it would be read relative to the
 Answer: as ADR 0025 does for tmux and Neovim, the oldest git is the oldest release that has every feature `d` uses (`--show-scope`, `protocol.allow`, `--no-textconv`, `diff --no-index`), found by running the tests against it in the build (task 1.3), and written into draft ADR 0060 with its source. With an older git, `d` says which version it needs and which it found, and only `d` is unavailable; the rest of the window works.
 
 Reason: a git without `--show-scope` could not tell the user's filters from the folder's, and D 2 would then fail open or closed without saying why. Turned down: no check, where an older git fails with its own message.
+
+Found by task 1.3 (2026-12-28): **git 2.26.0**. The tests of group 3 (`go test ./internal/changes/`) pass with git 2.26.0, 2.26.3, 2.30.9, 2.31.8, 2.35.8, 2.36.6, 2.43.7, 2.44.4, 2.53.0 and 2.98.0, the newest release, each built from the kernel.org tarball. With 2.25.5, the last release before 2.26, every test that reads a repository fails with `error: unknown option 'show-scope'` (with the version check lowered for that run); with the check, `d` refuses it. `GIT_NO_LAZY_FETCH` is in the source of 2.43.7 and 2.44.4 but not of 2.36.6; an older git ignores it, and `-c protocol.allow=never` alone kept the partial clone from connecting with every release from 2.26.0. The oldest is named once, as `changes.MinGit`.
 
 ### OD 10. How the page says unsaved edits are missing
 
