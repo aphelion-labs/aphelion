@@ -16,21 +16,21 @@ Acceptance criteria of #81, as the owner amended them on 2026-12-28, and the tas
 
 ## 2. Columns
 
-- [ ] 2.1 Show each session on screen in a column of its own to the right of the list, code above agent, in the order they were put there, the width shared evenly (D 1, OD 3); verified by real-tmux tests of the side-by-side requirements "Several sessions stand side by side" and "The sessions on screen share the width evenly" (160 and 161 columns), of the tui requirement "The list stands beside the code" ("Two sessions keep the list's width"), and of the agents requirement "Each session on screen keeps its agent below its code".
-- [ ] 2.2 Replace the fixed targets `aphelion:0.1` and `aphelion:0.2` with the panes of each column, and keep every existing window test passing; verified by `make test`.
-- [ ] 2.3 Add a row to `docs/tmux-and-neovim.md` for each tmux or Neovim feature newly used, `getwininfo()`'s `textoff` among them, checked against tmux 3.2a and Neovim 0.7.0 (ADR 0025); verified by the tests running with tmux 3.2a and the newest tmux the tests use.
+- [x] 2.1 Show each session on screen in a column of its own to the right of the list, code above agent, in the order they were put there, the width shared evenly (D 1, OD 3); verified by real-tmux tests of the side-by-side requirements "Several sessions stand side by side" and "The sessions on screen share the width evenly" (160 and 161 columns), of the tui requirement "The list stands beside the code" ("Two sessions keep the list's width"), and of the agents requirement "Each session on screen keeps its agent below its code".
+- [x] 2.2 Replace the fixed targets `aphelion:0.1` and `aphelion:0.2` with the panes of each column, and keep every existing window test passing; verified by `make test`.
+- [x] 2.3 Add a row to `docs/tmux-and-neovim.md` for each tmux or Neovim feature newly used, `getwininfo()`'s `textoff` among them, checked against tmux 3.2a and Neovim 0.7.0 (ADR 0025); verified by the tests running with tmux 3.2a and the newest tmux the tests use.
 
 ## 3. ctrl-v, enter and the session used last
 
-- [ ] 3.1 Add `ctrl-v` to the one key table and to the list: a new column right of the session used last, as `enter` with nothing on screen, starting what `enter` starts, never a step; verified by tests of "ctrl-v opens a session beside the one used last" and "ctrl-v starts what enter would start".
-- [ ] 3.2 Keep the order in which the columns had the focus in the tmux server and derive the session used last from it (D 3, OD 5); verified by tests of "The session used last".
-- [ ] 3.3 Make `enter` replace the session used last, focus a session on screen, and bring back what of it `alt-x` hid; verified by tests of "Enter opens the session's code in its own Neovim" and "A session on screen is never shown twice".
+- [x] 3.1 Add `ctrl-v` to the one key table and to the list: a new column right of the session used last, as `enter` with nothing on screen, starting what `enter` starts, never a step; verified by tests of "ctrl-v opens a session beside the one used last" and "ctrl-v starts what enter would start".
+- [x] 3.2 Keep the order in which the columns had the focus in the tmux server and derive the session used last from it (D 3, OD 5); verified by tests of "The session used last".
+- [x] 3.3 Make `enter` replace the session used last, focus a session on screen, and bring back what of it `alt-x` hid; verified by tests of "Enter opens the session's code in its own Neovim" and "A session on screen is never shown twice".
 
 ## 4. Room for one more
 
-- [ ] 4.1 Ask each Neovim that would be on screen for `&winwidth + getwininfo(win_getid())[0].textoff` over its socket, with no clock (D 2, OD 1, OD 2); verified by tests of "One more session fits when each Neovim keeps its need" (39 columns each at 120), "A column without a Neovim to ask needs what the others need" and "The room question waits for no clock" with a Neovim that runs a loop reading no key.
-- [ ] 4.2 Without room, say so in place of the key line with the narrowest width and the need, and change nothing on screen; verified by the test "No room for a third", which compares the panes, their sizes and the focus before and after and counts the Neovim processes.
-- [ ] 4.3 Check that the code names no width of its own for room or for an agent; verified by `make lint` (`mnd`) and by a review of the constants in the diff.
+- [x] 4.1 Ask each Neovim that would be on screen for `&winwidth + getwininfo(win_getid())[0].textoff` over its socket, with no clock (D 2, OD 1, OD 2); verified by tests of "One more session fits when each Neovim keeps its need" (39 columns each at 120), "A column without a Neovim to ask needs what the others need" and "The room question waits for no clock" with a Neovim that runs a loop reading no key.
+- [x] 4.2 Without room, say so in place of the key line with the narrowest width and the need, and change nothing on screen; verified by the test "No room for a third", which compares the panes, their sizes and the focus before and after and counts the Neovim processes.
+- [x] 4.3 Check that the code names no width of its own for room or for an agent; verified by `make lint` (`mnd`) and by a review of the constants in the diff.
 
 ## 5. Moving between the columns
 
