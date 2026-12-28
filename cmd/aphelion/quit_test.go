@@ -91,16 +91,6 @@ func partHas(priv tmuxServer, label string, in, out []string) func() (bool, stri
 	}
 }
 
-// shada is the ShaDa file of the test's Neovims.
-func (e *windowEnv) shada(t *testing.T) []byte {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(e.nvimState(), "shada", "main.shada"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
-}
-
 // lineAfter says whether the quit question in the list's pane shows text in
 // its part label, which an empty line ends, also where a narrow pane wraps
 // an item over lines.
@@ -235,15 +225,31 @@ func TestQuitAsksAndKeeps(t *testing.T) {
 // in its history holds.
 const historyMark = "aphelion-history-mark"
 
-// nvimState is the folder of the ShaDa file and the swap files of the test's
-// Neovims: XDG_STATE_HOME is not set, so Neovim keeps them below HOME
-// (`:help xdg`, `:help shada-file-name`, `:help 'directory'`).
-func (e *windowEnv) nvimState() string { return filepath.Join(e.home, ".local", "state", "nvim") }
-
-// swapFiles are the swap files the test's Neovims keep.
-func (e *windowEnv) swapFiles(t *testing.T) []string {
+// nvimState asks the Neovim on sock for the folder of the ShaDa file and the
+// swap files of the test's Neovims: the folder of its 'directory', the swap
+// folder, which stands beside the shada folder in each version that
+// aphelion accepts (ADR 0025), below ~/.local/share in Neovim 0.7 and below
+// ~/.local/state from 0.8 on (`:help shada-file-name`, `:help 'directory'`).
+func (e *windowEnv) nvimState(t *testing.T, sock string) string {
 	t.Helper()
-	files, err := filepath.Glob(filepath.Join(e.nvimState(), "swap", "*"))
+	swap, _, _ := strings.Cut(mustExpr(t, e, sock, "&directory"), ",")
+	return filepath.Dir(strings.TrimRight(swap, "/"))
+}
+
+// shada is the ShaDa file of the test's Neovims, in their folder state.
+func shada(t *testing.T, state string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(state, "shada", "main.shada"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// swapFiles are the swap files the test's Neovims keep in their folder state.
+func swapFiles(t *testing.T, state string) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(state, "swap", "*"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,9 +269,9 @@ func TestQuitPromptNeovimEndsByItself(t *testing.T) {
 	sessionsAB(t, e)
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
 	keepDeadPanes(user)
-	editSession(t, e, priv)
-	if len(e.swapFiles(t)) == 0 {
-		t.Fatalf("session-a's Neovim keeps no swap file in %s", e.nvimState())
+	state := e.nvimState(t, editSession(t, e, priv))
+	if len(swapFiles(t, state)) == 0 {
+		t.Fatalf("session-a's Neovim keeps no swap file in %s", state)
 	}
 	priv.run("send-keys", "-t", codePane, `:echo "`+historyMark+`\nb"`, "Enter")
 	waitUntil(t, "session-a's Neovim waits in its prompt", priv.shows(codePane, "Press ENTER"))
@@ -275,10 +281,10 @@ func TestQuitPromptNeovimEndsByItself(t *testing.T) {
 	typeKeys(user, "y")
 	tuiExits(t, user)
 	e.nothingRuns(t)
-	if !bytes.Contains(e.shada(t), []byte(historyMark)) {
+	if !bytes.Contains(shada(t, state), []byte(historyMark)) {
 		t.Error("session-a's ShaDa file does not hold its command history")
 	}
-	if left := e.swapFiles(t); len(left) > 0 {
+	if left := swapFiles(t, state); len(left) > 0 {
 		t.Errorf("swap files are left: %v", left)
 	}
 }
@@ -314,7 +320,9 @@ func TestHangingNeovimAltWAndQuit(t *testing.T) {
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
 	keepDeadPanes(user)
 	priv.run("send-keys", "-t", listPane, "j")
-	mustExpr(t, e, openCode(t, e, priv), "histadd(':', '"+historyMark+"-b')")
+	sockB := openCode(t, e, priv)
+	mustExpr(t, e, sockB, "histadd(':', '"+historyMark+"-b')")
+	state := e.nvimState(t, sockB)
 	typeKeys(user, "M-w")
 	focusIs(t, priv, "0")
 	typeKeys(user, "k")
@@ -358,7 +366,7 @@ func TestHangingNeovimAltWAndQuit(t *testing.T) {
 	if ok, saw := priv.shows(listPane, endsNow("session-a"))(); !ok {
 		t.Errorf("the list does not show %q:\n%s", endsNow("session-a"), saw)
 	}
-	if !bytes.Contains(e.shada(t), []byte(historyMark+"-b")) {
+	if !bytes.Contains(shada(t, state), []byte(historyMark+"-b")) {
 		t.Error("session-b's ShaDa file does not hold its command history")
 	}
 	if out, err := priv.try("has-session", "-t", "aphelion"); err != nil {
@@ -390,6 +398,7 @@ func TestQuitKeepsEveryHistory(t *testing.T) {
 	e := newWindowEnv(t)
 	var evs []feed.Event
 	var marks []string
+	var state string
 	for i := range quitters {
 		name := fmt.Sprintf("s%d", i)
 		evs = append(evs, codeSession(t, name, "session-"+name, e.folder(t, name)))
@@ -402,7 +411,9 @@ func TestQuitKeepsEveryHistory(t *testing.T) {
 			priv.run("send-keys", "-t", listPane, "j")
 		}
 		mark := fmt.Sprintf("%s-%d-", historyMark, i)
-		mustExpr(t, e, openCode(t, e, priv), fmt.Sprintf("map(range(%d), {_, n -> histadd(':', '%s' .. n)})", entriesEach, mark))
+		sock := openCode(t, e, priv)
+		mustExpr(t, e, sock, fmt.Sprintf("map(range(%d), {_, n -> histadd(':', '%s' .. n)})", entriesEach, mark))
+		state = e.nvimState(t, sock)
 		for n := range entriesEach {
 			marks = append(marks, mark+strconv.Itoa(n))
 		}
@@ -416,13 +427,13 @@ func TestQuitKeepsEveryHistory(t *testing.T) {
 	typeKeys(user, "y")
 	tuiExits(t, user)
 	e.nothingRuns(t)
-	shada := e.shada(t)
+	kept := shada(t, state)
 	for _, m := range marks {
-		if !bytes.Contains(shada, []byte(m)) {
+		if !bytes.Contains(kept, []byte(m)) {
 			t.Errorf("the ShaDa file does not hold %s", m)
 		}
 	}
-	if tmp, err := filepath.Glob(filepath.Join(e.nvimState(), "shada", "*.tmp.*")); err != nil || len(tmp) > 0 {
+	if tmp, err := filepath.Glob(filepath.Join(state, "shada", "*.tmp.*")); err != nil || len(tmp) > 0 {
 		t.Errorf("temporary ShaDa files are left: %v (%v)", tmp, err)
 	}
 }
@@ -458,6 +469,7 @@ func TestQuitRefusedNeovim(t *testing.T) {
 	priv.run("send-keys", "-t", listPane, "j")
 	sockB := openCode(t, e, priv)
 	mustExpr(t, e, sockB, "histadd(':', '"+historyMark+"-b')")
+	state := e.nvimState(t, sockB)
 	priv.run("send-keys", "-t", listPane, "k")
 	sockA := openCode(t, e, priv) // beside the list, so the question names it first
 
@@ -482,7 +494,7 @@ func TestQuitRefusedNeovim(t *testing.T) {
 	typeKeys(user, "y")
 	tuiExits(t, user)
 	e.nothingRuns(t)
-	if !bytes.Contains(e.shada(t), []byte(historyMark+"-b")) {
+	if !bytes.Contains(shada(t, state), []byte(historyMark+"-b")) {
 		t.Error("session-b's ShaDa file does not hold its command history")
 	}
 }
