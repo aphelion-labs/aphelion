@@ -70,7 +70,7 @@ func TestSocketsStayUnlessWindowGone(t *testing.T) {
 	}
 }
 
-// From tmux 3.5 on, and only then, the window's tmux turns extended keys on
+// From tmux 3.5a on, and only then, the window's tmux turns extended keys on
 // and takes every terminal to have them; it never sets extended-keys-format
 // or anything of the kitty keyboard protocol (draft ADR 0059; requirement
 // "The window passes on keys in their long form"; task 2.1 of change 137).
@@ -79,7 +79,7 @@ func TestExtendedKeysSettings(t *testing.T) {
 		{"set-option", "-s", "extended-keys", "on"},
 		{"set-option", "-as", "terminal-features", "*:extkeys"},
 	}
-	for tmux, on := range map[string]bool{"3.2a": false, "3.3a": false, "3.4": false, "3.5": true, "3.5a": true, "3.6": true, "3.7": true} {
+	for tmux, on := range map[string]bool{"3.2a": false, "3.3a": false, "3.4": false, "3.5": false, "3.5a": true, "3.6": true, "3.7": true} {
 		var got, want [][]string
 		for _, c := range settings(tmux) {
 			if line := strings.Join(c, " "); strings.Contains(line, "extended-keys") || strings.Contains(line, "terminal-features") || strings.Contains(line, "kitty") {

@@ -19,8 +19,12 @@ import (
 )
 
 // extendedKeys says whether aphelion's tmux passes extended keys on with
-// tmux, from 3.5 on (internal/window's extendedKeysTmux; draft ADR 0059).
-func extendedKeys(t *testing.T, tmux string) bool { t.Helper(); return atLeast(t, tmux, 3, 5) }
+// tmux, from 3.5a on (internal/window's extendedKeysTmux; draft ADR 0059).
+func extendedKeys(t *testing.T, tmux string) bool {
+	t.Helper()
+	v, _ := exec.Command(tmux, "-V").Output()
+	return atLeast(t, tmux, 3, 5) && strings.TrimSpace(string(v)) != "tmux 3.5"
+}
 
 // The requests for keys in their long form: modes 1 and 2 of
 // modifyOtherKeys, and the kitty keyboard protocol's push or set of its
@@ -66,7 +70,7 @@ func terminalMode(t *testing.T, tmux string, sent func() string) int {
 var requests = regexp.MustCompile(`\x1b\[[>=?][0-9;]*[a-zA-Z]`)
 
 // noWrongRequests fails the test when aphelion's tmux asked the terminal for
-// the kitty keyboard protocol, or with tmux older than 3.5 for keys in their
+// the kitty keyboard protocol, or with tmux older than 3.5a for keys in their
 // long form at all (requirement "The window passes on keys in their long
 // form", scenarios "No kitty protocol" and "An older tmux").
 func noWrongRequests(t *testing.T, tmux, sent string) {
@@ -77,7 +81,7 @@ func noWrongRequests(t *testing.T, tmux, sent string) {
 	if !extendedKeys(t, tmux) {
 		for _, k := range []string{askMode1, askMode2} {
 			if strings.Contains(sent, k) {
-				t.Errorf("aphelion's tmux older than 3.5 asked the terminal for extended keys, %q", k)
+				t.Errorf("aphelion's tmux older than 3.5a asked the terminal for extended keys, %q", k)
 			}
 		}
 	}
@@ -168,7 +172,7 @@ func rawIs(t *testing.T, a fakeAgent, pid, want string) {
 }
 
 // An agent that asked for extended keys receives shift-enter and ctrl-enter
-// told apart from enter from tmux 3.5 on, and enter, ctrl-j, alt-enter and
+// told apart from enter from tmux 3.5a on, and enter, ctrl-j, alt-enter and
 // esc as those keys; with an older tmux, or from a terminal that sends
 // shift-enter as enter, it receives enter as before; alt-g and alt-w still
 // move the focus and reach no agent; aphelion's tmux never asks for the
@@ -245,8 +249,6 @@ func TestFolderKeysFromXterm(t *testing.T) {
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, listShown)
 	mode := terminalMode(t, tmux, sent)
 	press := func(keys ...string) { pressXterm(user, mode, keys...) }
-	v, _ := exec.Command(tmux, "-V").Output()
-	is35 := strings.TrimSpace(string(v)) == "tmux 3.5"
 
 	press("a")
 	folderQuestion(t, priv)
@@ -271,9 +273,6 @@ func TestFolderKeysFromXterm(t *testing.T) {
 		{"é", "ab cdéz"},
 		{"É", "ab cdÉz"},
 	} {
-		if is35 && (k.key == "S-BSpace" || k.key == "M-BSpace") {
-			continue // tmux 3.5 sends every program a character of its own for them, 3.5a no longer (its CHANGES)
-		}
 		press("C-e", "C-u", "a", "b", "Space", "c", "d", k.key, "z")
 		waitUntil(t, k.key+" in the folder question", func() (bool, string) {
 			out, _ := priv.try("capture-pane", "-p", "-t", listPane)
@@ -300,7 +299,7 @@ const userExtendedKeys = "set-option -s extended-keys on\nset-option -as termina
 func TestExtendedKeysInsideUserTmux(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	if !extendedKeys(t, tmux) {
-		t.Skip("skipped: aphelion's tmux passes extended keys on from tmux 3.5 on, and the user's tmux 3.2a to 3.4 with extended-keys on drops ctrl-enter for aphelion's older tmux, which does not ask for it (draft ADR 0059)")
+		t.Skip("skipped: aphelion's tmux passes extended keys on from tmux 3.5a on, and the user's tmux 3.2a to 3.4 with extended-keys on drops ctrl-enter for aphelion's older tmux, which does not ask for it (draft ADR 0059)")
 	}
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)

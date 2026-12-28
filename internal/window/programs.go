@@ -19,11 +19,14 @@ const (
 	MinNvim = "0.7.0" // vim.keymap.set, Lua autocommands, --server with --remote-expr
 )
 
-// extendedKeysTmux is the oldest tmux whose window passes extended keys on:
-// tmux 3.2a to 3.4 drop shift-enter and ctrl-enter for a program that did
-// not ask for them, and 3.5 sends them as enter (tried 2026-12-28; draft ADR
-// 0059, open decision 2; requirement "Other keys arrive as before").
-const extendedKeysTmux = "3.5"
+// extendedKeysTmux is the oldest tmux whose window passes extended keys on,
+// the first that handles them correctly: tmux 3.2a to 3.4 drop shift-enter
+// and ctrl-enter for a program that did not ask for them; 3.5 sends them as
+// enter, but shift-backspace and alt-backspace as a character of its own to
+// every program, which 3.5a mended (CHANGES "FROM 3.5 TO 3.5a"; tried
+// 2026-12-28; draft ADR 0059, decision 2; requirement "Other keys arrive as
+// before").
+const extendedKeysTmux = "3.5a"
 
 // versionRE finds a version such as 3.2a in `tmux -V` (tmux 3.2a, tmux
 // next-3.7) or 0.11.6 in the first line of `nvim --version` (NVIM v0.11.6):

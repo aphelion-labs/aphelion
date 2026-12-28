@@ -247,7 +247,7 @@ func Run(sock, home string, win Window, agent session.Starter, aphelion string) 
 
 // shortKeys is the list's terminal without Bubble Tea's request for keys in
 // their long form, which Bubble Tea makes for every program and has no
-// setting against. So the list is a program that did not ask: from tmux 3.5
+// setting against. So the list is a program that did not ask: from tmux 3.5a
 // on, where the window's tmux passes long forms on, it still gets shift-enter
 // as enter, ctrl-[ as esc and shift-backspace as backspace (requirement
 // "Other keys arrive as before", scenario "shift-enter in the list"; draft
