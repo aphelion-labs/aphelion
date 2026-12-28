@@ -41,11 +41,12 @@ func exitedWith(err error, code int) bool {
 // code of d starts git). Each command is an argument list, never a shell
 // (ADR 0023), ends when its context ends, with every program it started
 // (output), and waits for no clock (ADR 0001; design.md D 1). Each carries
-// the overrides of design.md D 2, so that git starts no program that the
-// folder names (ADR 0029).
+// the overrides of design.md D 2, so that git starts no program but git,
+// neither one that the folder names nor one of the user's, which could run
+// what the folder names (ADR 0029).
 type git struct {
 	dir     string   // the folder git runs in, given as -C
-	filters []string // the filters that the folder's own configuration defines
+	filters []string // the filters that git's configuration defines, all switched off
 }
 
 // env is the environment of every git of d: the user's own, without the
@@ -99,6 +100,7 @@ func (g *git) args(args []string) []string {
 	for _, f := range g.filters {
 		all = append(all,
 			"-c", "filter."+f+".clean=",
+			"-c", "filter."+f+".smudge=",
 			"-c", "filter."+f+".process=",
 			"-c", "filter."+f+".required=false")
 	}

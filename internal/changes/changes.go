@@ -113,7 +113,7 @@ func Read(ctx context.Context, folder string) (*Page, error) {
 		return nil, err
 	}
 	g.dir = top
-	if g.filters, err = folderFilters(ctx, g); err != nil {
+	if g.filters, err = allFilters(ctx, g); err != nil {
 		return nil, failed(err)
 	}
 	b, err := compareWith(ctx, g)
@@ -165,26 +165,22 @@ func topFolder(ctx context.Context, g *git, folder string) (string, error) {
 	return strings.TrimSuffix(out, "\n"), nil
 }
 
-// folderFilters returns the names of the filters that the folder's own
-// configuration defines, scope local or worktree; an included file has the
-// scope of the file that includes it (design.md D 2). A name with "=" cannot
-// be given to -c, which ends the name at the first "=", so d refuses such a
-// folder rather than run its filter.
-func folderFilters(ctx context.Context, g *git) ([]string, error) {
-	out, err := g.run(ctx, "config", "-z", "--show-scope", "--name-only", "--get-regexp", `^filter\.`)
+// allFilters returns the names of the filters that git's configuration
+// defines for the folder, wherever it does, the user's own among them: a
+// filter of the user's can run what the folder names, as git-lfs runs the
+// folder's lfs.extension.<name>.clean (design.md D 2; second review of #141).
+// A name with "=" cannot be given to -c, which ends the name at the first
+// "=", so d refuses such a folder rather than run its filter.
+func allFilters(ctx context.Context, g *git) ([]string, error) {
+	out, err := g.run(ctx, "config", "-z", "--name-only", "--get-regexp", `^filter\.`)
 	if exitedWith(err, 1) {
 		return nil, nil // no filter at all
 	}
 	if err != nil {
 		return nil, err
 	}
-	var names []string
-	fields := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
-	for i := 0; i+1 < len(fields); i += 2 {
-		scope, key := fields[i], fields[i+1]
-		if scope != "local" && scope != "worktree" {
-			continue
-		}
+	var filters []string
+	for _, key := range names(out) {
 		first, last := strings.Index(key, "."), strings.LastIndex(key, ".")
 		if first == last {
 			continue // filter.<variable> names no filter
@@ -192,11 +188,11 @@ func folderFilters(ctx context.Context, g *git) ([]string, error) {
 		name := key[first+1 : last]
 		if strings.Contains(name, "=") {
 			return nil, &NoPage{Reason: GitFailed, Text: fmt.Sprintf(
-				"the folder's git configuration defines a filter, %q, that d cannot switch off", name)}
+				"git's configuration defines a filter, %q, that d cannot switch off", name)}
 		}
-		if !slices.Contains(names, name) {
-			names = append(names, name)
+		if !slices.Contains(filters, name) {
+			filters = append(filters, name)
 		}
 	}
-	return names, nil
+	return filters, nil
 }

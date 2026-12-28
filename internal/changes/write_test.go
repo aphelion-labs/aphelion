@@ -50,14 +50,34 @@ func snapshot(t *testing.T, root string) map[string]state {
 	return all
 }
 
+// sameFiles fails the test unless every file of what is as it was before.
+func sameFiles(t *testing.T, what string, before, after map[string]state) {
+	t.Helper()
+	for path, s := range after {
+		if b, ok := before[path]; !ok {
+			t.Errorf("reading the changes made %s in %s", path, what)
+		} else if b != s {
+			t.Errorf("reading the changes changed %s in %s", path, what)
+		}
+	}
+	for path := range before {
+		if _, ok := after[path]; !ok {
+			t.Errorf("reading the changes removed %s in %s", path, what)
+		}
+	}
+}
+
 // Scenario: Nothing written. The folder has tracked changes, a staged and a
 // deleted file, new files, a file whose time changed but not its content,
-// which git would otherwise refresh in the index, and the untracked cache.
+// which git would otherwise refresh in the index, the untracked cache, and
+// a filter of the user's that writes into the git directory.
 func TestNothingWritten(t *testing.T) {
-	isolate(t)
+	global := isolate(t)
+	write(t, global, "[filter \"writes\"]\n\tclean = date >>.git/written && cat\n")
 	home := os.Getenv("HOME")
 	dir := newRepo(t)
-	at := commit(t, dir, "a.txt", "one\n", "same.txt", "same\n", "gone.txt", "gone\n", ".gitignore", "*.log\n")
+	at := commit(t, dir, ".gitattributes", "a.txt filter=writes\n",
+		"a.txt", "one\n", "same.txt", "same\n", "gone.txt", "gone\n", ".gitignore", "*.log\n")
 	recordOrigin(t, dir, "git://127.0.0.1:1/r.git", at, true)
 	sh(t, dir, "checkout", "-q", "-b", "work")
 	commit(t, dir, "a.txt", "two\n")
@@ -82,22 +102,6 @@ func TestNothingWritten(t *testing.T) {
 	if p.files()[filepath.Join(dir, "same.txt")] {
 		t.Errorf("the page shows same.txt, whose content did not change:\n%s", p.text())
 	}
-	for _, c := range []struct {
-		what   string
-		before map[string]state
-		after  map[string]state
-	}{{"the folder", before, snapshot(t, filepath.Dir(dir))}, {"HOME", beforeHome, snapshot(t, home)}} {
-		for path, s := range c.after {
-			if b, ok := c.before[path]; !ok {
-				t.Errorf("reading the changes made %s in %s", path, c.what)
-			} else if b != s {
-				t.Errorf("reading the changes changed %s in %s", path, c.what)
-			}
-		}
-		for path := range c.before {
-			if _, ok := c.after[path]; !ok {
-				t.Errorf("reading the changes removed %s in %s", path, c.what)
-			}
-		}
-	}
+	sameFiles(t, "the folder", before, snapshot(t, filepath.Dir(dir)))
+	sameFiles(t, "HOME", beforeHome, snapshot(t, home))
 }

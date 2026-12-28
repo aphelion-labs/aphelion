@@ -86,12 +86,12 @@ var otherPrograms = []string{
 }
 
 // Scenario: A folder that names programs. Each setting of design.md D 2 is
-// set, the filters also through include.path, includeIf, config.worktree and
-// .git/info/attributes and one with an empty name, hooks also through
+// set, a filter in every place that git reads its configuration from, the
+// user's own among them, and one with an empty name, hooks also through
 // hook.<name>.command, and a submodule with programs of its own; control runs
-// of git without the overrides show that the folder's programs do run.
+// of git without the overrides show that the programs do run.
 func TestAFolderThatNamesPrograms(t *testing.T) {
-	isolate(t)
+	global := isolate(t)
 	p := newPrograms(t)
 	dir := newRepo(t)
 	sub := filepath.Join(dir, "sub")
@@ -101,7 +101,8 @@ func TestAFolderThatNamesPrograms(t *testing.T) {
 	sh(t, sub, "init", "-q")
 	commit(t, sub, "s.txt", "s1\n")
 	write(t, filepath.Join(dir, ".gitmodules"), "[submodule \"sub\"]\n\tpath = sub\n\turl = ./sub\n")
-	commit(t, dir, "x.a", "x1\n", "y.b", "y1\n", "z.c", "z1\n", "u.d", "u1\n", "v.e", "v1\n", "same.a", "same\n")
+	commit(t, dir, "x.a", "x1\n", "y.b", "y1\n", "z.c", "z1\n", "u.d", "u1\n", "v.e", "v1\n",
+		"s.f", "s1\n", "r.g", "r1\n", "q.h", "q1\n", "o.i", "o1\n", "same.a", "same\n")
 	// A new commit of the submodule, so that diff.submodule=diff would run
 	// git diff in it, and a file of it that only its filter can compare.
 	commit(t, sub, "s2.txt", "s2\n")
@@ -162,9 +163,34 @@ func TestAFolderThatNamesPrograms(t *testing.T) {
 	write(t, filepath.Join(dir, ".git", "config.worktree"), "[filter \"wt\"]\n\tclean = "+p.add(t, "wt-clean", "cat")+"\n")
 	write(t, filepath.Join(dir, ".git", "evil.inc"), "[filter \"incl\"]\n\tclean = "+p.add(t, "incl-clean", "cat")+
 		"\n\tprocess = "+p.add(t, "incl-process", "exit 1")+"\n\trequired = true\n")
+	// The user's own filters: in the user's configuration and in a file that
+	// it includes, in the system's and in the environment, where git knows
+	// how to set those.
+	users := []string{"user-clean", "user-incl-clean"}
+	filter := func(name, clean string) string {
+		return "[filter \"" + name + "\"]\n\tclean = " + p.add(t, clean, "cat") + "\n"
+	}
+	write(t, global, filter("user", "user-clean")+"[include]\n\tpath = "+filepath.Join(p.dir, "user.inc")+"\n")
+	write(t, filepath.Join(p.dir, "user.inc"), filter("userincl", "user-incl-clean"))
+	version := sh(t, dir, "version")
+	if atLeast(version, "2.32.0") {
+		system := filepath.Join(p.dir, "system.inc")
+		write(t, system, filter("system", "system-clean"))
+		t.Setenv("GIT_CONFIG_NOSYSTEM", "0")
+		t.Setenv("GIT_CONFIG_SYSTEM", system)
+		users = append(users, "system-clean")
+	}
+	if atLeast(version, "2.31.0") {
+		t.Setenv("GIT_CONFIG_COUNT", "1")
+		t.Setenv("GIT_CONFIG_KEY_0", "filter.env.clean")
+		t.Setenv("GIT_CONFIG_VALUE_0", p.add(t, "env-clean", "cat"))
+		users = append(users, "env-clean")
+	}
 	write(t, filepath.Join(dir, ".gitattributes"), "* diff=evil filter=evil\n")
-	write(t, filepath.Join(dir, ".git", "info", "attributes"), "*.b filter=incl\n*.c filter=cond\n*.d filter=wt\n*.e filter= !diff\n")
-	for _, name := range []string{"x.a", "y.b", "z.c", "u.d", "v.e"} {
+	write(t, filepath.Join(dir, ".git", "info", "attributes"), "*.b filter=incl\n*.c filter=cond\n*.d filter=wt\n*.e filter= !diff\n"+
+		"*.f filter=user\n*.g filter=userincl\n*.h filter=system\n*.i filter=env\n")
+	changed := []string{"x.a", "y.b", "z.c", "u.d", "v.e", "s.f", "r.g", "q.h", "o.i"}
+	for _, name := range changed {
 		write(t, filepath.Join(dir, name), name+" changed\n")
 	}
 	write(t, filepath.Join(dir, "new.a"), "new a\n")
@@ -188,32 +214,44 @@ func TestAFolderThatNamesPrograms(t *testing.T) {
 		"-c", "filter.incl.process=", "-c", "filter.incl.required=false",
 	}
 	var ran []string
-	for _, args := range [][]string{
-		{"diff", "HEAD"},
-		append(slices.Clone(past), "diff", "HEAD"),
-		append(slices.Clone(past), "diff", "--no-ext-diff", "HEAD"),
-	} {
-		control := exec.Command("git", append([]string{"-C", dir}, args...)...)
-		control.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
-		_ = control.Run() // the folder's programs may make it fail
-		ran = append(ran, p.ran(t)...)
-	}
+	started := startedBy(t, func() {
+		for _, args := range [][]string{
+			{"diff", "HEAD"},
+			append(slices.Clone(past), "diff", "HEAD"),
+			append(slices.Clone(past), "diff", "--no-ext-diff", "HEAD"),
+		} {
+			control := exec.Command("git", append([]string{"-C", dir}, args...)...)
+			control.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+			_ = control.Run() // the programs may make it fail
+			ran = append(ran, p.ran(t)...)
+		}
+	})
 	t.Logf("git without the overrides ran: %s", ran)
-	for _, name := range []string{
+	for _, name := range append([]string{
 		"fsmonitor", "external", "diff-command", "textconv", "process", "cond-clean",
 		"empty-clean", "wt-clean", "sub-clean", "sub-fsmonitor", "hook-post-index-change",
-	} {
+	}, users...) {
 		if !slices.Contains(ran, name) {
 			t.Errorf("git without the overrides did not run %s, so the test shows nothing of it", name)
 		}
 	}
+	for _, name := range []string{"textconv", "user-clean"} {
+		if !slices.Contains(started, name) {
+			t.Errorf("the trace of what git starts lacks %s, so it shows nothing: %q", name, started)
+		}
+	}
 
-	page := read(t, dir)
+	page, err := readOnlyGit(t, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if ran := p.ran(t); ran != nil {
 		t.Errorf("reading the changes ran %q", ran)
 	}
-	mustContain(t, "the page", page.text(), "diff --git", "+x.a changed", "+y.b changed", "+z.c changed", "+u.d changed", "+v.e changed", "+new a", "+new b",
-		"Subproject commit")
+	mustContain(t, "the page", page.text(), "diff --git", "+new a", "+new b", "Subproject commit")
+	for _, name := range changed {
+		mustContain(t, "the page", page.text(), "+"+name+" changed")
+	}
 }
 
 // withoutNoLazyFetch puts a git first on PATH that ignores
@@ -322,7 +360,7 @@ func TestAMissingObjectOfAPartialClone(t *testing.T) {
 
 			reads := func(with string) {
 				t.Helper()
-				_, err := Read(t.Context(), clone()) // git fails without the old content
+				_, err := readOnlyGit(t, clone()) // git fails without the old content
 				t.Logf("Read with %s: %v", with, err)
 				if ran := p.ran(t); ran != nil {
 					t.Errorf("with %s, reading the changes ran %q", with, ran)
@@ -340,46 +378,125 @@ func TestAMissingObjectOfAPartialClone(t *testing.T) {
 	}
 }
 
-// Scenario: The user's own filter. Without it, big.bin would show as changed;
-// with the user's filter, it does not.
-func TestTheUsersOwnFilter(t *testing.T) {
-	global := isolate(t)
-	user := "[filter \"lfs\"]\n\tclean = sed s/smudged/clean/\n\tsmudge = sed s/clean/smudged/\n\trequired = true\n"
-	write(t, global, user)
-	dir := newRepo(t)
-	commit(t, dir, ".gitattributes", "*.bin filter=lfs\n", "big.bin", "smudged\n", "other.txt", "one\n")
-	if blob := sh(t, dir, "cat-file", "-p", "HEAD:big.bin"); blob != "clean" {
-		t.Fatalf("the user's filter did not clean big.bin: %q", blob)
-	}
-	old := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
-	if err := os.Chtimes(filepath.Join(dir, "big.bin"), old, old); err != nil {
-		t.Fatal(err) // so git must read it again, through the filter
-	}
-	write(t, filepath.Join(dir, "other.txt"), "two\n")
+// Scenario: A filter that reads the folder's settings. git-lfs, which the
+// user's own configuration names, runs the programs that the folder's
+// configuration names as its extensions; a stand-in does the same where
+// git-lfs is not installed. d runs neither, and so writes nothing into
+// .git/lfs, as git-lfs does.
+func TestAFilterThatReadsTheFoldersSettings(t *testing.T) {
+	for _, name := range []string{"a stand-in", "git-lfs"} {
+		t.Run(name, func(t *testing.T) {
+			global := isolate(t)
+			p := newPrograms(t)
+			dir := newRepo(t)
+			if name == "git-lfs" {
+				if _, err := exec.LookPath("git-lfs"); err != nil {
+					t.Skip("git-lfs is not installed")
+				}
+				sh(t, dir, "lfs", "install", "--skip-repo")
+			} else {
+				write(t, global, "[filter \"lfs\"]\n\trequired = true\n\tclean = "+p.add(t, "lfs",
+					`extension=$(git config lfs.extension.x.clean) && sh -c "$extension" </dev/null
+mkdir -p .git/lfs && date >>.git/lfs/written
+exec cat`)+"\n")
+			}
+			big := filepath.Join(dir, "big.bin")
+			commit(t, dir, ".gitattributes", "*.bin filter=lfs\n", "big.bin", "one\n")
+			extension := p.add(t, "extension", "cat")
+			for _, kv := range [][2]string{{"clean", extension}, {"smudge", extension}, {"priority", "0"}} {
+				sh(t, dir, "config", "lfs.extension.x."+kv[0], kv[1])
+			}
+			p.ran(t)
 
-	if p := read(t, dir); p.files()[filepath.Join(dir, "big.bin")] {
-		t.Errorf("the page shows big.bin:\n%s", p.text())
-	}
-	write(t, global, "") // the control: without the user's filter big.bin changed
-	if p := read(t, dir); !p.files()[filepath.Join(dir, "big.bin")] {
-		t.Errorf("without the user's filter the page does not show big.bin:\n%s", p.text())
+			write(t, big, "two\n")
+			sh(t, dir, "diff", "HEAD") // the control
+			if ran := p.ran(t); !slices.Contains(ran, "extension") {
+				t.Fatalf("git without the overrides ran %q and not the extension, so the test shows nothing", ran)
+			}
+
+			write(t, big, "three\n")
+			before := snapshot(t, dir)
+			page, err := readOnlyGit(t, dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ran := p.ran(t); ran != nil {
+				t.Errorf("reading the changes ran %q", ran)
+			}
+			sameFiles(t, "the folder", before, snapshot(t, dir))
+			mustContain(t, "the page", page.text(), "+three")
+		})
 	}
 }
 
-// A folder's filter whose name holds "=" cannot be switched off with -c, so
-// d refuses the folder.
-func TestAFilterNameWithAnEqualsSign(t *testing.T) {
-	isolate(t)
-	p := newPrograms(t)
+// Scenario: Files that a filter converts, as those of Git LFS and git-crypt.
+// One that the index knows as unchanged is not on the page; a changed one
+// shows what is on the disk, or only its name when either side is binary; one
+// whose time alone changed shows too, until git has looked at it.
+func TestFilesThatAFilterConverts(t *testing.T) {
+	global := isolate(t)
+	write(t, global, "[filter \"conv\"]\n\tclean = sed s/smudged/clean/\n\tsmudge = sed s/clean/smudged/\n\trequired = true\n")
 	dir := newRepo(t)
-	commit(t, dir, "a.txt", "one\n")
-	sh(t, dir, "config", "filter.a=b.clean", p.add(t, "clean", "cat"))
-	write(t, filepath.Join(dir, ".gitattributes"), "* filter=a=b\n")
-	write(t, filepath.Join(dir, "a.txt"), "two\n")
-	if n := noPage(t, dir); n.Reason != GitFailed || !strings.Contains(n.Text, `"a=b"`) {
-		t.Errorf("got %d %q", n.Reason, n.Text)
+	commit(t, dir, ".gitattributes", "*.conv filter=conv\n")
+	old := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+	files := map[string]string{
+		"same.conv": "smudged\n", "touched.conv": "smudged\n", "changed.conv": "smudged one\n", "binary.conv": "smudged\x00one\n",
 	}
-	if ran := p.ran(t); ran != nil {
-		t.Errorf("reading the changes ran %q", ran)
+	for name, text := range files {
+		write(t, filepath.Join(dir, name), text)
+		// Older than the index, so that git trusts what the index knows.
+		if err := os.Chtimes(filepath.Join(dir, name), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit(t, dir)
+	if blob := sh(t, dir, "cat-file", "-p", "HEAD:same.conv"); blob != "clean" {
+		t.Fatalf("the filter did not convert same.conv: %q", blob)
+	}
+	if n := noPage(t, dir); n.Reason != NoChanges {
+		t.Errorf("with files that the index knows as unchanged: %d %q", n.Reason, n.Text)
+	}
+
+	write(t, filepath.Join(dir, "changed.conv"), "smudged two\n")
+	write(t, filepath.Join(dir, "binary.conv"), "smudged\x00two\n")
+	touched := filepath.Join(dir, "touched.conv")
+	if err := os.Chtimes(touched, old, old.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	page, err := readOnlyGit(t, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, "the page", page.text(), "-clean one", "+smudged two", "Binary files a/binary.conv and b/binary.conv differ",
+		"diff --git a/touched.conv b/touched.conv")
+	if page.files()[filepath.Join(dir, "same.conv")] || strings.Contains(page.text(), "\x00") {
+		t.Errorf("the page shows same.conv or binary content:\n%q", page.text())
+	}
+
+	sh(t, dir, "status") // git looks at the file, through its filter, and the index knows it again
+	if p := read(t, dir); p.files()[touched] {
+		t.Errorf("after git status the page still shows touched.conv:\n%s", p.text())
+	}
+}
+
+// A filter whose name holds "=" cannot be switched off with -c, so d refuses
+// the folder, also when the filter is the user's own.
+func TestAFilterNameWithAnEqualsSign(t *testing.T) {
+	for _, scope := range []string{"--local", "--global"} {
+		t.Run(scope, func(t *testing.T) {
+			isolate(t)
+			p := newPrograms(t)
+			dir := newRepo(t)
+			commit(t, dir, "a.txt", "one\n")
+			sh(t, dir, "config", scope, "filter.a=b.clean", p.add(t, "clean", "cat"))
+			write(t, filepath.Join(dir, ".gitattributes"), "* filter=a=b\n")
+			write(t, filepath.Join(dir, "a.txt"), "two\n")
+			if n := noPage(t, dir); n.Reason != GitFailed || !strings.Contains(n.Text, `"a=b"`) {
+				t.Errorf("got %d %q", n.Reason, n.Text)
+			}
+			if ran := p.ran(t); ran != nil {
+				t.Errorf("reading the changes ran %q", ran)
+			}
+		})
 	}
 }
