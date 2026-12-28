@@ -16,7 +16,7 @@ Issue #125 gives the window the look "Colourful": every part on a background of 
 
 - The owner's decision on #125, 2026-12-26: "an established colour scheme instead of colours of our own or the terminal's"; Moonfly for dark terminals, GitHub Light as its light partner.
 - Text keeps at least 4.5:1 with its background on dark and light terminals, measured in tests (issue #125, acceptance criteria).
-- It works with 256 colours, with `NO_COLOR` and on tmux 3.2a (issue #125, acceptance criteria; draft ADR 0025).
+- It works with 256 colours, with `NO_COLOR` and on tmux 3.2a (issue #125, acceptance criteria; ADR 0025).
 - The agent's own colours and the inside of Neovim are not changed (issue #125).
 - More schemes and a way to choose one come with #82; this one only has to allow it (owner, 2026-12-26).
 - No number someone has to pick (ADR 0001).

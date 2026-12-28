@@ -41,7 +41,7 @@ const escapeTime = "10"
 // the pane without looking at its own keys, and so loses an alt-w that
 // arrives together with the text typed before it, as over a slow connection
 // (`man tmux`, assume-paste-time; requirement "alt-w goes to the list from
-// anywhere"; draft ADR 0025).
+// anywhere"; docs/tmux-and-neovim.md).
 const assumePasteTime = "0"
 
 // Server is aphelion's own tmux server, reached only through Socket.

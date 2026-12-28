@@ -65,7 +65,7 @@ func (s Server) editorSocket(pane string) string {
 // edits, through the function unsaved of editor.lua, and waits for its
 // answer until ctx ends, with no clock of its own (requirement "The quit
 // question waits for no clock"). Neovim prints the answer on stdout from
-// 0.9.2 on and on stderr before (draft ADR 0025).
+// 0.9.2 on and on stderr before (docs/tmux-and-neovim.md).
 func (s Server) Unsaved(ctx context.Context, sock string) ([]string, error) {
 	cmd := nvimClient(ctx, "--server", sock, "--remote-expr", "luaeval('Aphelion.unsaved()')")
 	var stdout, stderr bytes.Buffer
@@ -163,7 +163,7 @@ func (s Server) EndAgent(a Agent) {
 // It waits on the process itself (awaitEnd). tmux is not asked, because it
 // tells of a program's end in a pane that stays only with its hook
 // pane-died, and up to 3.5a one built with utempter, as Debian and Ubuntu
-// build it, can miss the end and then never runs that hook (draft ADR 0025).
+// build it, can miss the end and then never runs that hook (docs/tmux-and-neovim.md).
 // Only where the system cannot wait on a process, the hook tells. The error
 // says that tmux no longer answers, as when the window has ended.
 func (s Server) AwaitAgent(a Agent) error {

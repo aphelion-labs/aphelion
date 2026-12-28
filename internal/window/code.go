@@ -375,7 +375,7 @@ func (s Server) editorStart(pane string, ses Session) ([]string, error) {
 // this server with -S, so they reach no other tmux server (design.md D1 and
 // D3). --cmd takes one command line, and Neovim 0.7's help of :lua says
 // nothing about line breaks in it, so the Lua goes in as one Lua string on
-// one line, which Lua 5.1's loadstring runs (draft ADR 0025).
+// one line, which Lua 5.1's loadstring runs (docs/tmux-and-neovim.md).
 func (s Server) editorCmd(pane string) string {
 	var maps []string
 	for _, k := range Keys {

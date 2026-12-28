@@ -17,10 +17,10 @@ func fakeProgram(t *testing.T, dir, name, out string) {
 	}
 }
 
-// The check takes each program at the version of draft ADR 0025 and refuses
+// The check takes each program at the version of ADR 0025 and refuses
 // it one version below, naming the program, what it found and what it
 // needs; a missing program is named as not on PATH (requirement "The window
-// needs tmux and Neovim"; draft ADR 0025, Confirmation).
+// needs tmux and Neovim"; ADR 0025, Confirmation).
 func TestCheckPrograms(t *testing.T) {
 	const (
 		tmuxOK = "tmux 3.2a"

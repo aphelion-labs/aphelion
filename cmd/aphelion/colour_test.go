@@ -203,7 +203,7 @@ func atLeast(t *testing.T, tmux string, major, minor int) bool {
 
 // relaysColours says whether tmux gives a pane the colours of the terminal
 // that shows it, from 3.4 on, and announces says whether it reports to a pane
-// that it has learned them, from 3.6 on (draft ADR 0025). Before 3.4 the
+// that it has learned them, from 3.6 on (docs/tmux-and-neovim.md). Before 3.4 the
 // list never learns the background, and draws in Moonfly (window-look
 // requirement "Until the background is known the window is drawn in
 // Moonfly").

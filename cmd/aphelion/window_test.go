@@ -40,7 +40,7 @@ func onlyVersionCalls(t *testing.T, e *windowEnv, log string) {
 	}
 }
 
-// Without tmux or Neovim on PATH, or with a tmux older than draft ADR 0025
+// Without tmux or Neovim on PATH, or with a tmux older than ADR 0025
 // allows, `aphelion tui` names each program that is missing or older with
 // the version it needs, exits with a status other than 0 and starts no tmux
 // server (requirement "The window needs tmux and Neovim", scenarios "No

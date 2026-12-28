@@ -433,7 +433,7 @@ func startUser(t *testing.T, e *windowEnv, tmux string, program ...string) tmuxS
 // terminal are the tmux commands that start a detached session name of
 // width columns by height lines, which stands for a terminal of that size;
 // the program to run in it follows them. tmux 3.2a, the oldest that aphelion
-// accepts (draft ADR 0025), makes a detached session 80 by 24 despite -x and
+// accepts (ADR 0025), makes a detached session 80 by 24 despite -x and
 // -y, so resize-window gives the window its size, and the program starts
 // only then, in place of cat. tmux 3.6 ends its server when window-size is
 // manual for every window before such a session starts (issue #133).

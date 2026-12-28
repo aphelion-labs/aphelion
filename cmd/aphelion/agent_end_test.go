@@ -295,7 +295,7 @@ func TestEndedAgentStartedAgain(t *testing.T) {
 
 	byeNow(t, priv, pid)
 	// tmux before 3.3 has no remain-on-exit-format, and its own line about the
-	// ended pane pushes the first line out (draft ADR 0025).
+	// ended pane pushes the first line out (docs/tmux-and-neovim.md).
 	if _, err := priv.try("show-options", "-gw", "remain-on-exit-format"); err == nil {
 		if got := strings.TrimRight(priv.run("capture-pane", "-p", "-t", agentPane), "\n"); got != "bye" {
 			t.Errorf("the ended agent's pane shows %q, want only bye", got)

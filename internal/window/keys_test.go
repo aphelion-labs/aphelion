@@ -79,7 +79,7 @@ func TestKeysFromTable(t *testing.T) {
 }
 
 // Neovim gets aphelion's Lua as one line of printable ASCII, and runs it:
-// Aphelion.keys exists after --cmd (task 4.2; draft ADR 0025, Neovim 0.7.0).
+// Aphelion.keys exists after --cmd (task 4.2; ADR 0025, Neovim 0.7.0).
 func TestEditorCmdOneLine(t *testing.T) {
 	cmd := New("/run/\"x\\\n").editorCmd("%1")
 	for _, c := range cmd {

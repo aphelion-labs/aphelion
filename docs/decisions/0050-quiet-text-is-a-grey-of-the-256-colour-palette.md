@@ -23,7 +23,7 @@ The first way tried, in pull request #124, asked aphelion's tmux whether each te
 - It is right again when the window is closed and opened in another terminal (issue #123).
 - What the terminal can do is not found out from a list of names (issue #123).
 - Terminals with 16 colours, and `NO_COLOR`, stay as they are.
-- It works with the oldest tmux aphelion accepts, 3.2a (draft ADR 0025).
+- It works with the oldest tmux aphelion accepts, 3.2a (ADR 0025).
 
 ## Considered options
 
@@ -92,7 +92,7 @@ The grey is as quiet as before, at most 5.23:1 over all 1,329 themes, but it is 
 - Bad, because in the user's own tmux on a terminal with 16 colours, that tmux says 256 and turns the grey into the theme's bright black. The user's tmux is never asked, so aphelion cannot know.
 - Bad, because with tmux 3.4 to 3.5a over a slow connection quiet text is normal text until the first key press in the list, and a background that changes while the window stays open is not noticed before the window is opened again; from 3.7 on tmux reports a change only between dark and light.
 - Bad, because two terminals that show the window at once get one grey, by the colours of the first (`window_pane_get_fg` and `window_get_bg_client` of tmux).
-- tmux 3.2a to 3.3a do not tell a pane the colours of its terminal (draft ADR 0025), so with them quiet text stays normal text in every terminal. Asking the terminal before the window opens would mean to wait for an answer that may not come; the owner decided against it (issue #123, 2026-12-26).
+- tmux 3.2a to 3.3a do not tell a pane the colours of its terminal (`docs/tmux-and-neovim.md`), so with them quiet text stays normal text in every terminal. Asking the terminal before the window opens would mean to wait for an answer that may not come; the owner decided against it (issue #123, 2026-12-26).
 
 ### Confirmation
 
@@ -131,7 +131,7 @@ The grey is as quiet as before, at most 5.23:1 over all 1,329 themes, but it is 
 
 - Issues #123, #84 and #125; pull request #124 and its review.
 - Requirements "The terminal's background chooses the scheme" and "With fewer than 256 colours the window draws no colour" of the capability `window-look`, which took the place of those on the grey.
-- ADRs 0020 and 0023, draft ADRs 0024 and 0025.
+- ADRs 0020, 0023 and 0025, draft ADR 0024.
 - Sources read 2026-12-26 on the main branch of each terminal's repository: ThomasDickey/xterm-snapshots, GNOME/vte, kovidgoyal/kitty (also `docs/changelog.rst` and `kitty/options/definition.py`), alacritty/alacritty, wezterm/wezterm, ghostty-org/ghostty (also `src/config/Config.zig`), gnachman/iTerm2, microsoft/terminal.
 - tmux at tags 3.2a, 3.4, 3.6, 3.7b and 3.8: `colour.c`, `tty.c`, `tty-features.c`, `tty-keys.c`, `input.c`, `window.c`, `server-client.c`, `environ.c`, `options-table.c`, `tmux.c`, and `CHANGES` (read 2026-12-26).
 - charmbracelet/colorprofile v0.4.3, `env.go`; Bubble Tea v2.4.1, `input.go` (read 2026-12-26).

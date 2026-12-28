@@ -191,7 +191,7 @@ func (m Model) tmuxColours() window.Colours {
 // askColours asks the terminal for its background, which chooses the
 // scheme, and the window whether its terminals have 256 colours. In the
 // window tmux answers for the terminal that shows it, from 3.4 on and only
-// once that terminal has answered tmux (draft ADR 0025, ADR 0050,
+// once that terminal has answered tmux (docs/tmux-and-neovim.md, ADR 0050,
 // ADR 0051).
 func (m Model) askColours() tea.Msg {
 	return tea.BatchMsg{m.askPalette, tea.RequestBackgroundColor}

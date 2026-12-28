@@ -51,7 +51,7 @@ func OwnID(id string) bool { return strings.HasPrefix(id, ownID) }
 // Agents lists the window's agents (requirements "An agent is the session of
 // its process" and "A started agent keeps a row"). An agent has ended when
 // its pane says so (pane_dead) or its process has: tmux up to 3.5a, built
-// with utempter, can miss that (draft ADR 0025).
+// with utempter, can miss that (docs/tmux-and-neovim.md).
 func (s Server) Agents() ([]Agent, error) {
 	out, err := s.Command("list-panes", "-s", "-t", sessionName, "-F", agentFormat).Output()
 	if err != nil {

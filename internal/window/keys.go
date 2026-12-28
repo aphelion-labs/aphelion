@@ -149,7 +149,7 @@ var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyLeft, KeyRight, KeyList
 // started elsewhere, or from an agent whose Neovim has ended, it does
 // nothing (requirement "alt-g switches between the code and the agent").
 // select-pane brings back the whole window when one pane filled it
-// (draft ADR 0025, "select-pane -t"). An agent's optAgent can begin with 0,
+// (docs/tmux-and-neovim.md, "select-pane -t"). An agent's optAgent can begin with 0,
 // which if-shell -F takes for false by its first character
 // (cmd_if_shell_exec in tmux's cmd-if-shell.c), so a conditional turns it
 // into 1 or 0.
