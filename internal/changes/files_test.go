@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -73,6 +74,34 @@ func TestANewPipe(t *testing.T) {
 	}
 	if !named {
 		t.Errorf("the page does not name fifo:\n%s", p.text())
+	}
+}
+
+// A pipe in a folder that git ignores as a whole is not named, and the look
+// for pipes does not go into that folder, as into a large node_modules; one
+// in a folder that is not ignored is named.
+func TestAPipeInAnIgnoredFolder(t *testing.T) {
+	isolate(t)
+	dir := newRepo(t)
+	commit(t, dir, "a.txt", "one\n", ".gitignore", "node_modules/\n")
+	for _, name := range []string{"node_modules/deep/fifo", "src/fifo"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Mkfifo(filepath.Join(dir, name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	found, err := findSpecial(context.Background(), &git{dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(found, []string{"src/fifo"}) {
+		t.Errorf("the look for pipes found %q, want only src/fifo", found)
+	}
+	p := read(t, dir)
+	if p.files()[filepath.Join(dir, "node_modules", "deep", "fifo")] || !p.files()[filepath.Join(dir, "src", "fifo")] {
+		t.Errorf("want only src/fifo named:\n%s", p.text())
 	}
 }
 
