@@ -311,6 +311,8 @@ bindings = [
 ]
 ```
 
+With these lines Kitty and Alacritty always send the long form, also to programs that never asked for it, such as a plain shell, where the two keys then no longer work as `enter`.
+
 The versions in the table are those tried, on 2026-12-28. Terminals not in the table were not checked. Inside your own tmux, it needs two settings too ([Inside your own tmux](#inside-your-own-tmux)).
 
 Neovim tells `ctrl-i` apart from `tab` once it gets keys in their long form, so with tmux 3.5 or newer a mapping of yours can change. With mappings of both `<Tab>` and `<C-i>`, `ctrl-i` runs the one of `<C-i>` in the window. With Neovim 0.7.0, a mapping of `<Tab>` alone no longer runs on `ctrl-i`, which then does what Neovim's own `ctrl-i` does, and a mapping of `<C-i>` alone now runs on it.
