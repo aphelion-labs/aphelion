@@ -16,22 +16,22 @@ What exists: the list drives each session's Neovim over its socket (ADR 0023), a
 
 ### D 1. git runs in the list, as a command that can be ended
 
-`d` starts git from the list's process in the background and draws its answer when it comes, so the list keeps answering keys. Each run can be ended: `d` again on the same session ends it (OD 6), and quitting ends every run. A program that git started, such as a filter of the user's, can outlive a killed git and hold its output open, so that quitting would wait for it; so each git runs in a session of its own (`setsid`), whose whole process group is ended, also when git itself has ended by then (review of #141). No run waits a fixed time (ADR 0001). git runs with `GIT_OPTIONAL_LOCKS=0`, so it does not write the index (requirement "Reading the changes writes nothing"), and as an argument list, never through a shell (ADR 0023).
+`d` starts git from the list's process in the background and draws its answer when it comes, so the list keeps answering keys. Each run can be ended: `d` again on the same session ends it (OD 6), and quitting ends every run. A child of git, such as the git that a wrapper script called `git` starts, can outlive a killed git and hold its output open, so that quitting would wait for it; so each git runs in a session of its own (`setsid`), whose whole process group is ended, also when git itself has ended by then (review of #141). No run waits a fixed time (ADR 0001). git runs with `GIT_OPTIONAL_LOCKS=0`, so it does not write the index (requirement "Reading the changes writes nothing"), and as an argument list, never through a shell (ADR 0023).
 
 The steps: `rev-parse` for the working tree's top folder and whether `HEAD` has a commit; `symbolic-ref refs/remotes/origin/HEAD` and `merge-base` for the commit to compare with (D 3); `diff <commit>` for committed, uncommitted and staged changes; `ls-files --others --exclude-standard -z` for new files, and for each new regular file or link `diff --no-index /dev/null <file>`. A new folder that is a git repository of its own, which git names with a `/` at the end, is named without content.
 
 Found in the build (task 3.3, 2026-12-28): git lists no pipe, socket or device as a new file (`ls-files --others`, `status`; git 2.26, 2.36 and 2.53). The first build therefore looked through the working tree itself to name them. The owner took that out the same day: walking the whole folder only for that is not worth it, so the page does not name them. `GIT_OPTIONAL_LOCKS=0` alone does not keep `git diff` from writing the index; see D 2.
 
-### D 2. How each setting that starts a program is kept from running
+### D 2. d starts no program but git
 
-A folder can bring its own `.git/config`, `.gitattributes` and `.git/info/attributes` (ADR 0029). Tested with git 2.53 on 2026-12-28: a plain `git diff` in such a folder ran its `core.fsmonitor`, its `diff.external` and its filter's `clean`, and `git status` ran its `core.fsmonitor`. With the overrides below none of them ran.
+A folder can bring its own `.git/config`, `.gitattributes` and `.git/info/attributes` (ADR 0029). The rule is that `d` starts no program but git itself, neither one that the folder names nor one of the user's: a program of the user's can read the folder's settings and run what they name, as Git LFS runs `lfs.extension.<name>.clean` (second review of #141; the extension ran with git-lfs 3.7.1 on 2026-12-28), and a list of such programs can never be complete. The tests show the rule without naming programs: they trace every program that git starts for `d`, as git tells of it (`GIT_TRACE2_EVENT`) and, where `strace` is there, as the kernel sees it, over every hostile folder of the suite. Tested with git 2.53 on 2026-12-28: a plain `git diff` in such a folder ran its `core.fsmonitor`, its `diff.external` and its filter's `clean`, and `git status` ran its `core.fsmonitor`. With the overrides below none of them ran.
 
 | Setting | Kept from running by |
 |---|---|
 | `core.fsmonitor` | `-c core.fsmonitor=` on every git command (OD 8). Empty, not `false`: a git older than 2.36 reads `false` as the path of a hook and runs a program called `false` from `PATH`, which the tests showed with 2.26.3 to 2.35.8; every git from 2.26.0 to 2.98.0 reads the empty value as off (build, 2026-12-28) |
 | `diff.external`, `diff.<driver>.command` | `--no-ext-diff` |
 | `diff.<driver>.textconv` | `--no-textconv` |
-| `filter.<driver>.clean`, `.process`, `.required` | for each filter that the folder's own configuration defines (scope `local` or `worktree` in `git config --show-scope`), `-c filter.<name>.clean= -c filter.<name>.process= -c filter.<name>.required=false`. `--attr-source` alone does not help: `.git/info/attributes` still applies, as the test showed |
+| `filter.<driver>.clean`, `.smudge`, `.process`, `.required` | for each filter that git's configuration defines, wherever it does, the user's and the system's too (`git config --get-regexp '^filter\.'`), `-c filter.<name>.clean= -c filter.<name>.smudge= -c filter.<name>.process= -c filter.<name>.required=false`. `--attr-source` alone does not help: `.git/info/attributes` still applies, as the test showed |
 | a filter whose name holds `=` | `-c` ends the name at the first `=`, so it cannot be overridden; `d` refuses such a folder and says why (build, 2026-12-28) |
 | hooks, `core.hooksPath` | the commands of D 1 run no hook; a test checks it with a hook for every event. `git diff` writes the index when a file's time changed but its content did not, also with `GIT_OPTIONAL_LOCKS=0`, and then runs `post-index-change`; `-c diff.autoRefreshIndex=false` keeps it from both, and such a file's empty diff is left out (git 2.53, build, 2026-12-28) |
 | a submodule's own configuration | `--ignore-submodules=dirty --submodule=short` on every diff: otherwise git runs `git status` in a submodule to see whether it changed, and `git diff` in it for `diff.submodule=diff`, and those read the submodule's own filters and settings without the overrides (git 2.53, build, 2026-12-28). A submodule shows as its commit |
@@ -41,7 +41,9 @@ A folder can bring its own `.git/config`, `.gitattributes` and `.git/info/attrib
 
 Draft ADR 0060, "Settings that name a program", lists every setting and variable that was checked, also those that cannot start a program for `d`.
 
-Filters of the user's own configuration (`global`, `system`) stay, because without them every file that, for example, Git LFS converts would show as changed. A filter is the user's own program, which the user installed; a folder can only choose to use it.
+What this means for a file that a filter converts, as those of Git LFS and git-crypt (tried with git-lfs 3.7.1 and with a stand-in, 2026-12-28): git compares such a file by the time and size that its index knows, so an unchanged one does not show up. A changed one shows its text as it is on the disk, against the converted text that git keeps, or only its name when either side is binary. One that git has not looked at since its time changed shows up too, although its content is the same: after `touch`, and all those files right after a clone, because git trusts no file as new as its index. `git status` in the folder, a second or more later, makes git look, and the next `d` leaves them out.
+
+The first two builds kept the filters of the user's own configuration, so that such files do not show up without a change, and called a filter the user's own program, which a folder can only choose to use. That was wrong: the program reads the folder. Git LFS also writes into `.git/lfs` when it converts, against the requirement "Reading the changes writes nothing". Turned down: refusing a folder that sets `lfs.extension.*`, or switching only Git LFS off for it, which knows one such program and not the next.
 
 A folder whose configuration names another working tree (`core.worktree`) is read where git says. The page's first line names that folder, so the user sees it (ADR 0029 lists the same case for projects).
 
@@ -54,6 +56,8 @@ One rule covers the owner's three cases. With `refs/remotes/origin/HEAD` pointin
 The list sends the page to the session's Neovim over its socket as one call to a function of aphelion's Lua, with the lines and, for each line, the file and line number it stands for and its kind (D 8), as values of the call (msgpack strings and numbers). No text of the folder is put into a command line, a Lua chunk or an expression. The Lua makes a buffer with `buftype=nofile`, `swapfile` off, `modeline` off and `modifiable` off, in a tab of its own; a second `d` replaces its lines. The page's map from line to file comes from git's `-z` lists of names and the hunk headers' numbers, never from reading a name back out of the page's text, so quoting in git's diff headers cannot confuse it.
 
 `enter` looks up its file in that map and opens it, in the window of OD 3, with `bufadd` and `nvim_win_set_buf`, which read no file name pattern, `|` or backtick, unlike `:edit`. A buffer that is already loaded is not read again, so its unsaved edits stay.
+
+The user may have left that Neovim in insert mode, or in any other, and gone to the list with `alt-w`; then the page's keys, which are those of normal mode, would not work (second review of #141). A call over the socket cannot end insert mode itself, as Neovim is still in it when the call returns. So in any other mode than normal mode the Lua types `<C-\><C-n>`, which goes to normal mode from every mode, and after it the command that shows the page. The mode so ends in the user's own window, as with `esc` there, with the autocommands for it, and the page opens afterwards. Turned down: `:stopinsert`, which is not for the other modes, and ends insert mode only once the page is in front, so that the user's autocommands for leaving insert mode would run on the page.
 
 A file name's control characters, newlines included, are shown on the page as Neovim shows them in a buffer (`^J`), so a name cannot start a line of its own.
 
@@ -154,7 +158,7 @@ Reason: a page kept open would show changes that are gone. Turned down: keeping 
 
 Answer: `core.fsmonitor` is always off for `d`.
 
-Reason: it only makes git faster, and a path in it would be read relative to the folder, which may be a download's. Turned down: keeping it when the user's own configuration sets it, as filters are, which would need a rule for paths.
+Reason: it only makes git faster, and a path in it would be read relative to the folder, which may be a download's. Turned down: keeping it when the user's own configuration sets it, which would need a rule for paths.
 
 ### OD 9. The oldest git
 
@@ -163,6 +167,8 @@ Answer: as ADR 0025 does for tmux and Neovim, the oldest git is the oldest relea
 Reason: a git without `--show-scope` could not tell the user's filters from the folder's, and D 2 would then fail open or closed without saying why. Turned down: no check, where an older git fails with its own message.
 
 Found by task 1.3 (2026-12-28): **git 2.26.0**. The tests of group 3 (`go test ./internal/changes/`) pass with git 2.26.0, 2.26.3, 2.30.9, 2.31.8, 2.35.8, 2.36.6, 2.43.7, 2.44.4, 2.53.0 and 2.98.0, the newest release, each built from the kernel.org tarball. With 2.25.5, the last release before 2.26, every test that reads a repository fails with `error: unknown option 'show-scope'` (with the version check lowered for that run); with the check, `d` refuses it. After the fixes of the review of #141 they pass with the same releases, 2.39.0 and 2.43.0. git knows `GIT_NO_LAZY_FETCH` from 2.45.0, and in later releases of 2.39 to 2.44; an older git ignores it (D 2). The oldest is named once, as `changes.MinGit`.
+
+Since D 2 switches off every filter, `d` needs no `--show-scope` any more, and the oldest git could be older: with the version check lowered, the tests pass with 2.25.5 and 2.22.5, apart from the two about the check itself. What decides then is the test of what git starts, because git writes `GIT_TRACE2_EVENT` only from 2.22 on; 2.21.4 also leaves a repository without a commit out of the new files. 2.26.0 stays, because an older one makes nothing in the code simpler (2026-12-28).
 
 ### OD 10. How the page says unsaved edits are missing
 
@@ -178,11 +184,9 @@ Reason: an agent in a subfolder changes the same working tree. Turned down: only
 
 ## Risks / Trade-offs
 
-- [A filter that the folder brings in with `include.path`] → `--show-scope` reports an included file with the scope of the file that includes it (tested with git 2.53, 2026-12-28), so a folder's include stays `local` and is overridden; a test covers it.
-- [The folder redefines a filter of the user's, such as `filter.lfs.clean`] → that name is then `local` too and is overridden, so its files may show as changed, and no program of the folder runs.
-- [A git setting that starts a program and is not in D 2's table] → the table follows git's documentation of 2026-12-28 for the commands of D 1; the test folder sets every setting named there, and the build checks the documentation of the oldest and newest git again.
+- [A git setting that starts a program and is not in D 2's table] → the table follows git's documentation of 2026-12-28 for the commands of D 1; the test folder sets every setting named there, and the trace of what git starts fails the test for any other.
 - [A very large change makes a long page] → no limit is made up (ADR 0001); Neovim holds it as one buffer. If that is measured to be too slow, the owner decides.
-- [Overriding filters makes a file that only the folder's filter converts show as changed] → that is what the file holds on the disk; the page shows git's own text.
+- [A user of Git LFS or git-crypt sees unchanged files that git has not looked at since their time changed, all of them right after a clone] → `git status` makes git look; `docs/tui.md` says so (D 2).
 - [git in a session of its own gets no signal when the window's terminal goes away] → quitting ends it (D 1); if the list itself is killed, a git still running ends when it next writes, as nothing reads its output any more.
 - [A user's scheme gives one of the page's groups no look] → `+`, `-`, `@@` and `diff --git` still say what each line is.
 - [The key line format grows with each key] → it is one condition per width step; tests at every width from 120 down check it.

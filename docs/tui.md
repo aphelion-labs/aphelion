@@ -95,7 +95,7 @@ Each agent started here gets aphelion's seven hooks with `--settings`, as `comma
 - **A page that comes late.** When git is done while you answer a question of the list, read the key help or are in the code or an agent, the page takes neither the focus nor your keys. The list then says `The changes of … are read: d shows them.`, and `d` on that session shows them without reading again.
 - **Only text.** The page is a Neovim buffer with no file, no swap file and no modelines, and `d` writes no file. Every file name and line reaches Neovim as data, never as a command, so a name such as `` `touch x` ``, `a|b` or `%` is only text, and `enter` opens exactly that file. A name with a newline or another control character starts no line of its own: git writes it in quotes with escapes, such as `"b/new\nline"`.
 
-The page names its keys below its first line. They work in normal mode, on the page only:
+The page names its keys below its first line. They work in normal mode, on the page only, and the page opens in normal mode, also when you left that Neovim in insert mode or any other:
 
 | Key | Does |
 |---|---|
@@ -108,16 +108,16 @@ Elsewhere `q` is Neovim's own. The window's key line does not change while the p
 
 ### d needs git
 
-Only `d` needs git: git 2.26.0 or newer on `PATH`, the oldest release that has every feature `d` uses ([draft ADR 0060](decisions/0060-the-changes-page-compares-with-origins-default-branch-and-runs-git-with-the-folders-programs-off.md)). `aphelion tui` does not check for git, and the rest of the window works without it. With no git, or an older one, `d` says which version it needs and which it found.
+Only `d` needs git: git 2.26.0 or newer on `PATH`, the oldest release it is tested with ([draft ADR 0060](decisions/0060-the-changes-page-compares-with-origins-default-branch-and-runs-git-with-the-folders-programs-off.md)). `aphelion tui` does not check for git, and the rest of the window works without it. With no git, or an older one, `d` says which version it needs and which it found.
 
-A folder is not trusted ([ADR 0029](decisions/0029-projects-of-one-or-more-repositories.md)): its own git configuration, `.gitattributes` and `.git/info/attributes` can name programs that git would start. `d` runs git with these settings overridden, so that it starts none of them:
+A folder is not trusted ([ADR 0029](decisions/0029-projects-of-one-or-more-repositories.md)): its own git configuration, `.gitattributes` and `.git/info/attributes` can name programs that git would start, and a program of your own, such as Git LFS, can run what the folder names. So `d` starts no program but git, neither the folder's nor yours. It runs git with these settings overridden, whoever set them:
 
 | Setting | Overridden by |
 |---|---|
-| `core.fsmonitor` | `-c core.fsmonitor=`, always, also when your own configuration sets it. Empty, not `false`: a git older than 2.36 runs a program called `false` |
+| `core.fsmonitor` | `-c core.fsmonitor=`. Empty, not `false`: a git older than 2.36 runs a program called `false` |
 | `diff.external`, `diff.<driver>.command` | `--no-ext-diff` |
 | `diff.<driver>.textconv` | `--no-textconv` |
-| `filter.<name>.clean`, `.process` and `.required`, for each filter that the folder's own configuration defines | `-c filter.<name>.clean= -c filter.<name>.process= -c filter.<name>.required=false` |
+| `filter.<name>.clean`, `.smudge`, `.process` and `.required`, for each filter that git's configuration defines, the folder's, yours or the system's | `-c filter.<name>.clean= -c filter.<name>.smudge= -c filter.<name>.process= -c filter.<name>.required=false` |
 | hooks, `core.hooksPath`, `hook.<name>.command` | the commands of `d` run no hook; `-c diff.autoRefreshIndex=false` keeps `git diff` from writing the index, and so from running `post-index-change` |
 | a submodule's own configuration | `--ignore-submodules=dirty --submodule=short` on every diff, so git runs nothing inside a submodule |
 | a transport that fetches a missing object of a partial clone, and with it `core.sshCommand`, `core.gitProxy`, `remote.<name>.uploadpack` and `.vcs`, `url.<base>.insteadOf`, `credential.helper` and every remote helper, also when the folder sets `protocol.<name>.allow` | `GIT_NO_LAZY_FETCH=1`, and for a git that does not know it `GIT_ALLOW_PROTOCOL` with no protocol, which wins over every `protocol.*` setting |
@@ -126,7 +126,9 @@ A folder is not trusted ([ADR 0029](decisions/0029-projects-of-one-or-more-repos
 
 Each git runs as an argument list, never through a shell, with `GIT_OPTIONAL_LOCKS=0`, so that it writes no index, and without the variables that point git at another repository, such as `GIT_DIR`. Its diffs have no colour and no renames (`--no-color --no-renames`).
 
-Filters of your own configuration, global or system, such as Git LFS's, still apply, so that the files they convert do not all show as changed. A folder that defines a filter of yours again in its own configuration overrides it there, and its files may then show as changed. A folder with a filter whose name holds `=` is refused, because `-c` cannot override it, and `d` says why. A folder whose configuration names another working tree (`core.worktree`) is read where git says, and the page's second line names that folder.
+**With Git LFS or git-crypt**, a changed file shows on the page as it is on your disk, or only by its name when it is binary, and an unchanged one does not show. A file that was only touched, and every such file right after a clone, shows as changed too, until you run `git status` in the folder.
+
+When a filter's name holds `=`, `-c` cannot override it, so `d` shows no page and says why. A folder whose configuration names another working tree (`core.worktree`) is read where git says, and the page's second line names that folder.
 
 ## Quitting
 

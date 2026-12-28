@@ -12,8 +12,8 @@ import (
 	"time"
 )
 
-// The tests of task 3.4: changes requirement "git starts no program that the
-// folder names", with every setting of design.md D 2's table.
+// The tests of tasks 3.4, 7.5 and 7.9: changes requirement "d starts no
+// program but git", with every setting of design.md D 2's table.
 
 // programs makes, in a folder of their own, a shell script for each name that
 // writes a file of that name into marks when it runs, then runs the rest of

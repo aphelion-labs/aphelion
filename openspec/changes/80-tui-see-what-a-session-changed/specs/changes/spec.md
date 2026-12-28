@@ -159,6 +159,20 @@ When another session of this machine that the hub lists works in the same git wo
 - **WHEN** only session A works in its folder and the user presses `d` on A
 - **THEN** the page names A as the session that works in that folder
 
+### Requirement: The page opens in normal mode
+
+When the page comes to the front, its Neovim SHALL be in normal mode, so that the page's keys work, in whatever mode the user left it: insert, replace, visual, select, command-line or terminal mode, or with an operator that waits. The mode SHALL end in the window that the user was in, as `esc` ends it there, and no window SHALL lose text or its place (second review of #141).
+
+#### Scenario: From insert mode
+
+- **WHEN** the user types `typed` into A's code in insert mode, goes to the list with `alt-w`, presses `d` on A and then `q` on the page
+- **THEN** the page opens in normal mode, `q` closes it, and A's window shows `typed`, not saved, in normal mode
+
+#### Scenario: From any other mode
+
+- **WHEN** A's Neovim is in replace, visual, select, command-line or terminal mode or waits for the motion of an operator, and `d` shows the page
+- **THEN** `]c` goes to the page's first change, and A's other windows have their text and lines as before
+
 ### Requirement: The page's keys
 
 On the page, in normal mode, `]c` SHALL move the cursor to the first line of the next change and `[c` to that of the previous one, as in Neovim's diff mode, a change being a run of added or removed lines; at the last or first change the cursor SHALL stay. `enter` SHALL open the file at that line, and `q` SHALL close the page and show the tab in front before it. The page SHALL name these keys below its first line. They SHALL belong to the page's buffer only (owner, issue #80, 2026-12-28).
@@ -272,14 +286,24 @@ When `d` finds nothing to show while a page of that session is open, that page S
 - **WHEN** the `git` on `PATH` is older than draft ADR 0060 says, and the user runs `aphelion tui`, opens a session's code and presses `d`
 - **THEN** the window opens, the code opens, and `d` says which version of git it needs and which one it found
 
-### Requirement: git starts no program that the folder names
+### Requirement: d starts no program but git
 
-A folder is not trusted (ADR 0029). Reading its changes SHALL NOT start a program that the folder's own git configuration, `.gitattributes` or `.git/info/attributes` name: no file system monitor, external diff, text conversion, filter, hook, transport or pager, whatever that configuration allows (owner, issue #80, 2026-12-28; draft ADR 0060). Filters that the user's own git configuration defines SHALL still be used, so that the files they convert do not all show as changed.
+A folder is not trusted (ADR 0029), and a program of the user's can run what the folder names, as Git LFS does. So reading the changes SHALL start no program but git itself, whoever names it, the folder or the user: no file system monitor, external diff, text conversion, filter, hook, transport or pager (owner, issue #80, 2026-12-28; second review of #141; draft ADR 0060). A file that a filter converts SHALL therefore show as it is on the disk.
 
 #### Scenario: A folder that names programs
 
-- **WHEN** the folder's git configuration sets `core.fsmonitor`, `diff.external`, `core.pager`, `core.sshCommand` and the hooks folder, defines a diff driver with `command` and `textconv` and a filter with `clean`, `process` and `required`, and its `.gitattributes` and `.git/info/attributes` give them to every file, each named program writes a file when it runs, and the user presses `d`
-- **THEN** the page shows the changes as git's own text, and none of those files exists
+- **WHEN** the folder's git configuration sets `core.fsmonitor`, `diff.external`, `core.pager`, `core.sshCommand` and the hooks folder, defines a diff driver with `command` and `textconv` and a filter with `clean`, `process` and `required`, the user's own configuration defines a filter too, `.gitattributes` and `.git/info/attributes` give them to every file, each named program writes a file when it runs, and the user presses `d`
+- **THEN** the page shows the changes as git's own text, none of those files exists, and git started no program but git
+
+#### Scenario: A filter that reads the folder's settings
+
+- **WHEN** the user has Git LFS installed, the folder's `.gitattributes` gives `*.bin` its filter, the folder's git configuration names a program as `lfs.extension.x.clean`, `big.bin` has changed, and the user presses `d`
+- **THEN** neither Git LFS nor that program runs, and nothing is written into `.git/lfs`
+
+#### Scenario: Files that a filter converts
+
+- **WHEN** a filter of the user's converts `*.conv`, `same.conv` has the time and size that git's index knows, only the time of `touched.conv` changed, `changed.conv` and the binary `binary.conv` have new content, and the user presses `d`
+- **THEN** the page does not show `same.conv`, shows the text of `changed.conv` as it is on the disk, names `binary.conv` without its content, and shows `touched.conv` as changed until git has looked at it, as `git status` does
 
 #### Scenario: A missing object of a partial clone
 
@@ -291,10 +315,10 @@ A folder is not trusted (ADR 0029). Reading its changes SHALL NOT start a progra
 - **WHEN** that folder sets `fetch.bundleURI` to an `https` address or to a file, has a hook `reference-transaction`, and the user presses `d`
 - **THEN** git reads no bundle, no connection is made, and the hook does not run
 
-#### Scenario: The user's own filter
+#### Scenario: A filter that cannot be switched off
 
-- **WHEN** the user's own git configuration defines the filter `lfs`, the folder's `.gitattributes` gives it to `*.bin`, and `big.bin` has not changed
-- **THEN** the page does not show `big.bin`
+- **WHEN** a filter's name holds `=`, which git's `-c` cannot name, and the user presses `d`
+- **THEN** the list's pane says that `d` cannot switch that filter off, naming it, and no page opens
 
 ### Requirement: Reading the changes writes nothing
 
@@ -302,7 +326,7 @@ Reading the changes SHALL write no file, in the folder, in its git directory or 
 
 #### Scenario: Nothing written
 
-- **WHEN** a folder has changes in tracked files and new files, and the user presses `d` and then `q` on the page
+- **WHEN** a folder has changes in tracked files and new files, a filter of the user's that writes into the git directory converts one of them, and the user presses `d` and then `q` on the page
 - **THEN** no file in the folder or its git directory, its index included, has a new content or modification time, and no other file was written apart from what the tui requirement "The TUI writes only its sockets" allows
 
 ### Requirement: File names and contents are only text to Neovim

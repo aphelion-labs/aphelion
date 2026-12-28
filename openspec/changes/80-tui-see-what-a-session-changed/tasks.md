@@ -19,7 +19,7 @@ Acceptance criteria (AC) in the order issue #80 lists them: AC1 committed, uncom
 - [x] 3.1 Add one package that runs every git command of `d` as an argument list with the overrides of D 2, ends a run on request, and waits for no clock; verify with a test that no other code of `d` starts git (review point of draft ADR 0060)
 - [x] 3.2 Find the commit to compare with as D 3 and OD 2 say, and the first line for each case; verify with tests on real repositories of every scenario of changes "The page compares with where the branch left origin's default branch" and "The page shows what git cannot compare with as it is", and of "Reading the changes contacts no remote" with a listening test server (AC4)
 - [x] 3.3 Collect committed, uncommitted, staged, deleted and new files, leave out ignored ones, and name a new repository inside the folder without content; verify with tests of changes "The page shows committed, uncommitted and new files" (AC1)
-- [x] 3.4 Override every setting of D 2's table; verify with a test folder that sets each of them, and a filter through `include.path`, each program writing a file, that none of the files exists, that the user's own filter still applies, and that a partial clone with a missing object makes no connection (changes "git starts no program that the folder names")
+- [x] 3.4 Override every setting of D 2's table; verify with a test folder that sets each of them, and a filter through `include.path`, each program writing a file, that none of the files exists, and that a partial clone with a missing object makes no connection (changes "d starts no program but git")
 - [x] 3.5 Verify that reading writes nothing: a test compares every file of the folder and its git directory, the index included, by content and modification time before and after `d` and `q` (changes "Reading the changes writes nothing")
 
 ## 4. The page in Neovim (D 4, D 5, D 6; AC2, AC3, AC5)
@@ -52,6 +52,8 @@ Acceptance criteria (AC) in the order issue #80 lists them: AC1 committed, uncom
 - [x] 7.6 Treat a default branch of `origin` that is gone as one that is not known (D 3); verify with a test of the scenario "origin renamed its default branch"
 - [x] 7.7 Keep a page that comes late until `d` asks for it (D 10); verify with a real-tmux test that types on in the folder question and one in another session's code (changes "The page never takes the focus from where the user is")
 - [x] 7.8 End every program that git started with it (D 1); verify with a git that leaves a child, still running and ended, and that quitting ends both
+- [x] 7.9 Switch off every filter that git's configuration defines, the user's own too, so that `d` starts no program but git (D 2); verify with a trap filter in the system's, the user's, the folder's, an included, a worktree's and the environment's configuration, with git-lfs and a stand-in for it whose extension the folder names, with the files of a filter that are unchanged, touched, changed and binary, and with a trace of all that git starts over every hostile folder of the suite, with git 2.26.0, 2.36.6, 2.43.0, 2.53.0 and 2.98.0
+- [x] 7.10 Open the page in normal mode (D 4); verify from insert, replace, visual, select, command-line and terminal mode and with an operator that waits, with Neovim 0.7.0 and 0.11.6, and once by typing in the real window (changes "The page opens in normal mode")
 
 ## 8. Integration
 
