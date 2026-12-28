@@ -20,17 +20,17 @@ Most of the code is written by agents, so reviewing what they changed is what pe
 
 ### New Capabilities
 
-None.
+- `changes`: `d` and the page of changes: what it compares with, its keys, its messages, how git is kept from starting programs, and how text reaches Neovim (nineteen requirements). It is a capability of its own, as `agents` is (#110), because in `tui` they would take the spec over 1,500 lines (ADR 0012; owner, 2026-12-28).
 
 ### Modified Capabilities
 
-- `tui`: new requirements for `d`, the page of changes, what it compares with, its keys, its messages, how git is kept from starting programs, and how text reaches Neovim. Changed requirements: "Keys" and "The key help lists every active key" gain `d`; "One line shows aphelion's keys" and "The key line names the keys of the pane with the focus" show as many keys as fit.
+- `tui`: "Keys" and "The key help lists every active key" gain `d`; "One line shows aphelion's keys" and "The key line names the keys of the pane with the focus" show as many keys as fit.
 
 ## Impact
 
 - Code: `internal/tui` (the key `d`, reading the changes without blocking the list, the messages), `internal/window` (`keys.go`: `d` and the order in which items leave the key line; the key line by width; the Lua given to Neovim: the page's tab, its keys and `enter`), a new package that runs git for `d` with its settings overridden, and `cmd/aphelion` (the tests with real tmux, Neovim and git).
-- Specs: `tui` only, nineteen new requirements and four changed ones. The spec stays under 1,500 lines (ADR 0012).
-- Decisions: draft ADR 0060 records what `d` compares with, how git runs in a folder that is not trusted, how the page reaches Neovim, and that nothing waits on a clock. The key line follows the owner's decision of 2026-12-28, which draft ADR 0058 (#138) records; it amends draft ADR 0054. Accepted ADR 0022 says "The keys that are special to aphelion are always visible on screen"; the owner's decision keeps the `alt` keys and `?` always, and lets the list's own keys leave in a narrow window. Whether that needs ADR 0022 amended is for the owner (design.md, OD 1).
+- Specs: a new capability `changes` with nineteen requirements, and four changed requirements in `tui`. Each spec stays under 1,500 lines (ADR 0012).
+- Decisions: draft ADR 0060 records what `d` compares with, how git runs in a folder that is not trusted, how the page reaches Neovim, and that nothing waits on a clock. The key line follows the owner's decision of 2026-12-28, which draft ADR 0058 (#138) records; it amends draft ADR 0054. Accepted ADR 0022 says "The keys that are special to aphelion are always visible on screen"; the owner's decision keeps the `alt` keys and `?` always, and lets the list's own keys leave in a narrow window. ADR 0022 is read as meaning the `alt` keys plus `?`, and is not amended (design.md, OD 1; draft ADR 0060).
 - Docs: `docs/tui.md` (the page, what it compares with, that `d` needs git), `README.md` (what works), and the keyboard map (`docs/keyboard-map/index.html`): `make keymap` for `d` and the key lines, and its hand-written rows of `]c`, `[c`, `enter` and the new `q` of the page (CLAUDE.md, rule 13).
-- Dependencies: no new Go module. `d` uses the `git` on `PATH`; its oldest version comes from the features it uses (OD 9).
-- Builds after #137 (draft ADR 0059) and #138 (draft ADR 0058), which change the same files (owner, 2026-12-28). The changed requirements here are written against today's living spec, and are brought in line with #138's when this change is rebased onto it.
+- Dependencies: no new Go module. `d` uses the `git` on `PATH`; its oldest version comes from the features it uses, and with an older git only `d` is unavailable (OD 9).
+- Builds after #137 (draft ADR 0059) and #138 (draft ADR 0058), which change the same files (owner, 2026-12-28). Both are merged; the changed requirements here are #138's versions with this change's additions.
