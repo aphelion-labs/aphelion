@@ -8,70 +8,94 @@ Aphelion = {}
 -- keys maps each of keys, {lhs, split, desc, edge}, in normal mode: it
 -- moves to Neovim's split in the direction split, and from the last split
 -- that way runs the tmux command edge, when there is one, and otherwise
--- does what the key did before aphelion's mapping (was). The mappings are
--- made once the user's configuration and every other VimEnter handler have
--- run, so they replace the user's own normal-mode mappings of these keys
--- and no other mode's (requirements "ctrl-h and ctrl-l in Neovim go through
--- its splits first" and "ctrl-l in Neovim's rightmost split works as without
--- aphelion"; draft ADR 0058).
+-- gives the key back (giveBack). The mappings are made once the user's
+-- configuration and every other VimEnter handler have run, so they replace
+-- the user's own normal-mode mappings of these keys and no other mode's
+-- (requirements "ctrl-h and ctrl-l in Neovim go through its splits first"
+-- and "ctrl-l in Neovim's rightmost split works as without aphelion"; draft
+-- ADR 0058).
 function Aphelion.keys(keys)
-  local function codes(s)
-    return vim.api.nvim_replace_termcodes(s, true, true, true)
+  local function last(k)
+    return vim.fn.winnr() == vim.fn.winnr(k.split)
   end
-  -- before is the global normal-mode mapping of lhs that aphelion's
-  -- replaces, the user's own or Neovim's default, nil without one.
-  -- nvim_get_keymap lists no buffer-local mapping, which wins over
-  -- aphelion's in its buffer anyway, and gives a Lua callback as a function,
-  -- which maparg() of Neovim 0.7.0 gives only as a number.
-  local function before(lhs)
-    for _, m in ipairs(vim.api.nvim_get_keymap("n")) do
-      if codes(m.lhs) == codes(lhs) then
-        return m
-      end
-    end
+  -- again maps lhs as m does, a mapping of nvim_get_keymap: its right-hand
+  -- side and its script-local names are written so that Neovim reads them
+  -- back the same.
+  local function again(lhs, m)
+    vim.api.nvim_set_keymap("n", lhs, m.rhs or "", {
+      callback = m.callback,
+      desc = m.desc,
+      expr = m.expr == 1,
+      noremap = m.noremap == 1,
+      nowait = m.nowait == 1,
+      replace_keycodes = m.replace_keycodes and true, -- unknown to 0.7.0
+      script = m.script == 1,
+      silent = m.silent == 1,
+    })
   end
-  -- was does what the mapping m did: it calls its Lua callback, or types its
-  -- right-hand side, the result of either for an <expr> mapping, remapped
-  -- unless m is noremap, before the keys typed after lhs. Without m it runs
-  -- Neovim's own lhs.
-  local function was(m, lhs)
-    if not m then
-      vim.cmd("normal! " .. codes(lhs))
-      return
+  -- giveBack maps k.lhs so that in the last split Neovim itself runs users,
+  -- the global mapping that aphelion's replaces, or its own key without
+  -- one. For that aphelion's mapping types plug, which puts users back in
+  -- its place and types k.lhs again. As soon as Neovim has resolved the
+  -- key, take makes aphelion's mapping again. users must run in its place,
+  -- because Neovim does not map the start of a right-hand side again where
+  -- it is the mapping's own left-hand side (:help recursive_mapping). Both
+  -- mappings are <expr>, so that a count or a register typed before the key
+  -- holds for users too.
+  local function giveBack(k)
+    local plug = "<Plug>(aphelion-" .. k.lhs:gsub("[<>]", "") .. ")"
+    local resolved = vim.api.nvim_create_namespace(plug)
+    local users, take
+    local function own()
+      return last(k) and plug or "<Cmd>wincmd " .. k.split .. "<CR>"
     end
-    local typed
-    if m.callback then
-      typed = m.callback()
-      if m.expr ~= 1 then
-        return
-      end
-      if m.replace_keycodes == 1 then
-        typed = codes(typed)
-      end
-    elseif m.expr == 1 then
-      typed = vim.fn.eval(m.rhs)
-    else
-      typed = codes(m.rhs)
-    end
-    vim.api.nvim_feedkeys(typed, m.noremap == 1 and "ni" or "mi", false)
-  end
-  local function move(k, m)
-    return function()
-      if vim.fn.winnr() ~= vim.fn.winnr(k.split) then
-        vim.cmd("wincmd " .. k.split)
-      elseif k.edge then
-        vim.fn.system(k.edge)
+    local function back()
+      if users then
+        again(k.lhs, users)
       else
-        was(m, k.lhs)
+        vim.api.nvim_del_keymap("n", k.lhs)
       end
+      vim.on_key(function()
+        vim.on_key(nil, resolved)
+        take()
+      end, resolved)
+      return k.lhs
     end
+    take = function()
+      users = nil
+      for _, m in ipairs(vim.api.nvim_get_keymap("n")) do
+        if m.lhs:lower() == k.lhs:lower() then
+          users = m
+        end
+      end
+      if users and users.callback and users.expr ~= 1 then
+        -- It types no keys, so it runs as plug as in its place, and take
+        -- would free the function before Neovim calls it.
+        again(plug, users)
+      else
+        vim.keymap.set("n", plug, back, { expr = true, remap = true })
+      end
+      local nowait = users and users.nowait == 1
+      vim.keymap.set("n", k.lhs, own, { expr = true, remap = true, nowait = nowait, desc = k.desc })
+    end
+    take()
   end
   vim.api.nvim_create_autocmd("VimEnter", {
     once = true,
     callback = function()
       vim.schedule(function()
         for _, k in ipairs(keys) do
-          vim.keymap.set("n", k.lhs, move(k, before(k.lhs)), { desc = k.desc })
+          if k.edge then
+            vim.keymap.set("n", k.lhs, function()
+              if last(k) then
+                vim.fn.system(k.edge)
+              else
+                vim.cmd("wincmd " .. k.split)
+              end
+            end, { desc = k.desc })
+          else
+            giveBack(k)
+          end
         end
       end)
     end,

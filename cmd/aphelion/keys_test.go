@@ -149,9 +149,12 @@ func TestCtrlHCtrlL(t *testing.T) {
 // userConfigCtrlL maps ctrl-l in normal mode in the test's Neovim
 // configuration by the name of its folder, as a user's own configuration
 // may: in lua to a Lua function that counts its presses in g:user_cl, in
-// noremap to x without remapping x, which is mapped to set g:user_x, and in
-// remap to a <Plug> mapping that sets g:user_plug. In plain it leaves
-// Neovim's default mapping.
+// noremap to x without remapping x, which is mapped to set g:user_x, in
+// remap to a <Plug> mapping that sets g:user_plug, in recursive to ctrl-l
+// itself and that mapping, in expr to a Vim expression with special keys,
+// and in nowait to run at once though a longer mapping starts with ctrl-l,
+// for which Neovim would wait without end. In plain it leaves Neovim's
+// default mapping.
 const userConfigCtrlL = `local folder = vim.fn.fnamemodify(vim.fn.getcwd(), ':t')
 if folder == 'lua' then
   vim.keymap.set('n', '<C-l>', function() vim.g.user_cl = (vim.g.user_cl or 0) + 1 end)
@@ -161,6 +164,16 @@ elseif folder == 'noremap' then
 elseif folder == 'remap' then
   vim.cmd('nnoremap <Plug>(user-cl) <Cmd>let g:user_plug = 1<CR>')
   vim.cmd('nmap <C-l> <Plug>(user-cl)')
+elseif folder == 'recursive' then
+  vim.cmd('nnoremap <Plug>(user-cl) <Cmd>let g:user_plug = 1<CR>')
+  vim.cmd('nmap <C-l> <C-l><Plug>(user-cl)')
+elseif folder == 'expr' then
+  vim.cmd("nnoremap <expr> <C-l> v:count < 1 ? '<Cmd>let g:user_expr = 1<CR>' : '<C-L>'")
+elseif folder == 'nowait' then
+  vim.cmd('nunmap <C-l>')
+  vim.cmd('nnoremap <C-l>x x')
+  vim.cmd('nnoremap <nowait> <C-l> <Cmd>let g:user_nowait = 1<CR>')
+  vim.o.timeout = false
 end
 `
 
@@ -168,8 +181,11 @@ end
 // with one split and no mapping of the user's, Neovim's default clears the
 // search highlighting, the focus stays in the code and the panes do not
 // change; the user's own mapping runs, a Lua function, one that does not
-// remap and one that does; with a split on the right ctrl-l moves there and
-// the user's mapping does not run (requirements "ctrl-l in Neovim's rightmost
+// remap, one that does, one that starts with ctrl-l, one that is an
+// expression and one that does not wait for a longer one, which
+// TestCtrlLAsWithoutAphelion compares, with every other kind, with a Neovim
+// without aphelion; with a split on the right ctrl-l moves there and the
+// user's mapping does not run (requirements "ctrl-l in Neovim's rightmost
 // split works as without aphelion" and "ctrl-h and ctrl-l in Neovim go through
 // its splits first", scenario "A split on the right"; task 3.1 of change 138).
 func TestCtrlLRightmost(t *testing.T) {
@@ -178,7 +194,9 @@ func TestCtrlLRightmost(t *testing.T) {
 	e.nvimInit = userConfigCtrlL
 	serveHub(t, e,
 		codeSession(t, "a", "session-a", e.folder(t, "plain")), codeSession(t, "b", "session-b", e.folder(t, "lua")),
-		codeSession(t, "c", "session-c", e.folder(t, "noremap")), codeSession(t, "d", "session-d", e.folder(t, "remap")))
+		codeSession(t, "c", "session-c", e.folder(t, "noremap")), codeSession(t, "d", "session-d", e.folder(t, "remap")),
+		codeSession(t, "e", "session-e", e.folder(t, "recursive")), codeSession(t, "f", "session-f", e.folder(t, "expr")),
+		codeSession(t, "g", "session-g", e.folder(t, "nowait")))
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")
 	panes := func() string {
 		return priv.run("list-panes", "-t", "aphelion:0", "-F", "#{pane_index} #{pane_width}x#{pane_height}")
@@ -228,6 +246,13 @@ func TestCtrlLRightmost(t *testing.T) {
 	typeKeys(user, "C-l")
 	exprIs(t, e, sock, "get(g:, 'user_plug', 0)", "1")
 	focusIs(t, priv, "1")
+
+	for _, v := range []string{"user_plug", "user_expr", "user_nowait"} {
+		sock = next()
+		typeKeys(user, "C-l")
+		exprIs(t, e, sock, "get(g:, '"+v+"', 0)", "1")
+		focusIs(t, priv, "1")
+	}
 }
 
 // alt-s fills the window with the pane with the focus, from the list and
