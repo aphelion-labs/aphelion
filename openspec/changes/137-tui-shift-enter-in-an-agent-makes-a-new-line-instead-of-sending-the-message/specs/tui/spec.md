@@ -1,0 +1,59 @@
+## ADDED Requirements
+
+### Requirement: The window passes on keys in their long form
+
+When the terminal sends `shift-enter` or `ctrl-enter` and the program in the pane with the focus asked for extended keys, that program SHALL receive the key told apart from `enter`. Inside the user's own tmux this SHALL hold when that tmux passes such keys on. aphelion's tmux SHALL NOT ask the terminal for keys in the kitty protocol, because tmux 3.6 then no longer reads `esc` (owner decision, #112 and #137, 2026-12-28; draft ADR 0059).
+
+#### Scenario: shift-enter in an agent
+
+- **WHEN** the agent has the focus and has asked for extended keys, and the terminal sends `shift-enter` in its long form
+- **THEN** the agent receives `shift-enter`, not `enter`
+
+#### Scenario: ctrl-enter in an agent
+
+- **WHEN** the agent has the focus and has asked for extended keys, and the terminal sends `ctrl-enter` in its long form
+- **THEN** the agent receives `ctrl-enter`, not `enter`
+
+#### Scenario: Inside the user's tmux
+
+- **WHEN** `aphelion tui` runs inside the user's tmux, which has extended keys on and takes its terminal to have them, and the terminal sends `shift-enter` in its long form to an agent that asked for extended keys
+- **THEN** the agent receives `shift-enter`, not `enter`
+
+#### Scenario: A terminal that cannot send the key
+
+- **WHEN** the terminal sends `shift-enter` as a plain carriage return, as GNOME Terminal does
+- **THEN** the agent receives `enter`, as without aphelion
+
+#### Scenario: No kitty protocol
+
+- **WHEN** the window starts and a terminal shows it
+- **THEN** aphelion's tmux sends the terminal no request to turn on the kitty keyboard protocol
+
+### Requirement: Other keys arrive as before
+
+A program that did not ask for extended keys SHALL receive `shift-enter` and `ctrl-enter` as `enter`. `esc`, `enter`, `ctrl-j`, `alt-enter` and every key of aphelion SHALL do in the list, in Neovim and in an agent what they did before aphelion's tmux passed extended keys on, with the oldest tmux that aphelion accepts and with the newest tmux release (ADR 0025; draft ADR 0059, whose open decision covers a tmux that drops the two keys).
+
+#### Scenario: shift-enter in the list
+
+- **WHEN** the list has the focus and the terminal sends `shift-enter` in its long form
+- **THEN** the list opens the selected session's code, as `enter` does
+
+#### Scenario: aphelion's keys in an agent that asked
+
+- **WHEN** an agent that asked for extended keys has the focus and the user presses `alt-g`, then `alt-w`
+- **THEN** the focus moves to the code and then to the list, as before, and the agent receives neither key
+
+#### Scenario: The agent's own keys
+
+- **WHEN** an agent that asked for extended keys has the focus and the user presses `enter`, `ctrl-j`, `alt-enter` and `esc`
+- **THEN** the agent receives each of the four keys as that key
+
+#### Scenario: Neovim's keys
+
+- **WHEN** the user's Neovim has the focus in insert mode and the user presses `ctrl-j`, `enter` and then `esc`
+- **THEN** Neovim begins a new line twice and leaves insert mode at once, as before
+
+#### Scenario: The oldest and the newest tmux
+
+- **WHEN** the window runs with tmux 3.2a, and again with the newest tmux release
+- **THEN** each scenario of this requirement holds with both
