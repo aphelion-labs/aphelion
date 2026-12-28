@@ -55,7 +55,7 @@ Acceptance criteria (AC) in the order issue #80 lists them: AC1 committed, uncom
 
 ## 8. Integration
 
-- [ ] 8.1 Run `make check`, and the window's tests with the oldest and the newest accepted tmux and Neovim and the oldest git of task 1.3; verify all pass
+- [x] 8.1 Run `make check`, and the window's tests with the oldest and the newest accepted tmux and Neovim and the oldest git of task 1.3; verify all pass
 - [x] 8.2 Try the scenarios of AC1 to AC5 by hand in the real window on a repository with a branch, on its default branch, without `origin`, without git and without changes; verify each behaves as the spec says, and note the result in the pull request
 
 ## Workflow follow-up

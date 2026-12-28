@@ -40,8 +40,9 @@ func exitedWith(err error, code int) bool {
 // git runs every git command of d (draft ADR 0060, review point: no other
 // code of d starts git). Each command is an argument list, never a shell
 // (ADR 0023), ends when its context ends, with every program it started
-// (output), and waits for no clock (ADR 0001; design.md D 1). Each carries the overrides of design.md D 2, so that git
-// starts no program that the folder names (ADR 0029).
+// (output), and waits for no clock (ADR 0001; design.md D 1). Each carries
+// the overrides of design.md D 2, so that git starts no program that the
+// folder names (ADR 0029).
 type git struct {
 	dir     string   // the folder git runs in, given as -C
 	filters []string // the filters that the folder's own configuration defines

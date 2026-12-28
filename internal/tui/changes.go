@@ -38,9 +38,9 @@ const (
 )
 
 // reads are the readings of changes that d started and whose page the window
-// has not shown yet, by session, shared by every copy of the Model. Each reading, and
-// each page it closes, ends when all ends (design.md of change 80, D 1 and
-// OD 6).
+// has not shown yet, by session, shared by every copy of the Model. Each
+// reading, and each page it closes, ends when all ends (design.md of change
+// 80, D 1 and OD 6).
 type reads struct {
 	all  context.Context
 	stop context.CancelFunc
@@ -272,8 +272,8 @@ func (m Model) closePage(id string) tea.Cmd {
 
 // windowPage is p as the Neovim of ses shows it: its first line, the line
 // that names the sessions in its folder, and git's lines, each with its
-// file, line and kind, and where each change starts (design.md of change 80, D 4
-// and D 6).
+// file, line and kind, and where each change starts (design.md of change 80,
+// D 4, D 6 and D 8).
 func (m Model) windowPage(ses window.Session, p *changes.Page) window.Page {
 	wp := window.Page{Head: []string{p.First, m.workers(ses, p.Top)}}
 	for i, l := range p.Lines {

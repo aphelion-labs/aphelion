@@ -252,8 +252,9 @@ local function close()
 end
 
 -- newPage makes the page's buffer: no file, no swap file, no modeline, no
--- file type, so that no plugin for one runs on it, pageName, not listed, gone once no window shows it, with the page's keys for it alone,
--- in normal mode (changes requirements "Reading the changes writes nothing",
+-- file type, so that no plugin for one runs on it, pageName, not listed,
+-- gone once no window shows it, with the page's keys for it alone, in normal
+-- mode (changes requirements "Reading the changes writes nothing",
 -- "File names and contents are only text to Neovim" and "The page's keys").
 local function newPage()
   local buf = vim.api.nvim_create_buf(false, true)
@@ -297,9 +298,9 @@ end
 -- the line that names the page's keys; an empty line; and lines. files[i]
 -- and rows[i] are the file and the line that lines[i] stands for, "" and 0
 -- for none, kinds[i] is its kind, a key of colours or "", which colours its
--- whole row, and starts are the indexes into lines where a change starts. All of
--- them reach Neovim as values of one call (design.md of change 80, D 4 and
--- D 5; OD 4 and OD 10). Before VimEnter, as for a Neovim that d starts, the
+-- whole row, and starts are the indexes into lines where a change starts.
+-- All of them reach Neovim as values of one call (design.md of change 80,
+-- D 4, D 5 and D 8; OD 4 and OD 10). Before VimEnter, as for a Neovim that d starts, the
 -- page waits for it, so that the user's configuration has loaded. The tabs,
 -- windows and buffers that are open stay as they are.
 function Aphelion.changes(head, lines, files, rows, kinds, starts)
