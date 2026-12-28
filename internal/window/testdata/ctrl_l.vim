@@ -25,12 +25,21 @@ local keys = vim.split(vim.env.APHELION_TEST_KEYS, "\n")
 
 local press
 
--- type types keys, and calls after once Neovim has taken them all and waits:
--- it runs no timer before that. It runs none either right after a count or a
--- mapping that comes to nothing, so <F9> is typed after the keys.
+-- type types keys, and calls after once Neovim has taken them all and waits.
+-- Neovim runs no timer right after a count or a mapping that comes to
+-- nothing, so <F9> is typed after the keys. Neovim 0.13.0 runs one right
+-- after the start before it takes the keys (issue 149): while state() says
+-- keys wait, the timer runs again. Neovim 0.7.0 has no state().
 local function type(typed, after)
   vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(typed .. "<F9>", true, true, true), "mt", false)
-  vim.defer_fn(after, 0)
+  local function taken()
+    if vim.fn.exists("*state") == 1 and vim.fn.state("m") ~= "" then
+      vim.defer_fn(taken, 0)
+    else
+      after()
+    end
+  end
+  vim.defer_fn(taken, 0)
 end
 
 -- did writes what the keys did and types the next ones.
