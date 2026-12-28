@@ -2,7 +2,7 @@
 
   j  ↓       next session
   k  ↑       previous session
-  ?          show or hide this help
+  ?          this help; esc, q or ? closes it
   q  ctrl+c  quit
 
   Marks

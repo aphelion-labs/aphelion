@@ -13,10 +13,13 @@ type Key struct {
 	Vim   string   // Neovim's name of the key, when Neovim's normal mode maps it,
 	Split string   // to move to the split in this direction (:wincmd),
 	Edge  []string // and from the last split that way to run this tmux command
-	Help  string   // what it does, in the list's help; "" when the help does not name it
-	List  Does     // what it does, in the key line with the focus in the list
-	Code  Does     // what it does, in the key line with the focus in the code
-	Agent Does     // what it does, in the key line with the focus in an agent
+	// What it does, in the key help (HelpGroups): Help where the list reads it
+	// or tmux takes it, VimHelp where Neovim's normal mode maps it.
+	Help    string
+	VimHelp string
+	List    Does // what it does, in the key line with the focus in the list
+	Code    Does // what it does, in the key line with the focus in the code
+	Agent   Does // what it does, in the key line with the focus in an agent
 }
 
 // Does is what a key does in one kind of pane, as the key line names it, ""
@@ -91,30 +94,36 @@ const moveText = "splits and list (normal mode)"
 // the line (draft ADR 0054): ctrl-l in the list moves to the pane beside it;
 // alt-g in the list and the code needs an agent, and in an agent the code
 // above it (toLoneAgent, toCodeOrAgent); alt-s needs a pane besides the
-// list's to fill the window.
+// list's to fill the window. The key help's texts are those of the tui
+// requirement "The key help lists every active key", the picture's that the
+// owner chose (issue #138; draft ADR 0058).
 var (
 	KeyNext = Key{Names: []string{"j", "↓"}, Tea: []string{"j", "down"}, Help: "next session"}
 	KeyPrev = Key{Names: []string{"k", "↑"}, Tea: []string{"k", "up"}, Help: "previous session"}
-	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open the session's code", List: Does{"open", Always}}
+	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open its code", List: Does{"open", Always}}
 	// KeyAgent asks for a folder and starts an agent there, in the list only
 	// (owner decision, issue #10, 2026-12-26, OD 2; ADR 0036).
-	KeyAgent = Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start an agent in a folder", List: Does{"new", Always}}
+	KeyAgent = Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start a new agent in a folder", List: Does{"new", Always}}
 	KeyLeft  = Key{
 		Names: []string{"ctrl-h"}, Vim: "<C-h>", Split: "h", Edge: []string{"select-pane", "-t", listPane},
-		Code: Does{moveText, Always},
+		VimHelp: "to the split on the left; from the leftmost, to the list",
+		Code:    Does{moveText, Always},
 	}
+	// KeyRight in Neovim's rightmost split does what it did there before
+	// aphelion's mapping (Aphelion.keys of editor.lua; draft ADR 0058).
 	KeyRight = Key{
 		Names: []string{"ctrl-l"}, Tea: []string{"ctrl+l"}, Vim: "<C-l>", Split: "l",
-		Help: "move to the code", List: Does{"code", WithOther}, Code: Does{moveText, Always},
+		Help: "from the list to the code", VimHelp: "to the split on the right; from the rightmost, Neovim's own",
+		List: Does{"code", WithOther}, Code: Does{moveText, Always},
 	}
 	KeyList = Key{
 		Names: []string{"alt-w"}, Tmux: []string{"M-w", "select-pane", "-t", listPane},
-		Help: "move to the list from the code or an agent, whatever runs there",
+		Help: "to the list, from anywhere",
 		Code: Does{"list", Always}, Agent: Does{"list", Always},
 	}
 	KeySwitch = Key{
 		Names: []string{"alt-g"}, Tmux: []string{"M-g", "if-shell", "-F", bothShown, toCodeOrAgent, toLoneAgent},
-		Help: "switch between code and agent; from the list, go to the agent",
+		Help: "to the agent; from the agent, to the code",
 		List: Does{"agent", WithAgent}, Code: Does{"agent", WithAgent}, Agent: Does{"code", WithCode},
 	}
 	// KeyWaiting is tmux's in every pane, which hands it to the list: only
@@ -122,21 +131,67 @@ var (
 	// (design.md of change 10, D4; draft ADR 0037).
 	KeyWaiting = Key{
 		Names: []string{"alt-n"}, Tea: []string{"alt+n"}, Tmux: []string{"M-n", "send-keys", "-t", listPane, "M-n"},
-		Help: "go to the agent of the next session that waits; if none, say so",
+		Help: "to the next session that waits",
 		List: Does{"next", Always}, Code: Does{"next", Always}, Agent: Does{"next", Always},
 	}
 	KeyFull = Key{
 		Names: []string{"alt-s"}, Tmux: []string{"M-s", "resize-pane", "-Z"},
-		Help: "show the pane with the focus over the whole window, and back",
+		Help: "this area over the whole window, and back",
 		List: Does{"full", WithOther}, Code: Does{"full", WithOther}, Agent: Does{"full", WithOther},
 	}
-	KeyHelp = Key{Names: []string{"?"}, Tea: []string{"?"}, Help: "show or hide this help", List: Does{"keys", Always}}
+	KeyHelp = Key{Names: []string{"?"}, Tea: []string{"?"}, Help: "this help; esc, q or ? closes it", List: Does{"keys", Always}}
 	KeyQuit = Key{Names: []string{"q", "ctrl+c"}, Tea: []string{"q", "ctrl+c"}, Help: "quit", List: Does{"quit", Always}}
 )
 
 // Keys is every key of the window, in the order of the help and the key
 // line.
 var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyLeft, KeyRight, KeyList, KeySwitch, KeyWaiting, KeyFull, KeyHelp, KeyQuit}
+
+// The headings of the key help's groups, in their order: a key is in the
+// group of each place where it works (tui requirement "The key help lists
+// every active key"; design.md of change 138, D 4).
+const (
+	HelpEverywhere = "Everywhere"
+	HelpList       = "In the list"
+	HelpCode       = "In your code (normal mode)"
+)
+
+// HelpGroup is one group of the key help: its heading and its keys, in the
+// order of Keys.
+type HelpGroup struct {
+	Heading string
+	Keys    []HelpKey
+}
+
+// HelpKey is one key in a group of the key help: its names, as Key.Names,
+// and what it does there.
+type HelpKey struct {
+	Names []string
+	Text  string
+}
+
+// HelpGroups are the key help's groups of keys, made from the table: a key
+// whose first name starts with alt- works everywhere, which is the rule the
+// help teaches (draft ADR 0058); every other key the list reads (Tea) is in
+// the list's group, and a key Neovim maps (Vim) is in the code's, so ctrl-l
+// is in both. A key that fits no group is in none, which the test of the
+// table finds.
+func HelpGroups(keys []Key) []HelpGroup {
+	groups := []HelpGroup{{Heading: HelpEverywhere}, {Heading: HelpList}, {Heading: HelpCode}}
+	const everywhere, list, code = 0, 1, 2 // the places in groups
+	for _, k := range keys {
+		switch {
+		case strings.HasPrefix(k.Names[0], altPrefix):
+			groups[everywhere].Keys = append(groups[everywhere].Keys, HelpKey{k.Names, k.Help})
+		case len(k.Tea) > 0:
+			groups[list].Keys = append(groups[list].Keys, HelpKey{k.Names, k.Help})
+		}
+		if k.Vim != "" {
+			groups[code].Keys = append(groups[code].Keys, HelpKey{k.Names, k.VimHelp})
+		}
+	}
+	return groups
+}
 
 // alt-g is tmux's, before the pane in front, so it works in every mode of
 // Neovim and from a Neovim that does not answer, and no ctrl key moves to
@@ -149,14 +204,18 @@ var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyAgent, KeyLeft, KeyRight, KeyList
 // started elsewhere, or from an agent whose Neovim has ended, it does
 // nothing (requirement "alt-g switches between the code and the agent").
 // select-pane brings back the whole window when one pane filled it
-// (docs/tmux-and-neovim.md, "select-pane -t"). An agent's optAgent can begin with 0,
-// which if-shell -F takes for false by its first character
-// (cmd_if_shell_exec in tmux's cmd-if-shell.c), so a conditional turns it
-// into 1 or 0.
+// (docs/tmux-and-neovim.md, "select-pane -t"), as alt-g from the list does;
+// between the code and the agent select-pane -Z moves the full screen to the
+// pane it selects instead (tmux 3.1 and later, cmd-select-pane.c; owner
+// decision on #112, 2026-12-28; design.md of change 138, D 6). An agent's
+// optAgent can begin with 0, which if-shell -F takes for false by its first
+// character (cmd_if_shell_exec in tmux's cmd-if-shell.c), so a conditional
+// turns it into 1 or 0.
 const (
 	bothShown     = "#{==:#{window_panes},3}"
-	toCodeOrAgent = "if-shell -F '#{==:#{pane_index},2}' 'select-pane -t " + codePane + "' 'select-pane -t " + agentPane + "'"
-	toLoneAgent   = "if-shell -F '#{==:#{pane_index},0}' " +
+	toCodeOrAgent = "if-shell -F '#{==:#{pane_index},2}' 'select-pane -Z -t " + codePane + "' " +
+		`"if-shell -F '#{==:#{pane_index},1}' 'select-pane -Z -t ` + agentPane + `' 'select-pane -t ` + agentPane + `'"`
+	toLoneAgent = "if-shell -F '#{==:#{pane_index},0}' " +
 		`"if-shell -F -t ` + codePane + ` '#{?` + optAgent + `,1,0}' 'select-pane -t ` + codePane + `'"`
 )
 

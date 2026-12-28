@@ -2,14 +2,14 @@
 
   j  ↓       next session
   k  ↑       previous session
-  enter      open the session's code
-  a          start an agent in a folder
-  ctrl-l     move to the code
-  alt-w      move to the list from the code or an agent, whatever runs there
-  alt-g      switch between code and agent; from the list, go to the agent
-  alt-n      go to the agent of the next session that waits; if none, say so
-  alt-s      show the pane with the focus over the whole window, and back
-  ?          show or hide this help
+  enter      open its code
+  a          start a new agent in a folder
+  ctrl-l     from the list to the code
+  alt-w      to the list, from anywhere
+  alt-g      to the agent; from the agent, to the code
+  alt-n      to the next session that waits
+  alt-s      this area over the whole window, and back
+  ?          this help; esc, q or ? closes it
   q  ctrl+c  quit
 
   Marks

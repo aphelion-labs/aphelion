@@ -460,16 +460,16 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
 "words": {
   "j": {"label": "next", "src": ["keys", "tui"], "seen": "000ceb01"},
   "k": {"label": "previous", "src": ["keys", "tui"], "seen": "54ac6f5e"},
-  "enter": {"label": "open code", "why": "It opens in your own Neovim, and the focus moves there.", "src": ["keys", "spec"], "seen": "ccdd0f55"},
-  "a": {"label": "new agent", "why": "It asks for the folder first, filled in with the selected session's folder; enter starts the agent there.", "src": ["keys", "c10"], "seen": "be792b47"},
-  "ctrl-h in Neovim": {"label": "left, list", "does": "move to the split on the left; from the leftmost split, to the list", "src": ["keys", "spec"], "seen": "826351c8"},
-  "ctrl-l": {"label": "to code", "why": "It does nothing while nothing is shown beside the list, and the key line then leaves it out. Beside an agent whose Neovim has ended it moves to that agent.", "src": ["keys", "spec"], "seen": "7a613b78"},
-  "ctrl-l in Neovim": {"label": "right split", "does": "move to the split on the right; nothing in the rightmost split", "src": ["keys", "spec"], "seen": "7a613b78"},
-  "alt-w": {"label": "to list", "why": "It also works from a Neovim that hangs. In the list it does nothing. In an agent it takes Claude Code's alt-w, which dismisses or restores the word ultracode in a prompt; the owner accepts that loss (26 Dec 2026), because backspace right after the word dismisses it too.", "src": ["keys", "spec", "i111", "c10"], "seen": "78f374d6"},
-  "alt-g": {"label": "code ⇄ agent", "why": "It also works from a Neovim that hangs. With no agent on screen, or no code above the agent, it does nothing, and the key line leaves it out.", "src": ["keys", "c10"], "seen": "b0e4e398"},
-  "alt-n": {"label": "next waiting", "why": "It goes through the sessions whose status begins with waiting, after the selected one, and selects the one it goes to. For a session started elsewhere it shows the code and says that the session is answered in its own terminal. Its words stand in place of the key line until the next key.", "src": ["keys", "c10"], "seen": "b3a0b86d"},
-  "alt-s": {"label": "full screen", "why": "With the list alone it does nothing, and the key line leaves it out.", "src": ["keys", "spec"], "seen": "b9fafcb9"},
-  "?": {"label": "key help", "src": ["keys", "tui"], "seen": "33f6fdc5"},
+  "enter": {"label": "open code", "why": "It opens in your own Neovim, and the focus moves there.", "src": ["keys", "spec"], "seen": "a48fb710"},
+  "a": {"label": "new agent", "why": "It asks for the folder first, filled in with the selected session's folder; enter starts the agent there.", "src": ["keys", "c10"], "seen": "6c1f99e4"},
+  "ctrl-h in Neovim": {"label": "left, list", "src": ["keys", "spec"], "seen": "de3d6955"},
+  "ctrl-l": {"label": "to code", "why": "It does nothing while nothing is shown beside the list, and the key line then leaves it out. Beside an agent whose Neovim has ended it moves to that agent.", "src": ["keys", "spec"], "seen": "7eba1164"},
+  "ctrl-l in Neovim": {"label": "right split", "why": "In the rightmost split it does what it does in Neovim without aphelion: your own normal-mode mapping of ctrl-l where your configuration makes one, otherwise Neovim's default, which redraws the screen and clears the search highlighting.", "src": ["keys", "spec", "nvd"], "seen": "7eba1164"},
+  "alt-w": {"label": "to list", "why": "It also works from a Neovim that hangs. In the list it does nothing. In an agent it takes Claude Code's alt-w, which dismisses or restores the word ultracode in a prompt; the owner accepts that loss (26 Dec 2026), because backspace right after the word dismisses it too.", "src": ["keys", "spec", "i111", "c10"], "seen": "68b6894c"},
+  "alt-g": {"label": "code ⇄ agent", "why": "It also works from a Neovim that hangs. With no agent on screen, or no code above the agent, it does nothing, and the key line leaves it out. When the code or the agent fills the window, the other one fills it after alt-g; from the list it brings back the whole window.", "src": ["keys", "c10", "spec"], "seen": "98893715"},
+  "alt-n": {"label": "next waiting", "why": "It goes through the sessions whose status begins with waiting, after the selected one, and selects the one it goes to. For a session started elsewhere it shows the code and says that the session is answered in its own terminal. Its words stand in place of the key line until the next key.", "src": ["keys", "c10"], "seen": "0d90cf43"},
+  "alt-s": {"label": "full screen", "why": "With the list alone it does nothing, and the key line leaves it out.", "src": ["keys", "spec"], "seen": "41916dfe"},
+  "?": {"label": "key help", "src": ["keys", "tui"], "seen": "b81cfa69"},
   "q": {"label": "quit", "why": "It asks first when code is open or an agent runs.", "src": ["keys", "tui"], "seen": "0ba3817f"}
 },
 
@@ -805,16 +805,16 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
 {"keys": [
   {"key":"j","each":["j","down"],"in":["list"],"does":"next session","how":"the list reads j, down"},
   {"key":"k","each":["k","up"],"in":["list"],"does":"previous session","how":"the list reads k, up"},
-  {"key":"enter","each":["enter"],"in":["list"],"does":"open the session's code","how":"the list reads enter"},
-  {"key":"a","each":["a"],"in":["list"],"does":"start an agent in a folder","how":"the list reads a"},
-  {"key":"ctrl-h in Neovim","each":["ctrl-h"],"in":["nvim-normal"],"how":"Neovim <C-h>: wincmd h; from the last split, tmux: select-pane -t aphelion:0.0"},
-  {"key":"ctrl-l","each":["ctrl-l"],"in":["list"],"does":"move to the code","how":"the list reads ctrl+l"},
-  {"key":"ctrl-l in Neovim","each":["ctrl-l"],"in":["nvim-normal"],"how":"Neovim <C-l>: wincmd l"},
-  {"key":"alt-w","each":["alt-w"],"in":["list","nvim-normal","nvim-insert","nvim-terminal","agent"],"does":"move to the list from the code or an agent, whatever runs there","how":"tmux M-w: select-pane -t aphelion:0.0"},
-  {"key":"alt-g","each":["alt-g"],"in":["list","nvim-normal","nvim-insert","nvim-terminal","agent"],"does":"switch between code and agent; from the list, go to the agent","how":"tmux M-g: if-shell -F #{==:#{window_panes},3} if-shell -F '#{==:#{pane_index},2}' 'select-pane -t aphelion:0.1' 'select-pane -t aphelion:0.2' if-shell -F '#{==:#{pane_index},0}' \"if-shell -F -t aphelion:0.1 '#{?@aphelion_agent,1,0}' 'select-pane -t aphelion:0.1'\""},
-  {"key":"alt-n","each":["alt-n"],"in":["list","nvim-normal","nvim-insert","nvim-terminal","agent"],"does":"go to the agent of the next session that waits; if none, say so","how":"the list reads alt+n; tmux M-n: send-keys -t aphelion:0.0 M-n"},
-  {"key":"alt-s","each":["alt-s"],"in":["list","nvim-normal","nvim-insert","nvim-terminal","agent"],"does":"show the pane with the focus over the whole window, and back","how":"tmux M-s: resize-pane -Z"},
-  {"key":"?","each":["?"],"in":["list"],"does":"show or hide this help","how":"the list reads ?"},
+  {"key":"enter","each":["enter"],"in":["list"],"does":"open its code","how":"the list reads enter"},
+  {"key":"a","each":["a"],"in":["list"],"does":"start a new agent in a folder","how":"the list reads a"},
+  {"key":"ctrl-h in Neovim","each":["ctrl-h"],"in":["nvim-normal"],"does":"to the split on the left; from the leftmost, to the list","how":"Neovim <C-h>: wincmd h; from the last split, tmux: select-pane -t aphelion:0.0"},
+  {"key":"ctrl-l","each":["ctrl-l"],"in":["list"],"does":"from the list to the code","how":"the list reads ctrl+l"},
+  {"key":"ctrl-l in Neovim","each":["ctrl-l"],"in":["nvim-normal"],"does":"to the split on the right; from the rightmost, Neovim's own","how":"Neovim <C-l>: wincmd l"},
+  {"key":"alt-w","each":["alt-w"],"in":["list","nvim-normal","nvim-insert","nvim-terminal","agent"],"does":"to the list, from anywhere","how":"tmux M-w: select-pane -t aphelion:0.0"},
+  {"key":"alt-g","each":["alt-g"],"in":["list","nvim-normal","nvim-insert","nvim-terminal","agent"],"does":"to the agent; from the agent, to the code","how":"tmux M-g: if-shell -F #{==:#{window_panes},3} if-shell -F '#{==:#{pane_index},2}' 'select-pane -Z -t aphelion:0.1' \"if-shell -F '#{==:#{pane_index},1}' 'select-pane -Z -t aphelion:0.2' 'select-pane -t aphelion:0.2'\" if-shell -F '#{==:#{pane_index},0}' \"if-shell -F -t aphelion:0.1 '#{?@aphelion_agent,1,0}' 'select-pane -t aphelion:0.1'\""},
+  {"key":"alt-n","each":["alt-n"],"in":["list","nvim-normal","nvim-insert","nvim-terminal","agent"],"does":"to the next session that waits","how":"the list reads alt+n; tmux M-n: send-keys -t aphelion:0.0 M-n"},
+  {"key":"alt-s","each":["alt-s"],"in":["list","nvim-normal","nvim-insert","nvim-terminal","agent"],"does":"this area over the whole window, and back","how":"tmux M-s: resize-pane -Z"},
+  {"key":"?","each":["?"],"in":["list"],"does":"this help; esc, q or ? closes it","how":"the list reads ?"},
   {"key":"q","each":["q","ctrl-c"],"in":["list"],"does":"quit","how":"the list reads q, ctrl+c"}
 ],
 "lines": {"agent":{"agent":"alt: w list n next s full","code and agent":"alt: w list g code n next s full"},"code":{"code":"ctrl-h ctrl-l splits and list (normal mode) · alt: w list n next s full","code and agent":"ctrl-h ctrl-l splits and list (normal mode) · alt: w list g agent n next s full"},"list":{"agent":"enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full","code":"enter open · a new · ctrl-l code · ? keys · q quit · alt: n next s full","code and agent":"enter open · a new · ctrl-l code · ? keys · q quit · alt: g agent n next s full","nothing":"enter open · a new · ? keys · q quit · alt: n next"}}}
@@ -1150,7 +1150,8 @@ function simPress(st) {
   if (key === 'alt-w') { if (sim.focus === 'list') return nothing('alt-w does nothing in the list'); go('list'); return ap('to the list'); }
   if (key === 'alt-g') {
     if (!agentOn()) return nothing('no agent is on screen, so alt-g does nothing');
-    const to = sim.focus === 'agent' ? 'code' : 'agent'; go(to); return ap(to === 'agent' ? 'to the agent' : 'to the code above the agent', 'today');
+    const to = sim.focus === 'agent' ? 'code' : 'agent', keep = sim.full && sim.focus !== 'list';   // between code and agent it keeps the full screen
+    go(to); sim.full = keep; return ap(to === 'agent' ? 'to the agent' : 'to the code above the agent', 'today');
   }
   if (key === 'alt-n') {
     let i = -1;
@@ -1163,7 +1164,7 @@ function simPress(st) {
   }
   if (sim.focus === 'code') {
     if (key === 'ctrl-h in Neovim') { go('list'); return ap('from the leftmost split to the list'); }
-    if (key === 'ctrl-l in Neovim') return ap('this is the rightmost split, so nothing happens');
+    if (key === 'ctrl-l in Neovim') return ap('this is the rightmost split, so Neovim\'s own ctrl-l runs, or your mapping of it');
     if (sim.mode === 'normal' && id === 'i') { sim.mode = 'insert'; return {who: 'Neovim', text: 'insert mode; ctrl-h and ctrl-l are Neovim\'s now'}; }
     if (sim.mode === 'insert' && id === 'esc') { sim.mode = 'normal'; return {who: 'Neovim', text: 'normal mode'}; }
     return other();

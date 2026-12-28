@@ -50,13 +50,13 @@ type row struct {
 	Key  string   `json:"key"`            // the name of its words in "key-data"
 	Each []string `json:"each"`           // the strokes, each of which does it
 	In   []string `json:"in"`             // ids of contexts[]
-	Does string   `json:"does,omitempty"` // the list's help; "" when that does not name it, then its words say it
+	Does string   `json:"does,omitempty"` // the key help's text there; "" when that does not name it, then its words say it
 	How  string   `json:"how"`            // what reads the key, and what that runs
 }
 
 // rows gives the rows of k; panes are the panes of the window. The help
-// describes a key as the list and tmux handle it. What Neovim's normal mode
-// does with it is a row of its own, because the help does not tell.
+// describes a key as the list and tmux handle it with Help, and what Neovim's
+// normal mode does with it with VimHelp, which is a row of its own.
 func rows(k window.Key, panes []string) []row {
 	var each []string
 	for _, n := range k.Names {
@@ -81,7 +81,7 @@ func rows(k window.Key, panes []string) []row {
 		if len(k.Edge) > 0 {
 			how += "; from the last split, tmux: " + strings.Join(k.Edge, " ")
 		}
-		out = append(out, row{Key: each[0] + " in Neovim", Each: each, In: []string{inNormal}, How: how})
+		out = append(out, row{Key: each[0] + " in Neovim", Each: each, In: []string{inNormal}, Does: k.VimHelp, How: how})
 	}
 	return out
 }
@@ -327,7 +327,7 @@ func (w words) wrong(r row, want string, ok bool) string {
 	case r.Does == "" && w.Does == "":
 		return fmt.Sprintf(`the help does not say what key %s does; add "does" to its entry in "words" of key-data`, r.Key)
 	case r.Does != "" && w.Does != "":
-		return fmt.Sprintf(`what key %s does is written twice; the map shows Help of internal/window/keys.go, so remove "does" from its entry in "words" of key-data`, r.Key)
+		return fmt.Sprintf(`what key %s does is written twice; the map shows Help or VimHelp of internal/window/keys.go, so remove "does" from its entry in "words" of key-data`, r.Key)
 	}
 	return ""
 }
