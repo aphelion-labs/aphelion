@@ -53,7 +53,7 @@ func TestKeyLine(t *testing.T) {
 // tasks 4.3 and 4.4 of change 10).
 func TestKeysFromTable(t *testing.T) {
 	var binds [][]string
-	for _, c := range settings() {
+	for _, c := range settings(MinTmux) {
 		if c[0] == "bind-key" {
 			binds = append(binds, c)
 		}

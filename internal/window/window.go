@@ -70,7 +70,8 @@ func Open(dir string, list []string) error {
 	if s.surrounds(notmux.Outer) {
 		return errInside
 	}
-	if err := s.CheckPrograms(); err != nil {
+	tmux, err := s.CheckPrograms()
+	if err != nil {
 		return err
 	}
 	if err := PrepareDir(dir); err != nil {
@@ -86,7 +87,7 @@ func Open(dir string, list []string) error {
 		}
 		err = onTerminal(s.Command(append(paletteFlag(), "attach-session", "-t", sessionName)...))
 	default:
-		err = onTerminal(s.Command(append(paletteFlag(), startArgs(list)...)...))
+		err = onTerminal(s.Command(append(paletteFlag(), startArgs(tmux, list)...)...))
 	}
 	listErr := s.listError()
 	runs, runsErr := s.runs()
@@ -180,8 +181,15 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // window has two panes, where tmux from 3.3 on colours only half of it
 // unless pane-border-indicators is off; tmux 3.2a has no such option and
 // colours all of it beside a title bar (screen_redraw_pane_border; window-look
-// requirement "The area with the focus is marked").
-func settings() [][]string {
+// requirement "The area with the focus is marked"). From extendedKeysTmux on,
+// tmux, its version, asks every terminal for keys in their long form and
+// passes them on to a program that asks for them, so that an agent tells
+// shift-enter and ctrl-enter apart from enter; every terminal, so also the
+// user's own tmux, which tmux's own list of terminals does not give them
+// (owner decision, issue #137, 2026-12-28; draft ADR 0059; requirement "The
+// window passes on keys in their long form"). It never asks for the kitty
+// keyboard protocol.
+func settings(tmux string) [][]string {
 	set := [][]string{
 		{"set-option", "-g", "prefix", "None"},
 		{"unbind-key", "-a", "-T", "prefix"},
@@ -193,6 +201,12 @@ func settings() [][]string {
 		if k.Tmux != nil {
 			set = append(set, append([]string{"bind-key", "-n"}, k.Tmux...))
 		}
+	}
+	if atLeast(tmux, extendedKeysTmux) {
+		set = append(set,
+			[]string{"set-option", "-s", "extended-keys", "on"},
+			[]string{"set-option", "-as", "terminal-features", "*:extkeys"},
+		)
 	}
 	return append(set,
 		[]string{"set-option", "-s", "escape-time", escapeTime},
@@ -442,12 +456,12 @@ func (st Style) tmux() string {
 }
 
 // startArgs starts the server without reading any configuration file
-// (`-f /dev/null`), applies settings and opens the window's session on this
-// terminal with list as the program of its first pane, given as an argument
-// list so no shell runs (design.md D4).
-func startArgs(list []string) []string {
+// (`-f /dev/null`), applies the settings for tmux, its version, and opens
+// the window's session on this terminal with list as the program of its
+// first pane, given as an argument list so no shell runs (design.md D4).
+func startArgs(tmux string, list []string) []string {
 	args := []string{"-f", os.DevNull}
-	for _, c := range settings() {
+	for _, c := range settings(tmux) {
 		args = append(append(args, c...), ";")
 	}
 	return append(append(args, "new-session", "-s", sessionName, "--"), list...)

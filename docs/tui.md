@@ -111,6 +111,15 @@ set -g set-clipboard on
 
 tmux's default, `external`, drops copies from programs inside it. aphelion does not change your tmux. A Neovim with `wl-copy` or `xclip` copies without tmux either way.
 
+`shift-enter` and `ctrl-enter` in an agent ([shift-enter and ctrl-enter](#shift-enter-and-ctrl-enter)): inside your own tmux they reach the agent only when your tmux passes them on too, so add these two lines to your tmux configuration:
+
+```
+set -s extended-keys on
+set -as terminal-features '*:extkeys'
+```
+
+The first passes the keys on to a program that asks for them, the second lets your tmux ask your terminal for them. This works with your tmux 3.2a or newer, when aphelion's window runs with tmux 3.5a or newer. With your tmux 3.2a to 3.4 and these lines, `ctrl-enter` does nothing in a program that does not ask for it, aphelion's window with tmux 3.2a to 3.5 included. With your tmux 3.5 and these lines, `shift-backspace` and `alt-backspace` can type a character of tmux's own in every program; tmux 3.5a mended that.
+
 ## The screen
 
 The list's pane is the list's terminal: what this page says about the terminal and its size holds for the pane.
@@ -278,6 +287,37 @@ These keys are defined once, in `internal/window/keys.go`, and the key help, the
 ### alt-n
 
 `alt-n` goes through the sessions whose status begins with `waiting`, in the list's order, starting after the selected session and wrapping round, and selects the one it goes to. For a session with an agent of the window it shows the code and the agent and moves the focus to the agent. For a session started in another terminal it shows the code and says that the session is answered in its own terminal; with nobody waiting it says so. Its words stand in place of the key line until the next key. In full screen it first brings back the whole window. With tmux older than 3.6, tmux draws nothing that a pane writes while the words stand, except the first screen of the code that `alt-n` opens; the rest shows at the next key.
+
+### shift-enter and ctrl-enter
+
+In Claude Code `shift-enter` makes a new line and `ctrl-enter` sends the queued messages now; in opencode both make a new line; each where the terminal sends them. With tmux 3.5a or newer, aphelion's tmux asks every terminal for keys in their long form, never in the kitty keyboard protocol, and passes them on to a program that asks for them; so the two keys reach an agent in the window that asks for them ([ADR 0059](decisions/0059-the-windows-tmux-passes-extended-keys-on-to-programs-that-ask.md)). In the list they open the code, as `enter` does. Neovim asks for keys in their long form itself, so it gets them too. With tmux 3.2a to 3.5 the window passes no key on in its long form, because 3.2a to 3.4 would drop the two keys for a program that does not ask and 3.5 would spoil `shift-backspace` and `alt-backspace`; there the two keys arrive as `enter` everywhere, and in an agent they send the message.
+
+With tmux 3.5a or newer and a terminal that sends keys in their long form, `ctrl-esc` and `ctrl-shift-backspace` do nothing in the list, where they were `esc` and backspace, and `ctrl-minus` no longer types `-` in the folder question.
+
+Whether your terminal sends them:
+
+| Terminal | `shift-enter` and `ctrl-enter` |
+|---|---|
+| xterm | sent, without a setting (xterm 407) |
+| iTerm2, foot, mintty | sent, without a setting, tmux says; not checked |
+| Kitty | sent once you add `map shift+enter send_text all \x1b[13;2u` and `map ctrl+enter send_text all \x1b[13;5u` to `kitty.conf` (Kitty 0.45.0) |
+| Alacritty | sent once you add the lines below to `alacritty.toml` (Alacritty 0.16.1) |
+| rxvt-unicode, st | not sent: the agent gets `enter` (rxvt-unicode 9.31, st 0.9.3) |
+| GNOME Terminal, Ptyxis | cannot send them: the agent gets `enter`; not checked |
+
+```toml
+[keyboard]
+bindings = [
+  { key = "Enter", mods = "Shift", chars = "\u001b[13;2u" },
+  { key = "Enter", mods = "Control", chars = "\u001b[13;5u" },
+]
+```
+
+With these lines Kitty and Alacritty always send the long form, also to programs that never asked for it, such as a plain shell, where the two keys then no longer work as `enter`.
+
+The versions in the table are those tried, on 2026-12-28. Terminals not in the table were not checked. Inside your own tmux, it needs two settings too ([Inside your own tmux](#inside-your-own-tmux)).
+
+Neovim tells `ctrl-i` apart from `tab` once it gets keys in their long form, so with tmux 3.5a or newer a mapping of yours can change. With mappings of both `<Tab>` and `<C-i>`, `ctrl-i` runs the one of `<C-i>` in the window. With Neovim 0.7.0, a mapping of `<Tab>` alone no longer runs on `ctrl-i`, which then does what Neovim's own `ctrl-i` does, and a mapping of `<C-i>` alone now runs on it. `ctrl-/` then arrives in Neovim as `<C-/>` and no longer as `<C-_>`, so a mapping of `<C-_>` for it needs one of `<C-/>` too; without one it starts a search, as in xterm without aphelion.
 
 ### Key clashes
 

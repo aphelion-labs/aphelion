@@ -56,6 +56,7 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0055](0055-no-search-by-meaning-until-measured-again.md) | Search by meaning is not built now: on agents' own searches a small model found nothing more (amends 0006 and 0030) | accepted |
 | [0056](0056-a-search-answer-without-a-count-is-filled-up-to-10.md) | A search answer without a count is filled with partial matches up to 10 (amends 0030) | accepted |
 | [0057](0057-the-panes-keep-drawing-while-the-window-says-something.md) | The panes keep drawing while the window says something: -C from tmux 3.6 on, and a new Neovim draws the window again once it has drawn its first screen | accepted |
+| [0059](0059-the-windows-tmux-passes-extended-keys-on-to-programs-that-ask.md) | The window's tmux passes extended keys on to the programs that ask for them, so that shift-enter reaches an agent | proposed |
 
 ## Process
 
