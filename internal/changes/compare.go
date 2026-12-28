@@ -24,9 +24,12 @@ const setHead = "git remote set-head origin --auto"
 // why, also when the branch recorded there is gone, as after origin renamed
 // it; for a branch without a commit, the empty tree, so that every file is
 // new. It reads only what git records locally (changes requirement "Reading
-// the changes contacts no remote").
+// the changes contacts no remote"). HEAD and origin's branch are read once,
+// and then named by their commits, which stay when a branch moves or goes
+// while d reads (review of #154).
 func compareWith(ctx context.Context, g *git) (base, error) {
-	if _, err := g.run(ctx, "rev-parse", "--verify", "-q", "HEAD^{commit}"); exitedWith(err, 1) {
+	at, err := g.run(ctx, "rev-parse", "--verify", "-q", "HEAD^{commit}")
+	if exitedWith(err, 1) {
 		empty, err := g.run(ctx, "hash-object", "-t", "tree", "--stdin")
 		return base{
 			commit:  strings.TrimSpace(empty),
@@ -36,9 +39,10 @@ func compareWith(ctx context.Context, g *git) (base, error) {
 	} else if err != nil {
 		return base{}, err
 	}
+	at = strings.TrimSpace(at)
 	head := func(why string) base {
 		return base{
-			commit:  "HEAD",
+			commit:  at,
 			first:   why + ", so the page shows what is not committed, since HEAD",
 			nothing: "Nothing changed since HEAD. " + why,
 		}
@@ -51,8 +55,9 @@ func compareWith(ctx context.Context, g *git) (base, error) {
 		return head("This folder has no remote origin"), nil
 	}
 	ref, err := g.run(ctx, "symbolic-ref", "-q", "refs/remotes/origin/HEAD")
+	var theirs string
 	if err == nil {
-		_, err = g.run(ctx, "rev-parse", "--verify", "-q", strings.TrimSuffix(ref, "\n")+"^{commit}")
+		theirs, err = g.run(ctx, "rev-parse", "--verify", "-q", strings.TrimSuffix(ref, "\n")+"^{commit}")
 	}
 	if exitedWith(err, 1) {
 		return head("The default branch of origin is not known here (" + setHead + " records it)"), nil
@@ -61,7 +66,7 @@ func compareWith(ctx context.Context, g *git) (base, error) {
 	}
 	ref = strings.TrimSuffix(ref, "\n")
 	def := strings.TrimPrefix(ref, "refs/remotes/") // origin/main
-	shared, err := g.run(ctx, "merge-base", "HEAD", ref)
+	shared, err := g.run(ctx, "merge-base", at, strings.TrimSpace(theirs))
 	if exitedWith(err, 1) {
 		return head("HEAD shares no commit with " + def), nil
 	} else if err != nil {
