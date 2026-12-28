@@ -2,26 +2,26 @@
 
 ### Requirement: The window passes on keys in their long form
 
-With tmux 3.5 or newer, when the terminal sends `shift-enter` or `ctrl-enter` and the program in the pane with the focus asked for extended keys, that program SHALL receive the key told apart from `enter`, also inside the user's tmux when that tmux passes such keys on. With tmux 3.2a to 3.4 the window SHALL pass no key on in its long form. aphelion's tmux SHALL NOT ask for the kitty keyboard protocol (owner decisions, #112 and #137, 2026-12-28; draft ADR 0059).
+With tmux 3.5a or newer, when the terminal sends `shift-enter` or `ctrl-enter` and the program in the pane with the focus asked for extended keys, that program SHALL receive the key told apart from `enter`, also inside the user's tmux when that tmux passes such keys on. With tmux 3.2a to 3.5 the window SHALL pass no key on in its long form. aphelion's tmux SHALL NOT ask for the kitty keyboard protocol (owner decisions, #112 and #137, 2026-12-28; draft ADR 0059).
 
 #### Scenario: shift-enter in an agent
 
-- **WHEN** the window runs with tmux 3.5 or newer, the agent has the focus and has asked for extended keys, and the terminal sends `shift-enter` in its long form
+- **WHEN** the window runs with tmux 3.5a or newer, the agent has the focus and has asked for extended keys, and the terminal sends `shift-enter` in its long form
 - **THEN** the agent receives `shift-enter`, not `enter`
 
 #### Scenario: ctrl-enter in an agent
 
-- **WHEN** the window runs with tmux 3.5 or newer, the agent has the focus and has asked for extended keys, and the terminal sends `ctrl-enter` in its long form
+- **WHEN** the window runs with tmux 3.5a or newer, the agent has the focus and has asked for extended keys, and the terminal sends `ctrl-enter` in its long form
 - **THEN** the agent receives `ctrl-enter`, not `enter`
 
 #### Scenario: An older tmux
 
-- **WHEN** the window runs with tmux 3.2a to 3.4 and the agent, which asked for extended keys, has the focus
+- **WHEN** the window runs with tmux 3.2a to 3.5 and the agent, which asked for extended keys, has the focus
 - **THEN** aphelion's tmux asks the terminal for no key in its long form, and the agent receives `shift-enter` and `ctrl-enter` as `enter`
 
 #### Scenario: Inside the user's tmux
 
-- **WHEN** `aphelion tui` runs with tmux 3.5 or newer inside the user's tmux, which has extended keys on and takes its terminal to have them, and the terminal sends `shift-enter` in its long form to an agent that asked for extended keys
+- **WHEN** `aphelion tui` runs with tmux 3.5a or newer inside the user's tmux, which has extended keys on and takes its terminal to have them, and the terminal sends `shift-enter` in its long form to an agent that asked for extended keys
 - **THEN** the agent receives `shift-enter`, not `enter`
 
 #### Scenario: A terminal that cannot send the key

@@ -9,10 +9,10 @@ In Claude Code `shift-enter` makes a new line and `ctrl-enter` sends the queued 
 ## What Changes
 
 - aphelion's tmux server asks the terminal for keys in their long form ("extended keys") and passes them on to the program in a pane that asked for them, so an agent tells `shift-enter` and `ctrl-enter` apart from `enter`.
-- A program that did not ask gets these keys as before, and the list, which asks through Bubble Tea, reads them as `enter`. `esc`, `enter`, `ctrl-j`, `alt-enter`, every key of aphelion and the keys of Neovim arrive as before with the oldest and the newest tmux that aphelion accepts.
+- A program that did not ask gets these keys as before, and the list, which does not ask, reads them as `enter`. `esc`, `enter`, `ctrl-j`, `alt-enter`, every key of aphelion and the keys of Neovim arrive as before with the oldest and the newest tmux that aphelion accepts.
 - aphelion's tmux does not ask terminals for keys in the kitty protocol: tmux 3.6 then no longer understands `esc` (owner, issue #137).
 - `docs/tui.md` says which terminals send these keys without a setting, which ones need a setting and what it is, where the key cannot work (GNOME Terminal, Ptyxis), and what the user's own tmux needs when aphelion runs inside it.
-- Draft ADR 0059 records the decision and the owner's two answers of 2026-12-28: aphelion's tmux takes every terminal to have extended keys, and it passes them on only from tmux 3.5 on, because tmux 3.2a to 3.4 drop these keys for a program that did not ask (tried 2026-12-28).
+- Draft ADR 0059 records the decision and the owner's two answers of 2026-12-28: aphelion's tmux takes every terminal to have extended keys, and it passes them on only from tmux 3.5a on, because tmux 3.2a to 3.4 drop these keys for a program that did not ask and 3.5 spoils `shift-backspace` and `alt-backspace` in every program (tried 2026-12-28).
 - Neither the oldest tmux nor the oldest Neovim changes: `extended-keys` and `terminal-features` came with tmux 3.2 (`CHANGES` "FROM 3.1c TO 3.2").
 
 ## Capabilities

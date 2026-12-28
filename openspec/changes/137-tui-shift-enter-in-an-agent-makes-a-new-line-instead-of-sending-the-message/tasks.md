@@ -19,7 +19,9 @@
 - [x] 3.2 Test `shift-enter` in the list; verify that it opens the selected session's code with tmux 3.2a and 3.6, as open decision 2 settles it (scenario "shift-enter in the list").
 - [x] 3.3 Test `enter`, `ctrl-j`, `alt-enter` and `esc` in an agent that asked; verify that the stand-in agent reads each as that key (scenario "The agent's own keys").
 - [x] 3.4 Test Neovim in insert mode with `ctrl-j`, `enter` and `esc`; verify two new lines and normal mode at once, with Neovim 0.7.0 and the newest Neovim (scenario "Neovim's keys"). Also try by hand a mapping of `ctrl-i` and of `tab` in the user's Neovim, and record the result in draft ADR 0059.
-- [x] 3.5 Run `make check`; verify it passes.
+- [x] 3.5 Test the keys that delete, move, type, start and close in the folder question, from a terminal like xterm; verify that each does what it did, with tmux 3.2a, 3.4, 3.5, 3.5a and 3.6 (requirement "Other keys arrive as before").
+- [x] 3.6 Turn extended keys on only from tmux 3.5a on, because 3.5 spoils `shift-backspace` and `alt-backspace`; verify with a unit test of `settings()` that 3.5 sets neither option and 3.5a and 3.6 set both (D4).
+- [x] 3.7 Run `make check`; verify it passes.
 
 ## 4. Documentation and records
 
