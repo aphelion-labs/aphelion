@@ -5,23 +5,23 @@ Acceptance criteria (AC) in the order issue #138 lists them: AC1 the help shows 
 ## 1. Before the build
 
 - [x] 1.1 Record the owner's answers to D 1 to D 6 of design.md, and change the delta specs and draft ADR 0058 where an answer differs from the recommendation; verify with `openspec validate 138-tui-key-help-by-place-ctrl-l-gives-way-in-neovim-alt-g-keeps-the-full-screen --strict`
-- [ ] 1.2 Rebase on main and verify `make check` passes on the rebased branch before any change of this ticket
+- [x] 1.2 Rebase on main and verify `make check` passes on the rebased branch before any change of this ticket
 
 ## 2. The help's groups and texts in the table of keys (D 4)
 
-- [ ] 2.1 Give each `Key` in `internal/window/keys.go` a help text for each place where it works, the texts of the tui requirement "The key help lists every active key", and derive its groups from the table (`alt-` keys `Everywhere`, keys the list reads `In the list`, keys Neovim maps `In your code (normal mode)`); verify with a unit test that every key of `Keys` is in at least one group with a text there, that `ctrl-l` is in both `In the list` and `In your code (normal mode)`, and that the test fails for a key with no group or text (AC1; scenario "Every key of the table")
-- [ ] 2.2 Run `make keymap` and read again the map's words about each changed key; verify the keyboard map's test passes (CLAUDE.md, rule 13)
+- [x] 2.1 Give each `Key` in `internal/window/keys.go` a help text for each place where it works, the texts of the tui requirement "The key help lists every active key", and derive its groups from the table (`alt-` keys `Everywhere`, keys the list reads `In the list`, keys Neovim maps `In your code (normal mode)`); verify with a unit test that every key of `Keys` is in at least one group with a text there, that `ctrl-l` is in both `In the list` and `In your code (normal mode)`, and that the test fails for a key with no group or text (AC1; scenario "Every key of the table")
+- [x] 2.2 Run `make keymap` and read again the map's words about each changed key; verify the keyboard map's test passes (CLAUDE.md, rule 13)
 
 ## 3. ctrl-l in Neovim's rightmost split (D 5)
 
-- [ ] 3.1 In `editor.lua`, read the normal-mode mapping of `<C-l>` before aphelion's replaces it, and in the rightmost split run it (Lua callback, or right-hand side through `nvim_feedkeys` with its remap and `<expr>` flags), or `normal! <C-L>` without one; verify with real-Neovim tests that with one split and no mapping of the user's a highlighted search is cleared and the focus stays in the code, that a user's own mapping (a Lua callback, a `noremap` and a remapping one) runs there, and that with a split on the right `ctrl-l` moves to it and the user's mapping does not run (AC3; tui "ctrl-h and ctrl-l in Neovim go through its splits first")
-- [ ] 3.2 Keep `ctrl-h`, insert mode and the key line's code text unchanged; verify the existing scenarios "Neovim's splits first" and "Insert mode" still pass and the code's key line still reads `ctrl-h ctrl-l splits and list (normal mode) · …`
-- [ ] 3.3 Try task 3.1's tests with Neovim 0.7.0, the oldest Neovim aphelion accepts; verify they pass, or stop, label the issue `status:blocked` and ask the owner if a feature needs a newer Neovim (ADR 0025)
+- [x] 3.1 In `editor.lua`, read the normal-mode mapping of `<C-l>` before aphelion's replaces it, and in the rightmost split run it (Lua callback, or right-hand side through `nvim_feedkeys` with its remap and `<expr>` flags), or `normal! <C-L>` without one; verify with real-Neovim tests that with one split and no mapping of the user's a highlighted search is cleared and the focus stays in the code, that a user's own mapping (a Lua callback, a `noremap` and a remapping one) runs there, and that with a split on the right `ctrl-l` moves to it and the user's mapping does not run (AC3; tui "ctrl-h and ctrl-l in Neovim go through its splits first")
+- [x] 3.2 Keep `ctrl-h`, insert mode and the key line's code text unchanged; verify the existing scenarios "Neovim's splits first" and "Insert mode" still pass and the code's key line still reads `ctrl-h ctrl-l splits and list (normal mode) · …`
+- [x] 3.3 Try task 3.1's tests with Neovim 0.7.0, the oldest Neovim aphelion accepts; verify they pass, or stop, label the issue `status:blocked` and ask the owner if a feature needs a newer Neovim (ADR 0025)
 
 ## 4. alt-g keeps the full screen (D 6)
 
-- [ ] 4.1 Make `alt-g` between the code and the agent run `select-pane -Z`, and keep `select-pane` without `-Z` from the list; verify with real-tmux tests, on tmux 3.2a and the newest, the agents scenarios "Full screen there and back", "The sizes after full screen" (code 10 lines, agent 11, list as wide as before at 80x24) and "From the list in full screen", and the tui scenario "Switching in full screen" (AC4, AC5)
-- [ ] 4.2 Keep `alt-w`, `alt-n` and `ctrl-h` to the list ending the full screen; verify the existing scenarios "From full screen" of `alt-w` and `alt-n` and "Leaving full screen by moving" pass on both tmux versions (AC4, AC5)
+- [x] 4.1 Make `alt-g` between the code and the agent run `select-pane -Z`, and keep `select-pane` without `-Z` from the list; verify with real-tmux tests, on tmux 3.2a and the newest, the agents scenarios "Full screen there and back", "The sizes after full screen" (code 10 lines, agent 11, list as wide as before at 80x24) and "From the list in full screen", and the tui scenario "Switching in full screen" (AC4, AC5)
+- [x] 4.2 Keep `alt-w`, `alt-n` and `ctrl-h` to the list ending the full screen; verify the existing scenarios "From full screen" of `alt-w` and `alt-n` and "Leaving full screen by moving" pass on both tmux versions (AC4, AC5)
 
 ## 5. The help over the whole window (D 1, D 2, D 3, D 4)
 
