@@ -43,7 +43,11 @@ type reads struct {
 	all  context.Context
 	stop context.CancelFunc
 	runs map[string]*reading
-	busy sync.WaitGroup // the readings and the calls to a Neovim not returned yet
+	// busy counts the readings and the calls to a Neovim that have not
+	// returned; ended, under mu, says that end has run.
+	busy  sync.WaitGroup
+	mu    sync.Mutex
+	ended bool
 }
 
 // reading is one reading of a session's changes.
@@ -87,16 +91,27 @@ func (r *reads) end(wait bool) {
 	if r == nil {
 		return
 	}
+	r.mu.Lock()
+	r.ended = true
+	r.mu.Unlock()
 	r.stop()
 	if wait {
 		r.busy.Wait()
 	}
 }
 
-// background runs do in the background, counted in busy.
+// background runs do in the background, counted in busy from when it
+// starts, so that a command that Bubble Tea never runs, as at quitting, is
+// not waited for; once end has run, do does not run.
 func (r *reads) background(do func() tea.Msg) tea.Cmd {
-	r.busy.Add(1)
 	return func() tea.Msg {
+		r.mu.Lock()
+		if r.ended {
+			r.mu.Unlock()
+			return nil
+		}
+		r.busy.Add(1)
+		r.mu.Unlock()
 		defer r.busy.Done()
 		return do()
 	}
