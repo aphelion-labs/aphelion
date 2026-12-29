@@ -207,6 +207,11 @@ func settings(tmux string) [][]string {
 	for _, h := range usedHooks {
 		set = append(set, []string{"set-hook", "-g", h, usedHook})
 	}
+	taken := edgesBefore
+	if atLeast(tmux, narrowEdgesTmux) {
+		taken = edges
+	}
+	set = append(set, []string{"set-option", "-g", optEdges, taken})
 	if atLeast(tmux, extendedKeysTmux) {
 		set = append(set,
 			[]string{"set-option", "-s", "extended-keys", "on"},
@@ -307,6 +312,23 @@ const (
 	optWhereOn  = "@aphelion_where_on"
 	optWhereOff = "@aphelion_where_off"
 	optRoom     = "@aphelion_room"
+	optShortOn  = "@aphelion_short_on"
+	optShortOff = "@aphelion_short_off"
+	optShort    = "@aphelion_short"
+	optBarName  = "@aphelion_bar_name"
+)
+
+// optEdges is the global option with how many cells of a pane's width tmux
+// keeps for the edge around a title: two before it, and up to 3.5a two after
+// it (screen_redraw_make_pane_status in tmux's screen-redraw.c: sx - 4 at
+// tags 3.2a to 3.5a, sx - 2 from narrowEdgesTmux on). titleRoom is what is
+// left for the title, as a format of tmux.
+const (
+	optEdges        = "@aphelion_edges"
+	edgesBefore     = "4"
+	edges           = "2"
+	narrowEdgesTmux = "3.6"
+	titleRoom       = "#{e|-|:#{pane_width},#{" + optEdges + "}}"
 )
 
 // barFormat is the title bar at the top of a pane: the bar the list made for
@@ -316,11 +338,41 @@ const (
 // bar" and "The area with the focus is marked";
 // requirements "The code's title names its session" and "The agent's title
 // names its session").
-const barFormat = "#{?pane_active,#{" + optBarOn + "}" + whereFormat + "#{" + optWhereOn + "},}," +
-	"#{" + optBarOff + "}" + whereFormat + "#{" + optWhereOff + "},}}"
+var barFormat = "#{?pane_active," + BarFormat(true) + "," + BarFormat(false) + "}"
+
+// BarFormat is barFormat with the focus or without: the bar's short form
+// where it has one and the pane has no room for the whole one (agents
+// requirement "In a narrow title the state keeps its icon").
+func BarFormat(focus bool) string {
+	bar, where, short := optBarOff, optWhereOff, optShortOff
+	if focus {
+		bar, where, short = optBarOn, optWhereOn, optShortOn
+	}
+	return "#{?#{e|<:" + titleRoom + ",#{" + optShort + "}},#{E:" + short + "}," +
+		"#{" + bar + "}" + whereFormat + "#{" + where + "},}}"
+}
+
+// Fits is yes where a title of width cells has room, and else no, as a format
+// of tmux for a Bar's short form. Both are formats too, with each comma
+// outside #{} written as #, because it would end them.
+func Fits(width int, yes, no string) string {
+	return "#{?#{e|>=:" + titleRoom + "," + strconv.Itoa(width) + "}," + yes + "," + no + "}"
+}
+
+// BarName is Bar.Name in a Bar's short form. tmux reads the value of an
+// option that a format names as text, whatever stands in it (requirement
+// "Text from sessions is only text to tmux").
+const BarName = "#{" + optBarName + "}"
+
+// ShortName is BarName shortened at the right to the title's room less rest
+// cells, with mark after it, whose width is not counted.
+func ShortName(rest int, mark string) string {
+	return "#{=/#{e|-|:" + titleRoom + "," + strconv.Itoa(rest) + "}/" + mark + ":" + optBarName + "}"
+}
 
 // whereFormat starts a condition that holds where the pane has room for the
-// folder; an empty optRoom, as the list's, counts as no width.
+// folder; an empty optRoom, as the list's, counts as no width, as does an
+// empty optShort.
 const whereFormat = "#{?#{e|>=:#{pane_width},#{" + optRoom + "}},"
 
 // Bar is a pane's title bar as the list draws it, each part a format of
@@ -329,6 +381,12 @@ type Bar struct {
 	On, Off           string // the bar with and without the focus, without the folder
 	WhereOn, WhereOff string // the folder, after On and after Off
 	Room              int    // the narrowest pane that shows the folder
+	// ShortOn and ShortOff are the bar where a title of Short cells has no
+	// room, made with Fits, BarName and ShortName; Short is 0 for a bar
+	// without them. Name is the session's name, for BarName and ShortName.
+	ShortOn, ShortOff string
+	Short             int
+	Name              string
 }
 
 // SetBar gives pane, a pane's id, its title bar b.
@@ -340,6 +398,10 @@ func (s Server) SetBar(pane string, b Bar) error {
 		{optWhereOn, b.WhereOn},
 		{optWhereOff, b.WhereOff},
 		{optRoom, strconv.Itoa(b.Room)},
+		{optShortOn, b.ShortOn},
+		{optShortOff, b.ShortOff},
+		{optShort, strconv.Itoa(b.Short)},
+		{optBarName, Literal(b.Name)},
 	} {
 		if cmds != nil {
 			cmds = append(cmds, ";")

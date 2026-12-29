@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -109,7 +110,11 @@ func iconOf(mn meaning) func(*scheme, surface) swatch {
 // barBadge is text bold on a badge of the colour that pick takes from the
 // scheme, padded (badge).
 func (m Model) barBadge(text string, pick func(*scheme) swatch) barItem {
-	text = barGap + text + barGap
+	return m.barGround(barGap+text+barGap, pick)
+}
+
+// barGround is barBadge without the padding.
+func (m Model) barGround(text string, pick func(*scheme) swatch) barItem {
 	st := window.Style{Bold: true}
 	if s := m.look(); s != nil {
 		bg := pick(s)
@@ -245,8 +250,45 @@ func (m Model) bar(p paneBar) window.Bar {
 			b.Off, b.WhereOff = text, where.text
 		}
 		b.Room = line.w + ansi.StringWidth(barGap) + where.w + titleEdges
+		if !p.agent || m.agentState(p, on).w == 0 {
+			continue
+		}
+		b.Short, b.Name = line.w+ansi.StringWidth(barGap), p.name
+		if focus {
+			b.ShortOn = m.shortBar(p, focus)
+		} else {
+			b.ShortOff = m.shortBar(p, focus)
+		}
 	}
 	return b
+}
+
+// shortBar is the title bar of the agent of p, with the focus or without, in
+// a pane too narrow for its name and its state, as a format of tmux that
+// chooses by the room it has for the title: the state's icon stands without
+// its word on the same ground, and then the name is shortened with tail.
+// Where not one character of the name fits, it goes, then the kind's word,
+// the agent's icon and the padding, as in the list's bar, so that the state's
+// icon never goes and nothing is cut inside it. Every width is that of the
+// items themselves (agents requirement "In a narrow title the state keeps its
+// icon").
+func (m Model) shortBar(p paneBar, focus bool) string {
+	on := barSurface(focus)
+	part := func(text string) string { return strings.ReplaceAll(text, ",", "#,") } // the comma of a style (window.Fits)
+	chip, icon := m.chip(iconAgent, kindAgent, focus), m.chip(iconAgent, "", focus)
+	state, bare := m.agentIcon(p, on)
+	name, gap := part(m.barText("", on, focus, textOf(textNormal))), part(m.barText(itemGap, on, false, textOf(textNormal)))
+	least := state.w + ansi.StringWidth(barGap)        // the state's icon and the end of the bar
+	rest := least + chip.w + ansi.StringWidth(itemGap) // all but the name
+	cut, first := rest+ansi.StringWidth(tail), 0
+	for _, c := range p.name {
+		first = ansi.StringWidth(string(c))
+		break
+	}
+	return m.barFill(on) +
+		window.Fits(least+chip.w, part(chip.text), window.Fits(least+icon.w, part(icon.text), "")) +
+		window.Fits(rest+ansi.StringWidth(p.name), name+window.BarName+gap, window.Fits(cut+first, name+window.ShortName(cut, tail)+gap, "")) +
+		window.Fits(least, part(state.text+m.barPad(on)), part(bare.text))
 }
 
 // agentState is the state of an agent's session in its title bar: a yellow
@@ -263,12 +305,30 @@ func (m Model) agentState(p paneBar, on surface) barItem {
 	default:
 		icon, word = stateIcon(*p.state), listStatus(*p.state)
 	}
-	text := icon + iconGap + window.Literal(word)
-	if !p.ended && p.state.need == needWaiting {
-		return m.barBadge(text, waitBadge)
+	text, w := icon+iconGap+window.Literal(word), ansi.StringWidth(icon+iconGap+word)
+	if p.waits() {
+		return barItem{m.barBadge(text, waitBadge).text, w + ansi.StringWidth(barGap+barGap)}
 	}
-	return barItem{m.barText(text, on, false, textOf(textQuiet)), ansi.StringWidth(icon + iconGap + word)}
+	return barItem{m.barText(text, on, false, textOf(textQuiet)), w}
 }
+
+// agentIcon is agentState without its word, and bare the same without the
+// padding of a badge.
+func (m Model) agentIcon(p paneBar, on surface) (state, bare barItem) {
+	if p.waits() {
+		icon := stateIcon(*p.state)
+		return m.barBadge(icon, waitBadge), m.barGround(icon, waitBadge)
+	}
+	icon := iconExited
+	if !p.ended {
+		icon = stateIcon(*p.state)
+	}
+	state = barItem{m.barText(icon, on, false, textOf(textQuiet)), ansi.StringWidth(icon)}
+	return state, state
+}
+
+// waits says whether the agent of p runs and waits for the user.
+func (p paneBar) waits() bool { return !p.ended && p.state != nil && p.state.need == needWaiting }
 
 // barState is the row whose state an agent's bar shows, made from the
 // status the hub serves for its session.

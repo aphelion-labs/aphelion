@@ -8,6 +8,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -391,4 +392,45 @@ func TestTitlesInColumns(t *testing.T) {
 	focusOn(t, priv, codeB)
 	titleNames(t, user, priv, codeB, codeTitle("cleared-too"))
 	markedAre(t, priv, "after-clear", "cleared-too")
+}
+
+// In a window made narrower, with two agents side by side, each title keeps
+// its session's name and state: the state without its word first, then the
+// name shortened, and whole again in the wide window (agents requirement "In
+// a narrow title the state keeps its icon", scenarios "Two agents side by
+// side" and "Narrower still"). TestNarrowAgentTitle has every width.
+func TestTitlesInNarrowColumns(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	s := withStandIn(t, e)
+	h := serveHub(t, e)
+	user, priv := openWindow(t, e, tmux, "160", "40", noSessions)
+	paneA, paneB, pidA, pidB := agentsBeside(t, e, s, user, priv, 1)
+	a := waitingSession(t, "a", "gift-cards", session.StatusWaitingPrefix+"question", pidA, filepath.Join(e.base, "a"), 1)
+	b := waitingSession(t, "b", "fix-login-redirect", session.StatusWaitingPrefix+"permission", pidB, filepath.Join(e.base, "b"), 2)
+	publish(t, h, a, b)
+	waitingRow(t, priv, "gift-cards", "question")
+	const question, permission = iconQuestion, "\U000F033E"
+	// tmux 3.6 has two cells more for a title than the versions before it.
+	cutA, cutB := "gift…", "fix-…"
+	if priv.run("show-options", "-gv", "@aphelion_edges") == "2" {
+		cutA, cutB = "gift-c…", "fix-lo…"
+	}
+	for _, c := range []struct {
+		width        int
+		wantA, wantB string
+	}{
+		{160, "gift-cards   " + question + " question", "fix-login-redirect   " + permission + " permission"},
+		{110, "gift-cards   " + question + " question", "fix-login-redirect   " + permission},
+		{80, cutA + "   " + question, cutB + "   " + permission},
+		{160, "gift-cards   " + question + " question", "fix-login-redirect   " + permission + " permission"},
+	} {
+		widthIs(user, c.width)
+		for _, p := range []struct{ pane, want string }{{paneA[1], c.wantA}, {paneB[1], c.wantB}} {
+			waitUntil(t, fmt.Sprintf("at %d columns a title with %q", c.width, p.want), func() (bool, string) {
+				got := titleOf(t, user, priv, p.pane)
+				return strings.HasSuffix(strings.TrimRight(got, " ─"), iconAgent+" Agent   "+p.want), got
+			})
+		}
+	}
 }
