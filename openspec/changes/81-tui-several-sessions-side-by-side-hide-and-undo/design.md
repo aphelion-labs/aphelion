@@ -243,6 +243,7 @@ Decided: 1, the pick (owner, 2026-12-28).
 
 - [A Neovim with vertical splits needs more than `winwidth` and its numbers] → Neovim gives its splits the room it has, as in any narrow terminal; the rule is the one the owner chose.
 - [A narrow column makes an agent hard to read; Claude Code's side panels need 110 columns] → Documented here; the user hides a column with `alt-x` or uses `alt-s`.
+- [In a column under about 40 columns the agent's title has no room for the session's name and its state: the state is cut or missing, as in a narrow window before this change (agents requirement "The agent's title names its session")] → The list shows the state in every row. What the title leaves out first is the owner's to decide, on the pull request, with three options and a pick.
 - [Windows terminals keep `ctrl-v`] → `docs/tui.md` says which and how to pass it on (OD 14); #82 lets the user change the key.
 - [The MODIFIED blocks were first written before #138 and #80 were archived] → tasks.md 1.1 copied them again from the living specs before anything is built.
 - [`ctrl-l` in a column with one on its right loses Neovim's own `ctrl-l` in the rightmost split] → The owner chose this (OD 6).

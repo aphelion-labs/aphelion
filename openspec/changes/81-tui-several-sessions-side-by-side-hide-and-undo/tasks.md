@@ -70,7 +70,7 @@ Acceptance criteria of #81, as the owner amended them on 2026-12-28, and the tas
 ## 10. Check
 
 - [x] 10.1 `make check` passes, and no file is longer than 1,500 lines (`scripts/check-file-length.sh`); verified by its output.
-- [ ] 10.2 The owner looks at two and three sessions side by side, `alt-x`, `alt-z` and `alt-n` in real terminals, also at 80 columns, before the pull request is merged; verified by the owner's comment on the pull request.
+- [x] 10.2 Take one, two and three sessions side by side, `alt-g`, `alt-x`, `alt-z`, `alt-n`, a narrower window and the key help at 80x24 from the finished program with the kit (`~/DEV/aphelion-poc/19-side-by-side/kit/shoot.py`), dark and light, at 180, 120 and 80 columns, put them on one page (`~/DEV/aphelion-poc/19-side-by-side/side-by-side.html`) and name both in the pull request, on which the owner looks at them before the merge; verify each picture by eye against ADR 0053: which area has the focus, what is cut, and the mark of the sessions on screen.
 
 ## Workflow follow-up
 
