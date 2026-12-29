@@ -33,10 +33,16 @@ type fakeWindow struct {
 	zoomed  bool
 	fits    []int
 	shown   []shownCode
-	focused int              // calls of FocusCode
-	colours []window.Colours // the styles of each call of Colours
-	asked   []window.Item    // the question's keys of the last call of AskKeys
-	editors []window.Editor
+	focused int             // calls of FocusCode
+	toAgent int             // calls of FocusAgent
+	hides   int             // calls of Hide
+	jumps   []window.Screen // the screen before each call of RecordJump
+	// steps: the steps for alt-z, the latest last (NextStep); undone: each
+	// call of Undo.
+	steps, undone []window.Undone
+	colours       []window.Colours // the styles of each call of Colours
+	asked         []window.Item    // the question's keys of the last call of AskKeys
+	editors       []window.Editor
 	// unsaved is each Neovim's answer by socket; one without an answer is
 	// held in a prompt and answers only when the question closes.
 	unsaved map[string][]string
@@ -77,6 +83,14 @@ type fakeWindow struct {
 	// elsewhere: the focus is not in the list (ListActive).
 	elsewhere  bool
 	pageCloses []window.Editor
+	// cols and last: the sessions on screen and the one used last, when a
+	// test gives them (Screen); besides: each call of ShowCodeBeside and
+	// ShowAgentBeside; needs: what each Neovim answers, by pane (Need).
+	cols    []window.Column
+	last    int
+	moves   int // of the focus (Screen)
+	besides []shownCode
+	needs   map[string]int
 }
 
 // beside is what stands beside the list: the panes of the code and of the
@@ -175,11 +189,7 @@ func (f *fakeWindow) PutAway(a window.Agent) error {
 }
 
 func (f *fakeWindow) Agents() ([]window.Agent, error) {
-	agents := slices.Clone(f.agents)
-	for i, a := range agents {
-		agents[i].Shown = a.Pane == f.front.agent
-	}
-	return agents, nil
+	return slices.Clone(f.agents), nil
 }
 
 func (f *fakeWindow) AssignAgent(a window.Agent, ses window.Session) error {
@@ -297,9 +307,46 @@ func (f *fakeWindow) FocusCode() error {
 	return nil
 }
 
+func (f *fakeWindow) FocusAgent() error {
+	f.toAgent++
+	return nil
+}
+
+func (f *fakeWindow) Tidy(window.Screen) error { return nil }
+
+func (f *fakeWindow) Hide(int) error {
+	f.hides++
+	return nil
+}
+
+func (f *fakeWindow) RecordJump(before window.Screen) error {
+	f.jumps = append(f.jumps, before)
+	return nil
+}
+
+// NextStep returns the last of steps, the latest, and drops those that
+// exited says ended, by the session of the column it would bring back.
+func (f *fakeWindow) NextStep(ended func(id string) bool) (window.Undone, bool, error) {
+	for len(f.steps) > 0 && ended(f.steps[len(f.steps)-1].Before.ID) {
+		f.steps = f.steps[:len(f.steps)-1]
+	}
+	if len(f.steps) == 0 {
+		return window.Undone{}, false, nil
+	}
+	return f.steps[len(f.steps)-1], true, nil
+}
+
+func (f *fakeWindow) Undo(u window.Undone, _ int) error {
+	f.undone = append(f.undone, u)
+	f.steps = f.steps[:len(f.steps)-1]
+	return nil
+}
+
 func (f *fakeWindow) Palette() (bool, error) { return f.palette, nil }
 
 func (f *fakeWindow) AwaitClients() error { return errors.New("no window") }
+
+func (f *fakeWindow) AwaitFocus() error { return errors.New("no window") }
 
 func (f *fakeWindow) Colours(c window.Colours) error {
 	f.colours = append(f.colours, c)
@@ -323,6 +370,61 @@ func (f *fakeWindow) ShowCode(ses window.Session, listW int) error {
 	}
 	f.show(ses.ID, "code")
 	return nil
+}
+
+// Screen is what stands beside the list as one column, or the columns of
+// cols with the one of last used last when a test gives them.
+func (f *fakeWindow) Screen() (window.Screen, error) {
+	sc := window.Screen{Width: f.width, List: "%0", Focus: "%0", Columns: f.cols, Last: f.last, Moves: strconv.Itoa(f.moves)}
+	if f.elsewhere {
+		sc.Focus = "%elsewhere"
+	}
+	if f.cols == nil {
+		sc.Last = -1
+		if c := (window.Column{Code: f.front.code, Agent: f.front.agent}); c.Code != "" || c.Agent != "" {
+			for _, e := range f.editors {
+				if e.Pane == c.Code {
+					c.ID = e.ID
+				}
+			}
+			for _, a := range f.agents {
+				if a.Pane == c.Agent {
+					c.ID = a.ID
+				}
+			}
+			sc.Columns, sc.Last = []window.Column{c}, 0
+		}
+	}
+	for i := range sc.Columns {
+		if i == sc.Last {
+			sc.Used = append([]int{i}, sc.Used...)
+		} else {
+			sc.Used = append(sc.Used, i)
+		}
+	}
+	return sc, nil
+}
+
+// ShowCodeBeside and ShowAgentBeside record the session they show, which then
+// stands right of the session used last.
+func (f *fakeWindow) ShowCodeBeside(ses window.Session, listW int) error {
+	f.besides = append(f.besides, shownCode{ses, listW})
+	return nil
+}
+
+func (f *fakeWindow) ShowAgentBeside(id string, listW int) error {
+	f.besides = append(f.besides, shownCode{window.Session{ID: id}, listW})
+	return nil
+}
+
+// Need answers what needs holds for the pane of e, and else waits until ctx
+// ends, as a Neovim that does not answer.
+func (f *fakeWindow) Need(ctx context.Context, e window.Editor) (int, error) {
+	if n, ok := f.needs[e.Pane]; ok {
+		return n, nil
+	}
+	<-ctx.Done()
+	return 0, ctx.Err()
 }
 
 func (f *fakeWindow) FitList(listW int) error {
@@ -364,6 +466,7 @@ var longName = strings.Repeat("x", 70-ansi.StringWidth(markNone+iconBusy+iconGap
 // wide window"; requirement "The list's pane is its terminal"; task 3.2).
 func TestListWidthBesideCode(t *testing.T) {
 	long := feed.Event{SessionID: "f000", Name: longName, Status: session.StatusWorking}
+	const audit = "Nightly dependency audit" // drawn()'s longest name
 	for _, c := range []struct {
 		name  string
 		w, h  int
@@ -371,9 +474,11 @@ func TestListWidthBesideCode(t *testing.T) {
 		listW int
 		cut   []string // the names that end in …
 	}{
-		{"120x36", largeW, largeH, drawn(), 40, nil},
-		{"200x50", 200, 50, drawn(), 40, nil},
-		{"long name at 120", largeW, largeH, append(drawn(), long), 40, []string{longName}},
+		// The rows keep room for the mark of a session on screen
+		// (onScreenW), so that drawn()'s widest needs 42 columns.
+		{"120x36", largeW, largeH, drawn(), 40, []string{audit}},
+		{"200x50", 200, 50, drawn(), 42, nil},
+		{"long name at 120", largeW, largeH, append(drawn(), long), 40, []string{longName, audit}},
 		{"long name at 200", 200, 50, append(drawn(), long), 66, []string{longName}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -415,9 +520,9 @@ func TestLongerNameArrives(t *testing.T) {
 	m = update(m, tea.WindowSizeMsg{Width: f.lastFit(), Height: 49})
 	longer := "a-session-name-longer-than-every-other"
 	update(m, listMsg(hub.List{Sessions: append(drawn(), feed.Event{SessionID: "f000", Name: longer, Status: session.StatusWorking})}))
-	want := ansi.StringWidth(markNone + iconWorking + iconGap + longer + colGap + "compacting" + sidePad)
+	want := ansi.StringWidth(markNone+iconWorking+iconGap+longer+colGap+"compacting"+sidePad) + onScreenW
 	if got := f.fits; len(got) != 2 || got[1] != want {
-		t.Errorf("list's pane set to %v, want 40 and then %d", got, want)
+		t.Errorf("list's pane set to %v, want 42 and then %d", got, want)
 	}
 }
 

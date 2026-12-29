@@ -35,6 +35,7 @@ func (m *Model) matchCode(evs []feed.Event) []row {
 		return nil
 	}
 	m.bars = nil
+	m.onScreen(window.Screen{})
 	// The agents first: code read after an agent had ended still ran then
 	// (matchAgents).
 	agents, err := m.win.Agents()
@@ -88,6 +89,16 @@ func (m *Model) matchCode(evs []feed.Event) []row {
 	}
 	for _, e := range eds {
 		m.bars = append(m.bars, paneBar{pane: e.Pane, name: Clean(e.Name), folder: m.shortFolder(e.Folder)})
+	}
+	// Read after the panes were given their sessions, as after /clear.
+	sc, err := m.win.Screen()
+	if err != nil {
+		m.note = err.Error()
+		return rows
+	}
+	m.onScreen(sc)
+	if err := m.win.Tidy(sc); err != nil {
+		m.note = err.Error()
 	}
 	return rows
 }

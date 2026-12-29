@@ -1,24 +1,24 @@
  󰌌 Keys    2 waiting  
-
   alt with a letter is aphelion's and works everywhere; every other key belongs
   to the area you are in.
 
   Everywhere
   alt-w      to the list, from anywhere
-  alt-g      to the agent; from the agent, to the code
+  alt-g      to the agent; from the list, the one used last; back to the code
   alt-n      to the next session that waits
   alt-s      this area over the whole window, and back
-
+  alt-x      hide the code or the agent you are in
+  alt-z      undo the latest alt-n or alt-x
   In the list
   j  ↓       next session
   k  ↑       previous session
   enter      open its code
+  ctrl-v     open its code beside the session used last
   a          start a new agent in a folder
   d          show what changed in its folder
   ctrl-l     from the list to the code
   ?          this help; esc, q or ? closes it
   q  ctrl+c  quit
-
   In your code (normal mode)
-  ctrl-h     to the split on the left; from the leftmost, to the list
-  ctrl-l     to the split on the right; from the rightmost, Neovim's own
+  ctrl-h     to the split on the left, then the session there, then the list
+  ctrl-l     to the split on the right, then the session there, or Neovim's own

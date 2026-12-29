@@ -134,6 +134,9 @@ func startAgentIn(t *testing.T, s fakeAgent, user, priv tmuxServer, folder strin
 	folderQuestion(t, priv)
 	if folder != "" {
 		typeKeys(user, "C-u")
+		if rest, ok := strings.CutSuffix(folder, ";"); ok {
+			folder = rest + `\;` // a last ; would end the test's own send-keys
+		}
 		typeKeys(user, "-l", folder)
 	}
 	typeKeys(user, "Enter")

@@ -37,21 +37,24 @@ func helpIn(w, h int, evs ...feed.Event) (Model, *fakeWindow) {
 var helpWant = []string{
 	"Everywhere",
 	"alt-w | to the list, from anywhere",
-	"alt-g | to the agent; from the agent, to the code",
+	"alt-g | to the agent; from the list, the one used last; back to the code",
 	"alt-n | to the next session that waits",
 	"alt-s | this area over the whole window, and back",
+	"alt-x | hide the code or the agent you are in",
+	"alt-z | undo the latest alt-n or alt-x",
 	"In the list",
 	"j ↓ | next session",
 	"k ↑ | previous session",
 	"enter | open its code",
+	"ctrl-v | open its code beside the session used last",
 	"a | start a new agent in a folder",
 	"d | show what changed in its folder",
 	"ctrl-l | from the list to the code",
 	"? | this help; esc, q or ? closes it",
 	"q ctrl+c | quit",
 	"In your code (normal mode)",
-	"ctrl-h | to the split on the left; from the leftmost, to the list",
-	"ctrl-l | to the split on the right; from the rightmost, Neovim's own",
+	"ctrl-h | to the split on the left, then the session there, then the list",
+	"ctrl-l | to the split on the right, then the session there, or Neovim's own",
 }
 
 // statesWant are the states the help explains, each its word and text
@@ -147,12 +150,15 @@ func TestHelpIsComplete(t *testing.T) {
 
 // The sizes of the help's goldens and scenarios (task 5.4 of change 138):
 // the window-look widths 180, 100 and 80 (issue #125, AC3), and at 80
-// columns the heights where the help leaves out its parts one by one.
+// columns the heights where the help leaves out its parts one by one, three
+// rows more since ctrl-v, alt-x and alt-z (tui requirement "The key help
+// leaves out empty rows first, then the states, then the rule" of change
+// 81).
 const (
 	largeHelpW, largeHelpH = 180, 48
 	belowW, belowH         = 100, 40
-	noEmptyH               = 30
-	noRuleH                = 19
+	noEmptyH               = 33
+	noRuleH                = 22
 	tinyH                  = 12
 )
 
@@ -174,7 +180,7 @@ func TestHelpLayout(t *testing.T) {
 		{"Beside the keys", largeHelpW, largeHelpH, true, true, true, true, false},
 		{"Below the keys", belowW, belowH, true, true, true, false, false},
 		{"Without the empty rows", smallW, noEmptyH, true, false, true, false, false},
-		{"At 80x24", smallW, smallH, true, true, false, false, false},
+		{"At 80x24", smallW, smallH, true, false, false, false, false},
 		{"Without the rule", smallW, noRuleH, false, false, false, false, false},
 		{"A very short terminal", smallW, tinyH, false, false, false, false, true},
 	} {
@@ -244,21 +250,21 @@ func TestHelpEmptyRows(t *testing.T) {
 		rows  int // of the help, below its title bar and above the key line
 		shape string
 	}{
-		{34, ".R.1.2.3.S"},
-		{33, ".R.1.2.3.S"},
-		{32, "R.1.2.3.S"},
-		{31, "R.1.2.3S"},
-		{30, "R.1.23S"},
-		{29, "R.123S"},
-		{28, "R123S"},
-		{27, ".R.1.2.3"},
-		{23, ".R.1.2.3"},
-		{22, "R.1.2.3"}, // 80x24
-		{21, "R.1.23"},
-		{20, "R.123"},
-		{19, "R123"},
-		{18, "1.23"},
-		{17, "123"},
+		{37, ".R.1.2.3.S"},
+		{36, ".R.1.2.3.S"},
+		{35, "R.1.2.3.S"}, // 80x37
+		{34, "R.1.2.3S"},
+		{33, "R.1.23S"},
+		{32, "R.123S"},
+		{31, "R123S"}, // 80x33
+		{30, ".R.1.2.3"},
+		{26, ".R.1.2.3"},
+		{25, "R.1.2.3"},
+		{24, "R.1.23"},
+		{23, "R.123"},
+		{22, "R123"}, // 80x24
+		{21, "1.23"},
+		{20, "123"}, // 80x22
 	} {
 		m, _ := helpIn(smallW, c.rows+keyLineRow+titleRow, drawn()...)
 		if got := helpShape(m); got != c.shape {

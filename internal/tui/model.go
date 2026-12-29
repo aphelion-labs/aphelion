@@ -72,21 +72,26 @@ func need(status string) int {
 }
 
 // keyMap holds every key the TUI answers to.
-type keyMap struct{ next, prev, open, agent, changes, code, list, swap, waiting, full, help, quit key.Binding }
+type keyMap struct {
+	next, prev, open, beside, agent, changes, code, list, swap, waiting, full, hide, undo, help, quit key.Binding
+}
 
 // keys are the keys of requirement "Keys", and no others (owner decision 8,
 // issue #9, 2026-12-25), from the window's table of keys; enter, ctrl-l and
 // alt-s only in the window (issue #79), alt-w (issue #111), a, alt-g and
-// alt-n in the window (issue #10), and d in the window (issue #80). tmux
-// takes alt-w, alt-g and alt-s before the list sees them, so their bindings
-// match no key; alt-n it hands to the list from every pane (design.md of
-// change 10, D4).
+// alt-n in the window (issue #10), d in the window (issue #80), and ctrl-v,
+// alt-x and alt-z in the window (issue #81). tmux
+// takes alt-w and alt-s before the list sees them, so their bindings match
+// no key; alt-n and alt-z it hands to the list from every pane (design.md of
+// change 10, D4), alt-g from the list's (design.md of change 81, OD 7), and
+// alt-x from every other pane.
 var keys = keyMap{
 	next: binding(window.KeyNext), prev: binding(window.KeyPrev), open: binding(window.KeyOpen),
-	agent: binding(window.KeyAgent), changes: binding(window.KeyChanges),
+	beside: binding(window.KeyBeside), agent: binding(window.KeyAgent), changes: binding(window.KeyChanges),
 	code: binding(window.KeyRight), list: binding(window.KeyList),
 	swap: binding(window.KeySwitch), waiting: binding(window.KeyWaiting),
-	full: binding(window.KeyFull), help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
+	full: binding(window.KeyFull), hide: binding(window.KeyHide), undo: binding(window.KeyUndo),
+	help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
 }
 
 // binding is the list's binding of k.
@@ -105,6 +110,7 @@ type row struct {
 	facts                  []session.Fact
 	need                   int
 	started                time.Time
+	onScreen               bool // its code or its agent is on screen
 }
 
 // Model is the session list. Each list from the hub replaces the one before;
@@ -190,18 +196,23 @@ type Model struct {
 	// belowCode are the panes of the ended agents that had their session's
 	// Neovim above them when the list last looked (matchAgents).
 	belowCode []string
-	// mine are the sessions with a running agent of the window, and shown
-	// the one of them whose agent is beside the list, or "", as the list
-	// last looked (matchAgents); the details say by them how a waiting
-	// session is answered (design.md of change 125, D 7).
-	mine  map[string]bool
-	shown string
+	// mine are the sessions with a running agent of the window, as the list
+	// last looked (matchAgents), and altG the session whose agent alt-g goes
+	// to from the list, or "" (onScreen, at each move of the focus too); the
+	// details say by them how a waiting session is answered (design.md of
+	// change 125, D 7).
+	mine map[string]bool
+	altG string
 	// bars are what the title bars of the code and the agents name, as the
 	// list last looked (matchCode), and dressed the bars the window has from
 	// the list, by pane, grounds the styles of the agents' panes, keysAsked
 	// the keys of a question that the key line names, and selected whether it
 	// names those of a selected row (dress).
-	bars      []paneBar
+	bars []paneBar
+	// columns are the sessions on screen, as the panes of the shown window
+	// said when the list last looked (matchCode; design.md of change 81,
+	// D 5).
+	columns   []window.Column
 	dressed   map[string]window.Bar
 	grounds   map[string]window.Style
 	keysAsked []window.Item
@@ -211,6 +222,9 @@ type Model struct {
 	// changes, changes.Read unless a test gives another.
 	reads       *reads
 	readChanges func(ctx context.Context, folder string) (*changes.Page, error)
+	// sizing is the ctrl-v that waits for Neovims to say how many columns
+	// they need, or nil (besideKey).
+	sizing *roomAsk
 }
 
 // New returns the list of the hub at sock, the path of its socket, or "" when
@@ -286,6 +300,7 @@ func (m Model) finish() error {
 	if m.asking != nil {
 		m.asking.stop()
 	}
+	m.dropRoom()
 	m.reads.end(true)
 	if m.closing {
 		return m.win.Close()
@@ -297,7 +312,7 @@ func (m Model) finish() error {
 // and in the window for what else decides its colours (askColours,
 // awaitClients and reportTheme).
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.follow, m.next, m.paneExit, m.askColours, m.awaitClients, m.reportTheme)
+	return tea.Batch(m.follow, m.next, m.paneExit, m.focusMoves, m.askColours, m.awaitClients, m.reportTheme)
 }
 
 // paneExitMsg says that a pane of the window has gone because its program
@@ -311,6 +326,42 @@ func (m Model) paneExit() tea.Msg {
 		return nil
 	}
 	return paneExitMsg{}
+}
+
+// focusMovedMsg says that the focus may have moved in the window.
+type focusMovedMsg struct{}
+
+// focusMoves waits for the next focusMovedMsg, until the window no longer
+// answers.
+func (m Model) focusMoves() tea.Msg {
+	if m.win == nil || m.win.AwaitFocus() != nil {
+		return nil
+	}
+	return focusMovedMsg{}
+}
+
+// focusMoved looks where the focus is now: the details follow the session
+// used last, and a ctrl-v or alt-z that waits for a Neovim is dropped when
+// the focus has moved since its key (tui requirement "The details say how a
+// waiting session is answered"; side-by-side requirement "The room question
+// waits for no clock"). When the window does not answer, the next look says
+// why.
+func (m *Model) focusMoved() {
+	sc, err := m.win.Screen()
+	if err != nil {
+		return
+	}
+	m.onScreen(sc)
+	if m.sizing != nil && m.sizing.moves != sc.Moves {
+		m.dropRoom()
+	}
+}
+
+// onScreen keeps what the list shows of the window sc: the sessions on screen,
+// and where alt-g goes from the list.
+func (m *Model) onScreen(sc window.Screen) {
+	c, _ := sc.AltG()
+	m.columns, m.altG = sc.Columns, c.ID
 }
 
 // next waits for what the hub's connection tells next.
@@ -364,11 +415,20 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		return m, m.askColours
 	case tea.KeyPressMsg:
 		m.note = ""
+		m.dropRoom() // the next key drops a ctrl-v that waits
 		switch {
+		case m.win != nil && key.Matches(msg, keys.swap): // tmux's in every other pane, which it was in the list too
+			if err := m.win.FocusAgent(); err != nil {
+				m.note = err.Error()
+			}
+		case m.win != nil && key.Matches(msg, keys.hide): // from another pane, whatever the list shows
+			m = m.hide()
 		case m.asking != nil:
 			return m.answerKey(msg)
 		case m.win != nil && key.Matches(msg, keys.waiting): // the folder question waits
 			m = m.nextWaiting()
+		case m.win != nil && key.Matches(msg, keys.undo):
+			return m.undoKey()
 		case m.folder != nil:
 			return m.folderKey(msg)
 		case m.help:
@@ -388,6 +448,8 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 			m.move(-1)
 		case m.win != nil && key.Matches(msg, keys.open):
 			m = m.open()
+		case m.win != nil && key.Matches(msg, keys.beside):
+			return m.besideKey()
 		case m.win != nil && key.Matches(msg, keys.changes):
 			return m.changesKey()
 		}
@@ -410,9 +472,21 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 	case paneExitMsg:
 		m.setList(m.evs)
 		m.arrange()
+		if m.win != nil && m.code {
+			// The columns left share the width again (tui requirement "An
+			// editor the user ends leaves its place").
+			if err := m.win.FitList(m.listWidth()); err != nil {
+				m.note = err.Error()
+			}
+		}
 		return m, m.paneExit
+	case focusMovedMsg:
+		m.focusMoved()
+		return m, m.focusMoves
 	case agentExitMsg:
 		m.agentExited(msg.pane)
+	case needMsg:
+		m = m.roomAnswered(msg)
 	case answerMsg:
 		if msg.q == m.asking && msg.err == nil {
 			m.asking.answers[msg.socket] = msg.files
@@ -454,7 +528,11 @@ func (m *Model) setList(evs []feed.Event) {
 	for _, ev := range evs {
 		rows = append(rows, m.newRow(ev))
 	}
-	m.setRows(append(rows, gone...))
+	rows = append(rows, gone...)
+	for i := range rows {
+		rows[i].onScreen = slices.ContainsFunc(m.columns, func(c window.Column) bool { return c.ID == rows[i].id })
+	}
+	m.setRows(rows)
 }
 
 // setRows sorts rows and makes them the list's; the grey rows of open code

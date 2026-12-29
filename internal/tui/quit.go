@@ -67,6 +67,8 @@ const (
 // window-look requirement "The key line tells keys and words apart").
 func (m Model) askedKeys() []window.Item {
 	switch {
+	case m.sizing != nil:
+		return m.roomKeys()
 	case m.help:
 		return helpKeys()
 	case m.folder != nil:

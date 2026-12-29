@@ -240,12 +240,29 @@ func rowWidth(nameW, statusW int) int {
 	return ansi.StringWidth(markNone+iconWorking+iconGap+colGap+sidePad) + nameW + statusW
 }
 
+// onScreenW is the width of the mark of a session on screen and the space
+// before it; the space after the widest status is the one after the mark
+// (side-by-side requirement "The list marks the sessions on screen";
+// window-look requirement "Each icon takes one cell and a space").
+var onScreenW = ansi.StringWidth(iconGap + iconOnScreen)
+
+// markW is the room every row keeps after its status for the mark of a
+// session on screen, so that the states and the marks stand in columns:
+// onScreenW while sessions are on screen beside the list or a row carries
+// the mark, else none.
+func (m Model) markW() int {
+	if !m.code && !slices.ContainsFunc(m.rows, func(r row) bool { return r.onScreen }) {
+		return 0
+	}
+	return onScreenW
+}
+
 // sideWidth is the width of the list side by side: as wide as its rows on
 // screen need, at most half the screen (requirement "The two sides share the
 // width").
 func (m Model) sideWidth() int {
 	_, nameW, statusW := m.visible(max(m.room(), 1))
-	return min(rowWidth(nameW, statusW), m.width/halves)
+	return min(rowWidth(nameW, statusW+m.markW()), m.width/halves)
 }
 
 // listRows draws the list w cells wide on its surface, in at most n rows, the
@@ -253,7 +270,7 @@ func (m Model) sideWidth() int {
 // (requirement "Each session takes one line").
 func (m Model) listRows(w, n int) []string {
 	list, nameW, statusW := m.visible(n)
-	rowW := min(rowWidth(nameW, statusW), w)
+	rowW := min(rowWidth(nameW, statusW+m.markW()), w)
 	rows := make([]string, 0, len(list))
 	for _, i := range list {
 		on := surfaceList
@@ -422,7 +439,7 @@ func (m Model) listRow(i, w int, on surface) string {
 	}
 	r := m.rows[i]
 	status := listStatus(r)
-	nameW := w - rowWidth(0, ansi.StringWidth(status))
+	nameW := w - rowWidth(0, ansi.StringWidth(status)+m.markW())
 	name := cut(r.name, nameW)
 	nameStyle := m.ink(textNormal, on)
 	switch {
@@ -446,8 +463,14 @@ func (m Model) listRow(i, w int, on surface) string {
 		}
 		nameStyle = m.ink(textStrong, on).Bold(r.need == needWaiting)
 	}
+	mark := ""
+	if r.onScreen {
+		// In the row's own colour, that of its state's icon (side-by-side
+		// requirement "The list marks the sessions on screen").
+		mark = iconGap + iconStyle.Render(iconOnScreen)
+	}
 	return sel + iconStyle.Render(stateIcon(r)) + iconGap + nameStyle.Render(name) + spaces(nameW-ansi.StringWidth(name)) +
-		colGap + statusStyle.Render(status)
+		colGap + statusStyle.Render(status) + mark
 }
 
 // details draws the details of the selected session w cells wide in exactly
@@ -576,14 +599,16 @@ func (m Model) detailRows(w int) (lines []string, head int) {
 	return lines, head
 }
 
-// answer says, w cells wide, how the waiting session r is answered: with one
-// key when its agent of the window is shown beside the list, after enter
-// when it has one that is not shown, and else in the terminal it runs
-// in, each key in blue (design.md of change 125, D 7).
+// answer says, w cells wide, how the waiting session r is answered from the
+// list: with alt-g alone when that goes to its agent (window.Screen.AltG),
+// after enter when it has another agent of the window, also on screen, as
+// alt-g would go to another session's, and else in the terminal it runs in,
+// each key in blue (requirement "The details say how a waiting session is
+// answered"; design.md of change 125, D 7).
 func (m Model) answer(r row, w int) []string {
 	open, swap := window.KeyOpen.Names[0], window.KeySwitch.Names[0]
 	switch {
-	case m.mine[r.id] && m.shown == r.id:
+	case m.mine[r.id] && m.altG == r.id:
 		return m.keyed(fmt.Sprintf(answerShown, swap), w, surfaceDetails, swap)
 	case m.mine[r.id]:
 		return m.keyed(fmt.Sprintf(answerShow, open, swap), w, surfaceDetails, open, swap)

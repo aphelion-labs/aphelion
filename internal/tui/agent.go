@@ -112,8 +112,25 @@ const (
 // changes nothing else (requirements "alt-n goes to the next agent that
 // waits", "alt-n on a session started elsewhere says where it is answered"
 // and "A session that another process runs is not the agent's"; design.md
-// of change 10, D4 and D10).
+// of change 10, D4 and D10). What it changed, in the place of the session
+// used last, is a step for alt-z (side-by-side requirements "alt-n replaces
+// the session used last" and "alt-z goes back to what was there before
+// alt-n").
 func (m Model) nextWaiting() Model {
+	before, err := m.win.Screen()
+	if err != nil {
+		m.note = err.Error()
+		return m
+	}
+	m = m.toWaiting()
+	if err := m.win.RecordJump(before); err != nil {
+		m.note = err.Error()
+	}
+	return m
+}
+
+// toWaiting is nextWaiting without the step.
+func (m Model) toWaiting() Model {
 	n := len(m.rows)
 	for d := 1; d <= n; d++ {
 		i := (m.sel + d) % n
@@ -220,7 +237,7 @@ func (m *Model) matchAgents(evs []feed.Event, agents []window.Agent, eds []windo
 	ids := make(map[string]bool, len(agents))
 	before := slices.Clone(eds) // whose code each was before any of it moves
 	was, selected := m.belowCode, m.selID
-	m.belowCode, m.mine, m.shown = nil, map[string]bool{}, ""
+	m.belowCode, m.mine = nil, map[string]bool{}
 	var rows []row
 	for _, a := range agents {
 		code := editorOf(before, a.ID)
@@ -263,9 +280,6 @@ func (m *Model) matchAgents(evs []feed.Event, agents []window.Agent, eds []windo
 		ids[ses.ID] = true
 		if !a.Dead {
 			m.mine[ses.ID] = true
-			if a.Shown {
-				m.shown = ses.ID
-			}
 		}
 		b := paneBar{pane: a.Pane, agent: true, ended: a.Dead, name: Clean(ses.Name), folder: m.shortFolder(ses.Folder)}
 		if ev, ok := listed[ses.ID]; ok {

@@ -23,6 +23,15 @@ type Window interface {
 	// its folder with its name as the title when none runs, sets the list's
 	// pane to listW columns and moves the focus to the code.
 	ShowCode(ses window.Session, listW int) error
+	// ShowCodeBeside is ShowCode in a new column right of the session used
+	// last, and ShowAgentBeside so ShowAgent.
+	ShowCodeBeside(ses window.Session, listW int) error
+	ShowAgentBeside(id string, listW int) error
+	// Screen reads the sessions on screen and the session used last.
+	Screen() (window.Screen, error)
+	// Need asks the Neovim e how many columns it needs, and waits for its
+	// answer until ctx ends.
+	Need(ctx context.Context, e window.Editor) (int, error)
 	// Assign gives the open Neovim e to the session ses.
 	Assign(e window.Editor, ses window.Session) error
 	// StartAgent starts argv, a program and its arguments, in the folder of
@@ -59,6 +68,9 @@ type Window interface {
 	// AwaitPaneExit returns once a pane has gone because its program ended;
 	// the error says that the window no longer answers.
 	AwaitPaneExit() error
+	// AwaitFocus returns once the focus may have moved in the window; the
+	// error says that the window no longer answers.
+	AwaitFocus() error
 	// AwaitAgent returns once the process of the agent a has ended, whose
 	// pane stays; the error says that the window no longer answers.
 	AwaitAgent(a window.Agent) error
@@ -73,6 +85,24 @@ type Window interface {
 	ListActive() (bool, error)
 	// FocusCode moves the focus to the code beside the list.
 	FocusCode() error
+	// FocusAgent moves the focus from the list to the agent of the session
+	// used last, or of the one used before it that shows one.
+	FocusAgent() error
+	// Tidy keeps, for the window sc, which pane gets the focus when the
+	// program of the pane with it ends, and joins the code and the agent of
+	// each session that are both out of sight into one hidden window.
+	Tidy(sc window.Screen) error
+	// Hide hides each pane that alt-x left for the list, as a step for
+	// alt-z, with the list's pane listW columns wide.
+	Hide(listW int) error
+	// RecordJump records what alt-n changed since before as a step.
+	RecordJump(before window.Screen) error
+	// NextStep returns the latest step that alt-z can undo, after dropping
+	// those it cannot, ended saying which sessions have ended; ok is false
+	// with none left.
+	NextStep(ended func(id string) bool) (u window.Undone, ok bool, err error)
+	// Undo undoes u with the list's pane listW columns wide.
+	Undo(u window.Undone, listW int) error
 	// Colours draws tmux's own parts of the window in the styles c; the
 	// zero Colours draws them without colour.
 	Colours(c window.Colours) error
@@ -280,7 +310,8 @@ func (m Model) clientsChanged() (Model, tea.Cmd) {
 // window (requirement "The list stands beside the code").
 func (m Model) listWidth() int {
 	_, nameW, statusW := m.visible(m.stackRows())
-	return min(rowWidth(nameW, statusW), m.windowW/thirds)
+	// Beside code a session is on screen, also before the list has read it.
+	return min(rowWidth(nameW, statusW+onScreenW), m.windowW/thirds)
 }
 
 // noCode is why no Neovim can start for the session of row r, or "": it runs
@@ -295,6 +326,28 @@ func (m Model) noCode(r row) string {
 	return ""
 }
 
+// openWhat says what enter and ctrl-v show of the session of row r: nothing
+// when ok is false, after the note says why or the list was made again; its
+// agent alone, after the note says why its code cannot open; or else its
+// code (open).
+func (m *Model) openWhat(r row) (ok, alone bool) {
+	code, agent, err := m.has(r.id)
+	switch {
+	case err != nil:
+		m.note = err.Error()
+		return false, false
+	case code:
+		return true, false
+	case r.need == needCode && !agent: // its Neovim has ended out of sight
+		m.setList(m.evs)
+		return false, false
+	}
+	if m.note = m.noCode(r); m.note != "" {
+		return agent, true
+	}
+	return true, false
+}
+
 // open shows the selected session's code. Code that is open already is
 // shown whatever became of its session. Else a session of another machine,
 // or one whose folder is gone, gets a message in place of the details, and
@@ -304,22 +357,11 @@ func (m Model) noCode(r row) string {
 // session's agent with its code").
 func (m Model) open() Model {
 	r := m.rows[m.sel]
-	code, agent, err := m.has(r.id)
-	switch {
-	case err != nil:
-		m.note = err.Error()
+	switch ok, alone := m.openWhat(r); {
+	case !ok:
 		return m
-	case code:
-	case r.need == needCode && !agent: // its Neovim has ended out of sight
-		m.setList(m.evs)
-		return m
-	default:
-		if m.note = m.noCode(r); m.note != "" {
-			if agent {
-				return m.showAgent(r.id)
-			}
-			return m
-		}
+	case alone:
+		return m.showAgent(r.id)
 	}
 	ses := window.Session{ID: r.id, Name: r.name, Folder: r.cwd, AgentPID: r.pid}
 	if err := m.win.ShowCode(ses, m.listWidth()); err != nil {

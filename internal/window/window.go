@@ -166,7 +166,8 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // Esc reaches Neovim at once and is no alt. `focus-events on`
 // lets Neovim notice files that change on disk, and `set-clipboard on`
 // passes a copy that a program makes with OSC 52 on to the terminal (owner
-// decision, issue #79, 2026-12-25, OD 5). tmux binds the keys of Keys that
+// decision, issue #79, 2026-12-25, OD 5). Each move of the focus is recorded
+// (usedHook). tmux binds the keys of Keys that
 // it handles in every pane. Every pane has a title bar at its top, the list's
 // too, which shows the bar the list made for it (SetBar; window-look
 // requirement "Each area has a title bar"), and the status line is the key
@@ -203,6 +204,14 @@ func settings(tmux string) [][]string {
 			set = append(set, append([]string{"bind-key", "-n"}, k.Tmux...))
 		}
 	}
+	for _, h := range usedHooks {
+		set = append(set, []string{"set-hook", "-g", h, usedHook})
+	}
+	taken := edgesBefore
+	if atLeast(tmux, narrowEdgesTmux) {
+		taken = edges
+	}
+	set = append(set, []string{"set-option", "-g", optEdges, taken})
 	if atLeast(tmux, extendedKeysTmux) {
 		set = append(set,
 			[]string{"set-option", "-s", "extended-keys", "on"},
@@ -215,6 +224,7 @@ func settings(tmux string) [][]string {
 		[]string{"set-option", "-g", "focus-events", "on"},
 		[]string{"set-option", "-s", "set-clipboard", "on"},
 		[]string{"set-hook", "-g", "pane-exited", "wait-for -S " + exitedChannel},
+		[]string{"set-hook", "-g", "pane-exited[1]", heirHook},
 		[]string{"set-hook", "-g", "client-attached", "wait-for -S " + clientsChannel},
 		[]string{"set-hook", "-g", "client-detached", "wait-for -S " + clientsChannel},
 		[]string{"set-option", "-g", "pane-border-status", "top"},
@@ -302,6 +312,24 @@ const (
 	optWhereOn  = "@aphelion_where_on"
 	optWhereOff = "@aphelion_where_off"
 	optRoom     = "@aphelion_room"
+	optShortOn  = "@aphelion_short_on"
+	optShortOff = "@aphelion_short_off"
+	optShort    = "@aphelion_short"
+	optBarName  = "@aphelion_bar_name"
+	optBarState = "@aphelion_bar_state"
+)
+
+// optEdges is the global option with how many cells of a pane's width tmux
+// keeps for the edge around a title: two before it, and up to 3.5a two after
+// it (screen_redraw_make_pane_status in tmux's screen-redraw.c: sx - 4 at
+// tags 3.2a to 3.5a, sx - 2 from narrowEdgesTmux on). titleRoom is what is
+// left for the title, as a format of tmux.
+const (
+	optEdges        = "@aphelion_edges"
+	edgesBefore     = "4"
+	edges           = "2"
+	narrowEdgesTmux = "3.6"
+	titleRoom       = "#{e|-|:#{pane_width},#{" + optEdges + "}}"
 )
 
 // barFormat is the title bar at the top of a pane: the bar the list made for
@@ -311,11 +339,45 @@ const (
 // bar" and "The area with the focus is marked";
 // requirements "The code's title names its session" and "The agent's title
 // names its session").
-const barFormat = "#{?pane_active,#{" + optBarOn + "}" + whereFormat + "#{" + optWhereOn + "},}," +
-	"#{" + optBarOff + "}" + whereFormat + "#{" + optWhereOff + "},}}"
+var barFormat = "#{?pane_active," + BarFormat(true) + "," + BarFormat(false) + "}"
+
+// BarFormat is barFormat with the focus or without: the bar's short form
+// where it has one and the pane has no room for the whole one (agents
+// requirement "In a narrow title the state keeps its icon"; requirement "The
+// code's title names its session").
+func BarFormat(focus bool) string {
+	bar, where, short := optBarOff, optWhereOff, optShortOff
+	if focus {
+		bar, where, short = optBarOn, optWhereOn, optShortOn
+	}
+	return "#{?#{e|<:" + titleRoom + ",#{" + optShort + "}},#{E:" + short + "}," +
+		"#{" + bar + "}" + whereFormat + "#{" + where + "},}}"
+}
+
+// Fits is yes where a title of width cells has room, and else no, as a format
+// of tmux for a Bar's short form. Both are formats too, with each comma
+// outside #{} written as #, because it would end them.
+func Fits(width int, yes, no string) string {
+	return "#{?#{e|>=:" + titleRoom + "," + strconv.Itoa(width) + "}," + yes + "," + no + "}"
+}
+
+// BarName and BarState are Bar.Name and Bar.State in a Bar's short form. tmux
+// reads the value of an option that a format names as text, whatever stands
+// in it (requirement "Text from sessions is only text to tmux").
+const (
+	BarName  = "#{" + optBarName + "}"
+	BarState = "#{" + optBarState + "}"
+)
+
+// ShortName is BarName shortened at the right to the title's room less rest
+// cells, with mark after it, whose width is not counted.
+func ShortName(rest int, mark string) string {
+	return "#{=/#{e|-|:" + titleRoom + "," + strconv.Itoa(rest) + "}/" + mark + ":" + optBarName + "}"
+}
 
 // whereFormat starts a condition that holds where the pane has room for the
-// folder; an empty optRoom, as the list's, counts as no width.
+// folder; an empty optRoom, as the list's, counts as no width, as does an
+// empty optShort.
 const whereFormat = "#{?#{e|>=:#{pane_width},#{" + optRoom + "}},"
 
 // Bar is a pane's title bar as the list draws it, each part a format of
@@ -324,6 +386,13 @@ type Bar struct {
 	On, Off           string // the bar with and without the focus, without the folder
 	WhereOn, WhereOff string // the folder, after On and after Off
 	Room              int    // the narrowest pane that shows the folder
+	// ShortOn and ShortOff are the bar where a title of Short cells has no
+	// room, made with Fits, BarName, ShortName and BarState; Short is 0 for
+	// the list's, which has none. Name is the session's name and State the
+	// word of its state, for those three.
+	ShortOn, ShortOff string
+	Short             int
+	Name, State       string
 }
 
 // SetBar gives pane, a pane's id, its title bar b.
@@ -335,6 +404,11 @@ func (s Server) SetBar(pane string, b Bar) error {
 		{optWhereOn, b.WhereOn},
 		{optWhereOff, b.WhereOff},
 		{optRoom, strconv.Itoa(b.Room)},
+		{optShortOn, b.ShortOn},
+		{optShortOff, b.ShortOff},
+		{optShort, strconv.Itoa(b.Short)},
+		{optBarName, Literal(b.Name)},
+		{optBarState, Literal(b.State)},
 	} {
 		if cmds != nil {
 			cmds = append(cmds, ";")
@@ -360,9 +434,10 @@ func (s Server) SetGround(pane string, st Style) error {
 // style or a command (requirement "Text from sessions is only text to tmux").
 func Literal(s string) string { return strings.ReplaceAll(s, "#", "##") }
 
-// Global options with the key line's format for each kind of pane, and two
+// Global options with the key line's format for each kind of pane, and
 // options of the list's pane: the keys of the question it asks, "" while it
-// asks none, and whether one of its rows is selected, "" while it has none
+// asks none, what each of them does, by its place after optAskedDoes, and
+// whether one of its rows is selected, "" while it has none
 // (requirement "The key line names the keys of the pane with the focus";
 // draft ADR 0024, draft ADR 0054).
 const (
@@ -370,6 +445,7 @@ const (
 	optKeysCode  = "@aphelion_keys_code"
 	optKeysAgent = "@aphelion_keys_agent"
 	optKeysAsked = "@aphelion_keys_asked"
+	optAskedDoes = "@aphelion_asked_does_"
 	optSelected  = "@aphelion_selected"
 )
 
@@ -386,9 +462,21 @@ func (s Server) SelectedRow(yes bool) error {
 
 // AskKeys shows the keys of a question that the list asks, its, on the key
 // line while the list has the focus; none shows the list's own keys again
-// (requirement "One line shows aphelion's keys", scenario "A question").
+// (requirement "One line shows aphelion's keys", scenario "A question"). What
+// an item does is plain text, also with a session's name in it: each goes
+// into an option of its own, which the line only names, because the status
+// line expands optKeysAsked as a format and a time, in which a # and a %
+// have a meaning, but not the value of an option that it names (requirement
+// "Text from sessions is only text to tmux").
 func (s Server) AskKeys(its []Item) error {
-	return s.run("set-option", "-p", "-t", listPane, optKeysAsked, itemsFormat(its))
+	var cmds []string
+	named := slices.Clone(its)
+	for i, it := range its {
+		opt := optAskedDoes + strconv.Itoa(i)
+		cmds = append(cmds, "set-option", "-p", "-t", listPane, opt, drawn(it.Does), ";")
+		named[i].Does = "#{" + opt + "}"
+	}
+	return s.run(append(cmds, "set-option", "-p", "-t", listPane, optKeysAsked, itemsFormat(named))...)
 }
 
 // cutList is the tmux format f drawn as a list, which tmux cuts at the right
@@ -427,9 +515,11 @@ type Colours struct {
 // edge would run past the code and colour the cells before the agent's
 // title, and the code's title bar alone marks it (window-look requirement
 // "The area with the focus is marked"; design.md of change 125, D 3). Full screen, no agent is in sight.
+// In a column only the code's agent stands below the code (Screen), so code
+// that is not at the bottom has its agent below it.
 func focusEdge(c Colours) string {
 	in := func(st Style) string { return strings.ReplaceAll(st.tmux(), ",", " ") } // a comma ends a part of the condition
-	return "#{?#{&&:#{&&:" + bothShown + ",#{" + optSession + "}},#{==:#{window_zoomed_flag},0}}," + in(c.Border) + "," + in(c.Focus) + "}"
+	return "#{?#{&&:#{&&:#{?pane_at_bottom,0,1},#{" + optSession + "}},#{==:#{window_zoomed_flag},0}}," + in(c.Border) + "," + in(c.Focus) + "}"
 }
 
 // Colours gives tmux the styles c (ADR 0051, draft ADR 0054).

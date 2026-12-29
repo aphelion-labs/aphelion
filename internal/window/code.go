@@ -1,7 +1,6 @@
 package window
 
 import (
-	"cmp"
 	_ "embed" // editorLua
 	"encoding/hex"
 	"errors"
@@ -19,13 +18,11 @@ import (
 var editorLua string
 
 // The window's tmux targets: the first window of aphelion's session shows
-// the list in its first pane and the code beside it; each Neovim out of
-// sight has a window of its own (design.md D2).
+// the list in its first pane and the sessions on screen beside it (Screen);
+// each Neovim out of sight has a window of its own (design.md D2).
 const (
 	shownWindow = sessionName + ":0"
 	listPane    = shownWindow + ".0"
-	codePane    = shownWindow + ".1"
-	agentPane   = shownWindow + ".2" // below the code, when both are shown (arrange)
 )
 
 // Session is the session that the code in a Neovim belongs to.
@@ -132,11 +129,19 @@ func (s Server) ListActive() (bool, error) {
 	return strings.TrimSpace(string(out)) == "1", nil
 }
 
-// FitList sets the list's pane to listW columns; the code takes the rest
-// (requirement "The list stands beside the code"). While one pane fills the
-// window it waits until that ends, because resize-pane would end it
-// (requirement "The widths follow the list and the window").
-func (s Server) FitList(listW int) error { return s.run(fit(listW)...) }
+// FitList sets the list's pane to listW columns; the sessions on screen share
+// the rest evenly (requirement "The list stands beside the code";
+// side-by-side requirement "The sessions on screen share the width evenly").
+// While one pane fills the window it waits until that ends, because
+// resize-pane would end it (requirement "The widths follow the list and the
+// window").
+func (s Server) FitList(listW int) error {
+	sc, err := s.Screen()
+	if err != nil {
+		return err
+	}
+	return s.run(onceWhole(fitHook, sc.fit(listW))...)
+}
 
 // layoutHook is tmux's hook that runs when full screen starts or ends, among
 // other changes of the window's layout.
@@ -165,39 +170,52 @@ func onceWhole(hook, cmd string) []string {
 	}
 }
 
-// fit are the tmux commands of FitList.
-func fit(listW int) []string {
-	return onceWhole(fitHook, "resize-pane -t "+listPane+" -x "+strconv.Itoa(listW))
+// FocusCode moves the focus to the session right beside the list, its code
+// or else its agent (requirement "ctrl-l moves from the list to the code").
+// tmux shows the whole window again when one pane filled it (requirement
+// "alt-s is full screen and back").
+func (s Server) FocusCode() error {
+	sc, err := s.Screen()
+	if err != nil || len(sc.Columns) == 0 {
+		return err
+	}
+	return s.run("select-pane", "-t", sc.Columns[0].first())
 }
 
-// FocusCode moves the focus to the code beside the list (requirement
-// "ctrl-l moves from the list to the code"). tmux shows the whole window
-// again when one pane filled it (requirement "alt-s is full screen and
-// back").
-func (s Server) FocusCode() error { return s.run("select-pane", "-t", codePane) }
+// ShowCode shows the Neovim of ses, with the agent that the window started
+// for it below it, in the place of the session used last, or beside the list
+// when no session is on screen, with the list's pane listW columns wide, and
+// moves the focus to the code. When the session has no Neovim, it starts one
+// in the session's folder, with its name as the title, above its agent when
+// it has one. The Neovim and agent that were in that place go to a window of
+// their own and keep running; a session on screen stays in its place
+// (requirements "Enter opens the session's code in its own Neovim", "Each
+// opened session keeps its Neovim" and "Enter shows a session's agent with
+// its code"; side-by-side requirements "The session used last" and "A
+// session on screen is never shown twice").
+func (s Server) ShowCode(ses Session, listW int) error { return s.showCode(ses, listW, false) }
 
-// ShowCode shows the Neovim of ses beside the list, with the agent that the
-// window started for it below it, with the list's pane listW columns wide,
-// and moves the focus to the code. When the session has no Neovim, it
-// starts one in the session's folder, with its name as the title, above its
-// agent when it has one. The Neovim and agent shown before go to a window of
-// their own and keep running (requirements "Enter opens the session's code
-// in its own Neovim", "Each opened session keeps its Neovim" and "Enter
-// shows a session's agent with its code").
-func (s Server) ShowCode(ses Session, listW int) error {
+// ShowCodeBeside is ShowCode in a new column right of the session used last,
+// when the session is not on screen (side-by-side requirements "ctrl-v opens
+// a session beside the one used last" and "ctrl-v starts what enter would
+// start"). Whether it fits, the list asks before (Need).
+func (s Server) ShowCodeBeside(ses Session, listW int) error { return s.showCode(ses, listW, true) }
+
+// showCode is ShowCode, with beside ShowCodeBeside.
+func (s Server) showCode(ses Session, listW int, beside bool) error {
 	ps, err := s.panes()
 	if err != nil {
 		return err
 	}
 	code, agent := ps.of(ses.ID)
 	if code != "" {
-		return s.show(code, agent, code, listW, nil)
+		return s.show(code, agent, code, listW, beside, nil)
 	}
 	code, start, err := s.newCode(ses, agent)
 	if err != nil {
 		return err
 	}
-	if err := s.show(code, agent, code, listW, start); err != nil {
+	if err := s.show(code, agent, code, listW, beside, start); err != nil {
 		_ = s.run("kill-pane", "-t", code)
 		return fmt.Errorf("start Neovim for %s: %w", ses.Name, err)
 	}
@@ -230,24 +248,28 @@ func (s Server) newCode(ses Session, agent string) (code string, start []string,
 }
 
 // show shows code and agent, the panes of one session, either of them ""
-// when the session has none, beside the list, with the list's pane listW
-// columns wide, moves the focus to focus, shares the height between them
-// and then runs the tmux commands start. The panes shown before go to the
-// window that code or agent leaves. Programs start last, in panes that have
+// when the session has none, on screen as place puts them, with beside in a
+// new column, with the list's pane listW columns wide, the columns' widths
+// and heights shared, moves the focus to focus and then runs the tmux
+// commands start. The panes that leave go to the window that code or agent
+// leaves. It is one call of tmux, so nothing is drawn half done, and the
+// layout ends full screen, as select-pane would; a width that waits for the
+// end of full screen (onceWhole) is then forgotten, because it is older. Programs start last, in panes that have
 // their size: one whose terminal changes its size while it starts can miss
 // that, as Neovim 0.7.0 does. A new pane has its session already (belongs,
 // agentOptions).
-func (s Server) show(code, agent, focus string, listW int, start []string) error {
-	ps, err := s.panes()
+func (s Server) show(code, agent, focus string, listW int, beside bool, start []string) error {
+	sc, err := s.Screen()
 	if err != nil {
 		return err
 	}
-	cmds := ps.arrange(code, agent)
-	cmds = append(append(cmds, "select-pane", "-t", focus, ";"), fit(listW)...)
+	cmds, cols := sc.place(code, agent, beside)
+	cmds = append(cmds,
+		"set-hook", "-u", "-w", "-t", shownWindow, fitHook, ";",
+		"set-hook", "-u", "-w", "-t", shownWindow, evenHook, ";",
+		"select-layout", "-t", shownWindow, sc.layout(cols, listW), ";",
+		"select-pane", "-t", focus)
 	if err := s.run(cmds...); err != nil {
-		return err
-	}
-	if err := s.EvenAgent(); err != nil {
 		return err
 	}
 	if start == nil {
@@ -259,8 +281,8 @@ func (s Server) show(code, agent, focus string, listW int, start []string) error
 // pane is one pane of the window's session, as panes reads it.
 type pane struct {
 	id          string
-	shown       bool   // in the window with the list, beside it
 	code, agent string // the hex session id of a Neovim's pane (optSession) or of an agent's (optAgent)
+	window      string // the index of its window, "0" for the shown one
 }
 
 // panes are the panes of the window's session.
@@ -282,7 +304,8 @@ func (s Server) panes() (panes, error) {
 		if len(f) != paneFields || f[0] == firstPane && f[2] == "" && f[3] == "" {
 			continue
 		}
-		ps = append(ps, pane{id: f[1], shown: strings.HasPrefix(f[0], "0."), code: f[2], agent: f[3]})
+		win, _, _ := strings.Cut(f[0], ".")
+		ps = append(ps, pane{id: f[1], code: f[2], agent: f[3], window: win})
 	}
 	return ps, nil
 }
@@ -299,51 +322,6 @@ func (ps panes) of(id string) (code, agent string) {
 		}
 	}
 	return code, agent
-}
-
-// arrange are the tmux commands that bring code and agent, the panes of one
-// session, beside the list, the agent below the code, and the panes shown
-// before into the window that they leave, in the same order (design.md of
-// change 10, D2). The first pane of each pair, the code or else the agent,
-// takes the place of the other's first pane; the second pane goes below
-// the first one, or each takes the other's place when both have one.
-func (ps panes) arrange(code, agent string) []string {
-	var shownCode, shownAgent string
-	for _, p := range ps {
-		switch {
-		case !p.shown:
-		case p.code != "":
-			shownCode = p.id
-		case p.agent != "":
-			shownAgent = p.id
-		}
-	}
-	first, shownFirst := cmp.Or(code, agent), cmp.Or(shownCode, shownAgent)
-	var second, shownSecond string
-	if code != "" {
-		second = agent
-	}
-	if shownCode != "" {
-		shownSecond = shownAgent
-	}
-	var cmds []string
-	switch shownFirst {
-	case first:
-		return nil
-	case "":
-		cmds = append(cmds, "join-pane", "-d", "-h", "-s", first, "-t", listPane, ";")
-	default:
-		cmds = append(cmds, "swap-pane", "-d", "-s", first, "-t", shownFirst, ";")
-	}
-	switch {
-	case second != "" && shownSecond != "":
-		cmds = append(cmds, "swap-pane", "-d", "-s", second, "-t", shownSecond, ";")
-	case second != "":
-		cmds = append(cmds, "join-pane", "-d", "-v", "-s", second, "-t", first, ";")
-	case shownSecond != "":
-		cmds = append(cmds, "join-pane", "-d", "-v", "-s", shownSecond, "-t", shownFirst, ";")
-	}
-	return cmds
 }
 
 // newPane makes a pane in a window of its own, out of sight, for the program
@@ -379,8 +357,8 @@ func (s Server) editorStart(pane string, ses Session) ([]string, error) {
 }
 
 // editorCmd is the command line that Neovim runs with --cmd in pane:
-// editorLua, a call that maps the keys of Keys that Neovim takes, a call
-// that records Neovim's process id in the pane's option optPid, and a call
+// editorLua, a call that maps the keys of Keys that Neovim takes, with tmux
+// on this server and pane to find the pane beside, a call that records Neovim's process id in the pane's option optPid, and a call
 // that draws the window again once Neovim has drawn its first screen
 // (Aphelion.drawn of editor.lua; ADR 0057). Their tmux commands name
 // this server with -S, so they reach no other tmux server (design.md D1 and
@@ -393,17 +371,12 @@ func (s Server) editorCmd(pane string) string {
 		if k.Vim == "" {
 			continue
 		}
-		m := "{lhs=" + luaString(k.Vim) + ",split=" + luaString(k.Split) + ",desc=" + luaString(k.Code.Text)
-		if k.Edge != nil {
-			var edge []string
-			for _, a := range append([]string{"tmux", "-S", s.Socket}, k.Edge...) {
-				edge = append(edge, luaString(a))
-			}
-			m += ",edge={" + strings.Join(edge, ",") + "}"
-		}
-		maps = append(maps, m+"}")
+		maps = append(maps, "{lhs="+luaString(k.Vim)+",split="+luaString(k.Split)+",desc="+luaString(k.Code.Text)+"}")
 	}
-	var record, recorded, redraw []string
+	var tmux, record, recorded, redraw []string
+	for _, a := range []string{"tmux", "-S", s.Socket} {
+		tmux = append(tmux, luaString(a))
+	}
 	for _, a := range []string{"tmux", "-S", s.Socket, "set-option", "-p", "-t", pane, optPid} {
 		record = append(record, luaString(a))
 	}
@@ -413,7 +386,7 @@ func (s Server) editorCmd(pane string) string {
 	for _, a := range []string{"tmux", "-S", s.Socket, "refresh-client"} {
 		redraw = append(redraw, luaString(a))
 	}
-	chunk := withoutComments(editorLua) + "\nAphelion.keys({" + strings.Join(maps, ",") + "})\n" +
+	chunk := withoutComments(editorLua) + "\nAphelion.keys({" + strings.Join(maps, ",") + "},{" + strings.Join(tmux, ",") + "}," + luaString(pane) + ")\n" +
 		"Aphelion.record({" + strings.Join(record, ",") + "},{" + strings.Join(recorded, ",") + "})\n" +
 		"Aphelion.drawn({" + strings.Join(redraw, ",") + "})\n"
 	return `lua assert(loadstring(` + luaString(chunk) + `, "=aphelion"))()`

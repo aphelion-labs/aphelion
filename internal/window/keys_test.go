@@ -14,7 +14,9 @@ import (
 // end, in the owner's words of issue #10, as draft ADR 0054's table says
 // (requirement "The key line names the keys of the pane with the focus";
 // task 4.1 of change 79, task 1.2 of change 111, task 4.5 of change 10, task
-// 6.1 of change 125).
+// 6.1 of change 125); ctrl-v beside only with a session on screen and a row
+// selected, x hide in the code and an agent, z back with a step left (task
+// 9.1 of change 81).
 func TestKeyLine(t *testing.T) {
 	list := func(k Key) Does { return k.List }
 	code := func(k Key) Does { return k.Code }
@@ -25,15 +27,20 @@ func TestKeyLine(t *testing.T) {
 		beside Beside
 		want   string
 	}{
-		{list, both, "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
-		{list, codeOnly, "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: n next s full"},
-		{list, agentOnly, "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
+		{list, both, "enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
+		{list, codeOnly, "enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: n next s full"},
+		{list, agentOnly, "enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
 		{list, Beside{}, "enter open · a new · d changes · ? keys · q quit · alt: n next"},
 		{list, Beside{Empty: true}, "a new · ? keys · q quit · alt: n next"},
-		{code, both, "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full"},
-		{code, codeOnly, "ctrl-h ctrl-l splits, list · alt: w list n next s full"},
-		{agent, both, "alt: w list g code n next s full"},
-		{agent, agentOnly, "alt: w list n next s full"},
+		{list, Beside{Code: true, Empty: true}, "a new · ctrl-l code · ? keys · q quit · alt: n next s full"},
+		{list, Beside{Code: true, Agent: true, Step: true}, "enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: g agent n next s full z back"},
+		{list, Beside{Step: true}, "enter open · a new · d changes · ? keys · q quit · alt: n next z back"},
+		{code, both, "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full x hide"},
+		{code, codeOnly, "ctrl-h ctrl-l splits, list · alt: w list n next s full x hide"},
+		{code, Beside{Code: true, Agent: true, Step: true}, "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full x hide z back"},
+		{agent, both, "alt: w list g code n next s full x hide"},
+		{agent, agentOnly, "alt: w list n next s full x hide"},
+		{agent, Beside{Code: true, Agent: true, Step: true}, "alt: w list g code n next s full x hide z back"},
 	} {
 		if got := KeyLine(Keys, c.does, c.beside); got != c.want {
 			t.Errorf("key line with %+v beside the list %q, want %q", c.beside, got, c.want)
@@ -43,13 +50,15 @@ func TestKeyLine(t *testing.T) {
 
 // The key line in a window of each width of the scenarios of requirements
 // "The key line names the keys of the pane with the focus" and "One line
-// shows aphelion's keys" (tasks 2.1 and 5.1 of change 80). At 30 columns
-// only the items that stay are left, which tmux then cuts.
+// shows aphelion's keys" (tasks 2.1 and 5.1 of change 80), and of the
+// side-by-side requirement "The key line names ctrl-v, alt-x and alt-z where
+// they do something" (task 9.1 of change 81). At 30 columns only the items
+// that stay are left, which tmux then cuts.
 func TestKeyLineIn(t *testing.T) {
 	list := func(k Key) Does { return k.List }
 	code := func(k Key) Does { return k.Code }
 	agent := func(k Key) Does { return k.Agent }
-	both := Beside{Code: true, Agent: true}
+	both, withStep := Beside{Code: true, Agent: true}, Beside{Code: true, Agent: true, Step: true}
 	for _, c := range []struct {
 		scenario string
 		does     func(Key) Does
@@ -57,16 +66,24 @@ func TestKeyLineIn(t *testing.T) {
 		width    int
 		want     string
 	}{
-		{"Focus in the list", list, both, 120, "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
+		{"Focus in the list", list, both, 120, "enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: g agent n next s full"},
 		{"80 columns", list, both, 80, "enter open · a new · d changes · ? keys · q quit · alt: g agent n next s full"},
-		{"Focus in the list beside code", list, Beside{Code: true}, 120, "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: n next s full"},
+		{"Focus in the list beside code", list, Beside{Code: true}, 120, "enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: n next s full"},
 		{"A narrow window", list, both, 60, "enter open · a new · ? keys · alt: g agent n next s full"},
 		{"The list alone", list, Beside{}, 80, "enter open · a new · d changes · ? keys · q quit · alt: n next"},
-		{"Focus in the code", code, both, 80, "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full"},
-		{"Focus in the code without an agent", code, Beside{Code: true}, 80, "ctrl-h ctrl-l splits, list · alt: w list n next s full"},
-		{"The code in a narrow window", code, both, 50, "alt: w list g agent n next s full"},
-		{"Focus in an agent", agent, both, 120, "alt: w list g code n next s full"},
+		{"No session in the list", list, Beside{Empty: true}, 80, "a new · ? keys · q quit · alt: n next"},
+		{"Focus in the code", code, both, 80, "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full x hide"},
+		{"Focus in the code without an agent", code, Beside{Code: true}, 80, "ctrl-h ctrl-l splits, list · alt: w list n next s full x hide"},
+		{"The code in a narrow window", code, both, 50, "alt: w list g agent n next s full x hide"},
+		{"Focus in an agent", agent, both, 120, "alt: w list g code n next s full x hide"},
 		{"Too narrow for the keys that stay", list, both, 30, "? keys · alt: g agent n next s full"},
+		{"A step left", list, withStep, 120, "enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: g agent n next s full z back"},
+		{"A step left at 80 columns", list, withStep, 80, "enter open · a new · d changes · ? keys · alt: g agent n next s full z back"},
+		{"A step left at 60 columns", list, withStep, 60, "enter open · ? keys · alt: g agent n next s full z back"},
+		{"A step left at 50 columns", list, withStep, 50, "? keys · alt: g agent n next s full z back"},
+		{"Focus in the code with a step left", code, withStep, 80, "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full x hide z back"},
+		{"Focus in the code with a step left at 60 columns", code, withStep, 60, "alt: w list g agent n next s full x hide z back"},
+		{"Focus in an agent with a step left", agent, withStep, 120, "alt: w list g code n next s full x hide z back"},
 	} {
 		if got := KeyLineIn(Keys, c.does, c.beside, c.width); got != c.want {
 			t.Errorf("scenario %q: at %d columns the key line is %q, want %q", c.scenario, c.width, got, c.want)
@@ -83,7 +100,7 @@ func TestKeyLineLeaves(t *testing.T) {
 	both := Beside{Code: true, Agent: true}
 	keys := Keys
 	whole := strings.Split(KeyLine(keys, list, both), keySep)
-	if want := []string{"enter open", "a new", "d changes", "ctrl-l code", "? keys", "q quit", "alt: g agent n next s full"}; !slices.Equal(whole, want) {
+	if want := []string{"enter open", "a new", "d changes", "ctrl-v beside", "ctrl-l code", "? keys", "q quit", "alt: g agent n next s full"}; !slices.Equal(whole, want) {
 		t.Errorf("the list's items are %q, want %q", whole, want)
 	}
 	const widest = 120 // the widest width of the scenarios
@@ -108,7 +125,7 @@ func TestKeyLineLeaves(t *testing.T) {
 		}
 		last = items
 	}
-	if want := []string{"ctrl-l code", "q quit", "d changes", "a new", "enter open"}; !slices.Equal(left, want) {
+	if want := []string{"ctrl-l code", "ctrl-v beside", "q quit", "d changes", "a new", "enter open"}; !slices.Equal(left, want) {
 		t.Errorf("the list's items leave in the order %q, want %q", left, want)
 	}
 }
@@ -164,21 +181,24 @@ func TestHelpGroups(t *testing.T) {
 	want := []string{
 		"Everywhere",
 		"alt-w: to the list, from anywhere",
-		"alt-g: to the agent; from the agent, to the code",
+		"alt-g: to the agent; from the list, the one used last; back to the code",
 		"alt-n: to the next session that waits",
 		"alt-s: this area over the whole window, and back",
+		"alt-x: hide the code or the agent you are in",
+		"alt-z: undo the latest alt-n or alt-x",
 		"In the list",
 		"j ↓: next session",
 		"k ↑: previous session",
 		"enter: open its code",
+		"ctrl-v: open its code beside the session used last",
 		"a: start a new agent in a folder",
 		"d: show what changed in its folder",
 		"ctrl-l: from the list to the code",
 		"?: this help; esc, q or ? closes it",
 		"q ctrl+c: quit",
 		"In your code (normal mode)",
-		"ctrl-h: to the split on the left; from the leftmost, to the list",
-		"ctrl-l: to the split on the right; from the rightmost, Neovim's own",
+		"ctrl-h: to the split on the left, then the session there, then the list",
+		"ctrl-l: to the split on the right, then the session there, or Neovim's own",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the key help's groups are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -199,10 +219,12 @@ func TestHelpGroups(t *testing.T) {
 }
 
 // tmux binds exactly the keys of the table that tmux handles, alt-w to the
-// list's pane, alt-g between the code and the agent, alt-n to the list
-// and alt-s to full screen, and Neovim's mappings are those of the table's
-// keys that Neovim takes (task 4.1 of change 79, task 1.1 of change 111,
-// tasks 4.3 and 4.4 of change 10).
+// list's pane, alt-g to the list in its pane and else between the code and
+// the agent, alt-n and alt-z to the list, alt-s to full screen and alt-x,
+// with the pane to hide, to the list from every other pane, and Neovim's
+// mappings are those of the table's keys that Neovim takes (task 4.1 of
+// change 79, task 1.1 of change 111, tasks 4.3 and 4.4 of change 10, tasks
+// 6.1 and 6.3 of change 81).
 func TestKeysFromTable(t *testing.T) {
 	var binds [][]string
 	for _, c := range settings(MinTmux) {
@@ -213,18 +235,21 @@ func TestKeysFromTable(t *testing.T) {
 	if want := [][]string{
 		{"bind-key", "-n", "M-w", "select-pane", "-t", "aphelion:0.0"},
 		{
-			"bind-key", "-n", "M-g", "if-shell", "-F", "#{==:#{window_panes},3}",
-			"if-shell -F '#{==:#{pane_index},2}' 'select-pane -Z -t aphelion:0.1' " +
-				`"if-shell -F '#{==:#{pane_index},1}' 'select-pane -Z -t aphelion:0.2' 'select-pane -t aphelion:0.2'"`,
-			`if-shell -F '#{==:#{pane_index},0}' "if-shell -F -t aphelion:0.1 '#{?@aphelion_agent,1,0}' 'select-pane -t aphelion:0.1'"`,
+			"bind-key", "-n", "M-g", "if-shell", "-F", "#{==:#{pane_index},0}", "send-keys -t aphelion:0.0 M-g",
+			"if-shell -F '#{?@aphelion_agent,1,0}' 'select-pane -Z -U' 'select-pane -Z -D'",
 		},
 		{"bind-key", "-n", "M-n", "send-keys", "-t", "aphelion:0.0", "M-n"},
 		{"bind-key", "-n", "M-s", "resize-pane", "-Z"},
+		{
+			"bind-key", "-n", "M-x", "if-shell", "-F", "#{!=:#{pane_index},0}",
+			"set-option -s -F @aphelion_hide '#{@aphelion_hide} #{pane_id}' ; send-keys -t aphelion:0.0 M-x",
+		},
+		{"bind-key", "-n", "M-z", "send-keys", "-t", "aphelion:0.0", "M-z"},
 	}; !slices.EqualFunc(binds, want, slices.Equal) {
 		t.Errorf("tmux binds %q, want %q", binds, want)
 	}
 	cmd := New("/run/x").editorCmd("%1")
-	for _, want := range []string{`lhs=\"<C-h>\",split=\"h\"`, `lhs=\"<C-l>\",split=\"l\"`, `\"-S\",\"/run/x/tmux.sock\",\"select-pane\"`} {
+	for _, want := range []string{`lhs=\"<C-h>\",split=\"h\"`, `lhs=\"<C-l>\",split=\"l\"`, `{\"tmux\",\"-S\",\"/run/x/tmux.sock\"},\"%1\")`} {
 		if !strings.Contains(cmd, want) {
 			t.Errorf("Neovim's command line lacks %s:\n%s", want, cmd)
 		}
