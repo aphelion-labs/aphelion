@@ -93,6 +93,13 @@ Each is in change 81's design.md with its options and the reason for the pick. T
 - Bad, because `ctrl-v` does nothing in several terminals on Windows until the user changes a setting (OD 14).
 - Bad, because the key line has more keys, and at 80 columns some of the list's keys leave it (draft ADR 0058).
 
+### How the window does it
+
+- `ctrl-h` and `ctrl-l` in Neovim's outer splits read tmux's layout of the window (`#{window_layout}`) and select the pane right beside, the upper one where a column has two, so that a column with code goes to its code; with none on the right, Neovim's own `ctrl-l` runs (OD 6).
+- `alt-g` within a column is tmux's `select-pane -U` or `-D`, which works from a Neovim that hangs; in the list's pane tmux hands it to the list, the only part that knows the session used last (OD 7).
+- `alt-x` is tmux's in every pane but the list's: it leaves the pane with the focus in an option of the server and hands the key to the list, which arranges the panes, so that a key typed before the list reads it cannot change which pane is hidden. `alt-z` is handed to the list from every pane, as `alt-n`.
+- A step for `alt-z` is the column it changed, by its place, its pane ids before and after, and the pane that had the focus, in an option of the server (D 3). `alt-z` skips a step when what it would bring back has ended, belongs to a session that the hub lists as exited, or is on screen again, or when its column no longer shows what the step left there (OD 10).
+
 ### Confirmation
 
 - Tests of the requirements of the capability `side-by-side` that change 81 adds ("Several sessions stand side by side", "The sessions on screen share the width evenly", "ctrl-v opens a session beside the one used last", "A session on screen is never shown twice", "One more session fits when each Neovim keeps its need", "The room question waits for no clock", "alt-x hides the area with the focus", "alt-z undoes the latest alt-n or alt-x", "alt-z skips what it cannot bring back exactly", "What is hidden keeps running", "The list marks the sessions on screen", "The sessions on screen outlive the list and the terminal" and the others it adds), of the tui and agents requirements it changes, `alt-g` from the list among them, on a tmux server of the tests' own, with a stand-in for the agent.
