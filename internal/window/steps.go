@@ -187,27 +187,38 @@ func (s Server) Hide(listW int) error {
 	if err != nil {
 		return fmt.Errorf("ask tmux for the pane to hide: %w", err)
 	}
+	var done []string
 	for _, p := range strings.Fields(string(out)) {
-		if err := s.hide(p, listW); err != nil {
+		if slices.Contains(done, p) {
+			// A second alt-x came before the list hid the pane of the
+			// first, which then still had the focus: it hides the area
+			// that has the focus now, as it would have one key later.
+			p = ""
+		}
+		hid, err := s.hide(p, listW)
+		if err != nil {
 			return err
 		}
+		done = append(done, hid)
 	}
 	return nil
 }
 
-// hide hides pane, when it is on screen, as Hide says.
-func (s Server) hide(pane string, listW int) error {
+// hide hides pane, or with "" the pane with the focus, when it is on
+// screen, as Hide says, and returns it.
+func (s Server) hide(pane string, listW int) (string, error) {
 	sc, err := s.Screen()
 	if err != nil {
-		return err
+		return "", err
 	}
+	pane = cmp.Or(pane, sc.Focus)
 	j := slices.IndexFunc(sc.Columns, func(c Column) bool { return c.has(pane) })
 	if j < 0 {
-		return nil
+		return "", nil
 	}
 	sts, err := s.steps()
 	if err != nil {
-		return err
+		return "", err
 	}
 	cols := slices.Clone(sc.Columns)
 	st := Step{Hide: true, Col: j, Before: panesOnly(cols[j]), Focus: pane}
@@ -227,7 +238,7 @@ func (s Server) hide(pane string, listW int) error {
 		}
 	}
 	cmds := slices.Concat(hidden(pane, ""), sc.arranged(cols, listW, focus), []string{";"}, keepSteps(append(sts, st)))
-	return s.run(cmds...)
+	return pane, s.run(cmds...)
 }
 
 // RecordJump records what alt-n changed since before, the window as it was

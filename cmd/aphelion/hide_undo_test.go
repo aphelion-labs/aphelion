@@ -252,6 +252,36 @@ func TestAltXWholeSession(t *testing.T) {
 	keyLineSays(t, user, priv, nothingBack, allPanes(priv))
 }
 
+// Two alt-x typed at once, before the list read the first, hide two areas:
+// the one with the focus, and then the one that got the focus, as two
+// presses one after the other do; alt-z brings them back in reverse order
+// (side-by-side requirements "alt-x hides the area with the focus" and
+// "alt-z brings back what alt-x hid in its place", scenario "Several
+// hidden, back in reverse order").
+func TestTwoAltXAtOnce(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	serveHub(t, e, sessions(t, e, "")...)
+	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
+	typeKeys(user, "Enter") // sa
+	shownAre(t, priv, "a")
+	typeKeys(user, "M-w")
+	typeKeys(user, "j", "C-v") // sb
+	cols := shownAre(t, priv, "a b")
+	a, b := cols[0].panes[0], cols[1].panes[0]
+	focusOn(t, priv, b)
+
+	typeKeys(user, "M-x", "M-x")
+	panesAre(t, priv)
+	focusOn(t, priv, priv.format(listPane, "#{pane_id}"))
+	typeKeys(user, "M-z")
+	panesAre(t, priv, []string{a})
+	focusOn(t, priv, a)
+	typeKeys(user, "M-z")
+	panesAre(t, priv, []string{a}, []string{b})
+	focusOn(t, priv, b)
+}
+
 // Areas hidden one after the other come back in reverse order, each in its
 // place with the focus, unsaved edits kept; a step whose agent ended since
 // is skipped in the same press, and nothing is left after (side-by-side
