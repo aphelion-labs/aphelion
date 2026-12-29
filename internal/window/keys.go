@@ -2,6 +2,7 @@ package window
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -27,7 +28,8 @@ type Key struct {
 	List    Does // what it does, in the key line with the focus in the list
 	Code    Does // what it does, in the key line with the focus in the code
 	Agent   Does // what it does, in the key line with the focus in an agent
-	// Its place in the key line is its place in Keys; Leaves is when it
+	// Its place in the key line is its place in Keys, but for ctrl-v
+	// (lineOrder); Leaves is when it
 	// leaves a line too narrow for it, in every kind of pane.
 	Leaves Rank
 }
@@ -48,13 +50,15 @@ type Does struct {
 type Rank int
 
 // The ranks of the items. The alt keys and ? stay (draft ADR 0058; design.md
-// of change 80, OD 1). In the list ctrl-l code leaves first, then q quit, d
-// changes, a new and enter open (scenario "The order in the list"; owner,
-// 2026-12-28; design.md of change 80, OD 5); in the code ctrl-h ctrl-l
-// leaves before the alt keys (scenario "The code in a narrow window").
+// of change 80, OD 1). In the list ctrl-l code leaves first, then ctrl-v
+// beside, q quit, d changes, a new and enter open (scenario "The order in
+// the list"; owner, 2026-12-28; design.md of change 80, OD 5; change 81); in
+// the code ctrl-h ctrl-l leaves before the alt keys (scenario "The code in a
+// narrow window").
 const (
 	stays         Rank = iota
 	leavesFirst        // ctrl-l code in the list, ctrl-h ctrl-l in the code
+	leavesBeside       // ctrl-v beside
 	leavesQuit         // q quit
 	leavesChanges      // d changes
 	leavesNew          // a new
@@ -67,23 +71,29 @@ type Shown int
 
 // What a key needs beside the list, or in it.
 const (
-	Always    Shown = iota // whatever is shown
-	WithOther              // code or an agent
-	WithCode               // code
-	WithAgent              // an agent
-	WithRow                // a selected row in the list; only for keys of the list
+	Always       Shown = iota // whatever is shown
+	WithOther                 // code or an agent
+	WithCode                  // code
+	WithAgent                 // an agent
+	WithRow                   // a selected row in the list; only for keys of the list
+	WithOtherRow              // code or an agent, and a selected row in the list
+	WithStep                  // a step left for alt-z, whatever is shown
 )
 
 // Beside is what the window shows beside the list: code, an agent, both or
 // nothing; Empty says that the list has no row that could be selected, as
-// without a daemon.
-type Beside struct{ Code, Agent, Empty bool }
+// without a daemon, and Step that a step for alt-z is left.
+type Beside struct{ Code, Agent, Empty, Step bool }
 
 // holds says whether the key does something with b shown.
 func (w Shown) holds(b Beside) bool {
 	switch w {
 	case WithRow:
 		return !b.Empty
+	case WithOtherRow:
+		return !b.Empty && (b.Code || b.Agent)
+	case WithStep:
+		return b.Step
 	case WithOther:
 		return b.Code || b.Agent
 	case WithCode:
@@ -97,13 +107,19 @@ func (w Shown) holds(b Beside) bool {
 // tmux is w as a condition of a tmux format on the window shown, "" for
 // Always: the option optSelected of the list's pane, which has the focus
 // where the list's keys are named; more panes than the list's, or a pane of
-// code (optSession) or of an agent (optAgent) among the window's panes.
+// code (optSession) or of an agent (optAgent) among the window's panes; both
+// of the first two, as 1 or 0; steps in optSteps, which is empty without
+// one and never 0 with one, as each step begins with stepSep.
 func (w Shown) tmux() string {
 	switch w {
 	case WithRow:
 		return "#{" + optSelected + "}"
 	case WithOther:
 		return "#{!=:#{window_panes},1}"
+	case WithOtherRow:
+		return "#{?" + WithRow.tmux() + "," + WithOther.tmux() + ",0}"
+	case WithStep:
+		return "#{" + optSteps + "}"
 	case WithCode:
 		return "#{P:#{?" + optSession + ",1,}}"
 	case WithAgent:
@@ -143,9 +159,14 @@ var (
 	KeyOpen = Key{Names: []string{"enter"}, Tea: []string{"enter"}, Help: "open its code", List: Does{"open", WithRow}, Leaves: leavesOpen}
 	// KeyBeside opens the selected session's code in a new column right of
 	// the session used last (side-by-side requirement "ctrl-v opens a session
-	// beside the one used last"; issue #81). The key line names it from task
-	// 9.1 of change 81 on.
-	KeyBeside = Key{Names: []string{"ctrl-v"}, Tea: []string{"ctrl+v"}, Help: "open its code beside the session used last"}
+	// beside the one used last"; issue #81). The key line names it while a
+	// session is on screen; with none it does what enter does (side-by-side
+	// requirement "The key line names ctrl-v, alt-x and alt-z where they do
+	// something").
+	KeyBeside = Key{
+		Names: []string{"ctrl-v"}, Tea: []string{"ctrl+v"}, Help: "open its code beside the session used last",
+		List: Does{"beside", WithOtherRow}, Leaves: leavesBeside,
+	}
 	// KeyAgent asks for a folder and starts an agent there, in the list only
 	// (owner decision, issue #10, 2026-12-26, OD 2; ADR 0036).
 	KeyAgent = Key{Names: []string{"a"}, Tea: []string{"a"}, Help: "start a new agent in a folder", List: Does{"new", Always}, Leaves: leavesNew}
@@ -200,27 +221,43 @@ var (
 	// list, which hides that pane (Hide), so that it works while the program
 	// there does not answer and no program receives it (side-by-side
 	// requirement "alt-x hides the area with the focus"; ADR 0022; design.md
-	// of change 81, D 4, OD 8). The key line names it from task 9.1 of change
-	// 81 on.
+	// of change 81, D 4, OD 8).
 	KeyHide = Key{
 		Names: []string{"alt-x"}, Tea: []string{"alt+x"},
 		Tmux: []string{"M-x", "if-shell", "-F", "#{!=:#{pane_index},0}", "set-option -s -F " + optHide + " '#{" + optHide + "} #{pane_id}' ; send-keys -t " + listPane + " M-x"},
 		Help: "hide the code or the agent you are in",
+		Code: Does{"hide", Always}, Agent: Does{"hide", Always},
 	}
 	// KeyUndo is tmux's in every pane, which hands it to the list, as alt-n
 	// (side-by-side requirement "alt-z undoes the latest alt-n or alt-x").
-	// The key line names it from task 9.1 of change 81 on.
+	// The key line names it while a step is left, without asking whether
+	// that step would be skipped (draft ADR 0061, OD 15).
 	KeyUndo = Key{
 		Names: []string{"alt-z"}, Tea: []string{"alt+z"}, Tmux: []string{"M-z", "send-keys", "-t", listPane, "M-z"},
 		Help: "undo the latest alt-n or alt-x",
+		List: Does{"back", WithStep}, Code: Does{"back", WithStep}, Agent: Does{"back", WithStep},
 	}
 	KeyHelp = Key{Names: []string{"?"}, Tea: []string{"?"}, Help: "this help; esc, q or ? closes it", List: Does{"keys", Always}}
 	KeyQuit = Key{Names: []string{"q", "ctrl+c"}, Tea: []string{"q", "ctrl+c"}, Help: "quit", List: Does{"quit", Always}, Leaves: leavesQuit}
 )
 
-// Keys is every key of the window, in the order of the help and the key
-// line.
+// Keys is every key of the window, in the order of the help and, but for
+// ctrl-v (lineOrder), of the key line.
 var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyBeside, KeyAgent, KeyChanges, KeyLeft, KeyRight, KeyList, KeySwitch, KeyWaiting, KeyFull, KeyHide, KeyUndo, KeyHelp, KeyQuit}
+
+// lineOrder is keys in the order of the key line: ctrl-v beside, which the
+// key help lists after enter, stands after d changes (tui scenarios "The
+// order in the list" and "The groups, their keys and texts"; owner,
+// 2026-12-28).
+func lineOrder(keys []Key) []Key {
+	named := func(n string) func(Key) bool { return func(k Key) bool { return k.Names[0] == n } }
+	v, d := slices.IndexFunc(keys, named(KeyBeside.Names[0])), slices.IndexFunc(keys, named(KeyChanges.Names[0]))
+	if v < 0 || d < v {
+		return keys
+	}
+	out := slices.Delete(slices.Clone(keys), v, v+1)
+	return slices.Insert(out, d, keys[v])
+}
 
 // The headings of the key help's groups, in their order: a key is in the
 // group of each place where it works (tui requirement "The key help lists
@@ -334,8 +371,9 @@ func (it item) part() string {
 
 // items are the key line's items of keys for one kind of pane: each key that
 // does names, by its first name; keys next to each other that do the same
-// share it (drawings A and B of change 79).
+// share it (drawings A and B of change 79), in the order of the key line.
 func items(keys []Key, does func(Key) Does) []item {
+	keys = lineOrder(keys)
 	var out []item
 	var names []string
 	for i, k := range keys {

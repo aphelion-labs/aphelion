@@ -24,17 +24,18 @@ const userPane = "user:0.0"
 // The key line's texts with the focus in the list, the code and an agent,
 // with code and an agent shown, with one of them, or with the list alone, in
 // the owner's words of issue #10, and while a question is shown (change 10,
-// task 4.5; draft ADR 0054).
+// task 4.5; draft ADR 0054), with no step left for alt-z (change 81, task
+// 9.1).
 const (
-	listKeys       = "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: g agent n next s full"
+	listKeys       = "enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: g agent n next s full"
 	listKeys80     = "enter open · a new · d changes · ? keys · q quit · alt: g agent n next s full" // at 80 columns
-	listCodeKeys   = "enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: n next s full"
+	listCodeKeys   = "enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: n next s full"
 	listAloneKeys  = "enter open · a new · d changes · ? keys · q quit · alt: n next"
 	listEmptyKeys  = "a new · ? keys · q quit · alt: n next" // with no session in the list
-	codeKeys       = "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full"
-	codeAloneKeys  = "ctrl-h ctrl-l splits, list · alt: w list n next s full"
-	agentKeys      = "alt: w list g code n next s full"
-	agentAloneKeys = "alt: w list n next s full"
+	codeKeys       = "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full x hide"
+	codeAloneKeys  = "ctrl-h ctrl-l splits, list · alt: w list n next s full x hide"
+	agentKeys      = "alt: w list g code n next s full x hide"
+	agentAloneKeys = "alt: w list n next s full x hide"
 	quitKeys       = "y quit · any other key stay"
 	folderKeys     = "enter start · esc cancel"
 )
