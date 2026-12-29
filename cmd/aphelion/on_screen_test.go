@@ -313,7 +313,9 @@ func TestHiddenHalvesRejoin(t *testing.T) {
 // has the focus; after alt-n the agent in the column of the session used
 // last names the session alt-n showed, and after alt-z its own again; after
 // /clear, when A's agent got the new session D, A's former code and agent
-// name D, and B's agent still names B (agents requirement "Each agent's
+// name D, and B's agent still names B; after /clear in B's agent too, while
+// B's code is hidden, alt-z brings back that code with the new session's
+// name (agents requirement "Each agent's
 // title names its own session", all three scenarios; side-by-side
 // requirement "The list marks the sessions on screen", scenario "Two
 // sessions on screen", with NO_COLOR; task 8.1 and 8.2 of change 81).
@@ -375,4 +377,18 @@ func TestTitlesInColumns(t *testing.T) {
 	titleNames(t, user, priv, codeA, codeTitle("after-clear"))
 	titleNames(t, user, priv, agentB, agentTitle("9-tui-list"))
 	markedAre(t, priv, "9-tui-list", "after-clear")
+
+	// /clear in the right column's agent, with its code hidden before.
+	priv.run("select-pane", "-t", codeB)
+	typeKeys(user, "M-x")
+	panesAre(t, priv, []string{codeA, agentA}, []string{agentB})
+	f := waitingSession(t, "f", "cleared-too", session.StatusWorking, pidB, dirB, 5)
+	publish(t, h, exited(a), exited(b), c, d, f)
+	titleNames(t, user, priv, agentB, agentTitle("cleared-too"))
+	titleNames(t, user, priv, agentA, agentTitle("after-clear"))
+	typeKeys(user, "M-z")
+	panesAre(t, priv, []string{codeA, agentA}, []string{codeB, agentB})
+	focusOn(t, priv, codeB)
+	titleNames(t, user, priv, codeB, codeTitle("cleared-too"))
+	markedAre(t, priv, "after-clear", "cleared-too")
 }
