@@ -28,7 +28,8 @@ const stepSep = ","
 
 // Step is one alt-x or alt-n that alt-z can undo: the column it changed, by
 // its place among the columns on screen, its panes before and after, "" for
-// none, and the pane that had the focus before. A column that the step added
+// none, and the pane that had the focus before, "" for the list's, which is
+// another one once the list was started again. A column that the step added
 // has no panes before, and one that it closed none after; the columns' ID is
 // "" (design.md of change 81, D 3).
 type Step struct {
@@ -198,10 +199,11 @@ func (sc Screen) arranged(cols []Column, listW int, focus string) []string {
 // screen, as a step for alt-z: the pane goes to a window of its own and keeps
 // running, the other area of its column takes the column's height and the
 // focus, or else the column closes, the other columns share its width and
-// the focus goes to the column on its left, its upper area, or to the list
-// (side-by-side requirements "alt-x hides the area with the focus" and "After
-// alt-x the rest of the window closes the gap"; design.md of change 81, D 4,
-// OD 8). The list's pane is listW columns wide.
+// the focus goes to the column on its left, its upper area, or to the list;
+// a focus that went elsewhere since the key came stays there (side-by-side
+// requirements "alt-x hides the area with the focus" and "After alt-x the
+// rest of the window closes the gap"; design.md of change 81, D 4, OD 8).
+// The list's pane is listW columns wide.
 func (s Server) Hide(listW int) error {
 	out, err := s.Command("show-options", "-sqv", optHide, ";", "set-option", "-su", optHide).Output()
 	if err != nil {
@@ -257,6 +259,9 @@ func (s Server) hide(pane string, listW int) (string, error) {
 			focus = cols[j-1].first()
 		}
 	}
+	if sc.Focus != pane {
+		focus = sc.Focus
+	}
 	cmds := slices.Concat(hidden(pane, ""), sc.arranged(cols, listW, focus), []string{";"}, keepSteps(append(sts, st)))
 	return pane, s.run(cmds...)
 }
@@ -272,6 +277,9 @@ func (s Server) RecordJump(before Screen) error {
 		return err
 	}
 	st := Step{Col: -1, Focus: before.Focus}
+	if st.Focus == before.List {
+		st.Focus = ""
+	}
 	for i, c := range after.Columns {
 		if i >= len(before.Columns) || panesOnly(c) != panesOnly(before.Columns[i]) {
 			st.Col, st.After = i, panesOnly(c)
@@ -364,7 +372,7 @@ func (sc Screen) undoable(st Step, ps panes, ags []Agent, ended func(id string) 
 	if st.After.first() != "" && !slices.ContainsFunc(sc.Columns, func(c Column) bool { return panesOnly(c) == st.After }) {
 		return false
 	}
-	return len(back)+len(gone) > 0 || onScreen(st.Focus)
+	return len(back)+len(gone) > 0 || st.Focus == "" || onScreen(st.Focus)
 }
 
 // ErrStale says that the step to undo is no longer the latest that the
@@ -420,7 +428,7 @@ func (s Server) Undo(u Undone, listW int) error {
 		sc.Last = j
 		cmds, cols = sc.place(st.Before.Code, st.Before.Agent, false)
 	}
-	focus := st.Focus
+	focus := cmp.Or(st.Focus, sc.List)
 	if focus != sc.List && !slices.ContainsFunc(cols, func(c Column) bool { return c.has(focus) }) {
 		focus = sc.List
 		if j >= 0 && j < len(cols) {

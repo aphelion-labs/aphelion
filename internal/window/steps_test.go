@@ -16,10 +16,10 @@ func TestStepsText(t *testing.T) {
 		{Hide: true, Col: 1, Before: Column{Code: "%3", Agent: "%4"}, After: Column{Agent: "%4"}, Focus: "%3"},
 		{Col: 0, Before: Column{Code: "%5"}, After: Column{Code: "%7", Agent: "%8"}, Focus: "%5"},
 		{Hide: true, Col: 2, Before: Column{Agent: "%9"}, Focus: "%9"},
-		{Col: 0, After: Column{Code: "%1"}, Focus: "%0"},
+		{Col: 0, After: Column{Code: "%1"}}, // from the list
 	}
 	text := stepsText(sts)
-	if want := ",x 1 %3 %3 %4 - %4,n 0 %5 %5 - %7 %8,x 2 %9 - %9 - -,n 0 %0 - - %1 -"; text != want {
+	if want := ",x 1 %3 %3 %4 - %4,n 0 %5 %5 - %7 %8,x 2 %9 - %9 - -,n 0 - - - %1 -"; text != want {
 		t.Errorf("the steps' text is %q, want %q", text, want)
 	}
 	if !regexp.MustCompile(`^(,[xn] \d+( (%\d+|-)){5})*$`).MatchString(text) {
@@ -90,5 +90,9 @@ func TestUndoable(t *testing.T) {
 	focusOnly := Step{Col: 0, Before: Column{Code: "%5"}, After: Column{Code: "%5"}, Focus: "%9"}
 	if onlyCodeB.undoable(focusOnly, ps, nil, noneEnded) {
 		t.Error("an alt-n that only moved the focus can be undone when the pane that had it has gone")
+	}
+	focusOnly.Focus = "" // the list's, whichever pane it is now
+	if !onlyCodeB.undoable(focusOnly, ps, nil, noneEnded) {
+		t.Error("an alt-n that only moved the focus out of the list cannot be undone")
 	}
 }
