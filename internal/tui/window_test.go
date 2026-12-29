@@ -33,11 +33,16 @@ type fakeWindow struct {
 	zoomed  bool
 	fits    []int
 	shown   []shownCode
-	focused int              // calls of FocusCode
-	toAgent int              // calls of FocusAgent
-	colours []window.Colours // the styles of each call of Colours
-	asked   []window.Item    // the question's keys of the last call of AskKeys
-	editors []window.Editor
+	focused int             // calls of FocusCode
+	toAgent int             // calls of FocusAgent
+	hides   int             // calls of Hide
+	jumps   []window.Screen // the screen before each call of RecordJump
+	// steps: the steps for alt-z, the latest last (NextStep); undone: each
+	// call of Undo.
+	steps, undone []window.Undone
+	colours       []window.Colours // the styles of each call of Colours
+	asked         []window.Item    // the question's keys of the last call of AskKeys
+	editors       []window.Editor
 	// unsaved is each Neovim's answer by socket; one without an answer is
 	// held in a prompt and answers only when the question closes.
 	unsaved map[string][]string
@@ -310,6 +315,34 @@ func (f *fakeWindow) FocusAgent() error {
 	return nil
 }
 
+func (f *fakeWindow) Hide(int) error {
+	f.hides++
+	return nil
+}
+
+func (f *fakeWindow) RecordJump(before window.Screen) error {
+	f.jumps = append(f.jumps, before)
+	return nil
+}
+
+// NextStep returns the last of steps, the latest, and drops those that
+// exited says ended, by the session of the column it would bring back.
+func (f *fakeWindow) NextStep(ended func(id string) bool) (window.Undone, bool, error) {
+	for len(f.steps) > 0 && ended(f.steps[len(f.steps)-1].Before.ID) {
+		f.steps = f.steps[:len(f.steps)-1]
+	}
+	if len(f.steps) == 0 {
+		return window.Undone{}, false, nil
+	}
+	return f.steps[len(f.steps)-1], true, nil
+}
+
+func (f *fakeWindow) Undo(u window.Undone, _ int) error {
+	f.undone = append(f.undone, u)
+	f.steps = f.steps[:len(f.steps)-1]
+	return nil
+}
+
 func (f *fakeWindow) Palette() (bool, error) { return f.palette, nil }
 
 func (f *fakeWindow) AwaitClients() error { return errors.New("no window") }
@@ -341,7 +374,10 @@ func (f *fakeWindow) ShowCode(ses window.Session, listW int) error {
 // Screen is what stands beside the list as one column, or the columns of
 // cols with the one of last used last when a test gives them.
 func (f *fakeWindow) Screen() (window.Screen, error) {
-	sc := window.Screen{Width: f.width, List: "%0", Columns: f.cols, Last: f.last}
+	sc := window.Screen{Width: f.width, List: "%0", Focus: "%0", Columns: f.cols, Last: f.last}
+	if f.elsewhere {
+		sc.Focus = "%elsewhere"
+	}
 	if f.cols == nil {
 		sc.Last = -1
 		if c := (window.Column{Code: f.front.code, Agent: f.front.agent}); c.Code != "" || c.Agent != "" {

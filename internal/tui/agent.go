@@ -112,8 +112,25 @@ const (
 // changes nothing else (requirements "alt-n goes to the next agent that
 // waits", "alt-n on a session started elsewhere says where it is answered"
 // and "A session that another process runs is not the agent's"; design.md
-// of change 10, D4 and D10).
+// of change 10, D4 and D10). What it changed, in the place of the session
+// used last, is a step for alt-z (side-by-side requirements "alt-n replaces
+// the session used last" and "alt-z goes back to what was there before
+// alt-n").
 func (m Model) nextWaiting() Model {
+	before, err := m.win.Screen()
+	if err != nil {
+		m.note = err.Error()
+		return m
+	}
+	m = m.toWaiting()
+	if err := m.win.RecordJump(before); err != nil {
+		m.note = err.Error()
+	}
+	return m
+}
+
+// toWaiting is nextWaiting without the step.
+func (m Model) toWaiting() Model {
 	n := len(m.rows)
 	for d := 1; d <= n; d++ {
 		i := (m.sel + d) % n

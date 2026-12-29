@@ -186,10 +186,26 @@ func layoutColumns(layout string) ([][]string, error) {
 		return [][]string{root.panes()}, nil
 	}
 	var cols [][]string
-	for _, c := range root.cells {
+	for _, c := range root.beside() {
 		cols = append(cols, c.panes())
 	}
 	return cols, nil
+}
+
+// beside are the cells of c beside each other, those of a cell beside
+// others among them too: a pane split over the window's whole width or
+// height, as restoreList splits the list's, puts its cell and the window's
+// old one into a new one (layout_split_pane in tmux's layout.c).
+func (c cell) beside() []cell {
+	var out []cell
+	for _, k := range c.cells {
+		if k.pane == "" && k.across {
+			out = append(out, k.beside()...)
+		} else {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // cell is one cell of a layout: a pane, or cells beside each other (across)

@@ -7,6 +7,8 @@
   [1malt-g[m      to the agent; from the list, the one used last; back to the code
   [1malt-n[m      to the next session that waits
   [1malt-s[m      this area over the whole window, and back
+  [1malt-x[m      hide the code or the agent you are in
+  [1malt-z[m      undo the latest alt-n or alt-x
 
   [1mIn the list[m
   [1mj  ↓[m       next session
@@ -32,6 +34,4 @@
   󰏤 idle        has finished its turn
   󰅖 exited      has ended
   󰅴 code open   only its code is still here
-
-
 

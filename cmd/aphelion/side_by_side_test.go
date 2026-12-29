@@ -184,8 +184,7 @@ func TestSideBySideWidths(t *testing.T) {
 // scenarios, "A session on screen is never shown twice", scenario "ctrl-v on
 // a session on screen", and "The session used last", all its scenarios; tui
 // requirement "Enter opens the session's code in its own Neovim"; tasks 3.1,
-// 3.2 and 3.3 of change 81). alt-x does not exist yet, so tmux's break-pane
-// hides as it will.
+// 3.2 and 3.3 of change 81).
 func TestCtrlVAndEnter(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -239,26 +238,26 @@ func TestCtrlVAndEnter(t *testing.T) {
 	}
 
 	priv.run("select-pane", "-t", codeA)
-	priv.run("select-pane", "-t", codeD)
-	priv.run("break-pane", "-d", "-s", codeD) // as alt-x will hide D's only area
-	shownAre(t, priv, "a c")
+	priv.run("select-pane", "-t", codeC)
+	typeKeys(user, "M-x") // hides C's only area, used last
+	shownAre(t, priv, "a d")
 	typeKeys(user, "M-w")
 	toRow(user, 1)
-	typeKeys(user, "Enter") // sb in A's place, D used last being hidden
-	shownAre(t, priv, "b c")
+	typeKeys(user, "Enter") // sb in A's place, C used last being hidden
+	shownAre(t, priv, "b d")
 	focusOn(t, priv, codeB)
 	if priv.format(codeA, "#{pane_dead}") != "0" {
 		t.Error("A's Neovim does not run out of sight")
 	}
-	if codeC == "" {
-		t.Fatal("no code of C")
+	if codeD == "" {
+		t.Fatal("no code of D")
 	}
 
 	typeKeys(user, "M-w")
 	toRow(user, 4)
 	typeKeys(user, "C-v") // se, whose folder is gone
 	waitUntil(t, "the list says that the folder of se is gone", func() (bool, string) { return showsWrapped(priv, "The folder of se is gone") })
-	if got := order(columns(t, priv)); got != "b c" || paneOfSession(t, priv, "e") != "" {
+	if got := order(columns(t, priv)); got != "b d" || paneOfSession(t, priv, "e") != "" {
 		t.Errorf("after ctrl-v on se the sessions on screen are %s, and se's pane is %q", got, paneOfSession(t, priv, "e"))
 	}
 }
@@ -310,7 +309,8 @@ func TestSideBySideAgents(t *testing.T) {
 		t.Errorf("after the focus moved the columns are %v, before %v", got, cols)
 	}
 
-	priv.run("break-pane", "-d", "-s", agentA) // as alt-x will hide A's agent
+	priv.run("select-pane", "-t", agentA)
+	typeKeys(user, "M-x")
 	waitUntil(t, "A's agent out of sight", func() (bool, string) {
 		got := columns(t, priv)
 		return len(got) == 2 && len(got[1].panes) == 1, fmt.Sprint(got)

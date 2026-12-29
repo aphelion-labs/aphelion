@@ -85,6 +85,17 @@ type Window interface {
 	// FocusAgent moves the focus from the list to the agent of the session
 	// used last, or of the one used before it that shows one.
 	FocusAgent() error
+	// Hide hides each pane that alt-x left for the list, as a step for
+	// alt-z, with the list's pane listW columns wide.
+	Hide(listW int) error
+	// RecordJump records what alt-n changed since before as a step.
+	RecordJump(before window.Screen) error
+	// NextStep returns the latest step that alt-z can undo, after dropping
+	// those it cannot, ended saying which sessions have ended; ok is false
+	// with none left.
+	NextStep(ended func(id string) bool) (u window.Undone, ok bool, err error)
+	// Undo undoes u with the list's pane listW columns wide.
+	Undo(u window.Undone, listW int) error
 	// Colours draws tmux's own parts of the window in the styles c; the
 	// zero Colours draws them without colour.
 	Colours(c window.Colours) error

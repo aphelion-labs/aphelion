@@ -21,14 +21,17 @@ const (
 	noNeovimText = "No room for one more: no Neovim on screen can say how many columns it needs."
 )
 
-// roomAsk is a ctrl-v that waits for the Neovims that would be on screen to
-// say how many columns each needs (design.md of change 81, D 2). It waits
-// with no clock: the next key and a move of the focus drop it (dropRoom),
-// and an answer to an ask that was dropped changes nothing (OD 2).
+// roomAsk is a ctrl-v, or an alt-z that brings back a column, that waits for
+// the Neovims that would be on screen to say how many columns each needs
+// (design.md of change 81, D 2). It waits with no clock: the next key and a
+// move of the focus drop it (dropRoom), and an answer to an ask that was
+// dropped changes nothing (OD 2).
 type roomAsk struct {
 	ses   window.Session
-	alone bool   // its code cannot open, so its agent is shown alone (openWhat)
-	own   string // the pane of the session's own Neovim out of sight, or ""
+	alone bool           // its code cannot open, so its agent is shown alone (openWhat)
+	undo  *window.Undone // the step of alt-z, or nil for ctrl-v
+	own   string         // the pane of the new column's own Neovim out of sight, or ""
+	focus string         // the pane with the focus when the key came
 	// waiting are the names of the sessions of the Neovims that have not
 	// answered, by pane, and needs what each that answered needs.
 	waiting map[string]string
@@ -64,27 +67,28 @@ func (m Model) besideKey() (Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	return m.askRoom(window.Session{ID: r.id, Name: r.name, Folder: r.cwd, AgentPID: r.pid}, alone, sc)
+	ses := window.Session{ID: r.id, Name: r.name, Folder: r.cwd, AgentPID: r.pid}
+	return m.askRoom(&roomAsk{ses: ses, alone: alone}, sc, func(e window.Editor) bool { return !alone && e.ID == ses.ID })
 }
 
-// askRoom asks each Neovim that would be on screen with ses beside the
-// session used last how many columns it needs: those of the sessions on
-// screen and the session's own, when it runs out of sight. With none to ask,
+// askRoom asks each Neovim that would be on screen with the new column of
+// ask how many columns it needs: those of the sessions on screen and the new
+// column's own, the one out of sight for which own holds. With none to ask,
 // nothing fits (side-by-side requirement "A column without a Neovim to ask
 // needs what the others need"; OD 1).
-func (m Model) askRoom(ses window.Session, alone bool, sc window.Screen) (Model, tea.Cmd) {
+func (m Model) askRoom(ask *roomAsk, sc window.Screen, own func(window.Editor) bool) (Model, tea.Cmd) {
 	eds, err := m.win.Editors()
 	if err != nil {
 		m.note = err.Error()
 		return m, nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	ask := &roomAsk{ses: ses, alone: alone, waiting: map[string]string{}, needs: map[string]int{}, cancel: cancel}
+	ask.focus, ask.waiting, ask.needs, ask.cancel = sc.Focus, map[string]string{}, map[string]int{}, cancel
 	var cmds []tea.Cmd
 	win := m.win
 	for _, e := range eds {
 		shown := slices.ContainsFunc(sc.Columns, func(c window.Column) bool { return c.Code == e.Pane })
-		if !shown && (alone || e.ID != ses.ID) {
+		if !shown && !own(e) {
 			continue
 		}
 		if !shown {
@@ -116,14 +120,16 @@ func (m *Model) dropRoom() {
 }
 
 // roomAnswered takes a Neovim's answer. Once every Neovim asked has
-// answered, it shows the session beside the session used last when each
-// column would then be at least as wide as its Neovim needs, a column
-// without a Neovim that answered needing the most that one needs, and else
-// says so and changes nothing (side-by-side requirements "One more session
-// fits when each Neovim keeps its need" and "Without room nothing on screen
-// changes"). A Neovim that cannot answer, as one that has ended, is a column
-// without one. While the user is elsewhere it changes nothing, so that no
-// key typed there ends in another area.
+// answered, it shows the session beside the session used last, or undoes
+// the step of alt-z, when each column would then be at least as wide as its
+// Neovim needs, a column without a Neovim that answered needing the most
+// that one needs, and else says so and changes nothing, so that alt-z keeps
+// its step (side-by-side requirements "One more session fits when each
+// Neovim keeps its need", "Without room nothing on screen changes" and
+// "alt-z brings back what alt-x hid in its place"). A Neovim that cannot
+// answer, as one that has ended, is a column without one. While the user is
+// elsewhere than where the key came from it changes nothing, so that no key
+// typed there ends in another area.
 func (m Model) roomAnswered(msg needMsg) Model {
 	ask := msg.ask
 	if ask != m.sizing {
@@ -137,12 +143,15 @@ func (m Model) roomAnswered(msg needMsg) Model {
 		return m
 	}
 	m.dropRoom()
-	if m.elsewhere() {
+	if m.hasQuestion() || m.help {
 		return m
 	}
 	sc, err := m.win.Screen()
 	if err != nil {
 		m.note = err.Error()
+		return m
+	}
+	if sc.Focus != ask.focus {
 		return m
 	}
 	if len(ask.needs) == 0 {
@@ -154,6 +163,9 @@ func (m Model) roomAnswered(msg needMsg) Model {
 		most = max(most, n)
 	}
 	at := sc.Last + 1
+	if ask.undo != nil {
+		at = min(ask.undo.Col, len(sc.Columns))
+	}
 	cols := slices.Insert(slices.Clone(sc.Columns), at, window.Column{Code: ask.own})
 	ws := window.Widths(sc.Width, m.listWidth(), len(cols))
 	for i, c := range cols {
@@ -166,9 +178,12 @@ func (m Model) roomAnswered(msg needMsg) Model {
 			return m
 		}
 	}
-	if ask.alone {
+	switch {
+	case ask.undo != nil:
+		return m.undo(*ask.undo)
+	case ask.alone:
 		err = m.win.ShowAgentBeside(ask.ses.ID, m.listWidth())
-	} else {
+	default:
 		err = m.win.ShowCodeBeside(ask.ses, m.listWidth())
 	}
 	if err != nil {

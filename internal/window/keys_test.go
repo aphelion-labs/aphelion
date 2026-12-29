@@ -167,6 +167,8 @@ func TestHelpGroups(t *testing.T) {
 		"alt-g: to the agent; from the list, the one used last; back to the code",
 		"alt-n: to the next session that waits",
 		"alt-s: this area over the whole window, and back",
+		"alt-x: hide the code or the agent you are in",
+		"alt-z: undo the latest alt-n or alt-x",
 		"In the list",
 		"j ↓: next session",
 		"k ↑: previous session",
@@ -201,10 +203,11 @@ func TestHelpGroups(t *testing.T) {
 
 // tmux binds exactly the keys of the table that tmux handles, alt-w to the
 // list's pane, alt-g to the list in its pane and else between the code and
-// the agent, alt-n to the list
-// and alt-s to full screen, and Neovim's mappings are those of the table's
-// keys that Neovim takes (task 4.1 of change 79, task 1.1 of change 111,
-// tasks 4.3 and 4.4 of change 10).
+// the agent, alt-n and alt-z to the list, alt-s to full screen and alt-x,
+// with the pane to hide, to the list from every other pane, and Neovim's
+// mappings are those of the table's keys that Neovim takes (task 4.1 of
+// change 79, task 1.1 of change 111, tasks 4.3 and 4.4 of change 10, tasks
+// 6.1 and 6.3 of change 81).
 func TestKeysFromTable(t *testing.T) {
 	var binds [][]string
 	for _, c := range settings(MinTmux) {
@@ -220,6 +223,11 @@ func TestKeysFromTable(t *testing.T) {
 		},
 		{"bind-key", "-n", "M-n", "send-keys", "-t", "aphelion:0.0", "M-n"},
 		{"bind-key", "-n", "M-s", "resize-pane", "-Z"},
+		{
+			"bind-key", "-n", "M-x", "if-shell", "-F", "#{!=:#{pane_index},0}",
+			"set-option -s -F @aphelion_hide '#{@aphelion_hide} #{pane_id}' ; send-keys -t aphelion:0.0 M-x",
+		},
+		{"bind-key", "-n", "M-z", "send-keys", "-t", "aphelion:0.0", "M-z"},
 	}; !slices.EqualFunc(binds, want, slices.Equal) {
 		t.Errorf("tmux binds %q, want %q", binds, want)
 	}

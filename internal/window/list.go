@@ -49,7 +49,8 @@ func (s Server) listError() error {
 }
 
 // restoreList starts list again in the window's first pane when the list
-// has ended and code is still open: left of the code shown, or in a window
+// has ended and code is still open: left of the sessions on screen, over
+// the window's whole height (-f), or in a window
 // of its own when only code out of sight is left (requirement "Closing the
 // terminal closes nothing").
 func (s Server) restoreList(list []string) error {
@@ -67,7 +68,7 @@ func (s Server) restoreList(list []string) error {
 		if code == "" { // the list runs
 			return nil
 		}
-		start = []string{"split-window", "-h", "-b", "-t", listPane}
+		start = []string{"split-window", "-f", "-h", "-b", "-t", listPane}
 	}
 	return s.run(append(append(start, "--"), list...)...)
 }

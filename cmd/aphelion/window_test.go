@@ -166,8 +166,8 @@ func TestTUIStartsItsOwnServer(t *testing.T) {
 		}
 		keys = append(keys, f[3])
 	}
-	if want := []string{"M-g", "M-n", "M-s", "M-w"}; !slices.Equal(keys, want) {
-		t.Errorf("aphelion's tmux binds %q, want only alt-g, alt-n, alt-s and alt-w, the window's tmux keys", keys)
+	if want := []string{"M-g", "M-n", "M-s", "M-w", "M-x", "M-z"}; !slices.Equal(keys, want) {
+		t.Errorf("aphelion's tmux binds %q, want only alt-g, alt-n, alt-s, alt-w, alt-x and alt-z, the window's tmux keys", keys)
 	}
 }
 

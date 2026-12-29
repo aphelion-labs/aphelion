@@ -40,13 +40,13 @@ Acceptance criteria of #81, as the owner amended them on 2026-12-28, and the tas
 
 ## 6. alt-x, alt-z and alt-n
 
-- [ ] 6.1 Add `alt-x` to the key table as a key of aphelion's tmux server: hide the area with the focus into a hidden window of its own (D 4), close the gap (OD 8), nothing in the list; verified by tests of "alt-x hides the area with the focus" (also with a hanging Neovim and in full screen) and "After alt-x the rest of the window closes the gap".
-- [ ] 6.2 Record each `alt-x` and each `alt-n` that changed something as a step in the tmux server (D 3, OD 11); verified by a unit test of the steps' text, which holds only pane ids and places, and by the test "The list is started again".
-- [ ] 6.3 Add `alt-z`: undo the latest step, bring back an area in its place, ask for room before it adds a column and keep the step without room (OD 9), say when nothing is left; verified by tests of "alt-z undoes the latest alt-n or alt-x" and "alt-z brings back what alt-x hid in its place".
-- [ ] 6.4 Skip steps whose session, code or agent has ended, and steps that cannot be undone exactly (OD 10); verified by tests of "alt-z skips what it cannot bring back exactly".
-- [ ] 6.5 Make `alt-n` replace the session used last and only focus a waiting session on screen; verified by the tests of the agents requirement "alt-n goes to the next agent that waits" and of the side-by-side requirement "alt-n replaces the session used last".
-- [ ] 6.6 `alt-z` after `alt-n` brings back the replaced session and the focus with its mode; verified by tests of "alt-z goes back to what was there before alt-n".
-- [ ] 6.7 Add `alt-x` and `alt-z` to aphelion's `alt` keys in an agent; verified by the tests of the agents requirement "In an agent every other key is the agent's", `ctrl-v reaches the agent` among them.
+- [x] 6.1 Add `alt-x` to the key table as a key of aphelion's tmux server: hide the area with the focus into a hidden window of its own (D 4), close the gap (OD 8), nothing in the list; verified by tests of "alt-x hides the area with the focus" (also with a hanging Neovim and in full screen) and "After alt-x the rest of the window closes the gap".
+- [x] 6.2 Record each `alt-x` and each `alt-n` that changed something as a step in the tmux server (D 3, OD 11); verified by a unit test of the steps' text, which holds only pane ids and places, and by the test "The list is started again".
+- [x] 6.3 Add `alt-z`: undo the latest step, bring back an area in its place, ask for room before it adds a column and keep the step without room (OD 9), say when nothing is left; verified by tests of "alt-z undoes the latest alt-n or alt-x" and "alt-z brings back what alt-x hid in its place".
+- [x] 6.4 Skip steps whose session, code or agent has ended, and steps that cannot be undone exactly (OD 10); verified by tests of "alt-z skips what it cannot bring back exactly".
+- [x] 6.5 Make `alt-n` replace the session used last and only focus a waiting session on screen; verified by the tests of the agents requirement "alt-n goes to the next agent that waits" and of the side-by-side requirement "alt-n replaces the session used last".
+- [x] 6.6 `alt-z` after `alt-n` brings back the replaced session and the focus with its mode; verified by tests of "alt-z goes back to what was there before alt-n".
+- [x] 6.7 Add `alt-x` and `alt-z` to aphelion's `alt` keys in an agent; verified by the tests of the agents requirement "In an agent every other key is the agent's", `ctrl-v reaches the agent` among them.
 
 ## 7. What is hidden, quitting and restarting
 

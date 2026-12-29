@@ -72,22 +72,26 @@ func need(status string) int {
 }
 
 // keyMap holds every key the TUI answers to.
-type keyMap struct{ next, prev, open, beside, agent, changes, code, list, swap, waiting, full, help, quit key.Binding }
+type keyMap struct {
+	next, prev, open, beside, agent, changes, code, list, swap, waiting, full, hide, undo, help, quit key.Binding
+}
 
 // keys are the keys of requirement "Keys", and no others (owner decision 8,
 // issue #9, 2026-12-25), from the window's table of keys; enter, ctrl-l and
 // alt-s only in the window (issue #79), alt-w (issue #111), a, alt-g and
-// alt-n in the window (issue #10), d in the window (issue #80), and ctrl-v
-// in the window (issue #81). tmux
+// alt-n in the window (issue #10), d in the window (issue #80), and ctrl-v,
+// alt-x and alt-z in the window (issue #81). tmux
 // takes alt-w and alt-s before the list sees them, so their bindings match
-// no key; alt-n it hands to the list from every pane (design.md of change
-// 10, D4), and alt-g from the list's (design.md of change 81, OD 7).
+// no key; alt-n and alt-z it hands to the list from every pane (design.md of
+// change 10, D4), alt-g from the list's (design.md of change 81, OD 7), and
+// alt-x from every other pane.
 var keys = keyMap{
 	next: binding(window.KeyNext), prev: binding(window.KeyPrev), open: binding(window.KeyOpen),
 	beside: binding(window.KeyBeside), agent: binding(window.KeyAgent), changes: binding(window.KeyChanges),
 	code: binding(window.KeyRight), list: binding(window.KeyList),
 	swap: binding(window.KeySwitch), waiting: binding(window.KeyWaiting),
-	full: binding(window.KeyFull), help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
+	full: binding(window.KeyFull), hide: binding(window.KeyHide), undo: binding(window.KeyUndo),
+	help: binding(window.KeyHelp), quit: binding(window.KeyQuit),
 }
 
 // binding is the list's binding of k.
@@ -376,10 +380,14 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 			if err := m.win.FocusAgent(); err != nil {
 				m.note = err.Error()
 			}
+		case m.win != nil && key.Matches(msg, keys.hide): // from another pane, whatever the list shows
+			m = m.hide()
 		case m.asking != nil:
 			return m.answerKey(msg)
 		case m.win != nil && key.Matches(msg, keys.waiting): // the folder question waits
 			m = m.nextWaiting()
+		case m.win != nil && key.Matches(msg, keys.undo):
+			return m.undoKey()
 		case m.folder != nil:
 			return m.folderKey(msg)
 		case m.help:

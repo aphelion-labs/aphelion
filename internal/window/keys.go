@@ -195,13 +195,32 @@ var (
 		Help: "this area over the whole window, and back",
 		List: Does{"full", WithOther}, Code: Does{"full", WithOther}, Agent: Does{"full", WithOther},
 	}
+	// KeyHide is tmux's in every pane but the list's, where it does nothing:
+	// it leaves the pane with the focus in optHide and hands the key to the
+	// list, which hides that pane (Hide), so that it works while the program
+	// there does not answer and no program receives it (side-by-side
+	// requirement "alt-x hides the area with the focus"; ADR 0022; design.md
+	// of change 81, D 4, OD 8). The key line names it from task 9.1 of change
+	// 81 on.
+	KeyHide = Key{
+		Names: []string{"alt-x"}, Tea: []string{"alt+x"},
+		Tmux: []string{"M-x", "if-shell", "-F", "#{!=:#{pane_index},0}", "set-option -s -F " + optHide + " '#{" + optHide + "} #{pane_id}' ; send-keys -t " + listPane + " M-x"},
+		Help: "hide the code or the agent you are in",
+	}
+	// KeyUndo is tmux's in every pane, which hands it to the list, as alt-n
+	// (side-by-side requirement "alt-z undoes the latest alt-n or alt-x").
+	// The key line names it from task 9.1 of change 81 on.
+	KeyUndo = Key{
+		Names: []string{"alt-z"}, Tea: []string{"alt+z"}, Tmux: []string{"M-z", "send-keys", "-t", listPane, "M-z"},
+		Help: "undo the latest alt-n or alt-x",
+	}
 	KeyHelp = Key{Names: []string{"?"}, Tea: []string{"?"}, Help: "this help; esc, q or ? closes it", List: Does{"keys", Always}}
 	KeyQuit = Key{Names: []string{"q", "ctrl+c"}, Tea: []string{"q", "ctrl+c"}, Help: "quit", List: Does{"quit", Always}, Leaves: leavesQuit}
 )
 
 // Keys is every key of the window, in the order of the help and the key
 // line.
-var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyBeside, KeyAgent, KeyChanges, KeyLeft, KeyRight, KeyList, KeySwitch, KeyWaiting, KeyFull, KeyHelp, KeyQuit}
+var Keys = []Key{KeyNext, KeyPrev, KeyOpen, KeyBeside, KeyAgent, KeyChanges, KeyLeft, KeyRight, KeyList, KeySwitch, KeyWaiting, KeyFull, KeyHide, KeyUndo, KeyHelp, KeyQuit}
 
 // The headings of the key help's groups, in their order: a key is in the
 // group of each place where it works (tui requirement "The key help lists
