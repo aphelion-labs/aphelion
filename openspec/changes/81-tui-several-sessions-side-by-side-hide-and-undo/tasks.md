@@ -50,15 +50,15 @@ Acceptance criteria of #81, as the owner amended them on 2026-12-28, and the tas
 
 ## 7. What is hidden, quitting and restarting
 
-- [ ] 7.1 Code and agents that `alt-x` hid keep running and are named by the quit question; verified by tests of "What is hidden keeps running", "Quitting finds unsaved edits in hidden code" with an unsaved edit in hidden code, and the existing quit tests.
-- [ ] 7.2 The columns, what is hidden, the session used last and the steps survive a killed list and a closed terminal; verified by tests of "The sessions on screen outlive the list and the terminal" and the existing test "Back after closing the terminal" with two columns.
-- [ ] 7.3 A narrower window hides nothing (OD 12); verified by the test "Narrower and back" of "A narrower window hides nothing".
-- [ ] 7.4 `:q` in one of several columns closes only its column; verified by the test ":q in one of two sessions" of "An editor the user ends leaves its place".
+- [x] 7.1 Code and agents that `alt-x` hid keep running and are named by the quit question; verified by tests of "What is hidden keeps running", "Quitting finds unsaved edits in hidden code" with an unsaved edit in hidden code, and the existing quit tests.
+- [x] 7.2 The columns, what is hidden, the session used last and the steps survive a killed list and a closed terminal; verified by tests of "The sessions on screen outlive the list and the terminal" and the existing test "Back after closing the terminal" with two columns.
+- [x] 7.3 A narrower window hides nothing (OD 12); verified by the test "Narrower and back" of "A narrower window hides nothing".
+- [x] 7.4 `:q` in one of several columns closes only its column; verified by the test ":q in one of two sessions" of "An editor the user ends leaves its place".
 
 ## 8. Titles and the list
 
-- [ ] 8.1 Each agent's and each code's title names its own session in every column, after `alt-n`, `alt-z` and `/clear`; verified by tests of the agents requirement "Each agent's title names its own session" with a stand-in agent that gets a new session.
-- [ ] 8.2 The list marks the sessions on screen with the icon of OD 13 at the end of their rows, counted in the list's width; verified by tests of "The list marks the sessions on screen" with `NO_COLOR` set, and by the icon test of the window-look requirement "Each icon takes one cell and a space" with the new icon.
+- [x] 8.1 Each agent's and each code's title names its own session in every column, after `alt-n`, `alt-z` and `/clear`; verified by tests of the agents requirement "Each agent's title names its own session" with a stand-in agent that gets a new session.
+- [x] 8.2 The list marks the sessions on screen with the icon of OD 13 at the end of their rows, counted in the list's width; verified by tests of "The list marks the sessions on screen" with `NO_COLOR` set, and by the icon test of the window-look requirement "Each icon takes one cell and a space" with the new icon.
 
 ## 9. Keys, help and docs
 
