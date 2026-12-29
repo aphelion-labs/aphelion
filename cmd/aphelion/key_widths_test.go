@@ -174,6 +174,54 @@ func TestKeyLineWithAStep(t *testing.T) {
 	keyLineIs(t, user, listKeys)
 }
 
+// With two sessions on screen, the key line of the code and of an agent
+// names alt-g only where its own column shows the other area: an agent alone
+// in its column has no g code beside code in the next column, and code whose
+// agent is hidden no g agent beside an agent in the next column, also while
+// it fills the window (agents requirement "alt-g stays in its column"; tui
+// requirement "The key line names the keys of the pane with the focus",
+// scenario "Focus in the code without an agent").
+func TestKeyLineInItsColumn(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	s := withStandIn(t, e)
+	serveHub(t, e)
+	user, priv := openWindow(t, e, tmux, "160", "40", noSessions)
+	startAgentIn(t, s, user, priv, e.folder(t, "a"))
+	startAgentIn(t, s, user, priv, e.folder(t, "b"))
+	typeKeys(user, "M-w")
+	toRow(user, 0)
+	typeKeys(user, "C-v")
+	var cols []column
+	waitUntil(t, "two sessions, each its code above its agent", func() (bool, string) {
+		cols = columns(t, priv)
+		return len(cols) == 2 && len(cols[0].panes) == 2 && len(cols[1].panes) == 2, fmt.Sprint(cols)
+	})
+
+	priv.run("select-pane", "-t", cols[1].panes[0])
+	typeKeys(user, "M-x")
+	panesAre(t, priv, cols[0].panes, cols[1].panes[1:])
+	focusOn(t, priv, cols[1].panes[1])
+	keyLineFits(t, user, 80, "alt: w list n next s full x hide z back")
+
+	priv.run("select-pane", "-t", cols[0].panes[1])
+	typeKeys(user, "M-x")
+	panesAre(t, priv, cols[0].panes[:1], cols[1].panes[1:])
+	focusOn(t, priv, cols[0].panes[0])
+	alone := "ctrl-h ctrl-l splits, list · alt: w list n next s full x hide z back"
+	keyLineFits(t, user, 80, alone)
+
+	typeKeys(user, "M-s")
+	keyLineIs(t, user, alone)
+	typeKeys(user, "M-z") // the whole window again, with the agent below its code
+	panesAre(t, priv, cols[0].panes, cols[1].panes[1:])
+	focusOn(t, priv, cols[0].panes[1])
+	typeKeys(user, "M-s")
+	keyLineIs(t, user, "alt: w list g code n next s full x hide z back")
+	typeKeys(user, "M-g")
+	keyLineIs(t, user, "ctrl-h ctrl-l splits, list · alt: w list g agent n next s full x hide z back")
+}
+
 // Without a row in the list, as without a daemon, enter and d do nothing and
 // are not named; they are once a session is listed, and no more once it has
 // left (requirement "The key line names the keys of the pane with the

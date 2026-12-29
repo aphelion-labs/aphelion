@@ -71,18 +71,22 @@ type Shown int
 
 // What a key needs beside the list, or in it.
 const (
-	Always       Shown = iota // whatever is shown
-	WithOther                 // code or an agent
-	WithCode                  // code
-	WithAgent                 // an agent
-	WithRow                   // a selected row in the list; only for keys of the list
-	WithOtherRow              // code or an agent, and a selected row in the list
-	WithStep                  // a step left for alt-z, whatever is shown
+	Always         Shown = iota // whatever is shown
+	WithOther                   // code or an agent
+	WithCode                    // code
+	WithAgent                   // an agent
+	WithRow                     // a selected row in the list; only for keys of the list
+	WithOtherRow                // code or an agent, and a selected row in the list
+	WithStep                    // a step left for alt-z, whatever is shown
+	WithAgentBelow              // an agent below the code with the focus, in its column
+	WithCodeAbove               // code above the agent with the focus, in its column
 )
 
 // Beside is what the window shows beside the list: code, an agent, both or
 // nothing; Empty says that the list has no row that could be selected, as
-// without a daemon, and Step that a step for alt-z is left.
+// without a daemon, and Step that a step for alt-z is left. For the key line
+// of the code or an agent, Code and Agent are what the column with the
+// focus shows.
 type Beside struct{ Code, Agent, Empty, Step bool }
 
 // holds says whether the key does something with b shown.
@@ -96,9 +100,9 @@ func (w Shown) holds(b Beside) bool {
 		return b.Step
 	case WithOther:
 		return b.Code || b.Agent
-	case WithCode:
+	case WithCode, WithCodeAbove:
 		return b.Code
-	case WithAgent:
+	case WithAgent, WithAgentBelow:
 		return b.Agent
 	}
 	return true
@@ -124,9 +128,25 @@ func (w Shown) tmux() string {
 		return "#{P:#{?" + optSession + ",1,}}"
 	case WithAgent:
 		return "#{P:#{?" + optAgent + ",1,}}"
+	// In a column only its session's agent stands below its code (Screen).
+	// tmux's layout writes the two as [cell,code,cell,agent], a cell as its
+	// size and place (layoutColumns), and is the one before full screen while
+	// one pane fills the window: code with an agent below it is followed by
+	// one more cell with its pane and a ], and an agent with code above it by
+	// a ] at once (agents requirement "alt-g stays in its column"; tui
+	// requirement "The key line names the keys of the pane with the focus",
+	// scenario "Focus in the code without an agent").
+	case WithAgentBelow:
+		return "#{m/r:#," + paneNumber + "#,[0-9x]+#,[0-9]+#,[0-9]+#,[0-9]+],#{window_layout}}"
+	case WithCodeAbove:
+		return "#{m:*#," + paneNumber + "]*,#{window_layout}}"
 	}
 	return ""
 }
+
+// paneNumber is, as a format of tmux, a pane's id as tmux's layout writes
+// it, without its %, which the status line would give to strftime.
+const paneNumber = "#{s/[^0-9]//:pane_id}"
 
 // moveText is the key line's text of ctrl-h and ctrl-l in the code, which
 // Neovim maps in normal mode only (requirement "The key line names the keys
@@ -148,8 +168,8 @@ const moveText = "splits, list"
 // short text for every width" of issue #10; draft ADR 0058). A key that does nothing
 // where the focus is, with what is shown beside the list, is left out of
 // the line (draft ADR 0054): ctrl-l in the list moves to the pane beside it;
-// enter and d there need a row; alt-g in the list and the code needs an
-// agent, and in an agent the code above it (inColumn); alt-s needs a pane besides the
+// enter and d there need a row; alt-g in the list needs an agent, in the
+// code the agent below it, and in an agent the code above it (inColumn); alt-s needs a pane besides the
 // list's to fill the window. The key help's texts are those of the tui
 // requirement "The key help lists every active key", the picture's that the
 // owner chose (issue #138; draft ADR 0058).
@@ -201,7 +221,7 @@ var (
 	KeySwitch = Key{
 		Names: []string{"alt-g"}, Tea: []string{"alt+g"}, Tmux: []string{"M-g", "if-shell", "-F", inList, "send-keys -t " + listPane + " M-g", inColumn},
 		Help: "to the agent; from the list, the one used last; back to the code",
-		List: Does{"agent", WithAgent}, Code: Does{"agent", WithAgent}, Agent: Does{"code", WithCode},
+		List: Does{"agent", WithAgent}, Code: Does{"agent", WithAgentBelow}, Agent: Does{"code", WithCodeAbove},
 	}
 	// KeyWaiting is tmux's in every pane, which hands it to the list: only
 	// the list knows the order of the sessions and arranges the panes
