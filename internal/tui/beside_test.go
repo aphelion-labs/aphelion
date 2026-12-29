@@ -150,11 +150,15 @@ func TestBesideAsksEachNeovim(t *testing.T) {
 }
 
 // While a Neovim has not answered, the key line says whose it waits for and
-// nothing is shown; the next key, or the focus moving elsewhere, drops the
-// ctrl-v, and an answer after that changes nothing (side-by-side requirement
+// nothing is shown; the next key, also one that opens a question or the key
+// help, or the focus moving elsewhere, drops the ctrl-v, and an answer after
+// that changes nothing (side-by-side requirement
 // "The room question waits for no clock"; OD 2; task 4.1 of change 81).
 func TestBesideWaitsForNoClock(t *testing.T) {
-	for name, away := range map[string]tea.Msg{"j": keyPress("j"), "the focus moves": tea.BlurMsg{}} {
+	for name, away := range map[string]tea.Msg{
+		"j": keyPress("j"), "the folder question": keyPress("a"), "the quit question": keyPress("q"),
+		"the key help": keyPress("?"), "the focus moves": tea.BlurMsg{},
+	} {
 		m, f := besideOf(t, onScreenA, nil, codeA)
 		m = update(m, keyPress("ctrl+v")) // a's Neovim does not answer
 		ask := m.sizing
@@ -162,7 +166,7 @@ func TestBesideWaitsForNoClock(t *testing.T) {
 			t.Fatalf("%s: waiting %v, the key line says %q", name, ask, f.asked)
 		}
 		m = update(m, away)
-		if m.sizing != nil || f.asked != nil {
+		if m.sizing != nil || len(f.asked) > 0 && strings.HasPrefix(f.asked[0].Does, "Waiting") {
 			t.Errorf("%s: still waits %v, the key line says %q", name, m.sizing, f.asked)
 		}
 		update(m, needMsg{ask: ask, pane: codeA.Pane, need: 1})

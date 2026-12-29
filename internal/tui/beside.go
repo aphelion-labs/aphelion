@@ -32,6 +32,7 @@ type roomAsk struct {
 	undo  *window.Undone // the step of alt-z, or nil for ctrl-v
 	own   string         // the pane of the new column's own Neovim out of sight, or ""
 	focus string         // the pane with the focus when the key came
+	list  bool           // whether that was the list's
 	// waiting are the names of the sessions of the Neovims that have not
 	// answered, by pane, and needs what each that answered needs.
 	waiting map[string]string
@@ -83,7 +84,7 @@ func (m Model) askRoom(ask *roomAsk, sc window.Screen, own func(window.Editor) b
 		return m, nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	ask.focus, ask.waiting, ask.needs, ask.cancel = sc.Focus, map[string]string{}, map[string]int{}, cancel
+	ask.focus, ask.list, ask.waiting, ask.needs, ask.cancel = sc.Focus, sc.Focus == sc.List, map[string]string{}, map[string]int{}, cancel
 	var cmds []tea.Cmd
 	win := m.win
 	for _, e := range eds {
@@ -119,6 +120,16 @@ func (m *Model) dropRoom() {
 	}
 }
 
+// listFocus drops the ctrl-v or alt-z that waits when the list got the focus
+// (true) or lost it (false) since the key came: tmux tells the list so after
+// the keys, so an alt-z typed in the code right after a key that moved the
+// focus there is not dropped by the list's losing it before.
+func (m *Model) listFocus(got bool) {
+	if m.sizing != nil && m.sizing.list != got {
+		m.dropRoom()
+	}
+}
+
 // roomAnswered takes a Neovim's answer. Once every Neovim asked has
 // answered, it shows the session beside the session used last, or undoes
 // the step of alt-z, when each column would then be at least as wide as its
@@ -129,7 +140,8 @@ func (m *Model) dropRoom() {
 // "alt-z brings back what alt-x hid in its place"). A Neovim that cannot
 // answer, as one that has ended, is a column without one. While the user is
 // elsewhere than where the key came from it changes nothing, so that no key
-// typed there ends in another area.
+// typed there ends in another area; a question or the key help opened since
+// is a key of the list, which has dropped ask.
 func (m Model) roomAnswered(msg needMsg) Model {
 	ask := msg.ask
 	if ask != m.sizing {
@@ -143,9 +155,6 @@ func (m Model) roomAnswered(msg needMsg) Model {
 		return m
 	}
 	m.dropRoom()
-	if m.hasQuestion() || m.help {
-		return m
-	}
 	sc, err := m.win.Screen()
 	if err != nil {
 		m.note = err.Error()

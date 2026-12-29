@@ -360,9 +360,10 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		m.evenAgent()
 	case tea.FocusMsg:
 		m.blurred = false
+		m.listFocus(true)
 	case tea.BlurMsg:
 		m.blurred = true
-		m.dropRoom() // the focus moved (side-by-side requirement "The room question waits for no clock")
+		m.listFocus(false)
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
 		m.paint()

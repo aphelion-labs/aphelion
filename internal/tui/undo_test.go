@@ -75,6 +75,43 @@ func TestAltZAsksForRoom(t *testing.T) {
 	}
 }
 
+// An alt-z from another area than the list waits on when the list only now
+// hears that the focus left it, as after an alt-z just before that moved it,
+// and is dropped when the focus comes to the list; from the list it is
+// dropped when the focus leaves (side-by-side requirement "The room question
+// waits for no clock"). With the folder question open alt-z brings back a
+// column too, and the question waits, as with alt-n.
+func TestAltZWaitsWhereItCameFrom(t *testing.T) {
+	back := window.Undone{Step: window.Step{Hide: true, Col: 1, Before: window.Column{Code: "%c2"}}, Adds: true}
+	for _, c := range []struct {
+		name      string
+		elsewhere bool
+		before    []string
+		then      tea.Msg
+		done      bool
+	}{
+		{"in the code, the list blurred late", true, nil, tea.BlurMsg{}, true},
+		{"in the code, then in the list", true, nil, tea.FocusMsg{}, false},
+		{"in the list, the terminal's focus there late", false, nil, tea.FocusMsg{}, true},
+		{"in the list, then elsewhere", false, nil, tea.BlurMsg{}, false},
+		{"with the folder question", false, []string{"a"}, nil, true},
+	} {
+		m, f := besideOf(t, onScreenA, map[string]int{codeA.Pane: 1}, codeA)
+		f.steps, f.elsewhere = []window.Undone{back}, c.elsewhere
+		m, msgs := altZ(press(m, c.before...))
+		if c.then != nil {
+			m = update(m, c.then)
+		}
+		m = answer(m, msgs)
+		if (len(f.undone) == 1) != c.done {
+			t.Errorf("%s: undone %v, want it undone: %v", c.name, f.undone, c.done)
+		}
+		if (m.folder != nil) != (c.before != nil) {
+			t.Errorf("%s: the folder question is open: %v", c.name, m.folder != nil)
+		}
+	}
+}
+
 // alt-z skips a step that would bring back what belongs to a session the
 // hub lists as exited (side-by-side requirement "alt-z skips what it cannot
 // bring back exactly"; task 6.4 of change 81).
