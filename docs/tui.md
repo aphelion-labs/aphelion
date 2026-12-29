@@ -210,7 +210,7 @@ The details show, from top to bottom, with no labels:
 - the icon of the session's state and its name;
 - its status. Two statuses that aphelion itself defines are written out: `waiting: permission` reads `Waiting for your permission` and `waiting: question` reads `Waiting for your answer`. Every other status is shown as the hub serves it;
 - the latest action: the tool and its target, and below them, in quiet text, its time and `latest action`, or `no result yet` while the action has no result. While the session waits, the latest action stands on a surface of its own, so that what the agent asks for is found first. It does not say that this is the action a permission is for, because no source reports that;
-- for a session that waits, how to answer it: `alt-g answer it` when its agent of the window is shown, `enter show it, then alt-g answer it` when it has an agent of the window that is not shown, and `Answer it in the terminal it runs in.` for a session started elsewhere;
+- for a session that waits, how to answer it: `alt-g answer it` when `alt-g` goes to its agent, that of the session used last; `enter show it, then alt-g answer it` when it has another agent of the window, on screen or not; and `Answer it in the terminal it runs in.` for a session started elsewhere;
 - the folder, with `~` for your home folder;
 - the branch;
 - the session's facts (`status_facts`), which say why it has its status, each ending with where it was observed in brackets, for example `Busy (registry)`. Each fact is shown whole, as the hub serves it.

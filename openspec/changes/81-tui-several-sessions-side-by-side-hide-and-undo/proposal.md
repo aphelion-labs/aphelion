@@ -27,7 +27,7 @@ The window shows one session at a time: `enter` on another session puts the one 
 
 ### Modified Capabilities
 
-- `tui`: the list's keys and key help, `enter`, the list beside several sessions, `ctrl-h` and `ctrl-l` in Neovim and in its rightmost split, the key line, an editor the user ends, the key help's heights with three more keys, the code's title in a narrow column.
+- `tui`: the list's keys and key help, `enter`, the list beside several sessions, `ctrl-h` and `ctrl-l` in Neovim and in its rightmost split, the key line, an editor the user ends, the key help's heights with three more keys, the code's title in a narrow column, how the details say a waiting session is answered.
 - `agents`: `alt-n`, the keys aphelion takes in an agent, `alt-g` from the list; new: each session on screen keeps its agent below its code, each agent's title names its own session, `alt-g` stays in its column, a narrow title keeps the state's icon.
 - `window-look`: an icon may stand without its word in a title bar without room for it.
 

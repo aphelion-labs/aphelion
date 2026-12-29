@@ -117,6 +117,11 @@ While a Neovim that the window asked whether one more session fits has not answe
 - **THEN** nothing on screen changes, and the window says that it waits for A's Neovim
 - **AND** when the user then presses `j`, the next session is selected, and B is not shown, also when A's Neovim answers later
 
+#### Scenario: Away and back
+
+- **WHEN** an `alt-z` typed in A's code waits for A's Neovim, and the user moves the focus to another session's code and back to A's without going to the list
+- **THEN** the window no longer says that it waits, nothing on screen changes when A's Neovim answers, and the next `alt-z` undoes the same step
+
 ### Requirement: The session used last
 
 The session used last SHALL be the session on screen whose column had the focus most recently. `enter` and `alt-n` SHALL replace it, and `ctrl-v` SHALL put a new column to its right (owner decision, issue #81, 2026-12-28; draft ADR 0061, OD 5). When it leaves the screen, the session on screen whose column had the focus before it SHALL be the session used last.

@@ -238,6 +238,35 @@ The key line SHALL name the keys that do something in the pane with the focus, i
 - **WHEN** the window is made narrower one column at a time, from 120 columns down to the width of the items that always stay
 - **THEN** at every width each item of the last line is whole, and the line is not wider than the window
 
+### Requirement: The details say how a waiting session is answered
+
+For a session that waits, the details SHALL say how the user answers it (issue #125): `alt-g answer it` when `alt-g` in the list goes to its agent (agents requirement "alt-g stays in its column"), `enter show it, then alt-g answer it` when it has another agent of the window, on screen or not, and `Answer it in the terminal it runs in.` when the window did not start it. They SHALL follow each move of the focus without news from the hub.
+
+#### Scenario: The key that answers
+
+- **WHEN** session A, whose agent of the window is shown below its code, was used last, reads `waiting: question` and is selected
+- **THEN** the details show `alt-g answer it` below A's latest activity, with `alt-g` in blue
+
+#### Scenario: Another agent beside it
+
+- **WHEN** sessions A and B, each with an agent of the window that waits, are on screen side by side, A was used last, and B is selected
+- **THEN** the details show `enter show it, then alt-g answer it`, because `alt-g` would go to A's agent, and those keys lead to B's (issue #81)
+
+#### Scenario: The focus moved since
+
+- **WHEN** the user then goes to B's code and with `alt-w` back to the list, and the hub sends nothing
+- **THEN** the details of B show `alt-g answer it`, and those of A `enter show it, then alt-g answer it`
+
+#### Scenario: Started elsewhere
+
+- **WHEN** a session that the window did not start reads `waiting: permission` and is selected
+- **THEN** the details say `Answer it in the terminal it runs in.` below its latest activity
+
+#### Scenario: Not waiting
+
+- **WHEN** the selected session reads `working`
+- **THEN** the details say nothing about how to answer it
+
 ### Requirement: The code's title names its session
 
 The code's title bar SHALL show the code's icon, `Code`, the name of the session whose code it is, cleaned as the requirement "Text from sessions cannot control the terminal" says, and, where there is room, the icon of the folder and the session's folder in cyan (window-look requirement "Each area has a title bar"). The folder SHALL leave first, then the word `Code`, whose icon stays; then the name SHALL be cut at the right with `…`. When the session gets another name, the bar SHALL show it.
