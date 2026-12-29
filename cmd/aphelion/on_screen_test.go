@@ -394,11 +394,14 @@ func TestTitlesInColumns(t *testing.T) {
 	markedAre(t, priv, "after-clear", "cleared-too")
 }
 
-// In a window made narrower, with two agents side by side, each title keeps
-// its session's name and state: the state without its word first, then the
-// name shortened, and whole again in the wide window (agents requirement "In
-// a narrow title the state keeps its icon", scenarios "Two agents side by
-// side" and "Narrower still"). TestNarrowAgentTitle has every width.
+// In a window made narrower, with two agents side by side, the items of each
+// title leave one after the other: Agent, whose icon stays, then the state's
+// word, whose icon stays, and then the name is shortened; the code's title
+// does the same, and all are whole again in the wide window (agents
+// requirement "In a narrow title the state keeps its icon", scenarios "Two
+// agents side by side" and "Narrower still"; tui requirement "The code's title
+// names its session", scenario "A narrower bar"). TestNarrowTitles has every
+// width.
 func TestTitlesInNarrowColumns(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -412,24 +415,31 @@ func TestTitlesInNarrowColumns(t *testing.T) {
 	waitingRow(t, priv, "gift-cards", "question")
 	const question, permission = iconQuestion, "\U000F033E"
 	// tmux 3.6 has two cells more for a title than the versions before it.
-	cutA, cutB := "gift…", "fix-…"
+	cutAgent, cutCode := "fix-login-…", "fix-login-redir…"
 	if priv.run("show-options", "-gv", "@aphelion_edges") == "2" {
-		cutA, cutB = "gift-c…", "fix-lo…"
+		cutAgent, cutCode = "fix-login-re…", "fix-login-redirect"
+	}
+	const short = "   " // after an icon without its word: the chip's padding and end, and the space after it
+	whole := []string{
+		agentTitle("gift-cards") + "   " + question + " question", agentTitle("fix-login-redirect") + "   " + permission + " permission", codeTitle("fix-login-redirect"),
 	}
 	for _, c := range []struct {
-		width        int
-		wantA, wantB string
+		width int
+		want  []string // of a's agent, b's agent and b's code
 	}{
-		{160, "gift-cards   " + question + " question", "fix-login-redirect   " + permission + " permission"},
-		{110, "gift-cards   " + question + " question", "fix-login-redirect   " + permission},
-		{80, cutA + "   " + question, cutB + "   " + permission},
-		{160, "gift-cards   " + question + " question", "fix-login-redirect   " + permission + " permission"},
+		{160, whole},
+		{110, []string{
+			iconAgent + short + "gift-cards   " + question + " question", iconAgent + short + "fix-login-redirect   " + permission, codeTitle("fix-login-redirect"),
+		}},
+		{80, []string{iconAgent + short + "gift-cards   " + question, iconAgent + short + cutAgent + "   " + permission, iconCode + short + cutCode}},
+		{160, whole},
 	} {
 		widthIs(user, c.width)
-		for _, p := range []struct{ pane, want string }{{paneA[1], c.wantA}, {paneB[1], c.wantB}} {
-			waitUntil(t, fmt.Sprintf("at %d columns a title with %q", c.width, p.want), func() (bool, string) {
-				got := titleOf(t, user, priv, p.pane)
-				return strings.HasSuffix(strings.TrimRight(got, " ─"), iconAgent+" Agent   "+p.want), got
+		for i, pane := range []string{paneA[1], paneB[1], paneB[0]} {
+			waitUntil(t, fmt.Sprintf("at %d columns a title that ends with %q", c.width, c.want[i]), func() (bool, string) {
+				got := titleOf(t, user, priv, pane)
+				title, _, _ := strings.Cut(got, "  "+iconFolder) // where the bar has room
+				return strings.HasSuffix(strings.TrimRight(title, " ─"), c.want[i]), got
 			})
 		}
 	}

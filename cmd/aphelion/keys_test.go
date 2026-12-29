@@ -611,7 +611,7 @@ func TestCodeTitle(t *testing.T) {
 	openCode(t, e, priv)
 	waitUntil(t, "the long title is cut with …", func() (bool, string) {
 		got := title()
-		return strings.HasSuffix(strings.TrimRight(got, "─"), "…") && strings.Contains(got, "9-xxx") && !strings.Contains(got, long), got
+		return strings.HasSuffix(strings.TrimRight(got, " ─"), "…") && strings.Contains(got, "9-xxx") && !strings.Contains(got, long), got
 	})
 }
 

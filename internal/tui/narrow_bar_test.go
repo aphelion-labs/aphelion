@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,16 +51,18 @@ func barServer(t *testing.T, n int) (s window.Server, run func(args ...string) s
 	return s, run, strings.Fields(run("list-panes", "-s", "-F", "#{pane_id}"))
 }
 
-// An agent's title in a pane of each width from 100 columns to the narrowest
-// in which tmux draws a cell of it, for each state and for names short, long,
-// wide and full of tmux's own signs: it is the first of these that fits, with
-// the focus and without: the whole bar; without the folder; the state's icon
-// without its word; the name shortened with …, from its longest to one
-// character; no name; the agent's icon without Agent; the state's icon alone,
-// at last without its padding. So nothing is cut inside the state, and its
-// icon never goes (agents requirement "In a narrow title the state keeps its
-// icon", all its scenarios).
-func TestNarrowAgentTitle(t *testing.T) {
+// The title of an agent and of code in a pane of each width from 100 columns
+// to the narrowest in which tmux draws a cell of it, for each state of an
+// agent, and for names short, long, wide and full of tmux's own signs: it is
+// the first of these that fits, with the focus and without: the whole bar;
+// without the folder; without Agent or Code, whose icon stays; the state's
+// icon without its word; the name shortened with …, from its longest to one
+// character; no name; the two icons without their grounds' padding. So
+// nothing is cut inside the state, and the two icons never go (agents
+// requirement "In a narrow title the state keeps its icon", all its
+// scenarios; tui requirement "The code's title names its session", scenario
+// "A narrower bar").
+func TestNarrowTitles(t *testing.T) {
 	m := reported(listed(smallW, smallH), nord)
 	ended := &row{}
 	states := []struct {
@@ -77,6 +78,8 @@ func TestNarrowAgentTitle(t *testing.T) {
 		{"idle", paneBar{state: barState(session.StatusIdle)}, "idle"},
 		{"idle 60s+", paneBar{state: barState(session.StatusIdleLong)}, "idle 60s+"},
 		{"ended", paneBar{ended: true, state: ended}, agentGone},
+		{"not listed yet", paneBar{}, ""},
+		{"code", paneBar{}, ""},
 	}
 	names := []string{"x", "ab", "fix-login-redirect-of-the-shop", "a#b,c}d#{x}#[fg=red]#(e)f##g", "日本語のセッション名", "é, 界#}"}
 	var bars []paneBar
@@ -84,7 +87,7 @@ func TestNarrowAgentTitle(t *testing.T) {
 	for _, st := range states {
 		for _, n := range names {
 			p := st.p
-			p.agent, p.name, p.folder = true, n, "~/src/#[a],b}"
+			p.agent, p.name, p.folder = st.name != "code", n, "~/src/#[a],b}"
 			bars, words = append(bars, p), append(words, st.word)
 		}
 	}
@@ -115,30 +118,41 @@ func TestNarrowAgentTitle(t *testing.T) {
 	}
 }
 
-// titleThatFits is the agent's title of p, whose state's word is word, in
-// room cells: the first in the order of TestNarrowAgentTitle that fits.
+// titleThatFits is the title of p, whose state's word is word, in room
+// cells: the first in the order of TestNarrowTitles that fits.
 func titleThatFits(p paneBar, word string, room int) string {
-	icon := iconExited
-	if !p.ended {
-		icon = stateIcon(*p.state)
+	area, kind, gap := iconCode, kindCode, itemGap
+	if p.agent {
+		area, kind = iconAgent, kindAgent
 	}
-	padded := func(s string) string { return s + barGap }
-	state, short := icon+iconGap+word, icon
-	if !p.ended && p.state.need == needWaiting {
+	var icon, state, short string
+	switch {
+	case p.ended:
+		icon = iconExited
+	case p.state != nil:
+		icon = stateIcon(*p.state)
+	default:
+		gap = ""
+	}
+	if icon != "" {
+		state, short = icon+iconGap+word, icon
+	}
+	if !p.ended && p.state != nil && p.state.need == needWaiting {
 		state, short = barGap+state+barGap, barGap+short+barGap
 	}
-	chip, only := " "+iconAgent+" Agent "+chipEnd+" ", " "+iconAgent+" "+chipEnd+" "
+	chip, only := " "+area+" "+kind+" "+chipEnd+" ", " "+area+" "+chipEnd+" "
 	titles := []string{
-		padded(chip+p.name+itemGap+state) + " " + iconFolder + " " + p.folder + barGap,
-		padded(chip + p.name + itemGap + state),
-		padded(chip + p.name + itemGap + short),
+		chip + p.name + gap + state + "  " + iconFolder + " " + p.folder + barGap,
+		chip + p.name + gap + state + barGap,
+		only + p.name + gap + state + barGap,
+		only + p.name + gap + short + barGap,
 	}
 	for n := ansi.StringWidth(p.name) - 1; n > 0; n-- {
 		if cut := ansi.Truncate(p.name, n, ""); cut != "" { // a wide character takes two cells
-			titles = append(titles, padded(chip+cut+"…"+itemGap+short))
+			titles = append(titles, only+cut+"…"+gap+short+barGap)
 		}
 	}
-	titles = append(titles, padded(chip+short), padded(only+short), padded(short), icon)
+	titles = append(titles, only+short+barGap, strings.TrimSpace(area+iconGap+icon), icon)
 	for _, s := range titles {
 		if ansi.StringWidth(s) <= room {
 			return s
@@ -155,15 +169,4 @@ func shorterByHashes(name, got, want string) bool {
 	head, tail, cut := strings.Cut(got, "…")
 	return ok && cut && after == tail && strings.HasPrefix(before, head) &&
 		ansi.StringWidth(before)-ansi.StringWidth(head) <= strings.Count(name, "#")
-}
-
-// The bars of the code and of the list have no state, and stay as they are at
-// every width: tmux cuts the code's with …, and the list shortens its own.
-func TestOnlyAgentsHaveAShortTitle(t *testing.T) {
-	m := reported(listed(smallW, smallH), nord)
-	for _, p := range []paneBar{{name: "review-53", folder: "~/src"}, {agent: true, name: "not-listed-yet", folder: "~/src"}} {
-		if b := m.bar(p); b.Short != 0 || b.ShortOn != "" || b.ShortOff != "" {
-			t.Errorf("%s: a title without a state has a short form: %s", p.name, fmt.Sprint(b))
-		}
-	}
 }

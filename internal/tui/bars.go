@@ -250,10 +250,8 @@ func (m Model) bar(p paneBar) window.Bar {
 			b.Off, b.WhereOff = text, where.text
 		}
 		b.Room = line.w + ansi.StringWidth(barGap) + where.w + titleEdges
-		if !p.agent || m.agentState(p, on).w == 0 {
-			continue
-		}
 		b.Short, b.Name = line.w+ansi.StringWidth(barGap), p.name
+		_, b.State = p.shown()
 		if focus {
 			b.ShortOn = m.shortBar(p, focus)
 		} else {
@@ -263,32 +261,41 @@ func (m Model) bar(p paneBar) window.Bar {
 	return b
 }
 
-// shortBar is the title bar of the agent of p, with the focus or without, in
-// a pane too narrow for its name and its state, as a format of tmux that
-// chooses by the room it has for the title: the state's icon stands without
-// its word on the same ground, and then the name is shortened with tail.
-// Where not one character of the name fits, it goes, then the kind's word,
-// the agent's icon and the padding, as in the list's bar, so that the state's
-// icon never goes and nothing is cut inside it. Every width is that of the
-// items themselves (agents requirement "In a narrow title the state keeps its
-// icon").
+// shortBar is the title bar of the pane of p, with the focus or without, where
+// the pane has no room for the whole one, as a format of tmux that chooses by
+// the room for the title. Whole items leave, one after the other: the kind's
+// word, as in the list's bar, then the word of an agent's state, whose icon
+// stays on its ground, and then the name is shortened with tail and leaves
+// where not one character of it fits. The area's icon and the state's never
+// leave: at last they stand without padding. Every width is that of the items
+// themselves (agents requirement "In a narrow title the state keeps its
+// icon"; requirement "The code's title names its session").
 func (m Model) shortBar(p paneBar, focus bool) string {
 	on := barSurface(focus)
 	part := func(text string) string { return strings.ReplaceAll(text, ",", "#,") } // the comma of a style (window.Fits)
-	chip, icon := m.chip(iconAgent, kindAgent, focus), m.chip(iconAgent, "", focus)
-	state, bare := m.agentIcon(p, on)
-	name, gap := part(m.barText("", on, focus, textOf(textNormal))), part(m.barText(itemGap, on, false, textOf(textNormal)))
-	least := state.w + ansi.StringWidth(barGap)        // the state's icon and the end of the bar
-	rest := least + chip.w + ansi.StringWidth(itemGap) // all but the name
-	cut, first := rest+ansi.StringWidth(tail), 0
+	icon := iconCode
+	if p.agent {
+		icon = iconAgent
+	}
+	chip, both := m.chip(icon, "", focus), icon // both: the two icons without padding
+	var gap, state, short, bare barItem
+	if own, _ := p.shown(); own != "" {
+		state, short, bare = m.agentStates(p, on)
+		gap, both = barItem{m.barText(itemGap, on, false, textOf(textNormal)), len(itemGap)}, icon+iconGap
+	}
+	pad, name := ansi.StringWidth(barGap), part(m.barText("", on, focus, textOf(textNormal)))
+	least := chip.w + short.w + pad // the two icons
+	cut, first := least+gap.w+ansi.StringWidth(tail), 0
 	for _, c := range p.name {
 		first = ansi.StringWidth(string(c))
 		break
 	}
-	return m.barFill(on) +
-		window.Fits(least+chip.w, part(chip.text), window.Fits(least+icon.w, part(icon.text), "")) +
-		window.Fits(rest+ansi.StringWidth(p.name), name+window.BarName+gap, window.Fits(cut+first, name+window.ShortName(cut, tail)+gap, "")) +
-		window.Fits(least, part(state.text+m.barPad(on)), part(bare.text))
+	nameW := ansi.StringWidth(p.name)
+	return m.barFill(on) + window.Fits(least,
+		part(chip.text)+
+			window.Fits(least+gap.w+nameW, name+window.BarName+part(gap.text), window.Fits(cut+first, name+window.ShortName(cut, tail)+part(gap.text), ""))+
+			window.Fits(chip.w+nameW+gap.w+state.w+pad, part(state.text), part(short.text))+part(m.barPad(on)),
+		window.Fits(ansi.StringWidth(both)+bare.w, part(m.barText(both, on, false, textOf(textNormal))), "")+part(bare.text))
 }
 
 // agentState is the state of an agent's session in its title bar: a yellow
@@ -296,14 +303,9 @@ func (m Model) shortBar(p paneBar, focus bool) string {
 // it has, and nothing until the hub lists its session (agents requirement
 // "The agent's title says what its session does").
 func (m Model) agentState(p paneBar, on surface) barItem {
-	var icon, word string
-	switch {
-	case p.ended:
-		icon, word = iconExited, agentGone
-	case p.state == nil:
+	icon, word := p.shown()
+	if icon == "" {
 		return barItem{}
-	default:
-		icon, word = stateIcon(*p.state), listStatus(*p.state)
 	}
 	text, w := icon+iconGap+window.Literal(word), ansi.StringWidth(icon+iconGap+word)
 	if p.waits() {
@@ -312,19 +314,32 @@ func (m Model) agentState(p paneBar, on surface) barItem {
 	return barItem{m.barText(text, on, false, textOf(textQuiet)), w}
 }
 
-// agentIcon is agentState without its word, and bare the same without the
-// padding of a badge.
-func (m Model) agentIcon(p paneBar, on surface) (state, bare barItem) {
+// agentStates are agentState for a bar's short form (window.BarState), the
+// same without its word, and that without the padding of a badge.
+func (m Model) agentStates(p paneBar, on surface) (state, short, bare barItem) {
+	icon, _ := p.shown()
+	named := icon + iconGap + window.BarState
 	if p.waits() {
-		icon := stateIcon(*p.state)
-		return m.barBadge(icon, waitBadge), m.barGround(icon, waitBadge)
+		state, short, bare = m.barBadge(named, waitBadge), m.barBadge(icon, waitBadge), m.barGround(icon, waitBadge)
+	} else {
+		quiet := func(text string) string { return m.barText(text, on, false, textOf(textQuiet)) }
+		state, bare = barItem{text: quiet(named)}, barItem{quiet(icon), ansi.StringWidth(icon)}
+		short = bare
 	}
-	icon := iconExited
-	if !p.ended {
-		icon = stateIcon(*p.state)
+	state.w = m.agentState(p, on).w
+	return state, short, bare
+}
+
+// shown are the icon and the word of the state that the bar of p shows, ""
+// for code and until the hub lists the agent's session.
+func (p paneBar) shown() (icon, word string) {
+	switch {
+	case p.ended:
+		return iconExited, agentGone
+	case p.state != nil:
+		return stateIcon(*p.state), listStatus(*p.state)
 	}
-	state = barItem{m.barText(icon, on, false, textOf(textQuiet)), ansi.StringWidth(icon)}
-	return state, state
+	return "", ""
 }
 
 // waits says whether the agent of p runs and waits for the user.

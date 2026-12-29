@@ -316,6 +316,7 @@ const (
 	optShortOff = "@aphelion_short_off"
 	optShort    = "@aphelion_short"
 	optBarName  = "@aphelion_bar_name"
+	optBarState = "@aphelion_bar_state"
 )
 
 // optEdges is the global option with how many cells of a pane's width tmux
@@ -342,7 +343,8 @@ var barFormat = "#{?pane_active," + BarFormat(true) + "," + BarFormat(false) + "
 
 // BarFormat is barFormat with the focus or without: the bar's short form
 // where it has one and the pane has no room for the whole one (agents
-// requirement "In a narrow title the state keeps its icon").
+// requirement "In a narrow title the state keeps its icon"; requirement "The
+// code's title names its session").
 func BarFormat(focus bool) string {
 	bar, where, short := optBarOff, optWhereOff, optShortOff
 	if focus {
@@ -359,10 +361,13 @@ func Fits(width int, yes, no string) string {
 	return "#{?#{e|>=:" + titleRoom + "," + strconv.Itoa(width) + "}," + yes + "," + no + "}"
 }
 
-// BarName is Bar.Name in a Bar's short form. tmux reads the value of an
-// option that a format names as text, whatever stands in it (requirement
-// "Text from sessions is only text to tmux").
-const BarName = "#{" + optBarName + "}"
+// BarName and BarState are Bar.Name and Bar.State in a Bar's short form. tmux
+// reads the value of an option that a format names as text, whatever stands
+// in it (requirement "Text from sessions is only text to tmux").
+const (
+	BarName  = "#{" + optBarName + "}"
+	BarState = "#{" + optBarState + "}"
+)
 
 // ShortName is BarName shortened at the right to the title's room less rest
 // cells, with mark after it, whose width is not counted.
@@ -382,11 +387,12 @@ type Bar struct {
 	WhereOn, WhereOff string // the folder, after On and after Off
 	Room              int    // the narrowest pane that shows the folder
 	// ShortOn and ShortOff are the bar where a title of Short cells has no
-	// room, made with Fits, BarName and ShortName; Short is 0 for a bar
-	// without them. Name is the session's name, for BarName and ShortName.
+	// room, made with Fits, BarName, ShortName and BarState; Short is 0 for
+	// the list's, which has none. Name is the session's name and State the
+	// word of its state, for those three.
 	ShortOn, ShortOff string
 	Short             int
-	Name              string
+	Name, State       string
 }
 
 // SetBar gives pane, a pane's id, its title bar b.
@@ -402,6 +408,7 @@ func (s Server) SetBar(pane string, b Bar) error {
 		{optShortOff, b.ShortOff},
 		{optShort, strconv.Itoa(b.Short)},
 		{optBarName, Literal(b.Name)},
+		{optBarState, Literal(b.State)},
 	} {
 		if cmds != nil {
 			cmds = append(cmds, ";")
