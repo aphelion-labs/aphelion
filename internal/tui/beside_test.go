@@ -162,13 +162,16 @@ func TestBesideAsksEachNeovim(t *testing.T) {
 func TestBesideWaitsForNoClock(t *testing.T) {
 	for name, away := range map[string]tea.Msg{
 		"j": keyPress("j"), "the folder question": keyPress("a"), "the quit question": keyPress("q"),
-		"the key help": keyPress("?"), "the focus moves": tea.BlurMsg{},
+		"the key help": keyPress("?"), "the focus moves": focusMovedMsg{},
 	} {
 		m, f := besideOf(t, onScreenA, nil, codeA)
 		m = update(m, keyPress("ctrl+v")) // a's Neovim does not answer
 		ask := m.sizing
 		if ask == nil || len(f.asked) != 1 || !strings.Contains(f.asked[0].Does, fmt.Sprintf(waitsText, codeA.Name)) {
 			t.Fatalf("%s: waiting %v, the key line says %q", name, ask, f.asked)
+		}
+		if away == (focusMovedMsg{}) {
+			f.moves++
 		}
 		m = update(m, away)
 		if m.sizing != nil || len(f.asked) > 0 && strings.HasPrefix(f.asked[0].Does, "Waiting") {
@@ -182,10 +185,10 @@ func TestBesideWaitsForNoClock(t *testing.T) {
 
 	m, f := besideOf(t, onScreenA, map[string]int{codeA.Pane: 1}, codeA)
 	m, msgs := ctrlV(m)
-	f.elsewhere = true // the user went elsewhere before the answer came
+	f.moves += 2 // elsewhere and back, before the list hears of it
 	answer(m, msgs)
 	if len(f.besides) > 0 {
-		t.Errorf("shown while the user is elsewhere: %v", f.besides)
+		t.Errorf("shown after the focus went elsewhere and came back: %v", f.besides)
 	}
 }
 

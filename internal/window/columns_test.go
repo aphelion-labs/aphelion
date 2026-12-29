@@ -30,6 +30,22 @@ func TestWidths(t *testing.T) {
 	}
 }
 
+// alt-g goes from the list to the agent of the session used last that shows
+// one, whatever its place, and nowhere without one (agents requirement
+// "alt-g stays in its column").
+func TestAltG(t *testing.T) {
+	cols := []Column{{Code: "%1", Agent: "%2", ID: "a"}, {Code: "%3", ID: "b"}, {Agent: "%4", ID: "c"}}
+	for _, c := range []struct {
+		used []int
+		want string
+	}{{[]int{0, 1, 2}, "a"}, {[]int{1, 2, 0}, "c"}, {[]int{2, 0, 1}, "c"}, {[]int{1}, ""}, {nil, ""}} {
+		got, ok := Screen{Columns: cols, Used: c.used}.AltG()
+		if got.ID != c.want || ok != (c.want != "") {
+			t.Errorf("with %v used alt-g goes to %q (%v), want %q", c.used, got.ID, ok, c.want)
+		}
+	}
+}
+
 // The heir of each pane on screen is the upper area of the column on its
 // left, or the list; an agent's is the code above it (tui requirement "An
 // editor the user ends leaves its place"; task 7.4 of change 81).

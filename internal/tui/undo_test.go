@@ -75,32 +75,37 @@ func TestAltZAsksForRoom(t *testing.T) {
 	}
 }
 
-// An alt-z from another area than the list waits on when the list only now
-// hears that the focus left it, as after an alt-z just before that moved it,
-// and is dropped when the focus comes to the list; from the list it is
-// dropped when the focus leaves (side-by-side requirement "The room question
-// waits for no clock"). With the folder question open alt-z brings back a
-// column too, and the question waits, as with alt-n.
-func TestAltZWaitsWhereItCameFrom(t *testing.T) {
+// An alt-z that waits is dropped once the focus has moved since its key, in
+// whatever area it was typed, also when the list hears of the move only with
+// the answer; news of a move from before the key, which tmux tells late, does
+// not drop it, nor does the terminal's losing the focus (side-by-side
+// requirement "The room question waits for no clock"). With the folder
+// question open alt-z brings back a column too, and the question waits, as
+// with alt-n.
+func TestAltZWaitsUntilTheFocusMoves(t *testing.T) {
 	back := window.Undone{Step: window.Step{Hide: true, Col: 1, Before: window.Column{Code: "%c2"}}, Adds: true}
 	for _, c := range []struct {
-		name      string
-		elsewhere bool
-		before    []string
-		then      tea.Msg
-		done      bool
+		name   string
+		before []string
+		moves  int
+		then   tea.Msg
+		done   bool
 	}{
-		{"in the code, the list blurred late", true, nil, tea.BlurMsg{}, true},
-		{"in the code, then in the list", true, nil, tea.FocusMsg{}, false},
-		{"in the list, the terminal's focus there late", false, nil, tea.FocusMsg{}, true},
-		{"in the list, then elsewhere", false, nil, tea.BlurMsg{}, false},
-		{"with the folder question", false, []string{"a"}, nil, true},
+		{"news of an earlier move", nil, 0, focusMovedMsg{}, true},
+		{"the list lost the focus before", nil, 0, tea.BlurMsg{}, true},
+		{"a move, and its news", nil, 1, focusMovedMsg{}, false},
+		{"away and back, and no news yet", nil, 2, nil, false},
+		{"with the folder question", []string{"a"}, 0, nil, true},
 	} {
 		m, f := besideOf(t, onScreenA, map[string]int{codeA.Pane: 1}, codeA)
-		f.steps, f.elsewhere = []window.Undone{back}, c.elsewhere
+		f.steps = []window.Undone{back}
 		m, msgs := altZ(press(m, c.before...))
+		f.moves += c.moves
 		if c.then != nil {
 			m = update(m, c.then)
+			if (m.sizing != nil) != c.done {
+				t.Errorf("%s: it still waits: %v", c.name, m.sizing != nil)
+			}
 		}
 		m = answer(m, msgs)
 		if (len(f.undone) == 1) != c.done {

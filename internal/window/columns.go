@@ -34,8 +34,34 @@ const optUsed = "@aphelion_used"
 // shown window now. tmux runs it on usedHooks, so that nothing that arranges
 // panes has to record the focus itself. tmux expands the pattern of s/ as a
 // format (format_replace in format.c).
-const usedHook = "set-option -s -F " + optUsed + " '#{?#{&&:#{==:#{window_index},0},#{pane_active}}," +
-	" #{pane_id}#{?" + optUsed + ",#{s/ #{pane_id} / :" + optUsed + "}, },#{" + optUsed + "}}'"
+//
+// Before that it counts the move in optMoves, unless the pane is first in
+// optUsed already, as when the second of usedHooks tells of the same move,
+// and after it, it wakes the list (AwaitFocus).
+const usedHook = "set-option -s -F " + optMoves + " '#{?#{&&:" + focusHere + ",#{!=:#{m: #{pane_id} *,#{" + optUsed + "}},1}}," +
+	"#{e|+|:#{" + optMoves + "},1},#{" + optMoves + "}}' ; " +
+	"set-option -s -F " + optUsed + " '#{?" + focusHere + "," +
+	" #{pane_id}#{?" + optUsed + ",#{s/ #{pane_id} / :" + optUsed + "}, },#{" + optUsed + "}}' ; " +
+	"wait-for -S " + focusChannel
+
+// focusHere says, as a format of tmux, whether the hook's pane has the focus
+// in the shown window now.
+const focusHere = "#{&&:#{==:#{window_index},0},#{pane_active}}"
+
+// optMoves is the server option that counts the moves of the focus in the
+// shown window, so that who saw the count before knows whether the focus
+// moved since, also when it came back (side-by-side requirement "The room
+// question waits for no clock").
+const optMoves = "@aphelion_moves"
+
+// focusChannel is the tmux channel of wait-for that usedHook signals.
+const focusChannel = "aphelion-focus"
+
+// AwaitFocus returns once the focus has moved in the window, also when it
+// did before AwaitFocus waits, as AwaitPaneExit, and also when nothing about
+// it changed. The error says that tmux no longer answers, as when the window
+// has ended.
+func (s Server) AwaitFocus() error { return s.run("wait-for", focusChannel) }
 
 // usedHooks are the hooks of usedHook. tmux runs window-pane-changed
 // whenever a window gets another active pane: by select-pane, by swap-pane,
@@ -77,6 +103,22 @@ type Screen struct {
 	// Used are the columns from the session used last to the one used
 	// longest ago, then those whose panes never had the focus, left to right.
 	Used []int
+	// Moves tells two moments apart between which the focus moved (optMoves).
+	Moves string
+}
+
+// AltG is the column whose agent alt-g goes to from the list: that of the
+// session used last, or, when it shows no agent, of the one used before it
+// that shows one; ok is false when none does (agents requirement "alt-g stays
+// in its column"; design.md of change 81, OD 7). It is the one answer to that
+// question: FocusAgent goes there, and the list's details say so.
+func (sc Screen) AltG() (c Column, ok bool) {
+	for _, i := range sc.Used {
+		if sc.Columns[i].Agent != "" {
+			return sc.Columns[i], true
+		}
+	}
+	return Column{}, false
 }
 
 // On returns the column that shows something of the session id, or -1.
@@ -87,8 +129,8 @@ func (sc Screen) On(id string) int {
 // screenFormat is what Screen reads of the shown window, and paneFormat of
 // each of its panes: its kind by its options.
 const (
-	screenFormat = "#{window_width} #{window_height} #{pane_id} #{window_layout}#{" + optUsed + "}"
-	screenFields = 4
+	screenFormat = "#{window_width} #{window_height} #{pane_id} #{?" + optMoves + ",#{" + optMoves + "},0} #{window_layout}#{" + optUsed + "}"
+	screenFields = 5
 	kindFormat   = "#{pane_id} #{" + optSession + "} #{" + optAgent + "}"
 	kindFields   = 3
 )
@@ -115,7 +157,7 @@ func (s Server) Screen() (Screen, error) {
 	if err != nil {
 		return Screen{}, fmt.Errorf("tmux describes the window as %q", head)
 	}
-	layout, used, _ := strings.Cut(f[3], " ")
+	layout, used, _ := strings.Cut(f[4], " ")
 	cells, err := layoutColumns(layout)
 	if err != nil {
 		return Screen{}, err
@@ -127,7 +169,7 @@ func (s Server) Screen() (Screen, error) {
 			kinds[p[0]] = [2]string{p[1], p[2]}
 		}
 	}
-	sc.List, sc.Focus, sc.Last = cells[0][0], f[2], -1
+	sc.List, sc.Focus, sc.Moves, sc.Last = cells[0][0], f[2], f[3], -1
 	for _, cell := range cells[1:] {
 		var c Column
 		for _, p := range cell {
@@ -162,10 +204,8 @@ func (s Server) Screen() (Screen, error) {
 	return sc, nil
 }
 
-// FocusAgent moves the focus from the list to the agent of the session used
-// last, or, when it shows none, of the one used before it that shows one,
-// and does nothing when no session on screen shows an agent (agents
-// requirement "alt-g stays in its column"; design.md of change 81, OD 7).
+// FocusAgent moves the focus from the list to the agent of AltG, and does
+// nothing when no session on screen shows an agent.
 // It moves the focus only while the list has it, so that it never takes the
 // focus from where the user went since.
 func (s Server) FocusAgent() error {
@@ -173,12 +213,11 @@ func (s Server) FocusAgent() error {
 	if err != nil {
 		return err
 	}
-	for _, i := range sc.Used {
-		if a := sc.Columns[i].Agent; a != "" {
-			return s.run("if-shell", "-F", "-t", listPane, "#{pane_active}", "select-pane -t "+a)
-		}
+	c, ok := sc.AltG()
+	if !ok {
+		return nil
 	}
-	return nil
+	return s.run("if-shell", "-F", "-t", listPane, "#{pane_active}", "select-pane -t "+c.Agent)
 }
 
 // optHeirs is the server option that holds, for each pane on screen, the

@@ -196,12 +196,13 @@ type Model struct {
 	// belowCode are the panes of the ended agents that had their session's
 	// Neovim above them when the list last looked (matchAgents).
 	belowCode []string
-	// mine are the sessions with a running agent of the window, and shown
-	// the one of them whose agent is beside the list, or "", as the list
-	// last looked (matchAgents); the details say by them how a waiting
-	// session is answered (design.md of change 125, D 7).
-	mine  map[string]bool
-	shown string
+	// mine are the sessions with a running agent of the window, as the list
+	// last looked (matchAgents), and altG the session whose agent alt-g goes
+	// to from the list, or "" (onScreen, at each move of the focus too); the
+	// details say by them how a waiting session is answered (design.md of
+	// change 125, D 7).
+	mine map[string]bool
+	altG string
 	// bars are what the title bars of the code and the agents name, as the
 	// list last looked (matchCode), and dressed the bars the window has from
 	// the list, by pane, grounds the styles of the agents' panes, keysAsked
@@ -311,7 +312,7 @@ func (m Model) finish() error {
 // and in the window for what else decides its colours (askColours,
 // awaitClients and reportTheme).
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.follow, m.next, m.paneExit, m.askColours, m.awaitClients, m.reportTheme)
+	return tea.Batch(m.follow, m.next, m.paneExit, m.focusMoves, m.askColours, m.awaitClients, m.reportTheme)
 }
 
 // paneExitMsg says that a pane of the window has gone because its program
@@ -325,6 +326,42 @@ func (m Model) paneExit() tea.Msg {
 		return nil
 	}
 	return paneExitMsg{}
+}
+
+// focusMovedMsg says that the focus may have moved in the window.
+type focusMovedMsg struct{}
+
+// focusMoves waits for the next focusMovedMsg, until the window no longer
+// answers.
+func (m Model) focusMoves() tea.Msg {
+	if m.win == nil || m.win.AwaitFocus() != nil {
+		return nil
+	}
+	return focusMovedMsg{}
+}
+
+// focusMoved looks where the focus is now: the details follow the session
+// used last, and a ctrl-v or alt-z that waits for a Neovim is dropped when
+// the focus has moved since its key (tui requirement "The details say how a
+// waiting session is answered"; side-by-side requirement "The room question
+// waits for no clock"). When the window does not answer, the next look says
+// why.
+func (m *Model) focusMoved() {
+	sc, err := m.win.Screen()
+	if err != nil {
+		return
+	}
+	m.onScreen(sc)
+	if m.sizing != nil && m.sizing.moves != sc.Moves {
+		m.dropRoom()
+	}
+}
+
+// onScreen keeps what the list shows of the window sc: the sessions on screen,
+// and where alt-g goes from the list.
+func (m *Model) onScreen(sc window.Screen) {
+	c, _ := sc.AltG()
+	m.columns, m.altG = sc.Columns, c.ID
 }
 
 // next waits for what the hub's connection tells next.
@@ -360,10 +397,8 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 		m.evenAgent()
 	case tea.FocusMsg:
 		m.blurred = false
-		m.listFocus(true)
 	case tea.BlurMsg:
 		m.blurred = true
-		m.listFocus(false)
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
 		m.paint()
@@ -445,6 +480,9 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 			}
 		}
 		return m, m.paneExit
+	case focusMovedMsg:
+		m.focusMoved()
+		return m, m.focusMoves
 	case agentExitMsg:
 		m.agentExited(msg.pane)
 	case needMsg:

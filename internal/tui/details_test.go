@@ -32,8 +32,8 @@ func agentA(pid int) window.Agent {
 
 // The details of a waiting session read, from top to bottom, its name, its
 // status, its latest action, how to answer it, its folder, its branch and
-// its facts; how to answer says alt-g alone while its agent of the
-// window is shown beside the list, enter and then alt-g while it is not, and
+// its facts; how to answer says alt-g alone while that goes to its agent of
+// the window, enter and then alt-g while its agent is not shown, and
 // the terminal it runs in for a session the window did not start, with the
 // keys in blue; a session that does not wait says nothing about it
 // (requirements "Each row shows the session as the hub serves it", scenario
@@ -82,6 +82,36 @@ func TestDetailsAnswer(t *testing.T) {
 	working.Status = session.StatusWorking
 	if d := joined(detailLines(listed(largeW, largeH, working))); strings.Contains(d, "nswer") {
 		t.Errorf("the details of a working session say how to answer: %q", d)
+	}
+}
+
+// With several agents on screen, alt-g alone answers only the session whose
+// agent it goes to, that of the session used last that shows one; every other
+// session with an agent of the window names enter first, and all follow the
+// focus with no news from the hub (requirement "The details say how a waiting
+// session is answered", scenarios "Another agent beside it" and "The focus
+// moved since").
+func TestDetailsAnswerAmongColumns(t *testing.T) {
+	a, b := asking(1), asking(2)
+	b.SessionID, b.Name = "b", "session-b"
+	agentB := window.Agent{Session: window.Session{ID: "b", Name: "session-b"}, Pane: "%4", Pid: 2}
+	f := &fakeWindow{
+		width: largeW, code: true, agents: []window.Agent{agentA(1), agentB},
+		cols: []window.Column{{Agent: "%2", ID: "a"}, {Agent: "%4", ID: "b"}, {Code: "%5", ID: "c"}},
+	}
+	m := inWindow(f, largeW, largeH, a, b)
+	alone, show := fmt.Sprintf(answerShown, "alt-g"), fmt.Sprintf(answerShow, "enter", "alt-g")
+	for _, c := range []struct {
+		last         int // the column used last
+		wantA, wantB string
+	}{{0, alone, show}, {1, show, alone}, {0, alone, show}} {
+		f.last = c.last
+		m = update(m, focusMovedMsg{})
+		for name, want := range map[string]string{"session-a": c.wantA, "session-b": c.wantB} {
+			if d := detailLines(selectRow(t, m, name)); !slices.Contains(d, want) {
+				t.Errorf("with column %d used last, %s is not answered with %q:\n%s", c.last, name, want, strings.Join(d, "\n"))
+			}
+		}
 	}
 }
 

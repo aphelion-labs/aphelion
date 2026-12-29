@@ -9,6 +9,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -91,6 +92,49 @@ func TestQuickKeysAmongColumns(t *testing.T) {
 	typeKeys(user, "M-z", "M-z")
 	panesAre(t, priv, []string{a}, []string{b})
 	focusOn(t, priv, b)
+}
+
+// An alt-z that waits for a Neovim is dropped when the focus moves between
+// other areas, also when it comes back to where the key was typed without
+// having been in the list: the key line stops waiting, the late answer changes
+// nothing, and the step is kept for the next alt-z (side-by-side requirement
+// "The room question waits for no clock").
+func TestFocusAwayAndBackDropsAltZ(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	serveHub(t, e, sessions(t, e, "")...)
+	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
+	ps := codesBeside(t, user, priv, 3)
+	typeKeys(user, "M-x") // sc's column
+	panesAre(t, priv, ps[:1], ps[1:2])
+	released := filepath.Join(e.base, "released")
+	if out, err := exec.Command("nvim", "--server", nvimSocket(e, ps[0]), "--remote-send", `:lua while not vim.loop.fs_stat("`+released+`") do end<CR>`).CombinedOutput(); err != nil {
+		t.Fatalf("A's Neovim takes no loop: %v: %s", err, out)
+	}
+	focusOn(t, priv, ps[1])
+	typeKeys(user, "M-z")
+	listWaits := func(waits bool) {
+		t.Helper()
+		waitUntil(t, fmt.Sprintf("the list waits for A's Neovim: %v", waits), func() (bool, string) {
+			out := priv.run("show-options", "-pqv", "-t", listPane, "@aphelion_keys_asked")
+			return strings.Contains(out, "Waiting for the Neovim of sa") == waits, out
+		})
+	}
+	listWaits(true)
+	priv.run("select-pane", "-t", ps[0], ";", "select-pane", "-t", ps[1]) // as ctrl-h and ctrl-l do
+	listWaits(false)
+	if err := os.WriteFile(released, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	exprIs(t, e, nvimSocket(e, ps[0]), "1", "1")
+	typeKeys(user, "M-w", "j") // the list reads it after the late answer
+	waitUntil(t, "the list has read the key", func() (bool, string) {
+		out := priv.run("capture-pane", "-p", "-t", listPane)
+		return strings.Contains(selectedRow(out), "sd"), out
+	})
+	panesAre(t, priv, ps[:1], ps[1:2])
+	typeKeys(user, "M-z")
+	panesAre(t, priv, ps[:1], ps[1:2], ps[2:3])
 }
 
 // selectedRow is the line of the list's screen out with the mark of the

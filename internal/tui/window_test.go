@@ -88,6 +88,7 @@ type fakeWindow struct {
 	// ShowAgentBeside; needs: what each Neovim answers, by pane (Need).
 	cols    []window.Column
 	last    int
+	moves   int // of the focus (Screen)
 	besides []shownCode
 	needs   map[string]int
 }
@@ -188,11 +189,7 @@ func (f *fakeWindow) PutAway(a window.Agent) error {
 }
 
 func (f *fakeWindow) Agents() ([]window.Agent, error) {
-	agents := slices.Clone(f.agents)
-	for i, a := range agents {
-		agents[i].Shown = a.Pane == f.front.agent
-	}
-	return agents, nil
+	return slices.Clone(f.agents), nil
 }
 
 func (f *fakeWindow) AssignAgent(a window.Agent, ses window.Session) error {
@@ -349,6 +346,8 @@ func (f *fakeWindow) Palette() (bool, error) { return f.palette, nil }
 
 func (f *fakeWindow) AwaitClients() error { return errors.New("no window") }
 
+func (f *fakeWindow) AwaitFocus() error { return errors.New("no window") }
+
 func (f *fakeWindow) Colours(c window.Colours) error {
 	f.colours = append(f.colours, c)
 	return nil
@@ -376,7 +375,7 @@ func (f *fakeWindow) ShowCode(ses window.Session, listW int) error {
 // Screen is what stands beside the list as one column, or the columns of
 // cols with the one of last used last when a test gives them.
 func (f *fakeWindow) Screen() (window.Screen, error) {
-	sc := window.Screen{Width: f.width, List: "%0", Focus: "%0", Columns: f.cols, Last: f.last}
+	sc := window.Screen{Width: f.width, List: "%0", Focus: "%0", Columns: f.cols, Last: f.last, Moves: strconv.Itoa(f.moves)}
 	if f.elsewhere {
 		sc.Focus = "%elsewhere"
 	}
@@ -394,6 +393,13 @@ func (f *fakeWindow) Screen() (window.Screen, error) {
 				}
 			}
 			sc.Columns, sc.Last = []window.Column{c}, 0
+		}
+	}
+	for i := range sc.Columns {
+		if i == sc.Last {
+			sc.Used = append([]int{i}, sc.Used...)
+		} else {
+			sc.Used = append(sc.Used, i)
 		}
 	}
 	return sc, nil

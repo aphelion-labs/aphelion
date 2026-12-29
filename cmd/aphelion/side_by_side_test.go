@@ -119,6 +119,14 @@ func paneOfSession(t *testing.T, priv tmuxServer, id string) string {
 	return ""
 }
 
+// programs are the processes of the window's panes, the list, the Neovims and
+// the agents, in the order of their numbers.
+func programs(priv tmuxServer) string {
+	pids := strings.Fields(priv.run("list-panes", "-s", "-t", "aphelion", "-F", "#{pane_pid}"))
+	slices.Sort(pids)
+	return strings.Join(pids, " ")
+}
+
 // startedSession is a working session of this machine in dir that started
 // in the given minute, so that the list's order is that of the minutes.
 func startedSession(t *testing.T, id, name, dir string, minute int) feed.Event {
@@ -282,7 +290,7 @@ func TestSideBySideAgents(t *testing.T) {
 	user, priv := openWindow(t, e, tmux, "160", "40", noSessions)
 	pidA := startAgentIn(t, s, user, priv, e.folder(t, "a"))
 	startAgentIn(t, s, user, priv, e.folder(t, "b"))
-	before := len(running(t, e.private()))
+	before := programs(priv)
 
 	typeKeys(user, "M-w")
 	toRow(user, 0) // a, the rows of agents in the order of their names
@@ -302,8 +310,8 @@ func TestSideBySideAgents(t *testing.T) {
 			t.Errorf("a column holds the code of %q above the agent of %q, %v lines high, want one session, 18 and 19", c.ids[0], c.ids[1], c.heights)
 		}
 	}
-	if n := len(running(t, e.private())); n != before || len(s.started(t)) != 2 {
-		t.Errorf("ctrl-v started a process: %d of the window run, before %d; %d agents started", n, before, len(s.started(t)))
+	if n := programs(priv); n != before || len(s.started(t)) != 2 {
+		t.Errorf("ctrl-v started a process: the panes run %s, before %s; %d agents started", n, before, len(s.started(t)))
 	}
 
 	priv.run("select-pane", "-t", cols[0].panes[0]) // the focus moves to B's code
@@ -390,14 +398,14 @@ func TestRoomForOneMore(t *testing.T) {
 	typeKeys(user, "M-w")
 	focusOn(t, priv, priv.format(listPane, "#{pane_id}"))
 	layout = priv.run("list-panes", "-s", "-t", "aphelion", "-F", "#{pane_id} #{window_index} #{pane_width}x#{pane_height} #{pane_active}")
-	processes := len(running(t, e.private()))
+	processes := programs(priv)
 	typeKeys(user, "j", "C-v") // cee
 	lastLineShows(t, user, "No room for one more: the narrowest would get 25 columns, and Neovim needs 34.")
 	if got := priv.run("list-panes", "-s", "-t", "aphelion", "-F", "#{pane_id} #{window_index} #{pane_width}x#{pane_height} #{pane_active}"); got != layout {
 		t.Errorf("without room the panes changed to\n%s\nfrom\n%s", got, layout)
 	}
-	if p, n := paneOfSession(t, priv, "c"), len(running(t, e.private())); p != "" || n != processes {
-		t.Errorf("a pane %q started for C; %d processes of the window run, before %d", p, n, processes)
+	if p, n := paneOfSession(t, priv, "c"), programs(priv); p != "" || n != processes {
+		t.Errorf("a pane %q started for C; the panes run %s, before %s", p, n, processes)
 	}
 }
 

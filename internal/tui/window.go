@@ -68,6 +68,9 @@ type Window interface {
 	// AwaitPaneExit returns once a pane has gone because its program ended;
 	// the error says that the window no longer answers.
 	AwaitPaneExit() error
+	// AwaitFocus returns once the focus may have moved in the window; the
+	// error says that the window no longer answers.
+	AwaitFocus() error
 	// AwaitAgent returns once the process of the agent a has ended, whose
 	// pane stays; the error says that the window no longer answers.
 	AwaitAgent(a window.Agent) error

@@ -34,7 +34,8 @@ func (m *Model) matchCode(evs []feed.Event) []row {
 	if m.win == nil {
 		return nil
 	}
-	m.bars, m.columns = nil, nil
+	m.bars = nil
+	m.onScreen(window.Screen{})
 	// The agents first: code read after an agent had ended still ran then
 	// (matchAgents).
 	agents, err := m.win.Agents()
@@ -95,7 +96,7 @@ func (m *Model) matchCode(evs []feed.Event) []row {
 		m.note = err.Error()
 		return rows
 	}
-	m.columns = sc.Columns
+	m.onScreen(sc)
 	if err := m.win.Tidy(sc); err != nil {
 		m.note = err.Error()
 	}

@@ -599,14 +599,16 @@ func (m Model) detailRows(w int) (lines []string, head int) {
 	return lines, head
 }
 
-// answer says, w cells wide, how the waiting session r is answered: with one
-// key when its agent of the window is shown beside the list, after enter
-// when it has one that is not shown, and else in the terminal it runs
-// in, each key in blue (design.md of change 125, D 7).
+// answer says, w cells wide, how the waiting session r is answered from the
+// list: with alt-g alone when that goes to its agent (window.Screen.AltG),
+// after enter when it has another agent of the window, also on screen, as
+// alt-g would go to another session's, and else in the terminal it runs in,
+// each key in blue (requirement "The details say how a waiting session is
+// answered"; design.md of change 125, D 7).
 func (m Model) answer(r row, w int) []string {
 	open, swap := window.KeyOpen.Names[0], window.KeySwitch.Names[0]
 	switch {
-	case m.mine[r.id] && m.shown == r.id:
+	case m.mine[r.id] && m.altG == r.id:
 		return m.keyed(fmt.Sprintf(answerShown, swap), w, surfaceDetails, swap)
 	case m.mine[r.id]:
 		return m.keyed(fmt.Sprintf(answerShow, open, swap), w, surfaceDetails, open, swap)
