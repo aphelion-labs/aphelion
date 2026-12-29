@@ -85,6 +85,10 @@ type Window interface {
 	// FocusAgent moves the focus from the list to the agent of the session
 	// used last, or of the one used before it that shows one.
 	FocusAgent() error
+	// Tidy keeps, for the window sc, which pane gets the focus when the
+	// program of the pane with it ends, and joins the code and the agent of
+	// each session that are both out of sight into one hidden window.
+	Tidy(sc window.Screen) error
 	// Hide hides each pane that alt-x left for the list, as a step for
 	// alt-z, with the list's pane listW columns wide.
 	Hide(listW int) error
@@ -303,7 +307,8 @@ func (m Model) clientsChanged() (Model, tea.Cmd) {
 // window (requirement "The list stands beside the code").
 func (m Model) listWidth() int {
 	_, nameW, statusW := m.visible(m.stackRows())
-	return min(rowWidth(nameW, statusW), m.windowW/thirds)
+	// Beside code a session is on screen, also before the list has read it.
+	return min(rowWidth(nameW, statusW+onScreenW), m.windowW/thirds)
 }
 
 // noCode is why no Neovim can start for the session of row r, or "": it runs

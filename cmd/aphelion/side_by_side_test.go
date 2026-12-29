@@ -157,7 +157,9 @@ func TestSideBySideWidths(t *testing.T) {
 	} {
 		t.Run(c.width+"x"+c.height, func(t *testing.T) {
 			e := newWindowEnv(t)
-			serveHub(t, e, widths(t, e)...)
+			evs := widths(t, e)
+			evs[1].Name = nightly[:len(nightly)-len("it")] // so that the list's pane is 40 columns
+			serveHub(t, e, evs...)
 			user, priv := openWindow(t, e, tmux, c.width, c.height, nightly[:10])
 			openCode(t, e, priv) // squash-fix, the first row
 			typeKeys(user, "M-w")
@@ -170,7 +172,7 @@ func TestSideBySideWidths(t *testing.T) {
 				for _, col := range cols {
 					got = append(got, col.width)
 				}
-				return slices.Equal(got, append([]int{widestPane}, c.want...)), fmt.Sprint(got)
+				return slices.Equal(got, append([]int{widestPane - len("it")}, c.want...)), fmt.Sprint(got)
 			})
 		})
 	}

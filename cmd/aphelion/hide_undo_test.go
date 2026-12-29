@@ -472,10 +472,11 @@ func TestAltZNoRoom(t *testing.T) {
 }
 
 // The steps outlive the list: after the list's process was killed and
-// aphelion tui ran again, the sessions on screen are as before and alt-z
-// brings back the agent hidden before (side-by-side requirement "The
-// sessions on screen outlive the list and the terminal", scenario "The list
-// is started again"; task 6.2 of change 81).
+// aphelion tui ran again, the sessions on screen are as before, their rows
+// carry the mark of a session on screen, and alt-z brings back the agent
+// hidden before (side-by-side requirement "The sessions on screen outlive
+// the list and the terminal", scenario "The list is started again"; tasks
+// 6.2 and 7.2 of change 81).
 func TestStepsOutliveTheList(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -500,6 +501,10 @@ func TestStepsOutliveTheList(t *testing.T) {
 	openAgain(t, e, user)
 	waitUntil(t, "the list shows again", priv.shows(listPane, "sb"))
 	panesAre(t, priv, []string{codeA}, []string{codeB})
+	waitUntil(t, "the rows of a and sb carry the mark of a session on screen", func() (bool, string) {
+		names, out := marked(priv)
+		return len(names) == 2 && slices.Contains(names, "sb"), out
+	})
 	typeKeys(user, "M-z")
 	panesAre(t, priv, []string{codeA, agentA}, []string{codeB})
 	focusOn(t, priv, agentA)

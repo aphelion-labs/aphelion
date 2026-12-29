@@ -315,6 +315,8 @@ func (f *fakeWindow) FocusAgent() error {
 	return nil
 }
 
+func (f *fakeWindow) Tidy(window.Screen) error { return nil }
+
 func (f *fakeWindow) Hide(int) error {
 	f.hides++
 	return nil
@@ -458,6 +460,7 @@ var longName = strings.Repeat("x", 70-ansi.StringWidth(markNone+iconBusy+iconGap
 // wide window"; requirement "The list's pane is its terminal"; task 3.2).
 func TestListWidthBesideCode(t *testing.T) {
 	long := feed.Event{SessionID: "f000", Name: longName, Status: session.StatusWorking}
+	const audit = "Nightly dependency audit" // drawn()'s longest name
 	for _, c := range []struct {
 		name  string
 		w, h  int
@@ -465,9 +468,11 @@ func TestListWidthBesideCode(t *testing.T) {
 		listW int
 		cut   []string // the names that end in …
 	}{
-		{"120x36", largeW, largeH, drawn(), 40, nil},
-		{"200x50", 200, 50, drawn(), 40, nil},
-		{"long name at 120", largeW, largeH, append(drawn(), long), 40, []string{longName}},
+		// The rows keep room for the mark of a session on screen
+		// (onScreenW), so that drawn()'s widest needs 42 columns.
+		{"120x36", largeW, largeH, drawn(), 40, []string{audit}},
+		{"200x50", 200, 50, drawn(), 42, nil},
+		{"long name at 120", largeW, largeH, append(drawn(), long), 40, []string{longName, audit}},
 		{"long name at 200", 200, 50, append(drawn(), long), 66, []string{longName}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -509,9 +514,9 @@ func TestLongerNameArrives(t *testing.T) {
 	m = update(m, tea.WindowSizeMsg{Width: f.lastFit(), Height: 49})
 	longer := "a-session-name-longer-than-every-other"
 	update(m, listMsg(hub.List{Sessions: append(drawn(), feed.Event{SessionID: "f000", Name: longer, Status: session.StatusWorking})}))
-	want := ansi.StringWidth(markNone + iconWorking + iconGap + longer + colGap + "compacting" + sidePad)
+	want := ansi.StringWidth(markNone+iconWorking+iconGap+longer+colGap+"compacting"+sidePad) + onScreenW
 	if got := f.fits; len(got) != 2 || got[1] != want {
-		t.Errorf("list's pane set to %v, want 40 and then %d", got, want)
+		t.Errorf("list's pane set to %v, want 42 and then %d", got, want)
 	}
 }
 

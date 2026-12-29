@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
 	"github.com/aphelion-labs/aphelion/internal/hub"
@@ -194,6 +195,46 @@ func TestBesideAsEnter(t *testing.T) {
 	m, msgs = ctrlV(m)
 	if len(msgs) > 0 || m.sizing != nil || len(f.shown) != 1 || f.shown[0].ID != "b" || len(f.besides) > 0 {
 		t.Errorf("b on screen: asked %d, shown %v, beside %v", len(msgs), f.shown, f.besides)
+	}
+}
+
+// Without colour the rows of the sessions on screen end with the mark of a
+// session on screen after their status, and no other row does; the mark is
+// an icon with room for a space after it, which a surface fills, counted in
+// the list's width, and it goes with the next look at the window once its
+// session left the screen
+// (side-by-side requirement "The list marks the sessions on screen", both
+// scenarios; window-look requirement "Each icon takes one cell and a space";
+// task 8.2 of change 81).
+func TestOnScreenMark(t *testing.T) {
+	m, f := besideOf(t, []window.Column{{Code: "%c1", ID: "a"}, {Agent: "%a2", ID: "b"}}, nil, codeA)
+	m.noColor = true
+	marked := func(m Model) string {
+		var ids []string
+		for i, r := range m.rows {
+			if strings.HasSuffix(listRows(m)[i], listStatus(r)+" "+iconOnScreen) {
+				ids = append(ids, r.id)
+			}
+		}
+		return strings.Join(ids, " ")
+	}
+	if got := marked(m); got != "a b" {
+		t.Errorf("the rows of %q end with the mark, want a and b", got)
+	}
+	// Without colour no line ends in spaces; with it the row's surface
+	// fills the mark's space.
+	coloured := reported(m, nord)
+	coloured.noColor = false
+	if n := strings.Count(ansi.Strip(coloured.screen()), iconOnScreen+iconGap); n != 2 {
+		t.Errorf("%d marks with a space after them, want 2:\n%s", n, plain(m))
+	}
+	if got, want := m.listWidth(), rowWidth(len("name-a"), len(session.StatusWorking))+onScreenW; got != want {
+		t.Errorf("the list's pane is %d columns wide, want %d with the mark", got, want)
+	}
+	f.cols = []window.Column{{Code: "%c1", ID: "a"}}
+	m = press(m, "alt+x")
+	if got := marked(m); got != "a" {
+		t.Errorf("after alt-x the rows of %q end with the mark, want a", got)
 	}
 }
 

@@ -86,6 +86,7 @@ func rowWaits(t *testing.T, priv tmuxServer, name, status string) {
 	waitUntil(t, name+" reads "+status, func() (bool, string) {
 		out, _ := priv.try("capture-pane", "-p", "-t", listPane)
 		for _, l := range strings.Split(out, "\n") {
+			l, _ = strings.CutSuffix(strings.TrimRight(l, " "), onScreenMark)
 			if f := strings.Fields(l); len(f) > 1 && slices.Contains(f, name) && f[len(f)-1] == status {
 				return true, out
 			}

@@ -30,6 +30,19 @@ func TestWidths(t *testing.T) {
 	}
 }
 
+// The heir of each pane on screen is the upper area of the column on its
+// left, or the list; an agent's is the code above it (tui requirement "An
+// editor the user ends leaves its place"; task 7.4 of change 81).
+func TestHeirs(t *testing.T) {
+	sc := Screen{List: "%0", Columns: []Column{{Code: "%1", Agent: "%2"}, {Code: "%12"}, {Agent: "%3"}}}
+	if got, want := sc.heirs(), " %1=%0 %2=%1 %12=%1 %3=%12 "; got != want {
+		t.Errorf("heirs %q, want %q", got, want)
+	}
+	if got := (Screen{List: "%0"}).heirs(); got != " " {
+		t.Errorf("heirs %q with nothing on screen, want none", got)
+	}
+}
+
 // The columns come from tmux's layout text as tmux 3.6 and 3.2a write it,
 // also one with a cell beside a pane inside a column (task 2.2 of change 81).
 func TestLayoutColumns(t *testing.T) {

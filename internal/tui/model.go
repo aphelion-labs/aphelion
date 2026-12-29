@@ -110,6 +110,7 @@ type row struct {
 	facts                  []session.Fact
 	need                   int
 	started                time.Time
+	onScreen               bool // its code or its agent is on screen
 }
 
 // Model is the session list. Each list from the hub replaces the one before;
@@ -206,7 +207,11 @@ type Model struct {
 	// the list, by pane, grounds the styles of the agents' panes, keysAsked
 	// the keys of a question that the key line names, and selected whether it
 	// names those of a selected row (dress).
-	bars      []paneBar
+	bars []paneBar
+	// columns are the sessions on screen, as the panes of the shown window
+	// said when the list last looked (matchCode; design.md of change 81,
+	// D 5).
+	columns   []window.Column
 	dressed   map[string]window.Bar
 	grounds   map[string]window.Style
 	keysAsked []window.Item
@@ -431,6 +436,13 @@ func (m Model) handle(msg tea.Msg) (Model, tea.Cmd) {
 	case paneExitMsg:
 		m.setList(m.evs)
 		m.arrange()
+		if m.win != nil && m.code {
+			// The columns left share the width again (tui requirement "An
+			// editor the user ends leaves its place").
+			if err := m.win.FitList(m.listWidth()); err != nil {
+				m.note = err.Error()
+			}
+		}
 		return m, m.paneExit
 	case agentExitMsg:
 		m.agentExited(msg.pane)
@@ -477,7 +489,11 @@ func (m *Model) setList(evs []feed.Event) {
 	for _, ev := range evs {
 		rows = append(rows, m.newRow(ev))
 	}
-	m.setRows(append(rows, gone...))
+	rows = append(rows, gone...)
+	for i := range rows {
+		rows[i].onScreen = slices.ContainsFunc(m.columns, func(c window.Column) bool { return c.ID == rows[i].id })
+	}
+	m.setRows(rows)
 }
 
 // setRows sorts rows and makes them the list's; the grey rows of open code

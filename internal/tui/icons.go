@@ -25,12 +25,18 @@ const (
 	iconHelp       = "\U000F030C" // the key help's chip
 	iconLoss       = "\U000F0026" // what goes wrong or gets lost
 	iconUnsaved    = "\U000F0F43" // an unsaved file
+	// iconOnScreen marks the row of a session on screen (side-by-side
+	// requirement "The list marks the sessions on screen"; draft ADR 0061,
+	// OD 13).
+	iconOnScreen = "\U000F0208"
 )
 
-// icons are the icons of the window, in the order of ADR 0053's table.
+// icons are the icons of the window, in the order of ADR 0053's table, then
+// those that later ADRs added.
 var icons = []string{
 	iconPermission, iconQuestion, iconWaiting, iconWorking, iconBusy, iconIdleLong, iconIdle, iconExited,
 	iconCode, iconAgent, iconFolder, iconBranch, iconFact, iconAction, iconList, iconHelp, iconLoss, iconUnsaved,
+	iconOnScreen,
 }
 
 // iconGap follows every icon, so that an icon that a font draws wider than

@@ -232,7 +232,7 @@ func TestShortWindow(t *testing.T) {
 		got = append(got, strings.Join(strings.Fields(l), " "))
 	}
 	want := []string{
-		iconPermission + " s0 permission", iconQuestion + " s1 question", markSelected + iconQuestion + " session-a question",
+		iconPermission + " s0 permission", iconQuestion + " s1 question", markSelected + iconQuestion + " session-a question " + iconOnScreen,
 		iconWorking + " s2 working", iconBusy + " s3 compacting",
 		iconIdleLong + " s4 idle 60s+", iconIdle + " s5 idle", iconExited + " s6 exited", "",
 		"", iconQuestion + " session-a", "Waiting for your", "answer", "",

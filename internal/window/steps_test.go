@@ -3,6 +3,7 @@ package window
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -33,6 +34,20 @@ func TestStepsText(t *testing.T) {
 	}
 	if _, err := parseSteps(",x 1 %3"); err == nil {
 		t.Error("a step without all its fields reads back")
+	}
+}
+
+// The code and the agent of a session join in one hidden window only when
+// both are out of sight in windows of their own (design.md of change 81,
+// D 4).
+func TestRejoined(t *testing.T) {
+	ps := panes{
+		{id: "%3", code: inHex("a"), window: "2"}, {id: "%4", agent: inHex("a"), window: "3"}, // both hidden apart
+		{id: "%5", code: inHex("b"), window: "0"}, {id: "%6", agent: inHex("b"), window: "4"}, // the code on screen
+		{id: "%7", code: inHex("c"), window: "5"}, {id: "%8", agent: inHex("c"), window: "5"}, // together already
+	}
+	if got, want := strings.Join(ps.rejoined(), " "), "join-pane -d -v -s %4 -t %3 ;"; got != want {
+		t.Errorf("rejoined %q, want %q", got, want)
 	}
 }
 

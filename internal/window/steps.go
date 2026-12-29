@@ -159,6 +159,26 @@ func hidden(first, second string) []string {
 	return cmds
 }
 
+// rejoined are the tmux commands that join the code and the agent of each
+// session that are both out of sight, each in a window of its own, as alt-x
+// leaves one of them, into one hidden window, the agent below the code, as
+// every session out of sight waits (design.md of change 81, D 4).
+func (ps panes) rejoined() []string {
+	shown := strings.TrimPrefix(shownWindow, sessionName+":")
+	var cmds []string
+	for _, c := range ps {
+		if c.code == "" || c.window == shown {
+			continue
+		}
+		for _, a := range ps {
+			if a.agent == c.code && a.window != shown && a.window != c.window {
+				cmds = append(cmds, "join-pane", "-d", "-v", "-s", a.id, "-t", c.id, ";")
+			}
+		}
+	}
+	return cmds
+}
+
 // arranged are the tmux commands that end a change of the shown window to
 // cols: the widths and heights of layout, with the list's pane listW columns
 // wide, and the focus in focus. With no column the list's pane is the window's

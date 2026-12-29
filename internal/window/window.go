@@ -216,6 +216,7 @@ func settings(tmux string) [][]string {
 		[]string{"set-option", "-g", "focus-events", "on"},
 		[]string{"set-option", "-s", "set-clipboard", "on"},
 		[]string{"set-hook", "-g", "pane-exited", "wait-for -S " + exitedChannel},
+		[]string{"set-hook", "-g", "pane-exited[1]", heirHook},
 		[]string{"set-hook", "-g", "client-attached", "wait-for -S " + clientsChannel},
 		[]string{"set-hook", "-g", "client-detached", "wait-for -S " + clientsChannel},
 		[]string{"set-hook", "-g", "after-select-pane", usedHook},

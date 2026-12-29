@@ -167,6 +167,58 @@ func (s Server) FocusAgent() error {
 	return nil
 }
 
+// optHeirs is the server option that holds, for each pane on screen, the
+// pane that gets the focus when its program ends while it has it, each as
+// its id, "=" and the heir's id after a space, with a space at the end: the
+// upper area of the column on its left, or the list (tui requirement "An
+// editor the user ends leaves its place"; design.md of change 81, D 6). An
+// agent that takes the place of its code gets no focus, so that keys typed
+// after :q never reach it; only an agent's pane that closes leaves it to
+// the code above it. The list keeps it as it last looked at the window
+// (Tidy). Pane ids are tmux's own, so it holds no text from a session.
+const optHeirs = "@aphelion_heirs"
+
+// heirHook is the hook of pane-exited that gives the focus to the heir of
+// the pane whose program ended (hook_pane), when that pane had the focus
+// last (optUsed): tmux gives it to the pane that had it before
+// (window_lost_pane in tmux's window.c), which may be far away. tmux runs
+// it before the keys typed after the end, so that the focus never moves
+// under them. run-shell -C expands the format of the command it runs, and
+// if-shell cannot run in a hook whose pane has gone (tmux 3.2a and 3.6,
+// tried).
+const heirHook = `run-shell -C "#{?#{&&:#{m: #{hook_pane} *,#{` + optUsed + `}},#{m:* #{hook_pane}=*,#{` + optHeirs + `}}},` +
+	`select-pane -t #{s/^.* #{hook_pane}=([^ ]*) .*/\\1/:` + optHeirs + `},}"`
+
+// heirs is optHeirs for the window sc.
+func (sc Screen) heirs() string {
+	var b strings.Builder
+	for j, c := range sc.Columns {
+		left := sc.List
+		if j > 0 {
+			left = sc.Columns[j-1].first()
+		}
+		for _, p := range panesOf(c) {
+			heir := left
+			if p == c.Agent && c.Code != "" {
+				heir = c.Code
+			}
+			b.WriteString(" " + p + "=" + heir)
+		}
+	}
+	return b.String() + " "
+}
+
+// Tidy keeps the heirs of the panes of the window sc for heirHook, and
+// joins the code and the agent of each session that are both out of sight
+// into one hidden window (rejoined).
+func (s Server) Tidy(sc Screen) error {
+	ps, err := s.panes()
+	if err != nil {
+		return err
+	}
+	return s.run(append(ps.rejoined(), "set-option", "-s", optHeirs, sc.heirs())...)
+}
+
 // layoutColumns reads tmux's layout text of the shown window: its cells
 // beside each other, each as its panes from the top, the list's first. A
 // window that shows only the list has that one cell. tmux writes a layout

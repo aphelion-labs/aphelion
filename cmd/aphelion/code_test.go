@@ -23,12 +23,14 @@ import (
 
 // The sessions of drawing A of the change's design.md whose rows need the
 // most: the longest name and the widest status, `compacting`. With the
-// selection's mark, the icon and the gaps the widest row needs 39 columns,
-// and the list's pane 40.
+// selection's mark, the icon, the gaps and the room for the mark of a
+// session on screen the widest row needs 41 columns, and the list's pane 42
+// (tui requirement "The list stands beside the code", scenarios "120 by 36"
+// and "200 by 50").
 const (
 	nightly     = "Nightly dependency audit"
 	compacting  = "compacting"
-	widestPane  = 40
+	widestPane  = 42
 	longRowNeed = 70 // the long name's row in the scenarios "A long name"
 )
 
@@ -100,7 +102,7 @@ func TestListBesideCodeWidths(t *testing.T) {
 		nightlyCut    bool
 		windowW       int
 	}{
-		{"120", "36", 40, 40, false, 120},
+		{"120", "36", 40, 40, true, 120},
 		{"200", "50", widestPane, 66, false, 200},
 	} {
 		t.Run(c.width+"x"+c.height, func(t *testing.T) {
@@ -121,7 +123,7 @@ func TestListBesideCodeWidths(t *testing.T) {
 			waitUntil(t, "the details below the list", priv.shows(listPane, " squash-fix\n"))
 			waitUntil(t, nightly+" cut with …: "+strconv.FormatBool(c.nightlyCut), func() (bool, string) {
 				row := rowOf(priv, nightly)
-				return strings.HasSuffix(row, "…   idle 60s+") == c.nightlyCut && strings.Contains(row, nightly) != c.nightlyCut,
+				return strings.HasSuffix(row, "…  idle 60s+") == c.nightlyCut && strings.Contains(row, nightly) != c.nightlyCut,
 					priv.run("capture-pane", "-p", "-t", listPane)
 			})
 

@@ -112,16 +112,25 @@ func paintedCells(line string) int {
 	return n
 }
 
-// shownRow is a row of the list as its pane shows it: its state's icon, and
-// its name and status joined by one space.
+// shownRow is a row of the list as its pane shows it: its state's icon, its
+// name and status joined by one space, and whether it ends with the mark of
+// a session on screen.
 type shownRow struct {
-	icon rune
-	text string
+	icon     rune
+	text     string
+	onScreen bool
 }
 
+// onScreenMark is the icon at the end of the row of a session on screen,
+// after a space (side-by-side requirement "The list marks the sessions on
+// screen"; draft ADR 0061, OD 13).
+const onScreenMark = " \U000F0208"
+
 // colGaps parts a row: the list puts two spaces or more between a name and
-// its status and between a status and the details beside the list.
-var colGaps = regexp.MustCompile(` {2,}`)
+// its status and between a status and the details beside the list. Without
+// colour Bubble Tea can move over them with a tab, which capture-pane of
+// tmux 3.6 shows (seen 2026-12-29).
+var colGaps = regexp.MustCompile(`(?: {2,}|\t)[ \t]*`)
 
 // shownRows are the rows of the list in out, a capture of its pane: each
 // line whose second cell holds an icon, after the selection's mark or the
@@ -138,7 +147,8 @@ func shownRows(out string) []shownRow {
 		if len(parts) < 2 {
 			break
 		}
-		rows = append(rows, shownRow{r[1], parts[0] + " " + parts[1]})
+		status, mark := strings.CutSuffix(parts[1], onScreenMark)
+		rows = append(rows, shownRow{r[1], parts[0] + " " + status, mark})
 	}
 	return rows
 }

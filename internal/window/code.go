@@ -282,6 +282,7 @@ func (s Server) show(code, agent, focus string, listW int, beside bool, start []
 type pane struct {
 	id          string
 	code, agent string // the hex session id of a Neovim's pane (optSession) or of an agent's (optAgent)
+	window      string // the index of its window, "0" for the shown one
 }
 
 // panes are the panes of the window's session.
@@ -303,7 +304,8 @@ func (s Server) panes() (panes, error) {
 		if len(f) != paneFields || f[0] == firstPane && f[2] == "" && f[3] == "" {
 			continue
 		}
-		ps = append(ps, pane{id: f[1], code: f[2], agent: f[3]})
+		win, _, _ := strings.Cut(f[0], ".")
+		ps = append(ps, pane{id: f[1], code: f[2], agent: f[3], window: win})
 	}
 	return ps, nil
 }
