@@ -416,8 +416,11 @@ func agentHeight(h int) int { return (h - titles + 1) / halves }
 // one session, each "" when it has none, on screen, and the columns then.
 // What of the session is on screen already stays in its column, and the
 // other pane joins it there, so that nothing of a session is shown twice.
-// Else the panes go beside the list when no session is on screen; with
-// beside, into a new column right of the session used last; or else in its
+// When both are on screen in two columns, as after an agent took over a
+// session whose code another column shows (issue #155), the left one keeps
+// them, and the column that the other pane leaves closes. Else the panes go
+// beside the list when no session is on screen; with beside, into a new
+// column right of the session used last; or else in its
 // place, whose panes then go into the window that the first of code and
 // agent leaves, in the same order (side-by-side requirements "A session on
 // screen is never shown twice", "ctrl-v opens a session beside the one used
@@ -437,7 +440,8 @@ func (sc Screen) place(code, agent string, beside bool) ([]string, []Column) {
 			cmds = []string{"join-pane", "-d", "-v", "-s", agent, "-t", c.Code, ";"}
 		}
 		cols[i].Code, cols[i].Agent = cmp.Or(c.Code, code), cmp.Or(c.Agent, agent)
-		return cmds, cols
+		rest := slices.DeleteFunc(cols[i+1:], func(o Column) bool { return o.has(code) || o.has(agent) })
+		return cmds, append(cols[:i+1], rest...)
 	}
 	switch {
 	case len(cols) == 0:

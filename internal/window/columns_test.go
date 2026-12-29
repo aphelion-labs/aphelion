@@ -98,9 +98,10 @@ func TestLayoutText(t *testing.T) {
 // Each pane joins next to the pane before it, so that the window's order of
 // panes is the order of the layout's cells: beside the list, right of the
 // session used last, in its place, and into the column of a session on
-// screen (side-by-side requirements "A session on screen is never shown
-// twice", "ctrl-v opens a session beside the one used last" and "The session
-// used last"; tasks 2.2, 3.1 and 3.3 of change 81).
+// screen, also from another column, which then closes (side-by-side
+// requirements "A session on screen is never shown twice", "ctrl-v opens a
+// session beside the one used last" and "The session used last"; tasks 2.2,
+// 3.1 and 3.3 of change 81; issue #155).
 func TestPlace(t *testing.T) {
 	ab := []Column{{Code: "%1", Agent: "%2"}, {Code: "%3"}}
 	for _, c := range []struct {
@@ -158,6 +159,20 @@ func TestPlace(t *testing.T) {
 			0, "%8", "%2", false,
 			"join-pane -d -v -b -s %8 -t %2 ;",
 			[]Column{{Code: "%8", Agent: "%2"}},
+		},
+		{
+			"its code from the next column above its agent, whose column the code left closes",
+			[]Column{{Agent: "%2"}, {Code: "%3"}, {Code: "%4", Agent: "%5"}},
+			1, "%3", "%2", false,
+			"join-pane -d -v -b -s %3 -t %2 ;",
+			[]Column{{Code: "%3", Agent: "%2"}, {Code: "%4", Agent: "%5"}},
+		},
+		{
+			"its agent from a column further right below its code",
+			[]Column{{Code: "%3"}, {Code: "%4", Agent: "%5"}, {Agent: "%2"}},
+			2, "%3", "%2", false,
+			"join-pane -d -v -s %2 -t %3 ;",
+			[]Column{{Code: "%3", Agent: "%2"}, {Code: "%4", Agent: "%5"}},
 		},
 	} {
 		sc := Screen{List: "%0", Columns: c.cols, Last: c.last}
