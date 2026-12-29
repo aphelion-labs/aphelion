@@ -72,7 +72,7 @@ func TestStartAgent(t *testing.T) {
 			t.Errorf("the list names %q:\n%s", word, out)
 		}
 	}
-	for _, name := range []string{"a;touch pwned", "#{pane_id}"} {
+	for _, name := range []string{"a;touch pwned", "#{pane_id}", "50%done", "%H:%M", "#[fg=red]x", "#(touch pwned)", "a,b}c", "##", "漢;"} {
 		folder := e.folder(t, name)
 		pid := startAgentIn(t, a, user, priv, folder)
 		agentRuns(t, e, priv, a, pid, folder, "plain-session")

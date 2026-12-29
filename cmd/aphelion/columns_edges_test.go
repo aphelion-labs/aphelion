@@ -116,7 +116,7 @@ func TestFocusAwayAndBackDropsAltZ(t *testing.T) {
 	listWaits := func(waits bool) {
 		t.Helper()
 		waitUntil(t, fmt.Sprintf("the list waits for A's Neovim: %v", waits), func() (bool, string) {
-			out := priv.run("show-options", "-pqv", "-t", listPane, "@aphelion_keys_asked")
+			out := priv.format(listPane, "#{?@aphelion_keys_asked,#{@aphelion_asked_does_0},}")
 			return strings.Contains(out, "Waiting for the Neovim of sa") == waits, out
 		})
 	}

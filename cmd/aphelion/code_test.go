@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/sys/unix"
 
 	"github.com/aphelion-labs/aphelion/internal/feed"
@@ -297,12 +298,29 @@ func TestQuitEditorThenEnter(t *testing.T) {
 var oddTexts = []string{
 	"proj;", `x\;`, ";", `\;`, `x\\;`, `x\`, "x;y;", "-g", "--", "~", "$HOME", "{x}", "}", "%H", "a,b", "#", "x#;", "'q", `"q`, "漢;",
 	"a#[b", "a##[b", "###[b", "a##b", "#[", "#{b}#[", "#[a#b]", "#[a##b]#",
+	"50%done", "%H:%M", "100%", "%%", "#{pane_id}", "#[fg=red]x", "#(touch pwned)", "a,b}c", "##",
+}
+
+// busyNvim keeps the Neovim on sock busy, so that it answers nothing, until
+// release.
+func busyNvim(t *testing.T, e *windowEnv, sock string) (release func()) {
+	t.Helper()
+	released := filepath.Join(e.base, "released-"+filepath.Base(sock))
+	if out, err := exec.Command("nvim", "--server", sock, "--remote-send", `:lua while not vim.loop.fs_stat("`+released+`") do end<CR>`).CombinedOutput(); err != nil {
+		t.Fatalf("the Neovim on %s takes no loop: %v: %s", sock, err, out)
+	}
+	return func() {
+		if err := os.WriteFile(released, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // Each of oddTexts, as the name of a session and of its folder, is exactly
-// that text: in the code's title, as the Neovim's working folder and in the
-// quit question, which names every session whose code is open (requirement
-// "Text from sessions is only text to tmux").
+// that text: both in the code's title, the folder as the Neovim's working
+// folder, and the name in the key line while a ctrl-v waits for that Neovim
+// and in the quit question, which names every session whose code is open
+// (requirement "Text from sessions is only text to tmux").
 func TestSessionTextEndsNoCommand(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -311,6 +329,7 @@ func TestSessionTextEndsNoCommand(t *testing.T) {
 	for i, text := range oddTexts {
 		evs = append(evs, codeSession(t, fmt.Sprintf("%02d", i), text, e.folder(t, filepath.Join("odd", text))))
 	}
+	evs = append(evs, codeSession(t, "last", "last", e.folder(t, "last"))) // for the last ctrl-v
 	serveHub(t, e, evs...)
 	const wide, high = "200", "100" // room for each session in the list and in the quit question
 	user, priv := openWindow(t, e, tmux, wide, high, oddTexts[0])
@@ -326,9 +345,22 @@ func TestSessionTextEndsNoCommand(t *testing.T) {
 		}
 		waitUntil(t, fmt.Sprintf("the title shows %q", text), func() (bool, string) {
 			top := topLine(user)
-			return strings.Contains(top, codeTitle(text)), top
+			// tmux 3.6's capture-pane leaves out the spaces at its end.
+			return strings.Contains(top+" ", codeTitle(text)+"  "+iconFolder+" "+filepath.Join(folders, text)+" "), top
 		})
+		release := busyNvim(t, e, sock)
+		typeKeys(user, "M-w")
+		focusIs(t, priv, "0")
+		priv.run("send-keys", "-t", listPane, "j", "C-v")
+		keyLineIs(t, user, "Waiting for the Neovim of "+text+" to say how many columns it needs…")
+		priv.run("send-keys", "-t", listPane, "k") // drops the ctrl-v
+		waitUntil(t, "the key line without the wait", func() (bool, string) {
+			l := lastLine(user)
+			return !strings.Contains(l, "Waiting"), l
+		})
+		release()
 	}
+	noFileNamed(t, e.base, "pwned")
 	asks(t, priv)
 	open, _ := afterLabel(priv.run("capture-pane", "-p", "-t", listPane), "Code that would close")
 	for _, text := range oddTexts {
@@ -339,6 +371,83 @@ func TestSessionTextEndsNoCommand(t *testing.T) {
 	}
 	priv.run("send-keys", "-t", listPane, "y")
 	e.nothingRuns(t)
+}
+
+// Each of oddTexts, as the name of an agent's session and as what it waits
+// for, is exactly that text in the agent's title as the terminal shows it:
+// the whole one, the one without Agent, whose name and state tmux puts in,
+// and the one with a shortened name; and so is the name in the code's title
+// and in what alt-n says of a session started elsewhere (requirement "Text
+// from sessions is only text to tmux"; agents requirement "In a narrow title
+// the state keeps its icon").
+func TestSessionTextInTitlesAndMessage(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	s := withStandIn(t, e)
+	h := serveHub(t, e)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, noSessions)
+	dir, other := e.folder(t, "a"), e.folder(t, "b")
+	pid := startAgentIn(t, s, user, priv, dir)
+	shows := func(what string, wants ...string) {
+		t.Helper()
+		waitUntil(t, what, func() (bool, string) {
+			// tmux 3.6's capture-pane leaves out the spaces at a line's end.
+			out := strings.ReplaceAll(level(user.run("capture-pane", "-p", "-t", userPane)), "\n", "  \n")
+			for _, w := range wants {
+				if !strings.Contains(out, w) {
+					return false, "without " + w + "\n" + out
+				}
+			}
+			return true, out
+		})
+	}
+	edges, err := strconv.Atoi(priv.run("show-options", "-gv", "@aphelion_edges"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cells, err := strconv.Atoi(termWidth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waits := func(name, text string) {
+		publish(t, h, waitingSession(t, "a", name, session.StatusWaitingPrefix+text, pid, dir, 1))
+	}
+	const icon = "   \U000F009A " // that of a wait for something else, as a badge after the name
+	for _, text := range oddTexts {
+		waits(text, text)
+		shows(fmt.Sprintf("whole titles with %q", text), codeTitle(text)+" ", agentTitle(text)+icon+text+"  ")
+	}
+	long := func(text string, n int) string { return text + strings.Repeat("-", n) + text }
+	waits(long("", cells), "")
+	waitUntil(t, "the list at its widest, as for every long name", func() (bool, string) {
+		w := paneWidth(t, priv, listPane)
+		return w == cells/3, strconv.Itoa(w)
+	})
+	room := paneWidth(t, priv, agentPane) - edges
+	for _, text := range oddTexts {
+		waits(long(text, cells), text)
+		shows(fmt.Sprintf("the shortened name of %q", text), iconAgent+"   "+text+"-----", "-…"+icon)
+		state := icon + text + "  "
+		name := long(text, room+1-ansi.StringWidth(" "+agentTitle(long(text, 0))+state)) // a cell too wide with Agent
+		waits(name, text)
+		shows(fmt.Sprintf("the title without Agent with %q", name), codeTitle(name)+" ", iconAgent+"   "+name+state)
+	}
+
+	b := func(name string) feed.Event { return waitingSession(t, "b", name, statusWaitingBare, "", other, 2) }
+	publish(t, h, b("plain"))
+	waitingRow(t, priv, "plain", "waiting")
+	typeKeys(user, "M-n")
+	shows("the code of plain", codeTitle("plain"))
+	for _, text := range oddTexts {
+		publish(t, h, b(text))
+		shows(fmt.Sprintf("the title with %q", text), codeTitle(text)+" ")
+		typeKeys(user, "M-n")
+		waitUntil(t, fmt.Sprintf("the message with %q", text), func() (bool, string) {
+			l := lastLine(user)
+			return strings.TrimRight(l, " ") == text+" is answered in its own terminal.", l
+		})
+	}
+	noFileNamed(t, e.base, "pwned")
 }
 
 // enter starts the selected session's Neovim in its folder, a folder outside

@@ -434,9 +434,10 @@ func (s Server) SetGround(pane string, st Style) error {
 // style or a command (requirement "Text from sessions is only text to tmux").
 func Literal(s string) string { return strings.ReplaceAll(s, "#", "##") }
 
-// Global options with the key line's format for each kind of pane, and two
+// Global options with the key line's format for each kind of pane, and
 // options of the list's pane: the keys of the question it asks, "" while it
-// asks none, and whether one of its rows is selected, "" while it has none
+// asks none, what each of them does, by its place after optAskedDoes, and
+// whether one of its rows is selected, "" while it has none
 // (requirement "The key line names the keys of the pane with the focus";
 // draft ADR 0024, draft ADR 0054).
 const (
@@ -444,6 +445,7 @@ const (
 	optKeysCode  = "@aphelion_keys_code"
 	optKeysAgent = "@aphelion_keys_agent"
 	optKeysAsked = "@aphelion_keys_asked"
+	optAskedDoes = "@aphelion_asked_does_"
 	optSelected  = "@aphelion_selected"
 )
 
@@ -460,9 +462,21 @@ func (s Server) SelectedRow(yes bool) error {
 
 // AskKeys shows the keys of a question that the list asks, its, on the key
 // line while the list has the focus; none shows the list's own keys again
-// (requirement "One line shows aphelion's keys", scenario "A question").
+// (requirement "One line shows aphelion's keys", scenario "A question"). What
+// an item does is plain text, also with a session's name in it: each goes
+// into an option of its own, which the line only names, because the status
+// line expands optKeysAsked as a format and a time, in which a # and a %
+// have a meaning, but not the value of an option that it names (requirement
+// "Text from sessions is only text to tmux").
 func (s Server) AskKeys(its []Item) error {
-	return s.run("set-option", "-p", "-t", listPane, optKeysAsked, itemsFormat(its))
+	var cmds []string
+	named := slices.Clone(its)
+	for i, it := range its {
+		opt := optAskedDoes + strconv.Itoa(i)
+		cmds = append(cmds, "set-option", "-p", "-t", listPane, opt, drawn(it.Does), ";")
+		named[i].Does = "#{" + opt + "}"
+	}
+	return s.run(append(cmds, "set-option", "-p", "-t", listPane, optKeysAsked, itemsFormat(named))...)
 }
 
 // cutList is the tmux format f drawn as a list, which tmux cuts at the right

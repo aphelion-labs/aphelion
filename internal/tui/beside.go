@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -201,10 +202,6 @@ func (m Model) roomAnswered(msg needMsg) Model {
 // roomKeys is what the key line says in place of the list's keys while a
 // ctrl-v waits: whose Neovims it waits for, in the order of their names.
 func (m Model) roomKeys() []window.Item {
-	names := make([]string, 0, len(m.sizing.waiting))
-	for _, n := range m.sizing.waiting {
-		names = append(names, window.Literal(n))
-	}
-	slices.Sort(names)
+	names := slices.Sorted(maps.Values(m.sizing.waiting))
 	return []window.Item{{Does: fmt.Sprintf(waitsText, strings.Join(names, ", "))}}
 }
