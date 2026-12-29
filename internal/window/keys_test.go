@@ -164,7 +164,7 @@ func TestHelpGroups(t *testing.T) {
 	want := []string{
 		"Everywhere",
 		"alt-w: to the list, from anywhere",
-		"alt-g: to the agent; from the agent, to the code",
+		"alt-g: to the agent; from the list, the one used last; back to the code",
 		"alt-n: to the next session that waits",
 		"alt-s: this area over the whole window, and back",
 		"In the list",
@@ -178,8 +178,8 @@ func TestHelpGroups(t *testing.T) {
 		"?: this help; esc, q or ? closes it",
 		"q ctrl+c: quit",
 		"In your code (normal mode)",
-		"ctrl-h: to the split on the left; from the leftmost, to the list",
-		"ctrl-l: to the split on the right; from the rightmost, Neovim's own",
+		"ctrl-h: to the split on the left, then the session there, then the list",
+		"ctrl-l: to the split on the right, then the session there, or Neovim's own",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the key help's groups are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -200,7 +200,8 @@ func TestHelpGroups(t *testing.T) {
 }
 
 // tmux binds exactly the keys of the table that tmux handles, alt-w to the
-// list's pane, alt-g between the code and the agent, alt-n to the list
+// list's pane, alt-g to the list in its pane and else between the code and
+// the agent, alt-n to the list
 // and alt-s to full screen, and Neovim's mappings are those of the table's
 // keys that Neovim takes (task 4.1 of change 79, task 1.1 of change 111,
 // tasks 4.3 and 4.4 of change 10).
@@ -214,10 +215,8 @@ func TestKeysFromTable(t *testing.T) {
 	if want := [][]string{
 		{"bind-key", "-n", "M-w", "select-pane", "-t", "aphelion:0.0"},
 		{
-			"bind-key", "-n", "M-g", "if-shell", "-F", "#{==:#{window_panes},3}",
-			"if-shell -F '#{==:#{pane_index},2}' 'select-pane -Z -t aphelion:0.1' " +
-				`"if-shell -F '#{==:#{pane_index},1}' 'select-pane -Z -t aphelion:0.2' 'select-pane -t aphelion:0.2'"`,
-			`if-shell -F '#{==:#{pane_index},0}' "if-shell -F -t aphelion:0.1 '#{?@aphelion_agent,1,0}' 'select-pane -t aphelion:0.1'"`,
+			"bind-key", "-n", "M-g", "if-shell", "-F", "#{==:#{pane_index},0}", "send-keys -t aphelion:0.0 M-g",
+			"if-shell -F '#{?@aphelion_agent,1,0}' 'select-pane -Z -U' 'select-pane -Z -D'",
 		},
 		{"bind-key", "-n", "M-n", "send-keys", "-t", "aphelion:0.0", "M-n"},
 		{"bind-key", "-n", "M-s", "resize-pane", "-Z"},
@@ -225,7 +224,7 @@ func TestKeysFromTable(t *testing.T) {
 		t.Errorf("tmux binds %q, want %q", binds, want)
 	}
 	cmd := New("/run/x").editorCmd("%1")
-	for _, want := range []string{`lhs=\"<C-h>\",split=\"h\"`, `lhs=\"<C-l>\",split=\"l\"`, `\"-S\",\"/run/x/tmux.sock\",\"select-pane\"`} {
+	for _, want := range []string{`lhs=\"<C-h>\",split=\"h\"`, `lhs=\"<C-l>\",split=\"l\"`, `{\"tmux\",\"-S\",\"/run/x/tmux.sock\"},\"%1\")`} {
 		if !strings.Contains(cmd, want) {
 			t.Errorf("Neovim's command line lacks %s:\n%s", want, cmd)
 		}

@@ -106,10 +106,6 @@ func TestEveryFieldOfAKeyReachesThePage(t *testing.T) {
 			`Neovim <C-l>: wincmd k`, `key ctrl-l in Neovim changed in`,
 		},
 		{
-			"Edge", "ctrl-l", func(k *window.Key) { k.Edge = []string{"kill-pane"} },
-			`from the last split, tmux: kill-pane`, `key ctrl-l in Neovim changed in`,
-		},
-		{
 			"Help", "alt-s", func(k *window.Key) { k.Help = "close the pane" },
 			`"does":"close the pane"`, `key alt-s changed in`,
 		},

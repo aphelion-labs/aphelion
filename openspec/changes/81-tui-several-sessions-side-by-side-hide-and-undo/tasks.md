@@ -34,9 +34,9 @@ Acceptance criteria of #81, as the owner amended them on 2026-12-28, and the tas
 
 ## 5. Moving between the columns
 
-- [ ] 5.1 Extend `ctrl-h` and `ctrl-l` in Neovim's normal mode (`editor.lua`) to go from the leftmost or rightmost split to the column beside, and keep Neovim's own `ctrl-l` in the rightmost column (OD 6); verified by tests of "ctrl-h and ctrl-l in Neovim go through its splits first", all six scenarios.
-- [ ] 5.2 `ctrl-l` from the list goes to the code of the column right beside the list, or to its agent when it shows no code (OD 7); verified by the test "ctrl-l from the list" of "Moving between the sessions side by side".
-- [ ] 5.3 `alt-w` from any column; `alt-g` within its column, and from the list to the agent of the session used last, or, when it shows none, of the one used before it that shows one (OD 7), with the key help's new text of `alt-g`; verified by the test "alt-w from the right", the tests of the agents requirements "alt-g stays in its column" ("From the list", "Back with alt-w and alt-g", "The session used last shows no agent") and "alt-g switches between the code and the agent", and the test "The groups, their keys and texts" of the tui requirement "The key help lists every active key".
+- [x] 5.1 Extend `ctrl-h` and `ctrl-l` in Neovim's normal mode (`editor.lua`) to go from the leftmost or rightmost split to the column beside, and keep Neovim's own `ctrl-l` in the rightmost column (OD 6); verified by tests of "ctrl-h and ctrl-l in Neovim go through its splits first", all six scenarios.
+- [x] 5.2 `ctrl-l` from the list goes to the code of the column right beside the list, or to its agent when it shows no code (OD 7); verified by the test "ctrl-l from the list" of "Moving between the sessions side by side".
+- [x] 5.3 `alt-w` from any column; `alt-g` within its column, and from the list to the agent of the session used last, or, when it shows none, of the one used before it that shows one (OD 7), with the key help's new text of `alt-g`; verified by the test "alt-w from the right", the tests of the agents requirements "alt-g stays in its column" ("From the list", "Back with alt-w and alt-g", "The session used last shows no agent") and "alt-g switches between the code and the agent", and the test "The groups, their keys and texts" of the tui requirement "The key help lists every active key".
 
 ## 6. alt-x, alt-z and alt-n
 

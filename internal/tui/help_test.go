@@ -37,7 +37,7 @@ func helpIn(w, h int, evs ...feed.Event) (Model, *fakeWindow) {
 var helpWant = []string{
 	"Everywhere",
 	"alt-w | to the list, from anywhere",
-	"alt-g | to the agent; from the agent, to the code",
+	"alt-g | to the agent; from the list, the one used last; back to the code",
 	"alt-n | to the next session that waits",
 	"alt-s | this area over the whole window, and back",
 	"In the list",
@@ -51,8 +51,8 @@ var helpWant = []string{
 	"? | this help; esc, q or ? closes it",
 	"q ctrl+c | quit",
 	"In your code (normal mode)",
-	"ctrl-h | to the split on the left; from the leftmost, to the list",
-	"ctrl-l | to the split on the right; from the rightmost, Neovim's own",
+	"ctrl-h | to the split on the left, then the session there, then the list",
+	"ctrl-l | to the split on the right, then the session there, or Neovim's own",
 }
 
 // statesWant are the states the help explains, each its word and text

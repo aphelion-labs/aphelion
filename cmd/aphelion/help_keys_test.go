@@ -18,7 +18,7 @@ import (
 // aphelion's keys", scenario "The key help").
 const (
 	helpShown = "Everywhere"
-	helpLast  = "ctrl-l     to the split on the right; from the rightmost, Neovim's own"
+	helpLast  = "ctrl-l     to the split on the right, then the session there, or Neovim's own"
 	helpKeys  = "esc q ? close"
 )
 

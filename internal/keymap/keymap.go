@@ -77,10 +77,7 @@ func rows(k window.Key, panes []string) []row {
 		out = append(out, r)
 	}
 	if k.Vim != "" {
-		how := "Neovim " + k.Vim + ": wincmd " + k.Split
-		if len(k.Edge) > 0 {
-			how += "; from the last split, tmux: " + strings.Join(k.Edge, " ")
-		}
+		how := "Neovim " + k.Vim + ": wincmd " + k.Split + "; from the last split, tmux: select-pane of the area beside it, else Neovim's own"
 		out = append(out, row{Key: each[0] + " in Neovim", Each: each, In: []string{inNormal}, Does: k.VimHelp, How: how})
 	}
 	if k.Leaves != 0 {

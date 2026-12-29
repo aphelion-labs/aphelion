@@ -82,6 +82,9 @@ type Window interface {
 	ListActive() (bool, error)
 	// FocusCode moves the focus to the code beside the list.
 	FocusCode() error
+	// FocusAgent moves the focus from the list to the agent of the session
+	// used last, or of the one used before it that shows one.
+	FocusAgent() error
 	// Colours draws tmux's own parts of the window in the styles c; the
 	// zero Colours draws them without colour.
 	Colours(c window.Colours) error

@@ -53,13 +53,16 @@ func (c Column) last() string  { return cmp.Or(c.Agent, c.Code) }
 func (c Column) has(pane string) bool { return pane != "" && (c.Code == pane || c.Agent == pane) }
 
 // Screen is what the shown window holds: its size without the key line,
-// the list's pane, and the sessions on screen, left to right, with the
-// column of the session used last.
+// the list's pane, the pane with the focus, and the sessions on screen, left
+// to right, with the column of the session used last.
 type Screen struct {
 	Width, Height int
-	List          string
+	List, Focus   string
 	Columns       []Column
 	Last          int // the column of the session used last, -1 with none
+	// Used are the columns from the session used last to the one used
+	// longest ago, then those whose panes never had the focus, left to right.
+	Used []int
 }
 
 // On returns the column that shows something of the session id, or -1.
@@ -110,7 +113,7 @@ func (s Server) Screen() (Screen, error) {
 			kinds[p[0]] = [2]string{p[1], p[2]}
 		}
 	}
-	sc.List, sc.Last = cells[0][0], -1
+	sc.List, sc.Focus, sc.Last = cells[0][0], f[2], -1
 	for _, cell := range cells[1:] {
 		var c Column
 		for _, p := range cell {
@@ -130,15 +133,38 @@ func (s Server) Screen() (Screen, error) {
 		sc.Columns = append(sc.Columns, c)
 	}
 	for _, p := range append([]string{f[2]}, strings.Fields(used)...) {
-		if i := slices.IndexFunc(sc.Columns, func(c Column) bool { return c.has(p) }); i >= 0 {
-			sc.Last = i
-			break
+		if i := slices.IndexFunc(sc.Columns, func(c Column) bool { return c.has(p) }); i >= 0 && !slices.Contains(sc.Used, i) {
+			sc.Used = append(sc.Used, i)
 		}
 	}
-	if sc.Last < 0 && len(sc.Columns) > 0 {
-		sc.Last = 0 // the focus was never in a column, as in a window of an older aphelion
+	for i := range sc.Columns {
+		if !slices.Contains(sc.Used, i) {
+			sc.Used = append(sc.Used, i) // the focus was never there, as in a window of an older aphelion
+		}
+	}
+	if len(sc.Used) > 0 {
+		sc.Last = sc.Used[0]
 	}
 	return sc, nil
+}
+
+// FocusAgent moves the focus from the list to the agent of the session used
+// last, or, when it shows none, of the one used before it that shows one,
+// and does nothing when no session on screen shows an agent (agents
+// requirement "alt-g stays in its column"; design.md of change 81, OD 7).
+// It moves the focus only while the list has it, so that it never takes the
+// focus from where the user went since.
+func (s Server) FocusAgent() error {
+	sc, err := s.Screen()
+	if err != nil {
+		return err
+	}
+	for _, i := range sc.Used {
+		if a := sc.Columns[i].Agent; a != "" {
+			return s.run("if-shell", "-F", "-t", listPane, "#{pane_active}", "select-pane -t "+a)
+		}
+	}
+	return nil
 }
 
 // layoutColumns reads tmux's layout text of the shown window: its cells
@@ -284,37 +310,54 @@ func (sc Screen) place(code, agent string, beside bool) ([]string, []Column) {
 		cols[i].Code, cols[i].Agent = cmp.Or(c.Code, code), cmp.Or(c.Agent, agent)
 		return cmds, cols
 	}
+	switch {
+	case len(cols) == 0:
+		return sc.insert(code, agent, 0)
+	case beside:
+		return sc.insert(code, agent, sc.Last+1)
+	}
 	first, second := cmp.Or(code, agent), ""
 	if code != "" {
 		second = agent
 	}
-	col := Column{Code: code, Agent: agent}
-	var cmds []string
-	switch {
-	case len(cols) == 0:
-		cmds, cols = []string{"join-pane", "-d", "-h", "-s", first, "-t", sc.List, ";"}, []Column{col}
-	case beside:
-		cmds = []string{"join-pane", "-d", "-h", "-s", first, "-t", cols[sc.Last].last(), ";"}
-		cols = slices.Insert(cols, sc.Last+1, col)
-	default:
-		old := cols[sc.Last]
-		cols[sc.Last] = col
-		cmds = []string{"swap-pane", "-d", "-s", first, "-t", old.first(), ";"}
-		oldSecond := ""
-		if old.Code != "" {
-			oldSecond = old.Agent
-		}
-		switch {
-		case second != "" && oldSecond != "":
-			return append(cmds, "swap-pane", "-d", "-s", second, "-t", oldSecond, ";"), cols
-		case oldSecond != "":
-			return append(cmds, "join-pane", "-d", "-v", "-s", oldSecond, "-t", old.first(), ";"), cols
-		}
+	old := cols[sc.Last]
+	cols[sc.Last] = Column{Code: code, Agent: agent}
+	cmds := []string{"swap-pane", "-d", "-s", first, "-t", old.first(), ";"}
+	oldSecond := ""
+	if old.Code != "" {
+		oldSecond = old.Agent
 	}
-	if second != "" {
+	switch {
+	case second != "" && oldSecond != "":
+		return append(cmds, "swap-pane", "-d", "-s", second, "-t", oldSecond, ";"), cols
+	case oldSecond != "":
+		return append(cmds, "join-pane", "-d", "-v", "-s", oldSecond, "-t", old.first(), ";"), cols
+	case second != "":
 		cmds = append(cmds, "join-pane", "-d", "-v", "-s", second, "-t", first, ";")
 	}
 	return cmds, cols
+}
+
+// insert returns the tmux commands that bring code and agent, the panes of
+// one session out of sight, each "" when it has none, on screen as a new
+// column at, the place among the columns, and the columns then. The column's
+// first pane joins right of the list's pane, or of the last pane of the
+// column before it, so that it stands right after that pane in the columns'
+// order (D 1).
+func (sc Screen) insert(code, agent string, at int) ([]string, []Column) {
+	first, second := cmp.Or(code, agent), ""
+	if code != "" {
+		second = agent
+	}
+	target := sc.List
+	if at > 0 {
+		target = sc.Columns[at-1].last()
+	}
+	cmds := []string{"join-pane", "-d", "-h", "-s", first, "-t", target, ";"}
+	if second != "" {
+		cmds = append(cmds, "join-pane", "-d", "-v", "-s", second, "-t", first, ";")
+	}
+	return cmds, slices.Insert(slices.Clone(sc.Columns), at, Column{Code: code, Agent: agent})
 }
 
 // layout is tmux's layout text of the shown window with cols beside the

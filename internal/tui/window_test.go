@@ -34,6 +34,7 @@ type fakeWindow struct {
 	fits    []int
 	shown   []shownCode
 	focused int              // calls of FocusCode
+	toAgent int              // calls of FocusAgent
 	colours []window.Colours // the styles of each call of Colours
 	asked   []window.Item    // the question's keys of the last call of AskKeys
 	editors []window.Editor
@@ -301,6 +302,11 @@ func (f *fakeWindow) Layout() (int, bool, bool, error) { return f.width, f.code,
 
 func (f *fakeWindow) FocusCode() error {
 	f.focused++
+	return nil
+}
+
+func (f *fakeWindow) FocusAgent() error {
+	f.toAgent++
 	return nil
 }
 

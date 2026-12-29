@@ -19,14 +19,10 @@ var editorLua string
 
 // The window's tmux targets: the first window of aphelion's session shows
 // the list in its first pane and the sessions on screen beside it (Screen);
-// each Neovim out of sight has a window of its own (design.md D2). With one
-// session on screen, its code is the second pane and its agent the third;
-// only the keys of tmux still name those (keys.go).
+// each Neovim out of sight has a window of its own (design.md D2).
 const (
 	shownWindow = sessionName + ":0"
 	listPane    = shownWindow + ".0"
-	codePane    = shownWindow + ".1"
-	agentPane   = shownWindow + ".2"
 )
 
 // Session is the session that the code in a Neovim belongs to.
@@ -359,8 +355,8 @@ func (s Server) editorStart(pane string, ses Session) ([]string, error) {
 }
 
 // editorCmd is the command line that Neovim runs with --cmd in pane:
-// editorLua, a call that maps the keys of Keys that Neovim takes, a call
-// that records Neovim's process id in the pane's option optPid, and a call
+// editorLua, a call that maps the keys of Keys that Neovim takes, with tmux
+// on this server and pane to find the pane beside, a call that records Neovim's process id in the pane's option optPid, and a call
 // that draws the window again once Neovim has drawn its first screen
 // (Aphelion.drawn of editor.lua; ADR 0057). Their tmux commands name
 // this server with -S, so they reach no other tmux server (design.md D1 and
@@ -373,17 +369,12 @@ func (s Server) editorCmd(pane string) string {
 		if k.Vim == "" {
 			continue
 		}
-		m := "{lhs=" + luaString(k.Vim) + ",split=" + luaString(k.Split) + ",desc=" + luaString(k.Code.Text)
-		if k.Edge != nil {
-			var edge []string
-			for _, a := range append([]string{"tmux", "-S", s.Socket}, k.Edge...) {
-				edge = append(edge, luaString(a))
-			}
-			m += ",edge={" + strings.Join(edge, ",") + "}"
-		}
-		maps = append(maps, m+"}")
+		maps = append(maps, "{lhs="+luaString(k.Vim)+",split="+luaString(k.Split)+",desc="+luaString(k.Code.Text)+"}")
 	}
-	var record, recorded, redraw []string
+	var tmux, record, recorded, redraw []string
+	for _, a := range []string{"tmux", "-S", s.Socket} {
+		tmux = append(tmux, luaString(a))
+	}
 	for _, a := range []string{"tmux", "-S", s.Socket, "set-option", "-p", "-t", pane, optPid} {
 		record = append(record, luaString(a))
 	}
@@ -393,7 +384,7 @@ func (s Server) editorCmd(pane string) string {
 	for _, a := range []string{"tmux", "-S", s.Socket, "refresh-client"} {
 		redraw = append(redraw, luaString(a))
 	}
-	chunk := withoutComments(editorLua) + "\nAphelion.keys({" + strings.Join(maps, ",") + "})\n" +
+	chunk := withoutComments(editorLua) + "\nAphelion.keys({" + strings.Join(maps, ",") + "},{" + strings.Join(tmux, ",") + "}," + luaString(pane) + ")\n" +
 		"Aphelion.record({" + strings.Join(record, ",") + "},{" + strings.Join(recorded, ",") + "})\n" +
 		"Aphelion.drawn({" + strings.Join(redraw, ",") + "})\n"
 	return `lua assert(loadstring(` + luaString(chunk) + `, "=aphelion"))()`

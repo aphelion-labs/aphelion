@@ -16,9 +16,10 @@ type Key struct {
 	Names []string // as the help shows them; the key line shows the first
 	Tea   []string // Bubble Tea's names of the key, when the list handles it
 	Tmux  []string // tmux's name of the key and the command it runs in every pane
-	Vim   string   // Neovim's name of the key, when Neovim's normal mode maps it,
-	Split string   // to move to the split in this direction (:wincmd),
-	Edge  []string // and from the last split that way to run this tmux command
+	// Vim is Neovim's name of the key, when Neovim's normal mode maps it to
+	// move to the split in the direction Split (:wincmd), and from the last
+	// split that way to the area beside it (Aphelion.keys of editor.lua).
+	Vim, Split string
 	// What it does, in the key help (HelpGroups): Help where the list reads it
 	// or tmux takes it, VimHelp where Neovim's normal mode maps it.
 	Help    string
@@ -132,7 +133,7 @@ const moveText = "splits, list"
 // where the focus is, with what is shown beside the list, is left out of
 // the line (draft ADR 0054): ctrl-l in the list moves to the pane beside it;
 // enter and d there need a row; alt-g in the list and the code needs an
-// agent, and in an agent the code above it (toLoneAgent, toCodeOrAgent); alt-s needs a pane besides the
+// agent, and in an agent the code above it (inColumn); alt-s needs a pane besides the
 // list's to fill the window. The key help's texts are those of the tui
 // requirement "The key help lists every active key", the picture's that the
 // owner chose (issue #138; draft ADR 0058).
@@ -151,16 +152,21 @@ var (
 	// KeyChanges shows what changed in the selected session's folder (issue
 	// #80; changes requirement "d shows what changed in a session's folder").
 	KeyChanges = Key{Names: []string{"d"}, Tea: []string{"d"}, Help: "show what changed in its folder", List: Does{"changes", WithRow}, Leaves: leavesChanges}
-	KeyLeft    = Key{
-		Names: []string{"ctrl-h"}, Vim: "<C-h>", Split: "h", Edge: []string{"select-pane", "-t", listPane},
-		VimHelp: "to the split on the left; from the leftmost, to the list",
+	// KeyLeft in Neovim's leftmost split goes to the session on screen on the
+	// left, or the list, which stands left of every column (Aphelion.keys of
+	// editor.lua; draft ADR 0061, OD 6).
+	KeyLeft = Key{
+		Names: []string{"ctrl-h"}, Vim: "<C-h>", Split: "h",
+		VimHelp: "to the split on the left, then the session there, then the list",
 		Code:    Does{moveText, Always}, Leaves: leavesFirst,
 	}
-	// KeyRight in Neovim's rightmost split does what it did there before
-	// aphelion's mapping (Aphelion.keys of editor.lua; draft ADR 0058).
+	// KeyRight in Neovim's rightmost split goes to the session on screen on
+	// the right, and in the rightmost session's it does what it did there
+	// before aphelion's mapping (Aphelion.keys of editor.lua; draft ADRs 0058
+	// and 0061, OD 6).
 	KeyRight = Key{
 		Names: []string{"ctrl-l"}, Tea: []string{"ctrl+l"}, Vim: "<C-l>", Split: "l",
-		Help: "from the list to the code", VimHelp: "to the split on the right; from the rightmost, Neovim's own",
+		Help: "from the list to the code", VimHelp: "to the split on the right, then the session there, or Neovim's own",
 		List: Does{"code", WithOther}, Code: Does{moveText, Always}, Leaves: leavesFirst,
 	}
 	KeyList = Key{
@@ -168,9 +174,12 @@ var (
 		Help: "to the list, from anywhere",
 		Code: Does{"list", Always}, Agent: Does{"list", Always},
 	}
+	// KeySwitch is tmux's in every pane, which hands it to the list in the
+	// list's pane: only the list knows the session used last (FocusAgent;
+	// agents requirement "alt-g stays in its column"; draft ADR 0061, OD 7).
 	KeySwitch = Key{
-		Names: []string{"alt-g"}, Tmux: []string{"M-g", "if-shell", "-F", bothShown, toCodeOrAgent, toLoneAgent},
-		Help: "to the agent; from the agent, to the code",
+		Names: []string{"alt-g"}, Tea: []string{"alt+g"}, Tmux: []string{"M-g", "if-shell", "-F", inList, "send-keys -t " + listPane + " M-g", inColumn},
+		Help: "to the agent; from the list, the one used last; back to the code",
 		List: Does{"agent", WithAgent}, Code: Does{"agent", WithAgent}, Agent: Does{"code", WithCode},
 	}
 	// KeyWaiting is tmux's in every pane, which hands it to the list: only
@@ -247,29 +256,26 @@ func HelpGroups(keys []Key) []HelpGroup {
 
 // alt-g is tmux's, before the pane in front, so it works in every mode of
 // Neovim and from a Neovim that does not answer, and no ctrl key moves to
-// the agent (owner decision, issue #10, 2026-12-26, OD 6; ADR 0044). With
-// both a session's code and its agent shown, the window beside the list
-// holds three panes: the list (pane 0), the code (1) and the agent below it
-// (2, arrange of code.go). alt-g there goes from the agent to the code and
-// from the code or the list to the agent. With two panes only the list
-// moves, and only to an agent that stands alone; from the code of a session
-// started elsewhere, or from an agent whose Neovim has ended, it does
-// nothing (requirement "alt-g switches between the code and the agent").
-// select-pane brings back the whole window when one pane filled it
-// (docs/tmux-and-neovim.md, "select-pane -t"), as alt-g from the list does;
-// between the code and the agent select-pane -Z moves the full screen to the
-// pane it selects instead (tmux 3.1 and later, cmd-select-pane.c;
-// requirement "alt-g between the code and the agent keeps the full screen";
-// owner decision on #112, 2026-12-28; design.md of change 138, D 6). An agent's
-// optAgent can begin with 0, which if-shell -F takes for false by its first
-// character (cmd_if_shell_exec in tmux's cmd-if-shell.c), so a conditional
-// turns it into 1 or 0.
+// the agent (owner decision, issue #10, 2026-12-26, OD 6; ADR 0044). The
+// list's pane is the first of the shown window (code.go). In a column, the
+// agent stands below its code and nothing else above or below either
+// (Screen), so alt-g goes from the agent up and from the code down, within
+// its column: select-pane -U and -D find the pane above or below that
+// shares columns with it, never the pane itself, and do nothing where there
+// is none, from the code of a session started elsewhere or from an agent
+// whose Neovim has ended (window_pane_find_up and cmd_select_pane_exec in
+// tmux's window.c and cmd-select-pane.c, 3.2a to 3.6; agents requirements
+// "alt-g switches between the code and the agent" and "alt-g stays in its
+// column"). They look at the panes as they stand without full screen, and
+// -Z moves the full screen to the pane they select (requirement "alt-g
+// between the code and the agent keeps the full screen"; owner decision on
+// #112, 2026-12-28; design.md of change 138, D 6). An agent's optAgent can
+// begin with 0, which if-shell -F takes for false by its first character
+// (cmd_if_shell_exec in tmux's cmd-if-shell.c), so a conditional turns it
+// into 1 or 0.
 const (
-	bothShown     = "#{==:#{window_panes},3}"
-	toCodeOrAgent = "if-shell -F '#{==:#{pane_index},2}' 'select-pane -Z -t " + codePane + "' " +
-		`"if-shell -F '#{==:#{pane_index},1}' 'select-pane -Z -t ` + agentPane + `' 'select-pane -t ` + agentPane + `'"`
-	toLoneAgent = "if-shell -F '#{==:#{pane_index},0}' " +
-		`"if-shell -F -t ` + codePane + ` '#{?` + optAgent + `,1,0}' 'select-pane -t ` + codePane + `'"`
+	inList   = "#{==:#{pane_index},0}"
+	inColumn = "if-shell -F '#{?" + optAgent + ",1,0}' 'select-pane -Z -U' 'select-pane -Z -D'"
 )
 
 // keySep stands between the keys of the key line, as between the parts of

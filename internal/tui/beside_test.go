@@ -196,3 +196,17 @@ func TestBesideAsEnter(t *testing.T) {
 		t.Errorf("b on screen: asked %d, shown %v, beside %v", len(msgs), f.shown, f.besides)
 	}
 }
+
+// alt-g, which tmux hands to the list from the list's pane, asks the window
+// for the agent of the session used last, also while the key help is shown,
+// and changes nothing in the list (agents requirement "alt-g stays in its
+// column", scenario "From the list"; task 5.3 of change 81).
+func TestAltGInTheList(t *testing.T) {
+	for _, keys := range [][]string{{"alt+g"}, {"?", "alt+g"}} {
+		m, f := besideOf(t, onScreenA, nil, codeA)
+		m = press(m, keys...)
+		if f.toAgent != 1 || m.selID != "b" || len(f.shown) > 0 {
+			t.Errorf("after %q: %d calls of FocusAgent, want 1; selected %q, shown %v", keys, f.toAgent, m.selID, f.shown)
+		}
+	}
+}

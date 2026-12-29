@@ -429,9 +429,11 @@ type Colours struct {
 // edge would run past the code and colour the cells before the agent's
 // title, and the code's title bar alone marks it (window-look requirement
 // "The area with the focus is marked"; design.md of change 125, D 3). Full screen, no agent is in sight.
+// In a column only the code's agent stands below the code (Screen), so code
+// that is not at the bottom has its agent below it.
 func focusEdge(c Colours) string {
 	in := func(st Style) string { return strings.ReplaceAll(st.tmux(), ",", " ") } // a comma ends a part of the condition
-	return "#{?#{&&:#{&&:" + bothShown + ",#{" + optSession + "}},#{==:#{window_zoomed_flag},0}}," + in(c.Border) + "," + in(c.Focus) + "}"
+	return "#{?#{&&:#{&&:#{?pane_at_bottom,0,1},#{" + optSession + "}},#{==:#{window_zoomed_flag},0}}," + in(c.Border) + "," + in(c.Focus) + "}"
 }
 
 // Colours gives tmux the styles c (ADR 0051, draft ADR 0054).
