@@ -401,6 +401,50 @@ func TestRoomForOneMore(t *testing.T) {
 	}
 }
 
+// ctrl-v in the list's full screen brings back the whole window first: while
+// it waits for a Neovim that does not answer, and when one more session does
+// not fit, which changes nothing else (side-by-side requirement "ctrl-v opens
+// a session beside the one used last").
+func TestCtrlVEndsFullScreenFirst(t *testing.T) {
+	tmux := needWindowPrograms(t)
+	e := newWindowEnv(t)
+	e.nvimInit = "vim.o.winwidth = 60\n"
+	serveHub(t, e, sessions(t, e, "")...)
+	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "sd")
+	a := codesBeside(t, user, priv, 1)[0]
+	layout := func() string {
+		return priv.run("list-panes", "-t", "aphelion:0", "-F", "#{pane_id} #{pane_width}x#{pane_height}")
+	}
+	typeKeys(user, "M-w")
+	before := layout()
+
+	typeKeys(user, "M-s")
+	zoomedIs(t, priv, true)
+	typeKeys(user, "j", "C-v")
+	lastLineShows(t, user, "No room for one more")
+	if got := priv.format(listPane, "#{window_zoomed_flag}"); got != "0" {
+		t.Error("without room the list still fills the window")
+	}
+	if got := layout(); got != before {
+		t.Errorf("without room the panes are\n%s\nwant\n%s", got, before)
+	}
+
+	released := filepath.Join(e.base, "released")
+	if out, err := exec.Command("nvim", "--server", nvimSocket(e, a), "--remote-send", `:lua while not vim.loop.fs_stat("`+released+`") do end<CR>`).CombinedOutput(); err != nil {
+		t.Fatalf("A's Neovim takes no loop: %v: %s", err, out)
+	}
+	typeKeys(user, "M-s")
+	zoomedIs(t, priv, true)
+	typeKeys(user, "C-v")
+	lastLineShows(t, user, "Waiting for the Neovim of sa")
+	if got := priv.format(listPane, "#{window_zoomed_flag}"); got != "0" {
+		t.Error("while it waits for A's Neovim the list still fills the window")
+	}
+	if err := os.WriteFile(released, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A session without a Neovim needs what the Neovim on screen needs, and with
 // no Neovim on screen to ask nothing fits (side-by-side requirements "A
 // column without a Neovim to ask needs what the others need", scenario "A

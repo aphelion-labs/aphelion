@@ -84,7 +84,8 @@ var onScreenA = []window.Column{{Code: "%c1", ID: "a"}}
 
 // ctrl-v shows b beside a when a's Neovim keeps what it needs, and b's
 // column, without a Neovim, needs what a's needs; with a need larger than
-// the narrower column would get, it says so and shows nothing (side-by-side
+// the narrower column would get, it says so and shows nothing; it brings
+// back the whole window before a's Neovim answers (side-by-side
 // requirements "ctrl-v opens a session beside the one used last", "One more
 // session fits when each Neovim keeps its need", "A column without a Neovim
 // to ask needs what the others need" and "Without room nothing on screen
@@ -101,9 +102,13 @@ func TestBesideRoom(t *testing.T) {
 		{"one more than the narrower", slices.Min(ws) + 1, false},
 	} {
 		m, f := besideOf(t, onScreenA, map[string]int{codeA.Pane: c.need}, codeA)
+		wholes := f.wholes
 		m, msgs := ctrlV(m)
 		if len(msgs) != 1 {
 			t.Fatalf("%s: %d Neovims answered, want a's", c.name, len(msgs))
+		}
+		if f.wholes != wholes+1 {
+			t.Errorf("%s: before a's Neovim answered, ctrl-v brought back the whole window %d times, want once", c.name, f.wholes-wholes)
 		}
 		m = answer(m, msgs)
 		if shown := slices.ContainsFunc(f.besides, func(s shownCode) bool { return s.ID == "b" }); shown != c.shown || len(f.besides) > 1 {

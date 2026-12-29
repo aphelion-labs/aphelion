@@ -48,13 +48,18 @@ type needMsg struct {
 	err  error
 }
 
-// besideKey answers ctrl-v: with no session on screen, or for a session on
-// screen, it does what enter does; else it asks the Neovims that would then
-// be on screen how many columns they need, after the checks of enter
-// (side-by-side requirements "ctrl-v opens a session beside the one used
+// besideKey answers ctrl-v: it brings back the whole window, as alt-z does,
+// also when nothing else will change; with no session on screen, or for a
+// session on screen, it does what enter does; else it asks the Neovims that
+// would then be on screen how many columns they need, after the checks of
+// enter (side-by-side requirements "ctrl-v opens a session beside the one used
 // last", "ctrl-v starts what enter would start" and "A session on screen is
 // never shown twice"). ctrl-v is no step for alt-z.
 func (m Model) besideKey() (Model, tea.Cmd) {
+	if err := m.win.Whole(); err != nil {
+		m.note = err.Error()
+		return m, nil
+	}
 	sc, err := m.win.Screen()
 	if err != nil {
 		m.note = err.Error()
