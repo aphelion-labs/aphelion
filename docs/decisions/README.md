@@ -59,7 +59,7 @@ This folder records aphelion's architecture decisions, one decision per file, in
 | [0058](0058-the-key-review-one-rule-for-aphelions-keys-and-what-changes.md) | The key review: `alt` with a letter is aphelion's everywhere, every other key belongs to its area; the key help by place, `ctrl-l` gives way in Neovim, `alt-g` keeps the full screen, `]w` and `[w` dropped (amends 0022 and 0044, and draft 0024, 0037 and 0054) | proposed |
 | [0059](0059-the-windows-tmux-passes-extended-keys-on-to-programs-that-ask.md) | The window's tmux passes extended keys on to the programs that ask for them, so that shift-enter reaches an agent | proposed |
 | [0060](0060-the-changes-page-compares-with-origins-default-branch-and-runs-git-with-the-folders-programs-off.md) | The changes page compares with where the branch left origin's default branch, runs git with the folder's programs off, and reaches Neovim as data | proposed |
-| [0061](0061-several-sessions-side-by-side-each-with-its-agent-and-alt-z-undoes-alt-n-and-alt-x.md) | Several sessions side by side, each with its agent below its code; alt-x hides, alt-z undoes alt-n and alt-x (amends 0022 and 0037) | proposed |
+| [0061](0061-several-sessions-side-by-side-each-with-its-agent-and-alt-z-undoes-alt-n-and-alt-x.md) | Several sessions side by side, each with its agent below its code; alt-x hides, alt-z undoes alt-n and alt-x (amends 0022, 0037 and 0053) | proposed |
 
 ## Process
 

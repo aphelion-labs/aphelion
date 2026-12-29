@@ -70,12 +70,12 @@ Acceptance criteria of #81, as the owner amended them on 2026-12-28, and the tas
 ## 10. Check
 
 - [x] 10.1 `make check` passes, and no file is longer than 1,500 lines (`scripts/check-file-length.sh`); verified by its output.
-- [x] 10.2 Take one, two and three sessions side by side, `alt-g`, `alt-x`, `alt-z`, `alt-n`, a narrower window and the key help at 80x24 from the finished program with the kit (`~/DEV/aphelion-poc/19-side-by-side/kit/shoot.py`), dark and light, at 180, 120 and 80 columns, put them on one page (`~/DEV/aphelion-poc/19-side-by-side/side-by-side.html`) and name both in the pull request, on which the owner looks at them before the merge; verify each picture by eye against ADR 0053: which area has the focus, what is cut, and the mark of the sessions on screen. The owner saw the page on 2026-12-29, before the merge, and is happy with the sessions side by side.
+- [x] 10.2 Take one, two and three sessions side by side, `alt-g`, `alt-x`, `alt-z`, `alt-n`, a narrower window and the key help at 80x24 from the finished program with the kit (`~/DEV/aphelion-poc/19-side-by-side/kit/shoot.py`), dark and light, at 180, 120 and 80 columns, put them on one page (`~/DEV/aphelion-poc/19-side-by-side/side-by-side.html`) and name both in the pull request, on which the owner looks at them before the merge; verify each picture by eye against ADR 0053: which area has the focus, what is cut, and the mark of the sessions on screen. The owner saw them on 2026-12-29, before the merge, and is happy with them (https://github.com/aphelion-labs/aphelion/issues/81#issuecomment-8193929213).
 
-## 11. The agent's title in a narrow column (proposal, D 7)
+## 11. The titles in a narrow column (owner, 2026-12-29; D 7)
 
-- [x] 11.1 Leave out the state's word and keep its icon where an agent's title has no room for both, then shorten the name; verified by `TestNarrowAgentTitle` at every width from 100 columns down, for every state and for names short, long, wide and with `#`, `,` and `}`, and by `TestTitlesInNarrowColumns` in the window, with tmux 3.2a and 3.6.
-- [x] 11.2 Show it before and after in the same moment, dark and light, and every state in narrow columns, on the page of task 10.2; the owner decides there between the ways of D 7. Verify by eye that nothing is cut inside a state.
+- [x] 11.1 Leave out the word `Agent`, then the state's word, whose icon stays, and then shorten the name where an agent's title has no room, and do the same in the code's title; verified by `TestNarrowTitles` at every width from 100 columns down, for every state and for names short, long, wide and with `#`, `,` and `}`, and by `TestTitlesInNarrowColumns` in the window, with tmux 3.2a and 3.6.
+- [x] 11.2 Take the narrow titles before and after in the same moment, dark and light, and every state in narrow columns, for the page of task 10.2; verify by eye that nothing is cut inside a state.
 
 ## Workflow follow-up
 

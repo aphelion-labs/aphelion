@@ -82,12 +82,12 @@ Each is in change 81's design.md with its options and the reason for the pick. T
 | Draft ADR 0037 | `alt-n` "shows the code and the agent and moves the focus to the agent" | The same, in the place of the session used last; a session on screen only gets the focus |
 | Draft ADR 0058 | `ctrl-l` in Neovim's rightmost split does what it does without aphelion | Only in the rightmost column; elsewhere it goes to the column on the right (OD 6) |
 | Draft ADR 0037 | `alt-g` "from the list it goes to the agent" | It goes to the agent of the session used last, or of the one used before it that shows one (OD 7) |
-| ADRs 0052 and 0053 | "Each state is still an icon and a word" | Also only an icon, in the title of an agent without room for the word (proposal, see below) |
+| ADR 0053, and the same driver in ADR 0052 | "Each state is still an icon and a word, never a colour alone" | In the title of an agent without room for the word, the icon alone (below, "The titles in a narrow column") |
 | ADRs 0022, 0052 and 0053, draft ADRs 0037 and 0058 | Everything else | Stands |
 
-### The agent's title in a narrow column
+### The titles in a narrow column
 
-Proposal, shown to the owner on 2026-12-29 before they decide; design.md, D 7, has the other ways. Where an agent's title has no room for everything, the folder goes first, as before, then the state's word, while its icon stays on its ground, yellow for a state that waits, and then the name is shortened. The state's icon never goes, because which agent waits is what the title is read for. This is an exception to the owner's rule of #125 that an icon never stands without its word.
+Decided by the owner on 2026-12-29 after seeing pictures (comment on #81). It amends ADR 0053 in one point. Where an agent's title has no room for everything, whole items leave, one after the other: the folder, as before; the word `Agent`, as the list's title bar leaves out `Sessions`; the word of the state, whose icon stays on its ground, yellow for a state that waits; and then the name is shortened with `…`. The agent's icon and the state's never leave, because which agent waits is what the title is read for. So an icon of a state stands without its word for the first time, against the rule of #125; the list has the word beside the same icon. The title of code follows the same rule without a state, so that the two titles of a column shorten in the same way. The other ways, and how tmux chooses, are in design.md, D 7.
 
 ### Consequences
 

@@ -133,22 +133,27 @@ With several sessions on screen, `alt-g` SHALL move the focus only between the c
 
 ### Requirement: In a narrow title the state keeps its icon
 
-Where the agent's title bar has no room for everything, whole items SHALL leave it: the folder first, then the state's word, whose icon SHALL stay on the ground it had, yellow while the session waits. Then the name SHALL be shortened at the right with `…`, and leave where not one character of it fits. The state's icon SHALL never leave, and nothing SHALL be cut inside the state (draft ADR 0061, "The agent's title in a narrow column").
+Where the agent's title bar has no room for everything, whole items SHALL leave it, one after the other: the folder; the word `Agent`; the state's word, whose icon SHALL stay on the ground it had, yellow while the session waits. Then the name SHALL be shortened at the right with `…`, and leave where not one character of it fits. The agent's icon and the state's SHALL never leave, and nothing SHALL be cut inside the state (owner, issue #81, 2026-12-29; draft ADR 0061).
+
+#### Scenario: The word Agent leaves first
+
+- **WHEN** an agent's title has room for its icon, the session's name and the state with its word, but not for `Agent` too
+- **THEN** it shows the agent's icon without `Agent`, the whole name, and the state's icon and word
 
 #### Scenario: Two agents side by side
 
-- **WHEN** the agents of sessions A and B are on screen side by side, A waits on a question and B on a permission, and each title has room for the session's name and the state's icon but not for its word
-- **THEN** each title shows `Agent`, the whole name and the icon of its state on a yellow badge, and no part of the word
+- **WHEN** the agents of sessions A and B are on screen side by side, A waits on a question and B on a permission, and each title has room for the two icons and the session's name, but not for the state's word
+- **THEN** each title shows the agent's icon, the whole name and the icon of its state on a yellow badge, and no part of a word that left
 
 #### Scenario: Narrower still
 
-- **WHEN** the window is then made so narrow that a title has no room for the whole name beside the icon
-- **THEN** the title shows the start of the name with `…` and the whole icon after it, and once the window is wide again the whole name and the state's word
+- **WHEN** the window is then made so narrow that a title has no room for the whole name between the two icons
+- **THEN** the title shows the start of the name with `…` and the state's icon after it, and once the window is wide again `Agent`, the whole name and the state's word
 
 #### Scenario: Not one character of the name
 
-- **WHEN** an agent's title has less room than `Agent`, one character of the name, `…` and the state's icon need
-- **THEN** it shows the state's icon and no name, with `Agent` and its icon before it, or only that icon, or neither, as there is room
+- **WHEN** an agent's title has less room than the two icons, one character of the name and `…` need
+- **THEN** it shows the agent's icon and the state's, and no name
 
 #### Scenario: A name with tmux's signs
 

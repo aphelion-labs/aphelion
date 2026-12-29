@@ -89,15 +89,20 @@ The list learns which sessions are on screen from the panes of the shown window,
 | `ctrl-v` in a terminal that keeps it | The terminal pastes instead; the list takes no pasted text, so nothing happens; `docs/tui.md` names those terminals and how each passes the key on (OD 14) | "The docs name the terminals that keep ctrl-v" |
 | A Neovim that hangs | `alt-x`, `alt-z`, `alt-n`, `alt-g` and `alt-w` are tmux's keys and work; `ctrl-v` waits for its answer about room until the next key (OD 2) | "The room question waits for no clock" |
 
-### D 7. In a narrow column the agent's title keeps its state's icon
+### D 7. In a narrow column a title keeps its icons
 
-Side by side, columns of 26 to 40 columns are common, and there the title had no room for the session's name and its state: tmux cut the state inside its word, or it was missing, also of an agent that waits. After seeing it in the pictures the owner asked to see the first of three ways before they decide (2026-12-29); until then it is a proposal, built in commits of its own.
+Side by side, columns of 26 to 40 columns are common, and there the agent's title had no room for the session's name and its state: tmux cut the state inside its word, or it was missing, also of an agent that waits. The owner decided it on 2026-12-29 after seeing pictures (https://github.com/aphelion-labs/aphelion/issues/81#issuecomment-8193929213). Whole items leave, one after the other:
 
-1. The state's word goes and its icon stays on its ground; then the name is shortened. Pick, and built: name and state both stay.
-2. The whole state stays, and the name is shortened: at 26 columns nothing is left of the name beside `permission`.
-3. As it was.
+1. the folder, as before;
+2. the word `Agent`; its icon stays, as in the list's title bar without `Sessions`;
+3. the state's word; its icon stays on its ground, yellow for a state that waits;
+4. then the name is shortened with `…`.
 
-tmux chooses, because a pane gets another width also without the list, as with `alt-s`. The list gives each agent's pane one short format, used where the whole bar has no room. Each item of it has a condition on the title's room (`#{e|>=:…}`), whose numbers are the widths of the items themselves, and the name is shortened with `#{=/…/…:…}` to the room that the others leave. How much of a pane's width tmux takes for the edge around a title depends on its version (four cells up to 3.5a, two from 3.6 on), so the window tells the format. The name stands in an option of its own, which tmux reads as text. The titles of the code, which has no state, and of the list, which already leaves out whole items, stay as they are.
+The agent's icon and the state's never leave. The other ways were to keep the whole state and shorten the name, of which `permission` leaves nothing at 26 columns, and to leave it as it was.
+
+tmux chooses, because a pane gets another width also without the list, as with `alt-s`. The list gives each pane of code or of an agent one short format, used where the whole bar has no room. Each item of it has a condition on the title's room (`#{e|>=:…}`), whose numbers are the widths of the items themselves, and the name is shortened with `#{=/…/…:…}` to the room that the others leave. How much of a pane's width tmux takes for the edge around a title depends on its version (four cells up to 3.5a, two from 3.6 on), so the window tells the format. The name and the state's word stand in options of their own, which tmux reads as text.
+
+The title of code is the same format without a state, so it leaves out `Code` before it shortens the name, and the two titles of a column shorten in the same way. The list's title already leaves out whole items and stays as it is.
 
 ## The owner's decisions on the plan
 
@@ -253,7 +258,7 @@ Decided: 1, the pick (owner, 2026-12-28).
 
 - [A Neovim with vertical splits needs more than `winwidth` and its numbers] → Neovim gives its splits the room it has, as in any narrow terminal; the rule is the one the owner chose.
 - [A narrow column makes an agent hard to read; Claude Code's side panels need 110 columns] → Documented here; the user hides a column with `alt-x` or uses `alt-s`.
-- [In a narrow agent title a state is only an icon, against "an icon never stands without its word" (window-look; owner, #125)] → The row of the session in the list has the word beside the same icon; D 7 keeps the exception to that title.
+- [In a narrow agent title a state is only an icon, the first exception to "an icon never stands without its word" (window-look; owner, #125)] → The owner allowed it (D 7). The row of the session in the list has the word beside the same icon; D 7 keeps the exception to that title.
 - [Windows terminals keep `ctrl-v`] → `docs/tui.md` says which and how to pass it on (OD 14); #82 lets the user change the key.
 - [The MODIFIED blocks were first written before #138 and #80 were archived] → tasks.md 1.1 copied them again from the living specs before anything is built.
 - [`ctrl-l` in a column with one on its right loses Neovim's own `ctrl-l` in the rightmost split] → The owner chose this (OD 6).

@@ -238,6 +238,30 @@ The key line SHALL name the keys that do something in the pane with the focus, i
 - **WHEN** the window is made narrower one column at a time, from 120 columns down to the width of the items that always stay
 - **THEN** at every width each item of the last line is whole, and the line is not wider than the window
 
+### Requirement: The code's title names its session
+
+The code's title bar SHALL show the code's icon, `Code`, the name of the session whose code it is, cleaned as the requirement "Text from sessions cannot control the terminal" says, and, where there is room, the icon of the folder and the session's folder in cyan (window-look requirement "Each area has a title bar"). The folder SHALL leave first, then the word `Code`, whose icon stays; then the name SHALL be cut at the right with `…`. When the session gets another name, the bar SHALL show it.
+
+#### Scenario: Title
+
+- **WHEN** the code of session `9-tui-list` in the folder `~/src/aphelion` is open and the bar has room
+- **THEN** the code's title bar shows `Code`, `9-tui-list` and `~/src/aphelion`
+
+#### Scenario: A session is renamed
+
+- **WHEN** the code of session `9-tui-list` is open and the hub sends a list in which that session is called `tui-done`
+- **THEN** the code's title bar shows `tui-done` with no key pressed
+
+#### Scenario: A narrow bar
+
+- **WHEN** the code's title bar has room for `Code` and the name but not for the folder
+- **THEN** it shows `Code` and the whole name, and no folder
+
+#### Scenario: A narrower bar
+
+- **WHEN** the code's title bar has room for the code's icon and the name but not for `Code` too
+- **THEN** it shows the icon and the whole name, and in a still narrower bar the icon and the start of the name with `…` (issue #81, as the agent's title: agents requirement "In a narrow title the state keeps its icon")
+
 ### Requirement: An editor the user ends leaves its place
 
 When the user ends a Neovim on screen, say with `:q`, its pane SHALL close, and the session's agent of the window, when on screen and running, SHALL take its place in its column; otherwise the column SHALL close as the side-by-side requirement "After alt-x the rest of the window closes the gap" says, the list taking the whole window when no session is left. A later `enter` on that session SHALL start a new Neovim for it. A Neovim that ends out of sight SHALL be started again in the same way.
