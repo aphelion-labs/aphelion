@@ -253,12 +253,12 @@ When the hub's connection ends, the TUI SHALL at once stop showing the sessions 
 
 ### Requirement: Keys
 
-`j` and the down arrow SHALL select the next session, `k` and the up arrow the previous one, `enter` SHALL open the selected session's code, `ctrl-v` open it beside another, `ctrl-l` move to the code, `alt-s` show the list full screen and back, `?` show the key help, and `q` and `ctrl+c` quit; the requirements below say how, and what changes while the key help is shown. The list SHALL answer to no other key but `alt-w`, `a`, `d`, `alt-g`, `alt-n`, `alt-z` and, in the key help, `esc`.
+`j` and the down arrow SHALL select the next session, `k` and the up arrow the previous one, `enter` SHALL open the selected session's code, `ctrl-l` SHALL move to the code, `alt-s` SHALL show the list full screen and back, `?` SHALL show the key help, and `q` and `ctrl+c` SHALL quit; the requirements below say how, and what changes while the key help is shown. The list SHALL answer to no other key but `alt-w`, `a`, `d`, `alt-g`, `alt-n` and, in the key help, `esc`.
 
 #### Scenario: Other keys do nothing
 
 - **WHEN** the list is open and the user presses `g`, `G` or `/`
-- **THEN** the screen does not change (owner decision, #9, 2026-12-25; keys added since: #79 `enter`, `ctrl-l` and `alt-s` (ADR 0022), #111 `alt-w`, #10 `a`, `alt-g` and `alt-n`, #138 `esc` in the key help, #80 `d` (capability `changes`), #81 `ctrl-v` and `alt-z` (capability `side-by-side`))
+- **THEN** the screen does not change (owner decision, #9, 2026-12-25; keys added since: #79 `enter`, `ctrl-l` and `alt-s` (ADR 0022), #111 `alt-w`, #10 `a`, `alt-g` and `alt-n`, #138 `esc` in the key help, #80 `d` (capability `changes`))
 
 #### Scenario: Leave
 
@@ -275,11 +275,6 @@ When the hub's connection ends, the TUI SHALL at once stop showing the sessions 
 - **WHEN** the last session is selected and the user presses `j`
 - **THEN** the last session stays selected
 
-#### Scenario: alt-x in the list
-
-- **WHEN** the list has the focus, sessions A and B are on screen, and the user presses `alt-x`
-- **THEN** A and B are still on screen and the list has the focus
-
 ### Requirement: The key help lists every active key
 
 The key help SHALL list every key of the window, each in the group of the place where it works and with what it does there, whatever screen of the list it was opened from, and no key that is only planned (issue #138; owner decision on #112, 2026-12-28). The groups, their order, their keys and the texts SHALL be those of the scenario "The groups, their keys and texts".
@@ -287,32 +282,29 @@ The key help SHALL list every key of the window, each in the group of the place 
 #### Scenario: The groups, their keys and texts
 
 - **WHEN** the key help is shown
-- **THEN** the groups follow in this order, each under its heading, with these keys in this order and these texts, which are the picture's that the owner chose for the window's look where the picture has the key (`moonfly/07-key-help.png` of issue #125), and, for `ctrl-v`, `alt-x` and `alt-z` and the changed texts of `alt-g`, `ctrl-h` and `ctrl-l`, issue #81 (owner, 2026-12-28; draft ADR 0061, OD 6 and OD 7):
+- **THEN** the groups follow in this order, each under its heading, with these keys in this order and these texts, which are the picture's that the owner chose for the window's look where the picture has the key (`moonfly/07-key-help.png` of issue #125):
 
 | Group | Keys | Text |
 |---|---|---|
 | `Everywhere` | `alt-w` | to the list, from anywhere |
-| | `alt-g` | to the agent; from the list, the one used last; back to the code |
+| | `alt-g` | to the agent; from the agent, to the code |
 | | `alt-n` | to the next session that waits |
 | | `alt-s` | this area over the whole window, and back |
-| | `alt-x` | hide the code or the agent you are in |
-| | `alt-z` | undo the latest alt-n or alt-x |
 | `In the list` | `j` `↓` | next session |
 | | `k` `↑` | previous session |
 | | `enter` | open its code |
-| | `ctrl-v` | open its code beside the session used last |
 | | `a` | start a new agent in a folder |
 | | `d` | show what changed in its folder |
 | | `ctrl-l` | from the list to the code |
 | | `?` | this help; `esc`, `q` or `?` closes it |
 | | `q` `ctrl+c` | quit |
-| `In your code (normal mode)` | `ctrl-h` | to the split on the left, then the session there, then the list |
-| | `ctrl-l` | to the split on the right, then the session there, or Neovim's own |
+| `In your code (normal mode)` | `ctrl-h` | to the split on the left; from the leftmost, to the list |
+| | `ctrl-l` | to the split on the right; from the rightmost, Neovim's own |
 
 #### Scenario: Help is complete
 
 - **WHEN** a session's code and agent are shown and the user presses `?` in the list
-- **THEN** the help shows the rule, then `Everywhere` with `alt-w`, `alt-g`, `alt-n`, `alt-s`, `alt-x` and `alt-z`, `In the list` with `j`, `↓`, `k`, `↑`, `enter`, `ctrl-v`, `a`, `d`, `ctrl-l`, `?`, `q` and `ctrl+c`, and `In your code (normal mode)` with `ctrl-h` and `ctrl-l`, each with its text, and no other key
+- **THEN** the help shows the rule, then `Everywhere` with `alt-w`, `alt-g`, `alt-n` and `alt-s`, `In the list` with `j`, `↓`, `k`, `↑`, `enter`, `a`, `d`, `ctrl-l`, `?`, `q` and `ctrl+c`, and `In your code (normal mode)` with `ctrl-h` and `ctrl-l`, each with its text, and no other key
 
 #### Scenario: Help with an empty list
 
@@ -567,7 +559,7 @@ Every requirement of the session list that names the terminal, the screen or the
 
 ### Requirement: The list stands beside the code
 
-While the code or the agent of a session is shown, the window SHALL show the list's pane on the left and the sessions on screen on its right. The list's pane SHALL be as wide as its rows on screen need, their marks, the longest name and the widest status, and one space, but at most a third of the window's width, rounded down; past that, the names SHALL give way first. The sessions on screen SHALL take the rest. Owner decision, issue #79, 2026-12-25 (OD 1): the third is the owner's choice.
+While the code of a session is open, the window SHALL show the list's pane on the left and the code on its right. The list's pane SHALL be as wide as its rows on screen need, their marks, the longest name and the widest status, and one space, but at most a third of the window's width, rounded down; past that, the names SHALL give way first. The code SHALL take the rest. Owner decision, issue #79, 2026-12-25 (OD 1): the third is the owner's choice.
 
 #### Scenario: 120 by 36
 
@@ -588,11 +580,6 @@ While the code or the agent of a session is shown, the window SHALL show the lis
 
 - **WHEN** the window is 200 by 50, the code of a session is open and one session's name makes its row need 70 columns
 - **THEN** the list's pane is 66 columns wide and that name ends in `…`
-
-#### Scenario: Two sessions keep the list's width
-
-- **WHEN** the window is 120 by 36, the widest row of the list needs 41 columns, and sessions A and B are on screen
-- **THEN** the list's pane is 40 columns wide, and A and B share the other 80 columns, the lines between the panes included
 
 ### Requirement: Without code the list takes the whole window
 
@@ -629,7 +616,7 @@ The widths of the list's pane and the code SHALL follow each list from the hub a
 
 ### Requirement: Enter opens the session's code in its own Neovim
 
-`enter` in the list SHALL show the code of the selected session in the user's own Neovim, with the user's own configuration, in the place of the session used last, or beside the list when no session is on screen (side-by-side requirement "The session used last"), and SHALL move the focus there. When that session's Neovim already runs, `enter` SHALL show it and start no other. The Neovim of the session that was in that place before SHALL keep running out of sight.
+`enter` in the list SHALL show the code of the selected session beside the list in the user's own Neovim, with the user's own configuration, and SHALL move the focus there. When that session's Neovim already runs, `enter` SHALL show it and start no other. The Neovim of the session that was on screen before SHALL keep running out of sight.
 
 #### Scenario: First open
 
@@ -800,7 +787,7 @@ In the list, `ctrl-l` SHALL move the focus to the code when code is beside the l
 
 ### Requirement: ctrl-h and ctrl-l in Neovim go through its splits first
 
-In Neovim's normal mode, `ctrl-h` SHALL move to the split on the left, from the leftmost split to the session on screen on the left, else to the list; `ctrl-l` SHALL move to the split on the right (ADR 0022), from the rightmost to the session on the right (draft ADR 0061, OD 6), else as the requirement "ctrl-l in Neovim's rightmost split works as without aphelion" says. aphelion SHALL add these two keys to the Neovims it starts, in normal mode only, after the user's configuration has loaded.
+In Neovim's normal mode, `ctrl-h` SHALL move to Neovim's split on the left, and from the leftmost split to the list; `ctrl-l` SHALL move to the split on the right (ADR 0022), and from the rightmost do what the requirement "ctrl-l in Neovim's rightmost split works as without aphelion" says. aphelion SHALL add these two keys to the Neovims it starts, in normal mode only, after the user's configuration has loaded. In every other mode they keep their meaning in the user's Neovim.
 
 #### Scenario: Neovim's splits first
 
@@ -816,21 +803,6 @@ In Neovim's normal mode, `ctrl-h` SHALL move to the split on the left, from the 
 
 - **WHEN** the session's Neovim has two splits side by side, the cursor is in the left one in normal mode, and the user's configuration maps `ctrl-l` in normal mode
 - **THEN** `ctrl-l` moves the cursor to the right split and the user's mapping does not run
-
-#### Scenario: From one session to the other
-
-- **WHEN** sessions A and B are on screen in that order, each Neovim has one split, B's code has the focus in normal mode, and the user presses `ctrl-h` twice
-- **THEN** after the first press A's code has the focus, and after the second the list has it
-
-#### Scenario: To the session on the right
-
-- **WHEN** sessions A and B are on screen in that order, A's Neovim has two splits side by side, its cursor is in the left one in normal mode, and the user presses `ctrl-l` twice
-- **THEN** the first press moves to A's right split and the second moves the focus to B's code
-
-#### Scenario: A session beside with only its agent
-
-- **WHEN** sessions A and B are on screen in that order, B's Neovim has ended while its agent runs, A's code has the focus in its only split in normal mode, and the user presses `ctrl-l`
-- **THEN** B's agent has the focus
 
 ### Requirement: alt-s is full screen and back
 
@@ -887,57 +859,57 @@ The key line SHALL name the keys that do something in the pane with the focus, i
 #### Scenario: The order in the list
 
 - **WHEN** the list has the focus and the window is made narrower
-- **THEN** the items stand in the order `enter open`, `a new`, `d changes`, `ctrl-v beside`, `ctrl-l code`, `? keys`, `q quit` and the `alt` keys, and leave in the order `ctrl-l code`, `ctrl-v beside`, `q quit`, `d changes`, `a new`, `enter open` (owner, 2026-12-28; design.md of change 80, OD 5; `ctrl-v beside`: change 81)
+- **THEN** the items stand in the order `enter open`, `a new`, `d changes`, `ctrl-l code`, `? keys`, `q quit` and the `alt` keys, and leave in the order `ctrl-l code`, `q quit`, `d changes`, `a new`, `enter open` (owner, 2026-12-28; design.md of change 80, OD 5)
 
 #### Scenario: Focus in the list
 
-- **WHEN** the list has the focus, a session's code and agent are shown, no step for `alt-z` is left, and the window is 120 columns wide
-- **THEN** the last line of the window reads `enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: g agent n next s full`
+- **WHEN** the list has the focus, a session's code and agent are shown, and the window is 120 columns wide
+- **THEN** the last line of the window reads `enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: g agent n next s full`
 
 #### Scenario: 80 columns
 
-- **WHEN** the list has the focus, a session's code and agent are shown, no step for `alt-z` is left, and the window is 80 columns wide
+- **WHEN** the list has the focus, a session's code and agent are shown, and the window is 80 columns wide
 - **THEN** the last line reads `enter open · a new · d changes · ? keys · q quit · alt: g agent n next s full`, whole, with tmux's space before it
 
 #### Scenario: Focus in the list beside code
 
-- **WHEN** the list has the focus, the code of a session started elsewhere is shown, no step for `alt-z` is left, and the window is 120 columns wide
-- **THEN** the last line reads `enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: n next s full`
+- **WHEN** the list has the focus, the code of a session started elsewhere is shown, and the window is 120 columns wide
+- **THEN** the last line reads `enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: n next s full`
 
 #### Scenario: A narrow window
 
-- **WHEN** the list has the focus, a session's code and agent are shown, no step for `alt-z` is left, and the window is 60 columns wide
+- **WHEN** the list has the focus, a session's code and agent are shown, and the window is 60 columns wide
 - **THEN** the last line reads `enter open · a new · ? keys · alt: g agent n next s full`
 
 #### Scenario: The list alone
 
-- **WHEN** no code and no agent is shown, no step for `alt-z` is left, and the window is 80 columns wide
-- **THEN** the last line reads `enter open · a new · d changes · ? keys · q quit · alt: n next`, without `ctrl-l`, `ctrl-v` and `alt-g`, which do nothing there
+- **WHEN** no code and no agent is shown and the window is 80 columns wide
+- **THEN** the last line reads `enter open · a new · d changes · ? keys · q quit · alt: n next`, without `ctrl-l` and `alt-g`, which do nothing there
 
 #### Scenario: No session in the list
 
-- **WHEN** the list has no row, because no daemon runs or the hub lists no session, no step for `alt-z` is left, and the window is 80 columns wide
+- **WHEN** the list has no row, because no daemon runs or the hub lists no session, and the window is 80 columns wide
 - **THEN** the last line reads `a new · ? keys · q quit · alt: n next`, without `enter` and `d`, which need a selected row; it names them again once a session is listed
 
 #### Scenario: Focus in the code
 
-- **WHEN** the code has the focus, an agent is shown below it, no step for `alt-z` is left, and the window is 80 columns wide
-- **THEN** the last line reads `ctrl-h ctrl-l splits, list · alt: w list g agent n next s full x hide`
+- **WHEN** the code has the focus, an agent is shown below it, and the window is 80 columns wide
+- **THEN** the last line reads `ctrl-h ctrl-l splits, list · alt: w list g agent n next s full`
 
 #### Scenario: Focus in the code without an agent
 
-- **WHEN** the code of a session started elsewhere has the focus, no step for `alt-z` is left, and the window is 80 columns wide
-- **THEN** the last line reads `ctrl-h ctrl-l splits, list · alt: w list n next s full x hide`
+- **WHEN** the code of a session started elsewhere has the focus and the window is 80 columns wide
+- **THEN** the last line reads `ctrl-h ctrl-l splits, list · alt: w list n next s full`
 
 #### Scenario: The code in a narrow window
 
-- **WHEN** the code has the focus, an agent is shown below it, no step for `alt-z` is left, and the window is 50 columns wide
-- **THEN** the last line reads `alt: w list g agent n next s full x hide`, because `ctrl-h ctrl-l splits, list` leaves before the `alt` keys
+- **WHEN** the code has the focus, an agent is shown below it, and the window is 50 columns wide
+- **THEN** the last line reads `alt: w list g agent n next s full`, because `ctrl-h ctrl-l splits, list` leaves before the `alt` keys
 
 #### Scenario: Focus in an agent
 
-- **WHEN** an agent has the focus, its code is shown above it and no step for `alt-z` is left
-- **THEN** the last line reads `alt: w list g code n next s full x hide`
+- **WHEN** an agent has the focus and its code is shown above it
+- **THEN** the last line reads `alt: w list g code n next s full`
 
 #### Scenario: No word is cut
 
@@ -946,7 +918,7 @@ The key line SHALL name the keys that do something in the pane with the focus, i
 
 ### Requirement: The code's title names its session
 
-The code's title bar SHALL show the code's icon, `Code`, the name of the session whose code it is, cleaned as the requirement "Text from sessions cannot control the terminal" says, and, where there is room, the icon of the folder and the session's folder in cyan (window-look requirement "Each area has a title bar"). The folder SHALL leave first, then the word `Code`, whose icon stays; then the name SHALL be cut at the right with `…`. When the session gets another name, the bar SHALL show it.
+The code's title bar SHALL show the code's icon, `Code`, and the name of the session whose code it is, cleaned as the requirement "Text from sessions cannot control the terminal" says, and, where the bar has room, the icon of the folder and the session's folder in cyan (window-look requirement "Each area has a title bar"). The folder SHALL be left out before the name is cut, at the right with `…`. When the session gets another name, the bar SHALL show the new one.
 
 #### Scenario: Title
 
@@ -962,11 +934,6 @@ The code's title bar SHALL show the code's icon, `Code`, the name of the session
 
 - **WHEN** the code's title bar has room for `Code` and the name but not for the folder
 - **THEN** it shows `Code` and the whole name, and no folder
-
-#### Scenario: A narrower bar
-
-- **WHEN** the code's title bar has room for the code's icon and the name but not for `Code` too
-- **THEN** it shows the icon and the whole name, and in a still narrower bar the icon and the start of the name with `…` (issue #81, as the agent's title: agents requirement "In a narrow title the state keeps its icon")
 
 ### Requirement: Text from sessions is only text to tmux
 
@@ -1059,7 +1026,7 @@ A Neovim that has not yet answered whether it has unsaved edits SHALL be named i
 
 ### Requirement: An editor the user ends leaves its place
 
-When the user ends a Neovim on screen, say with `:q`, its pane SHALL close, and the session's agent of the window, when on screen and running, SHALL take its place in its column; otherwise the column SHALL close as the side-by-side requirement "After alt-x the rest of the window closes the gap" says, the list taking the whole window when no session is left. A later `enter` on that session SHALL start a new Neovim for it. A Neovim that ends out of sight SHALL be started again in the same way.
+When the user ends the Neovim that is on screen, for example with `:q`, its pane SHALL close and the list SHALL take the whole window, unless the session's agent of the window still runs, which then takes the code's place. A later `enter` on that session SHALL start a new Neovim for it. A Neovim that ends out of sight SHALL be started again in the same way.
 
 #### Scenario: :q
 
@@ -1070,11 +1037,6 @@ When the user ends a Neovim on screen, say with `:q`, its pane SHALL close, and 
 
 - **WHEN** session A's code and running agent are on screen and the user runs `:q` in its only window
 - **THEN** the agent takes the whole height beside the list, and `enter` on A starts a new Neovim above it
-
-#### Scenario: :q in one of two sessions
-
-- **WHEN** sessions A and B are on screen in that order, B has no agent of the window, and the user runs `:q` in B's only window
-- **THEN** A takes the whole width beside the list, and A's code has the focus
 
 ### Requirement: The TUI writes only its sockets
 
@@ -1294,7 +1256,7 @@ In the key help, headings SHALL be bold in the strong text, key names bold in bl
 
 ### Requirement: ctrl-l in Neovim's rightmost split works as without aphelion
 
-In Neovim's normal mode, `ctrl-l` in the rightmost split of the rightmost session on screen SHALL do what it does in that Neovim without aphelion: the user's own normal-mode mapping of `ctrl-l` where the user's configuration made one, and otherwise Neovim's own `ctrl-l`, which redraws the screen and, by Neovim's default mapping, clears the search highlighting (owner decisions on #112 and on #81, 2026-12-28; draft ADRs 0058 and 0061, OD 6).
+In Neovim's normal mode, `ctrl-l` in the rightmost split SHALL do what it does in that Neovim without aphelion: the user's own normal-mode mapping of `ctrl-l` where the user's configuration made one, and otherwise Neovim's own `ctrl-l`, which redraws the screen and, by Neovim's default mapping, clears the search highlighting (owner decision on #112, 2026-12-28; draft ADR 0058).
 
 #### Scenario: One split clears the search highlighting
 
@@ -1305,11 +1267,6 @@ In Neovim's normal mode, `ctrl-l` in the rightmost split of the rightmost sessio
 
 - **WHEN** the user's configuration maps `ctrl-l` in normal mode to a command of its own, the session's Neovim has one split, and the user presses `ctrl-l` in normal mode
 - **THEN** that command runs and the focus stays in the code
-
-#### Scenario: The rightmost session
-
-- **WHEN** sessions A and B are on screen in that order, the user's configuration does not map `ctrl-l`, B's code has the focus in its only split in normal mode, and the user presses `ctrl-l`
-- **THEN** the focus stays in B's code and the panes do not change
 
 ### Requirement: The key help fills the window
 
@@ -1387,22 +1344,22 @@ Short of rows, the help SHALL leave out empty rows first: the one at its top, th
 
 #### Scenario: The empty row at the top goes first
 
-- **WHEN** the terminal is 80 by 37 and the user presses `?`
+- **WHEN** the terminal is 80 by 34 and the user presses `?`
 - **THEN** the help begins with the rule in its first row, every key and every state are shown, and an empty row stands between the rule, each group and the states
 
 #### Scenario: Without the empty rows
 
-- **WHEN** the terminal is 80 by 33 and the user presses `?`
+- **WHEN** the terminal is 80 by 30 and the user presses `?`
 - **THEN** the rule, every key and every state are shown, and no row between them is empty
 
 #### Scenario: At 80x24
 
 - **WHEN** the terminal is 80 by 24 and the user presses `?`
-- **THEN** the rule stands in the help's first row and every key is shown, no row between them is empty, no state is shown, and the last key stands in the help's last row
+- **THEN** the rule stands in the help's first row and every key is shown, an empty row stands above each group, no state is shown, and the last key stands in the help's last row
 
 #### Scenario: Without the rule
 
-- **WHEN** the terminal is 80 by 22 and the user presses `?`
+- **WHEN** the terminal is 80 by 19 and the user presses `?`
 - **THEN** every key is shown whole, the rule and the states are not, and no row ends in `…`
 
 ### Requirement: A key help cut by the height ends with a sign
