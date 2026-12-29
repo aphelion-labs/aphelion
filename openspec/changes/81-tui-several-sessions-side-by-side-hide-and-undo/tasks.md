@@ -62,14 +62,14 @@ Acceptance criteria of #81, as the owner amended them on 2026-12-28, and the tas
 
 ## 9. Keys, help and docs
 
-- [ ] 9.1 The key line names `ctrl-v beside`, `x hide` and `z back` where they do something, and shows as many keys as fit, the most important first, as #80 built it; verified by tests of the tui requirement "The key line names the keys of the pane with the focus" and the side-by-side requirement "The key line names ctrl-v, alt-x and alt-z where they do something" at 120, 80, 60 and 50 columns.
-- [ ] 9.2 The key help lists `ctrl-v`, `alt-x` and `alt-z`, with the new texts of `alt-g`, `ctrl-h` and `ctrl-l`; verified by the tests "The groups, their keys and texts" and "Help is complete" of "The key help lists every active key", and of "The key help leaves out empty rows first, then the states, then the rule" at its new heights.
-- [ ] 9.3 Run `make keymap`, and update the hand-written rows of `ctrl-v`, `alt-x` and `alt-z` in `docs/keyboard-map/index.html` (their status, the panes they work in, and the sources #81 and draft ADR 0061), and of `alt-n`, and the words of `alt-g` from the list (OD 7) and of `ctrl-l` in Neovim's rightmost split (OD 6) (CLAUDE.md, rule 13); verified by the keymap test passing and by reading the words of each changed key again.
-- [ ] 9.4 `docs/tui.md` describes the columns, `ctrl-v`, `alt-x` and `alt-z`, and names the terminals that keep `ctrl-v` and how each passes it on; verified by the scenario "The docs on ctrl-v" read against `docs/tui.md`.
+- [x] 9.1 The key line names `ctrl-v beside`, `x hide` and `z back` where they do something, and shows as many keys as fit, the most important first, as #80 built it; verified by tests of the tui requirement "The key line names the keys of the pane with the focus" and the side-by-side requirement "The key line names ctrl-v, alt-x and alt-z where they do something" at 120, 80, 60 and 50 columns.
+- [x] 9.2 The key help lists `ctrl-v`, `alt-x` and `alt-z`, with the new texts of `alt-g`, `ctrl-h` and `ctrl-l`; verified by the tests "The groups, their keys and texts" and "Help is complete" of "The key help lists every active key", and of "The key help leaves out empty rows first, then the states, then the rule" at its new heights.
+- [x] 9.3 Run `make keymap`, and update the hand-written rows of `ctrl-v`, `alt-x` and `alt-z` in `docs/keyboard-map/index.html` (their status, the panes they work in, and the sources #81 and draft ADR 0061), and of `alt-n`, and the words of `alt-g` from the list (OD 7) and of `ctrl-l` in Neovim's rightmost split (OD 6) (CLAUDE.md, rule 13); verified by the keymap test passing and by reading the words of each changed key again.
+- [x] 9.4 `docs/tui.md` describes the columns, `ctrl-v`, `alt-x` and `alt-z`, and names the terminals that keep `ctrl-v` and how each passes it on; verified by the scenario "The docs on ctrl-v" read against `docs/tui.md`.
 
 ## 10. Check
 
-- [ ] 10.1 `make check` passes, and no file is longer than 1,500 lines (`scripts/check-file-length.sh`); verified by its output.
+- [x] 10.1 `make check` passes, and no file is longer than 1,500 lines (`scripts/check-file-length.sh`); verified by its output.
 - [ ] 10.2 The owner looks at two and three sessions side by side, `alt-x`, `alt-z` and `alt-n` in real terminals, also at 80 columns, before the pull request is merged; verified by the owner's comment on the pull request.
 
 ## Workflow follow-up
