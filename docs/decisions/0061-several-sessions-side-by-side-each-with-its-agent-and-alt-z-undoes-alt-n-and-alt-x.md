@@ -82,7 +82,12 @@ Each is in change 81's design.md with its options and the reason for the pick. T
 | Draft ADR 0037 | `alt-n` "shows the code and the agent and moves the focus to the agent" | The same, in the place of the session used last; a session on screen only gets the focus |
 | Draft ADR 0058 | `ctrl-l` in Neovim's rightmost split does what it does without aphelion | Only in the rightmost column; elsewhere it goes to the column on the right (OD 6) |
 | Draft ADR 0037 | `alt-g` "from the list it goes to the agent" | It goes to the agent of the session used last, or of the one used before it that shows one (OD 7) |
-| ADR 0022, draft ADRs 0037 and 0058 | Everything else | Stands |
+| ADRs 0052 and 0053 | "Each state is still an icon and a word" | Also only an icon, in the title of an agent without room for the word (proposal, see below) |
+| ADRs 0022, 0052 and 0053, draft ADRs 0037 and 0058 | Everything else | Stands |
+
+### The agent's title in a narrow column
+
+Proposal, shown to the owner on 2026-12-29 before they decide; design.md, D 7, has the other ways. Where an agent's title has no room for everything, the folder goes first, as before, then the state's word, while its icon stays on its ground, yellow for a state that waits, and then the name is shortened. The state's icon never goes, because which agent waits is what the title is read for. This is an exception to the owner's rule of #125 that an icon never stands without its word.
 
 ### Consequences
 
@@ -90,7 +95,7 @@ Each is in change 81's design.md with its options and the reason for the pick. T
 - Good, because `alt-z` has one meaning, "undo my last step", for both kinds of step.
 - Good, because how many sessions fit follows the user's own Neovim, with no number of aphelion's.
 - Bad, because each column is narrower, and an agent gets only its column's width; Claude Code's side panels need 110 columns.
-- Bad, because in a column under about 40 columns the agent's title has no room for its session's state after the name; the list still shows it.
+- Bad, because in a narrow column a state stands in the agent's title without its word; the list has the word beside the same icon.
 - Bad, because `ctrl-v` does nothing in several terminals on Windows until the user changes a setting (OD 14).
 - Bad, because the key line has more keys, and at 80 columns some of the list's keys leave it (draft ADR 0058).
 

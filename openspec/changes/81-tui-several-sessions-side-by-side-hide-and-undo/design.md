@@ -89,6 +89,16 @@ The list learns which sessions are on screen from the panes of the shown window,
 | `ctrl-v` in a terminal that keeps it | The terminal pastes instead; the list takes no pasted text, so nothing happens; `docs/tui.md` names those terminals and how each passes the key on (OD 14) | "The docs name the terminals that keep ctrl-v" |
 | A Neovim that hangs | `alt-x`, `alt-z`, `alt-n`, `alt-g` and `alt-w` are tmux's keys and work; `ctrl-v` waits for its answer about room until the next key (OD 2) | "The room question waits for no clock" |
 
+### D 7. In a narrow column the agent's title keeps its state's icon
+
+Side by side, columns of 26 to 40 columns are common, and there the title had no room for the session's name and its state: tmux cut the state inside its word, or it was missing, also of an agent that waits. After seeing it in the pictures the owner asked to see the first of three ways before they decide (2026-12-29); until then it is a proposal, built in commits of its own.
+
+1. The state's word goes and its icon stays on its ground; then the name is shortened. Pick, and built: name and state both stay.
+2. The whole state stays, and the name is shortened: at 26 columns nothing is left of the name beside `permission`.
+3. As it was.
+
+tmux chooses, because a pane gets another width also without the list, as with `alt-s`. The list gives each agent's pane one short format, used where the whole bar has no room. Each item of it has a condition on the title's room (`#{e|>=:…}`), whose numbers are the widths of the items themselves, and the name is shortened with `#{=/…/…:…}` to the room that the others leave. How much of a pane's width tmux takes for the edge around a title depends on its version (four cells up to 3.5a, two from 3.6 on), so the window tells the format. The name stands in an option of its own, which tmux reads as text. The titles of the code, which has no state, and of the list, which already leaves out whole items, stay as they are.
+
 ## The owner's decisions on the plan
 
 Each came with every workable option, a pick and the reason (owner, 2026-12-28: "Anything that is not decided here comes to the owner with all workable options, a pick and the reason"). All are decided: the owner approved the plan on 2026-12-28 (comment on #81) with OD 6 and OD 12 as picked, OD 3, 4, 8, 9, 13 and 14 as picked, OD 7 not as picked, and OD 1, 2, 5, 10, 11 and 15, which are technical, as picked. Each section below ends with its decision; draft ADR 0061 records them.
@@ -243,7 +253,7 @@ Decided: 1, the pick (owner, 2026-12-28).
 
 - [A Neovim with vertical splits needs more than `winwidth` and its numbers] → Neovim gives its splits the room it has, as in any narrow terminal; the rule is the one the owner chose.
 - [A narrow column makes an agent hard to read; Claude Code's side panels need 110 columns] → Documented here; the user hides a column with `alt-x` or uses `alt-s`.
-- [In a column under about 40 columns the agent's title has no room for the session's name and its state: the state is cut or missing, as in a narrow window before this change (agents requirement "The agent's title names its session")] → The list shows the state in every row. What the title leaves out first is the owner's to decide, on the pull request, with three options and a pick.
+- [In a narrow agent title a state is only an icon, against "an icon never stands without its word" (window-look; owner, #125)] → The row of the session in the list has the word beside the same icon; D 7 keeps the exception to that title.
 - [Windows terminals keep `ctrl-v`] → `docs/tui.md` says which and how to pass it on (OD 14); #82 lets the user change the key.
 - [The MODIFIED blocks were first written before #138 and #80 were archived] → tasks.md 1.1 copied them again from the living specs before anything is built.
 - [`ctrl-l` in a column with one on its right loses Neovim's own `ctrl-l` in the rightmost split] → The owner chose this (OD 6).
