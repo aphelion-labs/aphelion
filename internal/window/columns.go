@@ -418,8 +418,9 @@ func agentHeight(h int) int { return (h - titles + 1) / halves }
 // other pane joins it there, so that nothing of a session is shown twice.
 // When both are on screen in two columns, as after an agent took over a
 // session whose code another column shows (issue #155), the left one keeps
-// them, and the column that the other pane leaves closes. Else the panes go beside the list when no session is on screen; with
-// beside, into a new column right of the session used last; or else in its
+// them, and the column that the other pane leaves closes. Else the panes go
+// beside the list when no session is on screen; with beside, into a new
+// column right of the session used last; or else in its
 // place, whose panes then go into the window that the first of code and
 // agent leaves, in the same order (side-by-side requirements "A session on
 // screen is never shown twice", "ctrl-v opens a session beside the one used
