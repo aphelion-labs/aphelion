@@ -1,6 +1,6 @@
 # aphelion tui
 
-`aphelion tui` opens one window with a keyboard-only list of the agent sessions on this machine and, beside it, the code of a session in your own Neovim, with an agent below it that you started there (ADR 0007, ADR 0022). The list takes the sessions from the [hub](daemon.md#the-hub) of `aphelion daemon` and follows every change without a key press. It reads nothing else: no transcript, no agent file and nothing from GitHub; only `d` reads what changed in a session's folder, with git ([What a session changed](#what-a-session-changed)). It writes nothing except to the terminal and its sockets.
+`aphelion tui` opens one window with a keyboard-only list of the agent sessions on this machine and, beside it, the code of one or more sessions side by side in your own Neovim, each with an agent below it that you started there (ADR 0007, ADR 0022). The list takes the sessions from the [hub](daemon.md#the-hub) of `aphelion daemon` and follows every change without a key press. It reads nothing else: no transcript, no agent file and nothing from GitHub; only `d` reads what changed in a session's folder, with git ([What a session changed](#what-a-session-changed)). It writes nothing except to the terminal and its sockets.
 
 ```sh
 make build
@@ -46,9 +46,9 @@ The window also needs `XDG_RUNTIME_DIR`: it keeps its sockets in the hub's folde
 
 The window is a tmux window on a tmux server of aphelion's own, with the socket `$XDG_RUNTIME_DIR/aphelion/tmux.sock` ([ADR 0023](decisions/0023-the-window-runs-its-own-tmux-server-and-drives-neovim-over-its-socket.md)). That server reads no tmux configuration file of yours and has no prefix key and none of tmux's default keys, so every key goes to the program in the pane. aphelion never contacts your own tmux server.
 - **The list** is on the left. While no code is open, it takes the whole window and looks as described below.
-- **The code.** `enter` opens the selected session's code beside the list, in your own Neovim, started in the session's folder with no file, as `nvim` alone would start there. Your Neovim configuration loads as usual. The code's title bar names its session and, where there is room, its folder. Each session gets a Neovim of its own. Opening another session puts the shown Neovim out of sight, where it keeps running with its unsaved edits, cursor and undo, and opening its session again shows it as it was. When you end the shown Neovim, for example with `:qa`, its pane closes, and the list takes the whole window again; when the session's agent still runs, the agent takes the code's place, and `enter` starts a new Neovim above it.
+- **The code.** `enter` opens the selected session's code beside the list, in your own Neovim, started in the session's folder with no file, as `nvim` alone would start there. Your Neovim configuration loads as usual. The code's title bar names its session and, where there is room, its folder. Each session gets a Neovim of its own. `enter` on another session shows it in place of the session used last ([Several sessions side by side](#several-sessions-side-by-side)) and puts that one's Neovim out of sight, where it keeps running with its unsaved edits, cursor and undo; opening its session again shows it as it was. When you end a Neovim on screen, for example with `:qa`, its pane closes: when the session's agent still runs, the agent takes the code's place, and `enter` starts a new Neovim above it; otherwise its column closes, and with no session left on screen the list takes the whole window again.
 - **The agent.** An agent you start in the window ([Starting an agent](#starting-an-agent)) stands below its session's code, as wide as the code; the two share the height evenly, the agent taking the odd line. Its title bar names its session and the session's status, and, where there is room, its folder; until the hub lists its session, it shows the last part of its folder. The agent goes out of sight and comes back together with its code, and keeps running meanwhile; aphelion never types into it. A session started in another terminal has no agent pane: its code takes the whole height.
-- **The width.** Beside code, the list is as wide as its rows need, but at most a third of the window; the code takes the rest. Past a third, names give way, each only in its own row. Beside code, the details are always below the list.
+- **The width.** Beside code, the list is as wide as its rows need, but at most a third of the window, however many sessions are on screen; the sessions take the rest. Past a third, names give way, each only in its own row. Beside code, the details are always below the list.
 - **The key line**, the window's last line, names as many of aphelion's keys that do something in the pane with the focus as fit the window's width, in short words, with the `alt` keys together at the end ([Keys](#keys)). It stays in full screen. The key help (`?`) says the same in full words.
 - **The focus.** The area with the focus has its title bar on the focus surface, its kind in blue, and its edge on the same surface ([The look](#the-look)). Without colour, the kind in its title bar is bold.
 - **A session that cannot be opened.** `enter` on a session of another machine says on which machine it runs and opens nothing. `enter` on a session whose folder is gone says so. The message takes the place of the details until the next key. When an agent of the window belongs to the session, `enter` then shows that agent alone and moves the focus to it.
@@ -58,7 +58,23 @@ The window is a tmux window on a tmux server of aphelion's own, with the socket 
 - **A session that runs somewhere else now.** When you resume the session of an agent of the window in another terminal while the agent still runs, the session's row shows the one in the other terminal, and the agent and its code get a row `agent open` of their own. When the agent had ended, its last screen and its code stay with the session. When you resume a conversation in an agent of the window and that session already had code open, the session's row shows the agent with the code above it, and the other code gets a row `code open`.
 - **An agent that ended** keeps its last screen, and its title bar says `ended`, so you can read why. Its row shows what the hub says, `exited`, and later `agent ended`. The pane stays until a new agent takes its place, you end the Neovim above it, or you quit. When that Neovim had ended before the agent, the last screen stays too, and `enter` starts a new Neovim above it. Nothing starts again by itself.
 
-Closing the terminal closes nothing: the window, every Neovim and every agent in it, and the list keep running, and the next `aphelion tui` shows the same window again. An agent that waits on a question or a permission still waits, and you answer it there. Two terminals can show the window at once; it takes the size of the terminal used last.
+Closing the terminal closes nothing: the window, every Neovim and every agent in it, and the list keep running, and the next `aphelion tui` shows the same window again, with the same sessions on screen, what `alt-x` hid and the steps for `alt-z`. An agent that waits on a question or a permission still waits, and you answer it there. Two terminals can show the window at once; it takes the size of the terminal used last.
+
+## Several sessions side by side
+
+Each session on screen has a column of its own right of the list, its code above its agent, from left to right in the order you put them there ([draft ADR 0061](decisions/0061-several-sessions-side-by-side-each-with-its-agent-and-alt-z-undoes-alt-n-and-alt-x.md)). The columns share the width the list leaves evenly; where it does not divide evenly, the columns on the left get one column more each.
+
+- **The session used last** is the session on screen whose column had the focus most recently. `enter` and `alt-n` show a session in its place, and `ctrl-v` opens a new column right of it. When it leaves the screen, the one used before it takes its role.
+- **`ctrl-v`** in the list shows the selected session in a new column right of the session used last, starts what `enter` would start, and moves the focus there. With no session on screen it does what `enter` does; in full screen it first brings back the whole window. A session that is on screen is never shown twice: `enter`, `ctrl-v` and `alt-n` on it move the focus there and bring back what of it `alt-x` hid.
+- **Room.** Before `ctrl-v`, or an `alt-z` that brings back a column, adds a column, the window asks each Neovim that would then be on screen how many columns it needs: its `'winwidth'` and its columns for numbers, signs and folds. A column without a Neovim to ask counts as needing the most that one of the others needs. When one would get fewer, the key line says so, with the narrowest width and the need, and nothing changes. aphelion uses no width of its own, also not for an agent. While a Neovim has not answered, the key line names the session it waits for; there is no clock, and the next key or a move of the focus drops the `ctrl-v` or `alt-z`.
+- **`alt-x`** hides the code or the agent you are in, in every mode and also from a Neovim that hangs; what it hides keeps running out of sight, and no program gets the key. The other area of its session takes the whole column and the focus; when there is none, the column closes, the others share its width, and the focus goes to the session on its left or to the list. In full screen it brings back the window without what it hid. In the list it does nothing.
+- **`alt-z`** undoes the latest `alt-x` or `alt-n`, and each press after that the one before. For `alt-x` it brings the area back in its place, in its column or as a column in its old place, with the focus in it; a column it brings back needs room as for `ctrl-v`, and without room it says so and keeps the step. For `alt-n` it brings back the session that `alt-n` replaced and the focus where it was, in the same mode of Neovim. It skips a step whose session, code or agent has ended, or that it can no longer undo exactly, and says when nothing is left. `enter` and `ctrl-v` are no steps. The steps are kept with the window as long as it runs, hold no text from a session, and end when you quit.
+- **The list marks** the row of each session on screen with an eye icon at its end, after its status.
+- **A narrower window hides nothing.** The sessions on screen share what is left, also when that is less than their Neovims need, and widen again with the window.
+- **Moving between them.** From the list `ctrl-l` goes to the session right beside the list, and `alt-g` to the agent of the session used last, or of the one used before it that shows one. In Neovim's normal mode, `ctrl-h` and `ctrl-l` go through its splits first and then to the session beside, its code or else its agent; `ctrl-h` from the leftmost session goes to the list. `alt-g` moves only within its column, and `alt-w` goes to the list from every column.
+- **`:q`** in one of several sessions ends only its Neovim: its agent takes the column, or else the column closes and the others share its width.
+
+`ctrl-v` in the list does nothing in a terminal that keeps the key for pasting ([Key clashes](#key-clashes)).
 
 ## Starting an agent
 
@@ -132,7 +148,7 @@ When a filter's name holds `=`, `-c` cannot override it, so `d` shows no page an
 
 ## Quitting
 
-`q` or `ctrl+c` in the list quits; in the key help, `q` only closes the help. With no Neovim open and no agent running, the window closes at once. Otherwise the list asks first, in place of the details: it names each file with unsaved edits and its session, each Neovim that has not answered yet, each running agent with its session and status, and the sessions whose code is open. It asks every Neovim at once and waits for none: the answers fill in as they come. `y` quits; any other key keeps everything. A question too long for the place of the details takes the list's whole pane, and what does not fit even there is counted (`… and 12 more`), so `y` never throws away something that the question did not name or count. In a pane too small even for that, the list says so and `y` keeps everything.
+`q` or `ctrl+c` in the list quits; in the key help, `q` only closes the help. With no Neovim open and no agent running, the window closes at once. Otherwise the list asks first, in place of the details: it names each file with unsaved edits and its session, also in code that `alt-x` hid, each Neovim that has not answered yet, each running agent with its session and status, and the sessions whose code is open. It asks every Neovim at once and waits for none: the answers fill in as they come. `y` quits; any other key keeps everything. A question too long for the place of the details takes the list's whole pane, and what does not fit even there is counted (`… and 12 more`), so `y` never throws away something that the question did not name or count. In a pane too small even for that, the list says so and `y` keeps everything.
 
 Quitting throws unsaved edits away, ends every Neovim, also one that waits in a prompt or does not answer, ends every agent started in the window, and ends aphelion's tmux server. `aphelion tui` then removes its sockets. Nothing of the window runs afterwards.
 
@@ -288,14 +304,17 @@ In the list:
 |---|---|
 | `j`, `↓` | select the next session |
 | `k`, `↑` | select the previous session |
-| `enter` | open the session's code, and its agent below it when it has one |
+| `enter` | open the session's code, and its agent below it when it has one, in place of the session used last |
+| `ctrl-v` | open the session's code, and its agent, in a new column right of the session used last ([Several sessions side by side](#several-sessions-side-by-side)) |
 | `a` | ask for a folder and start an agent there ([Starting an agent](#starting-an-agent)) |
 | `d` | show what changed in the session's folder, on a page in its Neovim ([What a session changed](#what-a-session-changed)) |
-| `ctrl-l` | move to the code beside the list, from every screen of the list, also with an agent below it; to the agent only when it stands there alone; the quit question closes |
+| `ctrl-l` | move to the session right beside the list, from every screen of the list: to its code, also with an agent below it, or to its agent where it shows no code; the quit question closes |
 | `alt-w` | nothing in the list; listed in the key help because it comes here from the code and from an agent |
-| `alt-g` | move to the agent on screen; when the list fills the window, the whole window comes back |
+| `alt-g` | move to the agent of the session used last, or of the one used before it that shows an agent; when the list fills the window, the whole window comes back |
 | `alt-n` | go to the agent of the next session that waits ([below](#alt-n)) |
 | `alt-s` | show the pane with the focus over the whole window, and back |
+| `alt-x` | nothing in the list |
+| `alt-z` | undo the latest `alt-x` or `alt-n` |
 | `?` | show the key help ([below](#the-key-help)) |
 | `q`, `ctrl+c` | quit, asking first when code is open or an agent runs ([Quitting](#quitting)); in the key help `q` closes the help instead |
 
@@ -305,11 +324,13 @@ In the code, every key is Neovim's, except:
 
 | Key | Does |
 |---|---|
-| `ctrl-h`, `ctrl-l` | in normal mode, move to the split on the left or right; from the leftmost split, `ctrl-h` moves to the list, and in the rightmost split `ctrl-l` does what it does in Neovim without aphelion: your own normal-mode mapping of `ctrl-l`, or else Neovim's own, which redraws the screen and, by Neovim's default mapping, clears the search highlighting |
+| `ctrl-h`, `ctrl-l` | in normal mode, move to the split on the left or right; from the leftmost or rightmost split, to the session on screen on that side, its code or else its agent; from the leftmost session `ctrl-h` moves to the list, and in the rightmost split of the rightmost session `ctrl-l` does what it does in Neovim without aphelion: your own normal-mode mapping of `ctrl-l`, or else Neovim's own, which redraws the screen and, by Neovim's default mapping, clears the search highlighting |
 | `alt-w` | move to the list, in every mode and whatever Neovim does: also when it hangs or waits in a prompt |
 | `alt-g` | move to the agent below the code, in every mode; when the code fills the window, the agent fills it instead; with no agent below, nothing |
 | `alt-n` | go to the agent of the next session that waits |
 | `alt-s` | show the pane with the focus over the whole window, and back |
+| `alt-x` | hide the code, in every mode and also when Neovim hangs |
+| `alt-z` | undo the latest `alt-x` or `alt-n` |
 
 In an agent, every key is the agent's, `ctrl-h`, `ctrl-j`, `ctrl-k` and `ctrl-l` too, except aphelion's `alt` keys:
 
@@ -319,20 +340,24 @@ In an agent, every key is the agent's, `ctrl-h`, `ctrl-j`, `ctrl-k` and `ctrl-l`
 | `alt-g` | move to the code above the agent; when the agent fills the window, the code fills it instead; when its Neovim has ended, nothing |
 | `alt-n` | go to the agent of the next session that waits |
 | `alt-s` | show the agent over the whole window, and back |
+| `alt-x` | hide the agent; it keeps running out of sight |
+| `alt-z` | undo the latest `alt-x` or `alt-n` |
 
-Moving the focus to another pane also ends full screen, except `alt-g` between the code and the agent, which keeps it; when it ends, every pane has the size it would have had without it. In insert mode and in a terminal inside Neovim, `ctrl-h` and `ctrl-l` are Neovim's, as usual, and aphelion takes no `ctrl-j` or `ctrl-k` anywhere ([ADR 0044](decisions/0044-only-alt-keys-belong-to-aphelion-in-an-agent.md)). aphelion's tmux server takes `alt-w`, `alt-g`, `alt-n` and `alt-s` before Neovim or the agent sees them, which is why they work when Neovim does not read keys.
+Moving the focus to another pane also ends full screen, except `alt-g` between the code and the agent, which keeps it; when it ends, every pane has the size it would have had without it. In insert mode and in a terminal inside Neovim, `ctrl-h` and `ctrl-l` are Neovim's, as usual, and aphelion takes no `ctrl-j` or `ctrl-k` anywhere ([ADR 0044](decisions/0044-only-alt-keys-belong-to-aphelion-in-an-agent.md)). aphelion's tmux server takes `alt-w`, `alt-g`, `alt-n`, `alt-s`, `alt-x` and `alt-z` before Neovim or the agent sees them, which is why they work when Neovim does not read keys.
 
-The key line names these keys in short words, the `alt` keys together after `alt:`. In a window too narrow for a whole line, whole items leave it, the least important first, and the `alt` keys and `?` stay; in the list `ctrl-l code` leaves first, then `q quit`, `d changes`, `a new` and `enter open`, so at 80 columns beside code and an agent the line reads `enter open · a new · d changes · ? keys · q quit · alt: g agent n next s full` ([draft ADR 0058](decisions/0058-the-key-review-one-rule-for-aphelions-keys-and-what-changes.md)). It leaves out a key that does nothing there, such as `ctrl-l` and `alt-g` in the list while no code and no agent is shown, or `enter` and `d` while the list has no session, and while a question or the key help is shown it names only its keys ([ADR 0054](decisions/0054-the-key-line-names-only-keys-that-do-something-there.md)):
+The key line names these keys in short words, the `alt` keys together after `alt:`. In a window too narrow for a whole line, whole items leave it, the least important first, and the `alt` keys and `?` stay; in the list `ctrl-l code` leaves first, then `ctrl-v beside`, `q quit`, `d changes`, `a new` and `enter open`, so at 80 columns beside code and an agent the line reads `enter open · a new · d changes · ? keys · q quit · alt: g agent n next s full` ([draft ADR 0058](decisions/0058-the-key-review-one-rule-for-aphelions-keys-and-what-changes.md)). It leaves out a key that does nothing there, such as `ctrl-l` and `alt-g` in the list while no code and no agent is shown, or `enter` and `d` while the list has no session, and while a question or the key help is shown it names only its keys ([ADR 0054](decisions/0054-the-key-line-names-only-keys-that-do-something-there.md)). It names `ctrl-v beside` only while a session is on screen, since without one `ctrl-v` does what `enter` does. `z back` stands among the `alt` keys while a step for `alt-z` is left, without asking first whether `alt-z` would skip it; in the list at 80 columns it pushes out `q quit`:
 
 | Where | Key line |
 |---|---|
-| the list, with code and an agent | `enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: g agent n next s full` |
-| the list, with code | `enter open · a new · d changes · ctrl-l code · ? keys · q quit · alt: n next s full` |
+| the list, with code and an agent | `enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: g agent n next s full` |
+| the list, with code | `enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: n next s full` |
 | the list alone | `enter open · a new · d changes · ? keys · q quit · alt: n next` |
-| the code, with an agent | `ctrl-h ctrl-l splits, list · alt: w list g agent n next s full` |
-| the code, without an agent | `ctrl-h ctrl-l splits, list · alt: w list n next s full` |
-| an agent, with code | `alt: w list g code n next s full` |
-| an agent alone | `alt: w list n next s full` |
+| the list at 80 columns, with code, an agent and a step left | `enter open · a new · d changes · ? keys · alt: g agent n next s full z back` |
+| the code, with an agent | `ctrl-h ctrl-l splits, list · alt: w list g agent n next s full x hide` |
+| the code, without an agent | `ctrl-h ctrl-l splits, list · alt: w list n next s full x hide` |
+| the code, with an agent and a step left | `ctrl-h ctrl-l splits, list · alt: w list g agent n next s full x hide z back` |
+| an agent, with code | `alt: w list g code n next s full x hide` |
+| an agent alone | `alt: w list n next s full x hide` |
 | the quit question | `y quit · any other key stay` |
 | the folder question | `enter start · esc cancel` |
 | the key help | `esc q ? close` |
@@ -341,7 +366,7 @@ These keys are defined once, in `internal/window/keys.go`, and the key help, the
 
 ### alt-n
 
-`alt-n` goes through the sessions whose status begins with `waiting`, in the list's order, starting after the selected session and wrapping round, and selects the one it goes to. For a session with an agent of the window it shows the code and the agent and moves the focus to the agent. For a session started in another terminal it shows the code and says that the session is answered in its own terminal; with nobody waiting it says so. Its words stand in place of the key line until the next key. In full screen it first brings back the whole window. With tmux older than 3.6, tmux draws nothing that a pane writes while the words stand, except the first screen of the code that `alt-n` opens; the rest shows at the next key.
+`alt-n` goes through the sessions whose status begins with `waiting`, in the list's order, starting after the selected session and wrapping round, and selects the one it goes to. When that session is on screen, it only moves the focus to its agent, or to its code when it has no agent of the window. Otherwise it shows the session in place of the session used last, which keeps running out of sight, and `alt-z` brings that one back with the focus where it was. For a session with an agent of the window it shows the code and the agent and moves the focus to the agent. For a session started in another terminal it shows the code and says that the session is answered in its own terminal; with nobody waiting it says so. Its words stand in place of the key line until the next key. In full screen it first brings back the whole window. With tmux older than 3.6, tmux draws nothing that a pane writes while the words stand, except the first screen of the code that `alt-n` opens; the rest shows at the next key.
 
 ### shift-enter and ctrl-enter
 
@@ -383,9 +408,18 @@ While it is shown the help takes the list's keys, as a question does: `esc`, `q`
 ### Key clashes
 
 - **Your Neovim maps `ctrl-h` or `ctrl-l` itself**, for example with vim-tmux-navigator. In the Neovims that aphelion starts, aphelion's normal-mode mappings are made after your configuration has loaded, so they replace yours there, except that `ctrl-l` in the rightmost split still runs your normal-mode mapping of it; your mappings in other modes stay. A mapping of `ctrl-h` or `ctrl-l` for one buffer only, or one that a plugin makes later, replaces aphelion's, and the key then does what yours does in every split. A later version lets you change aphelion's keys (#82).
-- **Your terminal takes `alt-s`, `alt-w`, `alt-g` or `alt-n`** for itself, or sends another character for it, as macOS terminals do with Option. Set the terminal to send Alt as Meta: in macOS Terminal "Use Option as Meta key", in iTerm2 the Option key as "Esc+". A later version lets you change the key (#82).
+- **Your terminal takes `alt-s`, `alt-w`, `alt-g`, `alt-n`, `alt-x` or `alt-z`** for itself, or sends another character for it, as macOS terminals do with Option. Set the terminal to send Alt as Meta: in macOS Terminal "Use Option as Meta key", in iTerm2 the Option key as "Esc+". A later version lets you change the key (#82).
+- **Your terminal keeps `ctrl-v`** for pasting. As they come, these terminals paste on a plain `ctrl-v` and never pass the key on (their default key bindings, read in each project's source or documentation on 2026-12-28): the terminal pastes the clipboard as marked text, tmux passes the paste on, and the list takes no pasted text outside the folder question, so `ctrl-v` in the list does nothing there. How each passes the key on:
+  - **Windows Terminal**, also with Windows OpenSSH inside it: the `settings.json` it writes binds `ctrl+v` to paste; remove that binding.
+  - **Visual Studio Code's terminal on Windows**: set `terminal.integrated.sendKeybindingsToShell` to `true`.
+  - **The terminal of JetBrains IDEs** on Windows and Linux: remove `ctrl-v` from the action `Terminal.Paste` in the IDE's keymap.
+  - **The classic Windows console**: it keeps the key only while "Enable Ctrl key shortcuts" is on in its properties and the program in it reads processed input; turn the setting off. Windows OpenSSH's `ssh.exe` turns processed input off, so through it the key is passed on.
+  - **ConEmu** and **Warp on Windows**: how to pass it on was not looked up.
+
+  `ctrl-v` reaches the window in Visual Studio Code on Linux and macOS, GNOME Terminal, Konsole, xfce4-terminal, kitty, Alacritty, WezTerm, foot, Ghostty, mintty, Tabby, Hyper, Warp on Linux and macOS, and xterm.js. Terminal.app and iTerm2 were not checked.
 - **Programs in the window never get `alt-w`.** Neovim has no default for it; in insert mode it would act as `Esc` and then `w`. zsh's emacs mode copies the region with it and Emacs saves the region with it (`kill-ring-save`); in the window neither works with `alt-w`. As with `alt-s`, `Esc` and `w` typed within 10 ms count as `alt-w`. In Claude Code, `alt-w` dismisses or restores the word `ultracode` in a prompt; in the window Backspace right after the word dismisses it.
 - **`alt-g` and `alt-n`** have no default in Claude Code, opencode, Neovim or tmux. A mapping of your own for one of them, in Neovim or in an agent, does not work in the window until you can change aphelion's keys (#82). Claude Code's keybindings page uses `meta+g` as its example of a key to bind; if you copied it, it is aphelion's in the window.
+- **`alt-x` and `alt-z`** have no default in Claude Code, opencode or Neovim. In a shell in a terminal inside Neovim, bash's and zsh's `alt-x`, which runs a command by its name, and zsh's `alt-z`, which runs the last one again, do not work in the window ([the keyboard map](keyboard-map/index.html)).
 
 ## Without a daemon
 
