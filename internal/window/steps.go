@@ -200,10 +200,11 @@ func (sc Screen) arranged(cols []Column, listW int, focus string) []string {
 // running, the other area of its column takes the column's height and the
 // focus, or else the column closes, the other columns share its width and
 // the focus goes to the column on its left, its upper area, or to the list;
-// a focus that went elsewhere since the key came stays there (side-by-side
-// requirements "alt-x hides the area with the focus" and "After alt-x the
-// rest of the window closes the gap"; design.md of change 81, D 4, OD 8).
-// The list's pane is listW columns wide.
+// a focus that went elsewhere since the key came goes back there after it,
+// so that the session used last is the one that two slower keys leave
+// (usedHook; side-by-side requirements "alt-x hides the area with the focus"
+// and "After alt-x the rest of the window closes the gap"; design.md of
+// change 81, D 4, OD 8). The list's pane is listW columns wide.
 func (s Server) Hide(listW int) error {
 	out, err := s.Command("show-options", "-sqv", optHide, ";", "set-option", "-su", optHide).Output()
 	if err != nil {
@@ -259,10 +260,11 @@ func (s Server) hide(pane string, listW int) (string, error) {
 			focus = cols[j-1].first()
 		}
 	}
+	cmds := append(hidden(pane, ""), sc.arranged(cols, listW, focus)...)
 	if sc.Focus != pane {
-		focus = sc.Focus
+		cmds = append(cmds, ";", "select-pane", "-t", sc.Focus)
 	}
-	cmds := slices.Concat(hidden(pane, ""), sc.arranged(cols, listW, focus), []string{";"}, keepSteps(append(sts, st)))
+	cmds = append(append(cmds, ";"), keepSteps(append(sts, st))...)
 	return pane, s.run(cmds...)
 }
 

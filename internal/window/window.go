@@ -204,6 +204,9 @@ func settings(tmux string) [][]string {
 			set = append(set, append([]string{"bind-key", "-n"}, k.Tmux...))
 		}
 	}
+	for _, h := range usedHooks {
+		set = append(set, []string{"set-hook", "-g", h, usedHook})
+	}
 	if atLeast(tmux, extendedKeysTmux) {
 		set = append(set,
 			[]string{"set-option", "-s", "extended-keys", "on"},
@@ -219,7 +222,6 @@ func settings(tmux string) [][]string {
 		[]string{"set-hook", "-g", "pane-exited[1]", heirHook},
 		[]string{"set-hook", "-g", "client-attached", "wait-for -S " + clientsChannel},
 		[]string{"set-hook", "-g", "client-detached", "wait-for -S " + clientsChannel},
-		[]string{"set-hook", "-g", "after-select-pane", usedHook},
 		[]string{"set-option", "-g", "pane-border-status", "top"},
 		[]string{"set-option", "-gq", "pane-border-indicators", "off"},
 		[]string{"set-option", "-g", "pane-border-format", cutList(barFormat)},

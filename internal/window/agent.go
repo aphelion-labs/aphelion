@@ -188,8 +188,20 @@ func (s Server) RestartAgent(a Agent, ses Session, argv []string, listW int) err
 
 // PutAway closes the pane of the ended agent a once the Neovim above it has
 // ended too (requirement "An agent that ended keeps its last screen",
-// scenario "Put away").
-func (s Server) PutAway(a Agent) error { return s.run("kill-pane", "-t", a.Pane) }
+// scenario "Put away"). When it has the focus, that goes to its heir first,
+// because tmux would choose a pane, such as the agent beside it, and runs no
+// pane-exited for a pane that is killed (heirHook).
+func (s Server) PutAway(a Agent) error {
+	sc, err := s.Screen()
+	if err != nil {
+		return err
+	}
+	cmds := []string{"kill-pane", "-t", a.Pane}
+	if sc.Focus == a.Pane {
+		cmds = append([]string{"select-pane", "-t", sc.heir(a.Pane), ";"}, cmds...)
+	}
+	return s.run(cmds...)
+}
 
 // agentStart are the tmux commands that start argv in the agent's pane, in
 // folder, given through optFolder as Neovim's is and each argument through

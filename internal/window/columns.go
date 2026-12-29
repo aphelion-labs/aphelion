@@ -29,13 +29,27 @@ import (
 // Pane ids are tmux's own, so it holds no text from a session.
 const optUsed = "@aphelion_used"
 
-// usedHook is the hook that puts the pane that select-pane gave the focus,
-// the hook's own pane, first in optUsed and takes it out of the rest. Every
-// move of the focus in the window is a select-pane, of tmux's keys, of
-// Neovim's and of the list's; tmux runs the hook only when the focus moved
-// (cmd_select_pane_exec in tmux's cmd-select-pane.c, 3.2a to 3.6). tmux
-// expands the pattern of s/ as a format (format_replace in format.c).
-const usedHook = "set-option -s -F " + optUsed + " ' #{pane_id}#{?" + optUsed + ",#{s/ #{pane_id} / :" + optUsed + "}, }'"
+// usedHook is the one place that writes optUsed: it puts the hook's own pane
+// first and takes it out of the rest, when that pane has the focus in the
+// shown window now. tmux runs it on usedHooks, so that nothing that arranges
+// panes has to record the focus itself. tmux expands the pattern of s/ as a
+// format (format_replace in format.c).
+const usedHook = "set-option -s -F " + optUsed + " '#{?#{&&:#{==:#{window_index},0},#{pane_active}}," +
+	" #{pane_id}#{?" + optUsed + ",#{s/ #{pane_id} / :" + optUsed + "}, },#{" + optUsed + "}}'"
+
+// usedHooks are the hooks of usedHook. tmux runs window-pane-changed
+// whenever a window gets another active pane: by select-pane, by swap-pane,
+// which gives the focus to the pane that comes in for the one that had it,
+// also with -d, so that a select-pane after it finds nothing to do, by a new
+// pane, and when tmux itself chooses a pane, because the one with the focus
+// ended, was killed or went to another window (window_set_active_pane and
+// window_lost_pane in tmux's window.c, 3.2a to 3.6, the only two that change
+// it there). It runs only after the commands that are waiting, when a second
+// key or heirHook may have moved the focus on, so that usedHook leaves out a
+// pane that only had it in between. after-select-pane runs right after each
+// select-pane, so that of two moves made at once, as Hide makes for alt-x and
+// alt-w typed at once, the first counts too.
+var usedHooks = []string{"window-pane-changed", "after-select-pane"}
 
 // Column is one session on screen: the panes of its code and of its agent
 // below it, each "" when the column shows none, and its session's id.
@@ -192,20 +206,28 @@ const heirHook = `run-shell -C "#{?#{&&:#{m: #{hook_pane} *,#{` + optUsed + `}},
 // heirs is optHeirs for the window sc.
 func (sc Screen) heirs() string {
 	var b strings.Builder
-	for j, c := range sc.Columns {
-		left := sc.List
-		if j > 0 {
-			left = sc.Columns[j-1].first()
-		}
+	for _, c := range sc.Columns {
 		for _, p := range panesOf(c) {
-			heir := left
-			if p == c.Agent && c.Code != "" {
-				heir = c.Code
-			}
-			b.WriteString(" " + p + "=" + heir)
+			b.WriteString(" " + p + "=" + sc.heir(p))
 		}
 	}
 	return b.String() + " "
+}
+
+// heir is the pane that gets the focus when p, a pane on screen that has
+// it, goes (optHeirs).
+func (sc Screen) heir(p string) string {
+	left := sc.List
+	for _, c := range sc.Columns {
+		switch {
+		case p == c.Agent && c.Code != "":
+			return c.Code
+		case c.has(p):
+			return left
+		}
+		left = c.first()
+	}
+	return left
 }
 
 // Tidy keeps the heirs of the panes of the window sc for heirHook, and
