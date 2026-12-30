@@ -55,7 +55,7 @@ const (
 // callLua runs code, aphelion's own Lua, never text of a session's, in the
 // Neovim on sock with args as its ... : one request of nvim_exec_lua, whose
 // arguments reach Lua as values, so that no text of a folder is read as a
-// command, a Lua chunk or an expression (design.md of change 80, D 4; draft
+// command, a Lua chunk or an expression (design.md of change 80, D 4;
 // ADR 0060). It waits for the answer until ctx ends, with no clock of its own
 // (ADR 0001), and returns what the Lua returns or Neovim's error, such as
 // one of the Lua.

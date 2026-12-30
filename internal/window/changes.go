@@ -28,7 +28,7 @@ type Page struct {
 // ShowChanges shows p in the Neovim e, in a tab of its own with the focus,
 // or replaces the page that it shows, by one call of Aphelion.changes of
 // editor.lua whose arguments are p's values, never text that Neovim reads
-// as a command (design.md of change 80, D 4; draft ADR 0060). A Neovim that
+// as a command (design.md of change 80, D 4; ADR 0060). A Neovim that
 // has not recorded its process yet, as one that has just started, is waited
 // for until it has, and its socket takes calls. It waits until ctx ends,
 // with no clock of its own (ADR 0001).

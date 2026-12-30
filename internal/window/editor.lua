@@ -14,7 +14,7 @@ Aphelion = {}
 -- so they replace the user's own normal-mode mappings of these keys and no
 -- other mode's (requirements "ctrl-h and ctrl-l in Neovim go through its
 -- splits first" and "ctrl-l in Neovim's rightmost split works as without
--- aphelion"; draft ADRs 0058 and 0061, OD 6).
+-- aphelion"; ADRs 0058 and 0061, OD 6).
 function Aphelion.keys(keys, tmux, pane)
   local function last(k)
     return vim.fn.winnr() == vim.fn.winnr(k.split)

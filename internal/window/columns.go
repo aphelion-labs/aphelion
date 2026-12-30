@@ -408,7 +408,7 @@ func Widths(width, listW, n int) []int {
 // agentHeight is the height of the agent's pane below code in a window h
 // lines high: the code and the agent share the height above the key line
 // evenly, the agent taking the odd line (owner decision, issue #10,
-// 2026-12-26, OD 7; draft ADR 0037), the line of each title bar left out
+// 2026-12-26, OD 7; ADR 0037), the line of each title bar left out
 // (requirement "The agent stands below its code", scenario "120 by 36").
 func agentHeight(h int) int { return (h - titles + 1) / halves }
 

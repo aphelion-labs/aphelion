@@ -38,7 +38,7 @@ const (
 // agent's item there, and its last line, which names the session of the
 // Neovim being ended, and the agents, which y ends too (requirements
 // "Quitting lets each Neovim end by itself", "Neovims end one after another"
-// and "Quitting lets each agent end by itself"; draft ADR 0024; design.md
+// and "Quitting lets each agent end by itself"; ADR 0024; design.md
 // of change 10, D6).
 const (
 	labelNotEnded       = "Not ended yet"
@@ -49,11 +49,11 @@ const (
 )
 
 // yes is the key that answers the quit question with quitting (requirement
-// "Quitting asks and closes everything"; draft ADR 0024).
+// "Quitting asks and closes everything"; ADR 0024).
 const yes = "y"
 
 // The key line's words for the quit question where they are not the
-// question's own, short as the window's keys (draft ADR 0054): in a pane too
+// question's own, short as the window's keys (ADR 0054): in a pane too
 // small to ask, every key stays; while the Neovims and agents end, y ends
 // them now.
 const (

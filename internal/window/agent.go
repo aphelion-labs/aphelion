@@ -282,7 +282,7 @@ func (s Server) Say(text string) error {
 
 // halves: the code and the agent share the height above the key line
 // evenly, the agent taking the odd line (owner decision, issue #10,
-// 2026-12-26, OD 7; draft ADR 0037).
+// 2026-12-26, OD 7; ADR 0037).
 const halves = 2
 
 // titles are the title lines of the code and the agent, one above each,

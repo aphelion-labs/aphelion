@@ -1,6 +1,6 @@
 ---
 title: "The key line keeps one short text for every width, tells keys from words, and names only keys that do something there"
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: product owner
 consulted: Claude, propose run for issue #125, 2026-12-26
@@ -12,7 +12,7 @@ consulted: Claude, propose run for issue #125, 2026-12-26
 
 ## Context and problem statement
 
-The window's last line names aphelion's keys in the pane with the focus (ADR 0022: "The keys that are special to aphelion are always visible on screen"). On 2026-12-26 the owner chose one short text for every width, with every key named and the `alt` keys together after `alt:`, 80 columns each (issue #10, OD 9; draft ADR 0037). The critique found the line cannot be parsed: keys and words look the same and read as a sentence, and while a question is shown the line offers keys that the question does not take (critique problems 4 and 7). Issue #125 asks that the key line tell keys and words apart and offer only keys that do something there. The draft "Colourful" shows longer words, a chip with the area's kind, and leaves out what does not fit. The owner asked that this not be decided silently, but with options and pictures at 180, 100 and 80 columns (comment on #125, 2026-12-26).
+The window's last line names aphelion's keys in the pane with the focus (ADR 0022: "The keys that are special to aphelion are always visible on screen"). On 2026-12-26 the owner chose one short text for every width, with every key named and the `alt` keys together after `alt:`, 80 columns each (issue #10, OD 9; ADR 0037). The critique found the line cannot be parsed: keys and words look the same and read as a sentence, and while a question is shown the line offers keys that the question does not take (critique problems 4 and 7). Issue #125 asks that the key line tell keys and words apart and offer only keys that do something there. The draft "Colourful" shows longer words, a chip with the area's kind, and leaves out what does not fit. The owner asked that this not be decided silently, but with options and pictures at 180, 100 and 80 columns (comment on #125, 2026-12-26).
 
 This was OD 1 of change 125's design.md. The owner chose option B on 2026-12-26; ADR 0022 stays as it is.
 
@@ -22,7 +22,7 @@ This was OD 1 of change 125's design.md. The owner chose option B on 2026-12-26;
 - The owner's choice of 2026-12-26 on #10: one short text for every width (replaced by ADR 0058), no second line, no cut line (ADR 0037).
 - Issue #125: keys and words told apart; only keys that do something there.
 - Critique problems 4 and 7.
-- The smallest supported width stays 80 columns (draft ADR 0037).
+- The smallest supported width stays 80 columns (ADR 0037).
 
 ## Considered options
 

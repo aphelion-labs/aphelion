@@ -17,7 +17,7 @@ import (
 // tests of this package run with. It was the first whose `git config` knows
 // --show-scope, which d used until it switched off every filter. The code
 // works with 2.22.5 too; the release stays because a lower one would make
-// nothing simpler (draft ADR 0060, "Oldest git"; design.md of change 80,
+// nothing simpler (ADR 0060, "Oldest git"; design.md of change 80,
 // OD 9; 2026-12-28).
 const MinGit = "2.26.0"
 
@@ -42,7 +42,7 @@ func exitedWith(err error, code int) bool {
 	return errors.As(err, &g) && g.code == code
 }
 
-// git runs every git command of d (draft ADR 0060, review point: no other
+// git runs every git command of d (ADR 0060, review point: no other
 // code of d starts git). Each command is an argument list, never a shell
 // (ADR 0023), ends when its context ends, with every program it started
 // (output), and waits for no clock (ADR 0001; design.md D 1). Each carries
@@ -65,7 +65,7 @@ type git struct {
 //     transport, so no remote helper, core.sshCommand or upload-pack. It wins
 //     over every setting, where protocol.allow=never gives way to the
 //     folder's protocol.<name>.allow (git(1), "GIT_ALLOW_PROTOCOL"; review of
-//     #141; draft ADR 0060). The last value of a variable counts, so also
+//     #141; ADR 0060). The last value of a variable counts, so also
 //     over the user's own.
 func env() []string {
 	return append(slices.DeleteFunc(os.Environ(), func(kv string) bool {
@@ -88,17 +88,17 @@ func (g *git) args(args []string) []string {
 		// Always off (OD 8). Empty rather than false: a git older than
 		// 2.36 reads false as the path of a hook and runs a program called
 		// false; every git reads the empty value as off (tests with git
-		// 2.26.0 to 2.98.0, 2026-12-28; draft ADR 0060).
+		// 2.26.0 to 2.98.0, 2026-12-28; ADR 0060).
 		"-c", "core.fsmonitor=",
 		// The fetch of a missing object that such a git still starts reads a
 		// bundle first, over https without a look at GIT_ALLOW_PROTOCOL, or
 		// from a file, whose refs run a hook; empty names no bundle
 		// (bundle-uri.c of git 2.40 and later; tried with git 2.43.0,
-		// 2026-12-28; draft ADR 0060).
+		// 2026-12-28; ADR 0060).
 		"-c", "fetch.bundleURI=",
 		// git diff otherwise writes the index when a file's time changed but
 		// not its content, also with GIT_OPTIONAL_LOCKS=0, and runs the hook
-		// post-index-change (tried with git 2.53, 2026-12-28; draft ADR
+		// post-index-change (tried with git 2.53, 2026-12-28; ADR
 		// 0060). Such a file then has an empty diff, which the page leaves out.
 		"-c", "diff.autoRefreshIndex=false",
 	}
@@ -120,7 +120,7 @@ func (g *git) args(args []string) []string {
 // colours, each file as itself, and a submodule only as its commit, because
 // git asks a submodule for its changes, or its diff, by running git in it,
 // which would read the submodule's own configuration without the overrides
-// (found while building this package, 2026-12-28; draft ADR 0060). The
+// (found while building this package, 2026-12-28; ADR 0060). The
 // prefixes are git's own, whatever diff.noprefix, diff.mnemonicPrefix or
 // diff.srcPrefix say, so that the line that begins each file's diff is known
 // before git writes it (diffHeader; #153).

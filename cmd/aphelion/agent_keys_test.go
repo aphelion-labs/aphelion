@@ -167,7 +167,7 @@ func TestAltGNoAgent(t *testing.T) {
 }
 
 // At 80x24, the size of ADR 0011, the code beside the list is 10 lines high
-// and the agent below it 11 (draft ADR 0037; agents scenario "The sizes after
+// and the agent below it 11 (ADR 0037; agents scenario "The sizes after
 // full screen" of change 138).
 const (
 	smallWidth, smallHeight         = "80", "24"

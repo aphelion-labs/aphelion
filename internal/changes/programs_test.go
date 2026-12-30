@@ -74,7 +74,7 @@ var hooks = []string{
 
 // otherPrograms are the settings of git-config(1), of git 2.98.0 and before,
 // that name a program which no command of d starts, whatever they are set to
-// (draft ADR 0060, "Settings that name a program").
+// (ADR 0060, "Settings that name a program").
 var otherPrograms = []string{
 	"alias.diff", "alias.ls-files", "alias.rev-parse", "alias.config", "alias.merge-base",
 	"browser.evil.cmd", "core.alternateRefsCommand", "core.askPass", "core.editor", "core.gitProxy",

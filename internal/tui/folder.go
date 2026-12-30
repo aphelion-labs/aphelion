@@ -24,7 +24,7 @@ import (
 const (
 	folderTitle   = "Start an agent in which folder?"
 	folderStarts  = "start the agent"
-	lineStart     = "start" // in the key line, one word as the window's keys (draft ADR 0054)
+	lineStart     = "start" // in the key line, one word as the window's keys (ADR 0054)
 	folderCancels = "cancel"
 	folderNoHome  = "The home folder is not known, so ~ cannot stand for it."
 	folderWhole   = "A folder starts with / or ~/."

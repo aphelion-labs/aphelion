@@ -11,7 +11,7 @@ import (
 // statusCode stands in place of a status in the row of open code whose
 // session the hub does not list: the hub says nothing about it, so no status
 // is made up (requirement "The row of open code makes up no status"; ADR
-// 0008; draft ADR 0024).
+// 0008; ADR 0024).
 const statusCode = "code open"
 
 // Why a row reads statusCode, in its details, while a daemon serves the hub.

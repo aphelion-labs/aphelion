@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// The test of task 3.1, the review point of draft ADR 0060: no other code of
+// The test of task 3.1, the review point of ADR 0060: no other code of
 // d starts git. Every program that aphelion starts is named by a string
 // literal (exec.Command("git", ...)), so no Go file outside this package may
 // hold the literal "git", except internal/tickets, which asks git for a

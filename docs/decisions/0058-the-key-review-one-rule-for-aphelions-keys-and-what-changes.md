@@ -1,6 +1,6 @@
 ---
 title: "The key review: alt with a letter is aphelion's everywhere, every other key belongs to its area, and what changes"
-status: proposed
+status: accepted
 date: 2026-12-28
 deciders: product owner
 consulted: Claude, owner's session of 2026-12-28 (key review, #112) and propose run for issue #138
@@ -20,7 +20,7 @@ Which rule do aphelion's keys follow, which keys change, and how does the key he
 
 - One rule that can be said in a sentence (ADR 0044).
 - What an agent or Neovim does with a key is not taken away without the owner's agreement (ADR 0044; #112, "Until then").
-- The key help and the key line show only keys that work (draft ADR 0054); the help shows every key whole at 80x24 (the size of ADR 0020).
+- The key help and the key line show only keys that work (ADR 0054); the help shows every key whole at 80x24 (the size of ADR 0020).
 - Moving around is fluid: list to code, code to agent, to the next waiting agent, back (#112, "How it feels").
 
 ## Considered options
@@ -47,7 +47,7 @@ Chosen option: 1, because the owner decided it (comment on #112, 2026-12-28).
 
 - No new key uses `alt` with `h`, `j`, `k` or `l`: they are common in people's own tmux setups, which take them first when aphelion runs inside them.
 - The `alt` key on a Mac belongs to #92.
-- The key line shows as many keys as fit, the most important first (owner's comment on #138, 2026-12-28). There is one fixed order; when the window is too narrow, whole items leave the line, the least important first, and no word is cut. The `alt` keys that do something there and `?` always stay. The list's own keys leave in this order: `ctrl-l code`, `ctrl-v beside`, `/ find`, `q quit`, `m ask`; `enter`, `a` and `d` stay longest. The line in the code gets shorter words so that it fits 80 columns with every planned key: `ctrl-h ctrl-l splits, list · alt: w list g agent n next s full x hide z back`. A key that does nothing where the user is stays out (draft ADR 0054). This replaces "one short text for every width" of 2026-12-26. How it fits ADR 0022's "always visible on screen" is in ADR 0060. #80 built it.
+- The key line shows as many keys as fit, the most important first (owner's comment on #138, 2026-12-28). There is one fixed order; when the window is too narrow, whole items leave the line, the least important first, and no word is cut. The `alt` keys that do something there and `?` always stay. The list's own keys leave in this order: `ctrl-l code`, `ctrl-v beside`, `/ find`, `q quit`, `m ask`; `enter`, `a` and `d` stay longest. The line in the code gets shorter words so that it fits 80 columns with every planned key: `ctrl-h ctrl-l splits, list · alt: w list g agent n next s full x hide z back`. A key that does nothing where the user is stays out (ADR 0054). This replaces "one short text for every width" of 2026-12-26. How it fits ADR 0022's "always visible on screen" is in ADR 0060. #80 built it.
 - Not checked: a real Mac, KDE and i3, and people who did not build aphelion.
 
 ### How #138 builds its three (design.md of change 138)
@@ -62,9 +62,9 @@ Chosen option: 1, because the owner decided it (comment on #112, 2026-12-28).
 
 - ADR 0022 (accepted): `]w` and `[w` are no longer planned; `ctrl-l` after Neovim's last split on the right gives the key back to Neovim. Everything else about keys stays, also that users can change every key.
 - ADR 0044 (accepted): its rule for an agent becomes the rule for the whole window. Of "`ctrl-h` and `ctrl-l` stay as they are", `ctrl-l` changes as said for ADR 0022. Nothing else it decided changes.
-- Draft ADR 0024: the key help is no longer drawn in the list's pane beside the code, and `q` in it no longer quits.
-- Draft ADR 0037: `alt-g` keeps the full screen between the code and the agent, and the key lines of OD 9 are replaced.
-- Draft ADR 0054: while the key help is shown, the key line names only its keys, as for a question. The one text for every width is replaced, and with it the code's words and the table of lines.
+- ADR 0024: the key help is no longer drawn in the list's pane beside the code, and `q` in it no longer quits.
+- ADR 0037: `alt-g` keeps the full screen between the code and the agent, and the key lines of OD 9 are replaced.
+- ADR 0054: while the key help is shown, the key line names only its keys, as for a question. The one text for every width is replaced, and with it the code's words and the table of lines.
 
 ### Consequences
 

@@ -63,7 +63,7 @@ func drawnWith(t *testing.T, f *fakeWindow, m Model, want *scheme) {
 
 // The list asks its terminal for no key in its long form, although Bubble
 // Tea does, and writes everything else as it is (requirement "Other keys
-// arrive as before"; draft ADR 0059).
+// arrive as before"; ADR 0059).
 func TestListAsksForNoLongKeys(t *testing.T) {
 	f, err := os.CreateTemp(t.TempDir(), "")
 	if err != nil {

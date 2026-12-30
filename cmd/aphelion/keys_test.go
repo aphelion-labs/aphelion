@@ -24,7 +24,7 @@ const userPane = "user:0.0"
 // The key line's texts with the focus in the list, the code and an agent,
 // with code and an agent shown, with one of them, or with the list alone, in
 // the owner's words of issue #10, and while a question is shown (change 10,
-// task 4.5; draft ADR 0054), with no step left for alt-z (change 81, task
+// task 4.5; ADR 0054), with no step left for alt-z (change 81, task
 // 9.1).
 const (
 	listKeys       = "enter open · a new · d changes · ctrl-v beside · ctrl-l code · ? keys · q quit · alt: g agent n next s full"

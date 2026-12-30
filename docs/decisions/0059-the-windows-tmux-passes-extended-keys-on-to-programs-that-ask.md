@@ -1,6 +1,6 @@
 ---
 title: "The window's tmux passes extended keys on to the programs that ask for them, so that shift-enter reaches an agent"
-status: proposed
+status: accepted
 date: 2026-12-28
 deciders: product owner
 consulted: Claude, propose and apply runs for issue #137, 2026-12-28
