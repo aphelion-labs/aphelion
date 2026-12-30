@@ -15,7 +15,7 @@ Issue #80 adds `d`: it shows what a session changed, in that session's Neovim. g
 ## Decision drivers
 
 - The owner's decisions on #80 of 2026-12-28.
-- ADR 0029: a downloaded folder is not trusted.
+- ADR 0029: a downloaded folder is not trusted. Its "only the tickets ask git" is about finding the repository; `d` asks git what changed.
 - ADR 0033: `d` needs git; nothing else may come to need it.
 - ADR 0001: no number that someone picks, also no timeout.
 - ADR 0023: programs start as argument lists; text from outside is never read as a command.
@@ -136,7 +136,7 @@ The review of #141 found that `-c protocol.allow=never`, which `d` used at first
 ## More information
 
 - Issue #80, the owner's comments of 2026-12-28.
-- Change folder `openspec/changes/80-tui-see-what-a-session-changed/`, design.md D 1 to D 10 and the owner's answers to OD 1 to OD 11.
+- Change folder `openspec/changes/archive/2026-12-28-80-tui-see-what-a-session-changed/`, design.md D 1 to D 10 and the owner's answers to OD 1 to OD 11.
 - Prototype `~/DEV/aphelion-poc/07-one-window/changes.go` and `editor.lua` (2026-12-25).
 - git 2.53 documentation: `git-config` (`core.fsmonitor`, `diff.external`, `filter.<driver>.*`, `protocol.allow`, `--show-scope`), `gitattributes` (`diff`, `filter`, `textconv`), `git` (`GIT_OPTIONAL_LOCKS`, `GIT_NO_LAZY_FETCH`, `--attr-source`), checked 2026-12-28.
-- ADR 0001, ADR 0023, ADR 0025, ADR 0029, ADR 0033.
+- ADRs 0001, 0022, 0023, 0025, 0029, 0033 and 0058.
