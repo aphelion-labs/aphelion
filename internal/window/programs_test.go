@@ -22,7 +22,7 @@ func fakeProgram(t *testing.T, dir, name, out string) {
 // needs; a missing program is named as not on PATH (requirement "The window
 // needs tmux and Neovim"; ADR 0025, Confirmation). A check that passes
 // returns the version of tmux it found, from which the window's settings
-// follow (draft ADR 0059).
+// follow (ADR 0059).
 func TestCheckPrograms(t *testing.T) {
 	const (
 		tmuxOK = "tmux 3.2a"

@@ -4,7 +4,7 @@ package main
 // servers of its own. The user's tmux stands in for a terminal that behaves
 // like xterm: the bytes of each key go to it with send-keys -H, as xterm
 // sends them in the mode of modifyOtherKeys that aphelion's tmux asked it
-// for, and it records what aphelion's tmux sends the terminal (draft ADR
+// for, and it records what aphelion's tmux sends the terminal (ADR
 // 0059).
 
 import (
@@ -19,7 +19,7 @@ import (
 )
 
 // extendedKeys says whether aphelion's tmux passes extended keys on with
-// tmux, from 3.5a on (internal/window's extendedKeysTmux; draft ADR 0059).
+// tmux, from 3.5a on (internal/window's extendedKeysTmux; ADR 0059).
 func extendedKeys(t *testing.T, tmux string) bool {
 	t.Helper()
 	v, _ := exec.Command(tmux, "-V").Output()
@@ -97,7 +97,7 @@ const shifted = "ABCDEFGHIJKLMNOPQRSTUVWXYZ@^_{|}~"
 // leaves five bits of a character and alt puts esc before it, so shift-enter
 // and ctrl-enter are enter, as in a terminal that cannot send them. In mode 2
 // a key with ctrl, alt or shift is CSI 27 ; modifiers ; code ~, but not
-// shift-tab and ctrl-backspace (xterm 407, tried 2026-12-28; draft ADR
+// shift-tab and ctrl-backspace (xterm 407, tried 2026-12-28; ADR
 // 0059).
 func xterm(mode int, key string) []string {
 	const shift, alt, ctrl = 1, 2, 4 // the long form gives their sum and 1
@@ -240,7 +240,7 @@ func TestShiftEnterInList(t *testing.T) {
 // no key on in its long form, from a terminal like xterm, with every tmux:
 // the keys that delete, move and type do so, shift-tab, ctrl-i, ctrl-j and
 // ctrl-space leave the line alone, ctrl-m is enter and ctrl-[ is esc
-// (requirement "Other keys arrive as before"; draft ADR 0059).
+// (requirement "Other keys arrive as before"; ADR 0059).
 func TestFolderKeysFromXterm(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -299,7 +299,7 @@ const userExtendedKeys = "set-option -s extended-keys on\nset-option -as termina
 func TestExtendedKeysInsideUserTmux(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	if !extendedKeys(t, tmux) {
-		t.Skip("skipped: aphelion's tmux passes extended keys on from tmux 3.5a on, and the user's tmux 3.2a to 3.4 with extended-keys on drops ctrl-enter for aphelion's older tmux, which does not ask for it (draft ADR 0059)")
+		t.Skip("skipped: aphelion's tmux passes extended keys on from tmux 3.5a on, and the user's tmux 3.2a to 3.4 with extended-keys on drops ctrl-enter for aphelion's older tmux, which does not ask for it (ADR 0059)")
 	}
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)

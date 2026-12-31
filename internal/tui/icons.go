@@ -26,7 +26,7 @@ const (
 	iconLoss       = "\U000F0026" // what goes wrong or gets lost
 	iconUnsaved    = "\U000F0F43" // an unsaved file
 	// iconOnScreen marks the row of a session on screen (side-by-side
-	// requirement "The list marks the sessions on screen"; draft ADR 0061,
+	// requirement "The list marks the sessions on screen"; ADR 0061,
 	// OD 13).
 	iconOnScreen = "\U000F0208"
 )

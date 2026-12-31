@@ -1,6 +1,6 @@
 ---
 title: "The changes page compares with where the branch left origin's default branch, runs git with the folder's programs off, and reaches Neovim as data"
-status: proposed
+status: accepted
 date: 2026-12-28
 deciders: product owner
 consulted: Claude, propose run for issue #80, 2026-12-28
@@ -15,7 +15,7 @@ Issue #80 adds `d`: it shows what a session changed, in that session's Neovim. g
 ## Decision drivers
 
 - The owner's decisions on #80 of 2026-12-28.
-- ADR 0029: a downloaded folder is not trusted.
+- ADR 0029: a downloaded folder is not trusted. Its "only the tickets ask git" is about finding the repository; `d` asks git what changed.
 - ADR 0033: `d` needs git; nothing else may come to need it.
 - ADR 0001: no number that someone picks, also no timeout.
 - ADR 0023: programs start as argument lists; text from outside is never read as a command.
@@ -52,7 +52,7 @@ Chosen: option 1 in each group.
 - **No clock.** git runs in the background, in a session of its own that the list's process ends with every program git started; `d` again ends a reading that has not finished and starts a new one, and quitting ends every one (OD 6). Nothing waits a fixed time.
 - **No focus taken.** A page that comes back while the user answers a question, reads the key help or is in another area waits in the list, which says so; `d` then shows it (design.md of change 80, D 10).
 - **Oldest git.** Found by running the tests against older releases, as ADR 0025 found tmux's and Neovim's (owner's answer to OD 9). With an older git, `d` says which version it needs and which it found, and only `d` is unavailable; the rest of the window works. **The oldest git is 2.26.0** (task 1.3 of change 80, 2026-12-28), from test runs, not release notes: the tests of `internal/changes` pass with git 2.26.0, 2.26.3, 2.30.9, 2.31.8, 2.35.8, 2.36.6, 2.43.7, 2.44.4, 2.53.0 and 2.98.0, the newest release, each built from its kernel.org tarball. What decided it was `git config --show-scope`, new in 2.26, by which `d` told the folder's filters from the user's. `d` no longer needs it, and with the version check lowered the tests pass with 2.25.5 and 2.22.5 too, apart from the two about the check; below 2.22 git writes no `GIT_TRACE2_EVENT`, by which the test sees what git starts. 2.26.0 stays, because an older one makes nothing simpler (2026-12-28). The code names the version once, as `changes.MinGit`.
-- **Keys that leave the key line.** ADR 0022's "The keys that are special to aphelion are always visible on screen" is read as the keys aphelion takes from other programs, the `alt` keys, plus `?`, which names every key; those always stay on the key line, and ADR 0022 is not amended (OD 1, confirmed by the owner's session, 2026-12-28). The key line itself follows the owner's decision that draft ADR 0058 records.
+- **Keys that leave the key line.** ADR 0022's "The keys that are special to aphelion are always visible on screen" is read as the keys aphelion takes from other programs, the `alt` keys, plus `?`, which names every key; those always stay on the key line, and ADR 0022 is not amended (OD 1, confirmed by the owner's session, 2026-12-28). The key line itself follows the owner's decision that ADR 0058 records.
 
 ### Settings that name a program
 
@@ -136,7 +136,7 @@ The review of #141 found that `-c protocol.allow=never`, which `d` used at first
 ## More information
 
 - Issue #80, the owner's comments of 2026-12-28.
-- Change folder `openspec/changes/80-tui-see-what-a-session-changed/`, design.md D 1 to D 10 and the owner's answers to OD 1 to OD 11.
+- Change folder `openspec/changes/archive/2026-12-28-80-tui-see-what-a-session-changed/`, design.md D 1 to D 10 and the owner's answers to OD 1 to OD 11.
 - Prototype `~/DEV/aphelion-poc/07-one-window/changes.go` and `editor.lua` (2026-12-25).
 - git 2.53 documentation: `git-config` (`core.fsmonitor`, `diff.external`, `filter.<driver>.*`, `protocol.allow`, `--show-scope`), `gitattributes` (`diff`, `filter`, `textconv`), `git` (`GIT_OPTIONAL_LOCKS`, `GIT_NO_LAZY_FETCH`, `--attr-source`), checked 2026-12-28.
-- ADR 0001, ADR 0023, ADR 0025, ADR 0029, ADR 0033.
+- ADRs 0001, 0022, 0023, 0025, 0029, 0033 and 0058.

@@ -72,7 +72,7 @@ func TestSocketsStayUnlessWindowGone(t *testing.T) {
 
 // From tmux 3.5a on, and only then, the window's tmux turns extended keys on
 // and takes every terminal to have them; it never sets extended-keys-format
-// or anything of the kitty keyboard protocol (draft ADR 0059; requirement
+// or anything of the kitty keyboard protocol (ADR 0059; requirement
 // "The window passes on keys in their long form"; task 2.1 of change 137).
 func TestExtendedKeysSettings(t *testing.T) {
 	extended := [][]string{

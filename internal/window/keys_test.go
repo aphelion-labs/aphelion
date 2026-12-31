@@ -11,7 +11,7 @@ import (
 
 // The key line names every key that does something in the pane with the
 // focus, with what is shown beside the list, the alt keys together at the
-// end, in the owner's words of issue #10, as draft ADR 0054's table says
+// end, as ADRs 0054, 0058 and 0061 decide
 // (requirement "The key line names the keys of the pane with the focus";
 // task 4.1 of change 79, task 1.2 of change 111, task 4.5 of change 10, task
 // 6.1 of change 125); ctrl-v beside only with a session on screen and a row

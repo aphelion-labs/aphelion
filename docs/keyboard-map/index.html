@@ -430,20 +430,20 @@ code{font:13px var(--mono);overflow-wrap:anywhere}
   "spec": {"short": "tui spec", "title": "aphelion, openspec/specs/tui/spec.md, the requirements from Keys on", "how": "read"},
   "adr22": {"short": "ADR 0022", "title": "aphelion, ADR 0022, Keys", "how": "read"},
   "adr23": {"short": "ADR 0023", "title": "aphelion, ADR 0023, Server", "how": "read"},
-  "c10": {"short": "change 10", "title": "aphelion, change folder of issue 10 (design.md and its tui spec), on its branch and not merged", "how": "read"},
+  "c10": {"short": "change 10", "title": "aphelion, change folder of issue 10 (design.md and its tui spec), merged and in the archive", "how": "read"},
   "i10": {"short": "issue 10", "title": "aphelion issue 10 with the owner's answers", "url": "https://github.com/aphelion-labs/aphelion/issues/10", "how": "read"},
   "i80": {"short": "issue 80", "title": "aphelion issue 80", "url": "https://github.com/aphelion-labs/aphelion/issues/80", "how": "read"},
-  "c81": {"short": "change 81", "title": "aphelion, change folder of issue 81 (design.md and its side-by-side spec), on its branch and not merged", "how": "read"},
-  "c80": {"short": "change 80", "title": "aphelion, change folder of issue 80 (design.md and its changes spec), on its branch and not merged", "how": "read"},
+  "c81": {"short": "change 81", "title": "aphelion, change folder of issue 81 (design.md and its side-by-side spec), merged and in the archive", "how": "read"},
+  "c80": {"short": "change 80", "title": "aphelion, change folder of issue 80 (design.md and its changes spec), merged and in the archive", "how": "read"},
   "i81": {"short": "issue 81", "title": "aphelion issue 81", "url": "https://github.com/aphelion-labs/aphelion/issues/81", "how": "read"},
   "i82": {"short": "issue 82", "title": "aphelion issue 82, which lets people change every key", "url": "https://github.com/aphelion-labs/aphelion/issues/82", "how": "read"},
   "i111": {"short": "issue 111", "title": "aphelion issue 111", "url": "https://github.com/aphelion-labs/aphelion/issues/111", "how": "read"},
-  "i137": {"short": "issue 137", "title": "aphelion issue 137 and draft ADR 0059, shift-enter in an agent", "url": "https://github.com/aphelion-labs/aphelion/issues/137", "how": "read; tried with tmux 3.2a to 3.6, xterm, Kitty and Alacritty on 2026-12-28"},
+  "i137": {"short": "issue 137", "title": "aphelion issue 137 and ADR 0059, shift-enter in an agent", "url": "https://github.com/aphelion-labs/aphelion/issues/137", "how": "read; tried with tmux 3.2a to 3.6, xterm, Kitty and Alacritty on 2026-12-28"},
   "i112": {"short": "issue 112", "title": "aphelion issue 112, the review of all keys", "url": "https://github.com/aphelion-labs/aphelion/issues/112", "how": "read"},
   "i62": {"short": "issue 62", "title": "aphelion issue 62, which asks a session a question from the list", "url": "https://github.com/aphelion-labs/aphelion/issues/62", "how": "read"},
   "i138": {"short": "issue 138", "title": "aphelion issue 138, the key help by place, ctrl-l in Neovim and alt-g in full screen", "url": "https://github.com/aphelion-labs/aphelion/issues/138", "how": "read"},
-  "adr58": {"short": "ADR 0058", "title": "aphelion, draft ADR 0058, the key review", "how": "read"},
-  "adr61": {"short": "ADR 0061", "title": "aphelion, draft ADR 0061, several sessions side by side; alt-x hides, alt-z undoes alt-n and alt-x", "how": "read"},
+  "adr58": {"short": "ADR 0058", "title": "aphelion, ADR 0058, the key review", "how": "read"},
+  "adr61": {"short": "ADR 0061", "title": "aphelion, ADR 0061, several sessions side by side; alt-x hides, alt-z undoes alt-n and alt-x", "how": "read"},
   "cc": {"short": "Claude Code keys", "title": "Claude Code, Customize keyboard shortcuts", "url": "https://code.claude.com/docs/en/keybindings", "how": "read"},
   "ccim": {"short": "Claude Code interactive mode", "title": "Claude Code, Interactive mode", "url": "https://code.claude.com/docs/en/interactive-mode", "how": "read"},
   "oc": {"short": "opencode keybinds", "title": "opencode, Keybinds", "url": "https://opencode.ai/docs/keybinds", "how": "read; a sample of the defaults was found again in the opencode 2.5.1 program"},
@@ -1137,7 +1137,7 @@ const CODE = ['package hub', '', 'import (', '    "context"', '    "net/http"', 
 const LINE = WINDOW.lines;
 const esc = s => s.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
 const agentOn = () => sim.shown >= 0 && sim.own.includes(sim.shown);
-const ASKED = {quit: [['y', 'quit'], ['any other key', 'stay']], folder: [['enter', 'start'], ['esc', 'cancel']], help: [['esc q ?', 'close']]};   // a question's keys and the key help's, which the program names in place of the list's (ADR 0054, draft ADR 0058); written by hand
+const ASKED = {quit: [['y', 'quit'], ['any other key', 'stay']], folder: [['enter', 'start'], ['esc', 'cancel']], help: [['esc q ?', 'close']]};   // a question's keys and the key help's, which the program names in place of the list's (ADR 0054, ADR 0058); written by hand
 // The key line's items, each its parts of keys and words: a question's or the key help's while it is shown and the list has the focus,
 // else the line of "window-keys" for the pane with the focus, read as the program writes it: an item's keys first, alt: then letters and words.
 function keyItems() {
@@ -1206,7 +1206,7 @@ function simPress(st) {
     if (id === 'esc' || id === 'ctrl+c') { sim.ask = null; return ap('the folder question closes and nothing starts', 'today'); }
     if (id !== 'ctrl+l' && !st.mods.includes('ctrl') && !st.mods.includes('alt')) return ap('typed into the folder line, which this drawing does not edit', 'today');
   }
-  if (sim.help) {   // the help takes the list's keys, like a question (draft ADR 0058)
+  if (sim.help) {   // the help takes the list's keys, like a question (ADR 0058)
     if (id === 'esc' || id === 'q' || key === '?') { sim.help = false; return ap('the key help closes and the window is as it was', 'today'); }
     if (key !== 'ctrl-l' && id !== 'ctrl+c') return nothing('while the key help is shown only esc, q, ?, ctrl-l, ctrl-c and the alt keys do something');
     sim.help = false;   // ctrl-l closes it and moves, ctrl-c closes it and quits as in the list

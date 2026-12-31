@@ -1,6 +1,6 @@
 // Package changes reads what changed in a folder with git, for the page that
 // `d` shows in a session's Neovim (changes capability; design.md of change 80,
-// D 1 to D 3; draft ADR 0060). It is the only code of `d` that starts git
+// D 1 to D 3; ADR 0060). It is the only code of `d` that starts git
 // (git.go), and it writes nothing. The window needs git only for `d` (ADR
 // 0033): nothing else calls this package.
 //

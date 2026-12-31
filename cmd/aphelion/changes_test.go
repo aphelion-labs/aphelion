@@ -513,7 +513,7 @@ func TestDWritesNothing(t *testing.T) {
 	writeFiles(t, dir, "x.go", "uno\n", "new.go", "new\n")
 	gitIn(t, e, dir, "add", "y.go") // the index records y.go's time
 	// A file whose time changed but not its content: git diff would write
-	// the index for it (draft ADR 0060).
+	// the index for it (ADR 0060).
 	if err := os.Chtimes(filepath.Join(dir, "y.go"), time.Now(), time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
@@ -748,7 +748,7 @@ func onlyWindowPrograms(t *testing.T, e *windowEnv) {
 	e.path = only
 }
 
-// Without git on PATH, with a git older than draft ADR 0060 says and with a
+// Without git on PATH, with a git older than ADR 0060 says and with a
 // git that fails with an escape character in its message, the window opens,
 // a session's code opens, and d says why there is no page, git's message
 // cleaned (changes requirements "The window needs git only for d" and "No

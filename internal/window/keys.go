@@ -45,11 +45,11 @@ type Does struct {
 // Rank is when a key's item leaves a key line too narrow for all of its
 // items: whole items leave, those of rank 1 first, then those of 2 and so
 // on, and those that stay never, so that no word is cut (requirement "The
-// key line names the keys of the pane with the focus"; draft ADR 0058;
+// key line names the keys of the pane with the focus"; ADR 0058;
 // design.md of change 80, D 7).
 type Rank int
 
-// The ranks of the items. The alt keys and ? stay (draft ADR 0058; design.md
+// The ranks of the items. The alt keys and ? stay (ADR 0058; design.md
 // of change 80, OD 1). In the list ctrl-l code leaves first, then ctrl-v
 // beside, q quit, d changes, a new and enter open (scenario "The order in
 // the list"; owner, 2026-12-28; design.md of change 80, OD 5; change 81); in
@@ -66,7 +66,7 @@ const (
 )
 
 // Shown is what must be shown for a key to do something, so that the key
-// line names it (draft ADR 0054; design.md of change 125, D 9).
+// line names it (ADR 0054; design.md of change 125, D 9).
 type Shown int
 
 // What a key needs beside the list, or in it.
@@ -165,14 +165,14 @@ const moveText = "splits, list"
 // 3.2 to 3.6), so alt-w in the list changes nothing, also in full screen.
 // The key line's texts are short, and where a line does not fit the window
 // whole items leave it by their Rank (owner, 2026-12-28, which replaces "one
-// short text for every width" of issue #10; draft ADR 0058). A key that does nothing
+// short text for every width" of issue #10; ADR 0058). A key that does nothing
 // where the focus is, with what is shown beside the list, is left out of
-// the line (draft ADR 0054): ctrl-l in the list moves to the pane beside it;
+// the line (ADR 0054): ctrl-l in the list moves to the pane beside it;
 // enter and d there need a row; alt-g in the list needs an agent, in the
 // code the agent below it, and in an agent the code above it (inColumn); alt-s needs a pane besides the
 // list's to fill the window. The key help's texts are those of the tui
 // requirement "The key help lists every active key", the picture's that the
-// owner chose (issue #138; draft ADR 0058).
+// owner chose (issue #138; ADR 0058).
 var (
 	KeyNext = Key{Names: []string{"j", "↓"}, Tea: []string{"j", "down"}, Help: "next session"}
 	KeyPrev = Key{Names: []string{"k", "↑"}, Tea: []string{"k", "up"}, Help: "previous session"}
@@ -195,7 +195,7 @@ var (
 	KeyChanges = Key{Names: []string{"d"}, Tea: []string{"d"}, Help: "show what changed in its folder", List: Does{"changes", WithRow}, Leaves: leavesChanges}
 	// KeyLeft in Neovim's leftmost split goes to the session on screen on the
 	// left, or the list, which stands left of every column (Aphelion.keys of
-	// editor.lua; draft ADR 0061, OD 6).
+	// editor.lua; ADR 0061, OD 6).
 	KeyLeft = Key{
 		Names: []string{"ctrl-h"}, Vim: "<C-h>", Split: "h",
 		VimHelp: "to the split on the left, then the session there, then the list",
@@ -203,7 +203,7 @@ var (
 	}
 	// KeyRight in Neovim's rightmost split goes to the session on screen on
 	// the right, and in the rightmost session's it does what it did there
-	// before aphelion's mapping (Aphelion.keys of editor.lua; draft ADRs 0058
+	// before aphelion's mapping (Aphelion.keys of editor.lua; ADRs 0058
 	// and 0061, OD 6).
 	KeyRight = Key{
 		Names: []string{"ctrl-l"}, Tea: []string{"ctrl+l"}, Vim: "<C-l>", Split: "l",
@@ -217,7 +217,7 @@ var (
 	}
 	// KeySwitch is tmux's in every pane, which hands it to the list in the
 	// list's pane: only the list knows the session used last (FocusAgent;
-	// agents requirement "alt-g stays in its column"; draft ADR 0061, OD 7).
+	// agents requirement "alt-g stays in its column"; ADR 0061, OD 7).
 	KeySwitch = Key{
 		Names: []string{"alt-g"}, Tea: []string{"alt+g"}, Tmux: []string{"M-g", "if-shell", "-F", inList, "send-keys -t " + listPane + " M-g", inColumn},
 		Help: "to the agent; from the list, the one used last; back to the code",
@@ -225,7 +225,7 @@ var (
 	}
 	// KeyWaiting is tmux's in every pane, which hands it to the list: only
 	// the list knows the order of the sessions and arranges the panes
-	// (design.md of change 10, D4; draft ADR 0037).
+	// (design.md of change 10, D4; ADR 0037).
 	KeyWaiting = Key{
 		Names: []string{"alt-n"}, Tea: []string{"alt+n"}, Tmux: []string{"M-n", "send-keys", "-t", listPane, "M-n"},
 		Help: "to the next session that waits",
@@ -251,7 +251,7 @@ var (
 	// KeyUndo is tmux's in every pane, which hands it to the list, as alt-n
 	// (side-by-side requirement "alt-z undoes the latest alt-n or alt-x").
 	// The key line names it while a step is left, without asking whether
-	// that step would be skipped (draft ADR 0061, OD 15).
+	// that step would be skipped (ADR 0061, OD 15).
 	KeyUndo = Key{
 		Names: []string{"alt-z"}, Tea: []string{"alt+z"}, Tmux: []string{"M-z", "send-keys", "-t", listPane, "M-z"},
 		Help: "undo the latest alt-n or alt-x",
@@ -290,7 +290,7 @@ const (
 
 // HelpRule is the key help's first line, the rule that its groups teach; its
 // first word is a key's name (tui requirement "The key help starts with the
-// rule of its groups"; draft ADR 0058).
+// rule of its groups"; ADR 0058).
 const HelpRule = "alt with a letter is aphelion's and works everywhere; every other key belongs to the area you are in."
 
 // HelpGroup is one group of the key help: its heading and its keys, in the
@@ -309,7 +309,7 @@ type HelpKey struct {
 
 // HelpGroups are the key help's groups of keys, made from the table: a key
 // whose first name starts with alt- works everywhere, which is the rule the
-// help teaches (draft ADR 0058); every other key the list reads (Tea) is in
+// help teaches (ADR 0058); every other key the list reads (Tea) is in
 // the list's group, and a key Neovim maps (Vim) is in the code's, so ctrl-l
 // is in both. A key that fits no group is in none, which the test of the
 // table finds.
@@ -360,7 +360,7 @@ const keySep = " · "
 
 // aphelion's alt keys stand together at the end of the key line, after
 // altHead, each as the letter after altPrefix and its text (owner decision,
-// issue #10, 2026-12-26; ADR 0044, draft ADR 0037).
+// issue #10, 2026-12-26; ADR 0044, ADR 0037).
 const (
 	altPrefix = "alt-"
 	altHead   = "alt:"
@@ -471,7 +471,7 @@ func text(its []item) string {
 // Options with the tmux styles of a key's name and of its words in the key
 // line, which Colours sets, altHead in the words' style; ` · ` is in the key
 // line's own style, status-style (window-look requirement "The key line tells keys and
-// words apart"; draft ADR 0054).
+// words apart"; ADR 0054).
 const (
 	optKeyStyle  = "@aphelion_key_style"
 	optWordStyle = "@aphelion_word_style"

@@ -24,7 +24,7 @@ const (
 // and ctrl-enter for a program that did not ask for them; 3.5 sends them as
 // enter, but shift-backspace and alt-backspace as a character of its own to
 // every program, which 3.5a mended (CHANGES "FROM 3.5 TO 3.5a"; tried
-// 2026-12-28; draft ADR 0059, decision 2; requirement "Other keys arrive as
+// 2026-12-28; ADR 0059, decision 2; requirement "Other keys arrive as
 // before").
 const extendedKeysTmux = "3.5a"
 

@@ -16,7 +16,7 @@ import (
 // What the row of an agent of the window reads in place of a status while
 // the hub does not list its session: the window knows only whether its
 // process runs, so no status is made up (requirement "A started agent keeps
-// a row"; ADR 0008; draft ADR 0037).
+// a row"; ADR 0008; ADR 0037).
 const (
 	statusAgentOpen  = "agent open"
 	statusAgentEnded = "agent ended"

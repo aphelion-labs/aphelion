@@ -175,7 +175,7 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // so that it names only the keys that do something there, or the keys of
 // the question the list asks while the list has the focus (AskKeys;
 // requirement "The key line names the keys of the pane with the focus";
-// draft ADR 0054), whose items leave by their Rank where the window is too
+// ADR 0054), whose items leave by their Rank where the window is too
 // narrow for them (LineFormat); both are cut with … where they do not fit
 // all the same, as tmux cuts a list. Until the list sends its colours (Colours), tmux draws them all
 // without colour, the keys of the key line bold. The edge of the
@@ -188,7 +188,7 @@ func (s Server) Command(args ...string) *exec.Cmd {
 // passes them on to a program that asks for them, so that an agent tells
 // shift-enter and ctrl-enter apart from enter; every terminal, so also the
 // user's own tmux, which tmux's own list of terminals does not give them
-// (owner decision, issue #137, 2026-12-28; draft ADR 0059; requirement "The
+// (owner decision, issue #137, 2026-12-28; ADR 0059; requirement "The
 // window passes on keys in their long form"). It never asks for the kitty
 // keyboard protocol.
 func settings(tmux string) [][]string {
@@ -439,7 +439,7 @@ func Literal(s string) string { return strings.ReplaceAll(s, "#", "##") }
 // asks none, what each of them does, by its place after optAskedDoes, and
 // whether one of its rows is selected, "" while it has none
 // (requirement "The key line names the keys of the pane with the focus";
-// draft ADR 0024, draft ADR 0054).
+// ADR 0024, ADR 0054).
 const (
 	optKeysList  = "@aphelion_keys_list"
 	optKeysCode  = "@aphelion_keys_code"
@@ -522,7 +522,7 @@ func focusEdge(c Colours) string {
 	return "#{?#{&&:#{&&:#{?pane_at_bottom,0,1},#{" + optSession + "}},#{==:#{window_zoomed_flag},0}}," + in(c.Border) + "," + in(c.Focus) + "}"
 }
 
-// Colours gives tmux the styles c (ADR 0051, draft ADR 0054).
+// Colours gives tmux the styles c (ADR 0051, ADR 0054).
 func (s Server) Colours(c Colours) error {
 	return s.run("set-option", "-g", "status-style", c.Status.tmux(), ";",
 		"set-option", "-g", optKeyStyle, c.Key.tmux(), ";",

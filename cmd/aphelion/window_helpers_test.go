@@ -123,7 +123,7 @@ type shownRow struct {
 
 // onScreenMark is the icon at the end of the row of a session on screen,
 // after a space (side-by-side requirement "The list marks the sessions on
-// screen"; draft ADR 0061, OD 13).
+// screen"; ADR 0061, OD 13).
 const onScreenMark = " \U000F0208"
 
 // colGaps parts a row: the list puts two spaces or more between a name and
