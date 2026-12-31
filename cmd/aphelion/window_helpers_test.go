@@ -133,6 +133,30 @@ const onScreenMark = " \U000F0208"
 // tmux 3.6 shows (seen 2026-12-29).
 var colGaps = regexp.MustCompile(`(?: {2,}|\t)[ \t]*`)
 
+// tabStop is the distance between tmux's tab stops in a pane, eight columns
+// (screen_reset_tabs in tmux's screen.c).
+const tabStop = 8
+
+// untab is line, a line of a capture of a pane, with each tab as the blank
+// cells it moved over up to the next tab stop: Bubble Tea can move over
+// blank cells with a tab, which capture-pane of tmux 3.6 shows, depending on
+// what the pane showed there before (issue #159).
+func untab(line string) string {
+	var b strings.Builder
+	col := 0
+	for _, r := range line {
+		if r == '\t' {
+			n := tabStop - col%tabStop
+			b.WriteString(strings.Repeat(" ", n))
+			col += n
+			continue
+		}
+		b.WriteRune(r)
+		col++
+	}
+	return b.String()
+}
+
 // shownRows are the rows of the list in out, a capture of its pane: each
 // line whose second cell holds an icon, after the selection's mark or the
 // space in its place, and a status after its name. The details' first line,

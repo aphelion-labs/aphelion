@@ -279,7 +279,7 @@ func TestFolderKeysFromXterm(t *testing.T) {
 		press("C-e", "C-u", "a", "b", "Space", "c", "d", k.key, "z")
 		waitUntil(t, k.key+" in the folder question", func() (bool, string) {
 			out, _ := priv.try("capture-pane", "-p", "-t", listPane)
-			return slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool { return strings.TrimSpace(l) == k.want }), out
+			return slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool { return strings.TrimSpace(untab(l)) == k.want }), out
 		})
 	}
 	press("C-m")
