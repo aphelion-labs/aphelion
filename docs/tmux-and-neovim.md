@@ -1,6 +1,6 @@
 # tmux and Neovim: what the window uses
 
-`aphelion tui` accepts tmux 3.2a or newer and Neovim 0.7.0 or newer. [ADR 0025](decisions/0025-oldest-tmux-and-neovim-come-from-the-features-the-window-uses.md) decides where these versions come from: the newest feature that the window uses. This page is the table behind them: every tmux and Neovim feature of the window, the first version that has it, and the source for that.
+`aphelion tui` accepts tmux 3.2a or newer and Neovim 0.7.0 or newer. [ADR 0025](decisions/0025-oldest-tmux-and-neovim-come-from-the-features-the-window-uses.md) decides where these versions come from: the newest feature that the window uses. This page is the table behind them: every tmux and Neovim feature of the window, the first version that has it, and the source for that. It also says [how the window shows sessions side by side](#how-the-window-shows-sessions-side-by-side).
 
 A change that makes the window use a feature that is not here, or no longer use one that is, changes this page in the same pull request. Only when an oldest version changes with it does ADR 0025 need a record that amends it; the versions in `internal/window/programs.go` and [tui.md](tui.md) change then too.
 
@@ -145,6 +145,20 @@ On 2026-12-26 the window's tests ran with tmux 3.2, 3.3a, 3.4, 3.5 and 3.6, buil
 - **A new line of the terminal goes to the first pane**, the code, each time (`layout_resize_adjust` in `layout.c`, 3.2 to 3.6), so the list shares the height again after each new size.
 
 Features the window does not use, because they would raise the oldest versions: in tmux, `pane-border-format` set for one pane (3.3, "FROM 3.2a TO 3.3"); in Neovim, `vim.cmd.<command>` (0.8.0, release notes "lua: Allow vim.cmd to be indexed") and `vim.system` (0.10.0, `news-0.10.txt`).
+
+## How the window shows sessions side by side
+
+[ADR 0061](decisions/0061-several-sessions-side-by-side-each-with-its-agent-and-alt-z-undoes-alt-n-and-alt-x.md) and the specs say what the window does with several sessions on screen; this is how it does it with tmux and Neovim. The section moved here from ADR 0061 on 2026-12-31 and was checked against the code again. A change to how it works changes this section in the same pull request. D and OD are the points of change 81's design.md.
+
+- `ctrl-h` and `ctrl-l` in Neovim's outer splits read tmux's layout of the window (`#{window_layout}`) and select the pane right beside, the upper one where a column has two, so that a column with code goes to its code; with none on the right, Neovim's own `ctrl-l` runs (OD 6).
+- `alt-g` within a column is tmux's `select-pane -Z -U` or `-Z -D`, which works from a Neovim that hangs and keeps the full screen; in the list's pane tmux hands it to the list, the only part that knows the session used last (OD 7).
+- `alt-x` is tmux's in every pane but the list's: it leaves the pane with the focus in an option of the server and hands the key to the list, which arranges the panes, so that a key typed before the list reads it cannot change which pane is hidden. `alt-z` is handed to the list from every pane, as `alt-n`.
+- A step for `alt-z` is the column it changed, by its place, its pane ids before and after, and the pane that had the focus, or that it was the list's, in an option of the server (D 3). `alt-z` skips a step when what it would bring back has ended, belongs to a session that the hub lists as exited, or is on screen again, or when its column no longer shows what the step left there (OD 10).
+- Two `alt-x` typed before the list read the first leave the same pane twice; the second hides the area that has the focus once the first is hidden, as it would one key later. When the focus went elsewhere before the list read `alt-x`, as with `alt-w` typed right after it, it stays there.
+- The order in which the panes had the focus, from which the session used last comes, is written in one place: a command that two hooks of tmux run, `window-pane-changed`, which tmux runs for every change of a window's active pane, also by `swap-pane` and when tmux itself chooses the pane, and `after-select-pane`, which runs right after each move, so that of two moves made at once the first counts too. The command also counts the moves, so that a `ctrl-v` or `alt-z` that waits is dropped when the focus moved since, also away and back, and it wakes the list. So nothing that arranges the panes has to remember to record the focus.
+- Where `alt-g` goes from the list is one answer, read from tmux: the key goes there, and the details of a waiting session say `alt-g answer it` only for that session and name `enter` first for every other, because with two agents that wait side by side a wrong hint could make the user approve the wrong prompt.
+- When the code with the focus ends, as with `:q`, tmux would give the focus to the pane that had it before, which can be far away. Each time the list looks at the window it keeps, in an option of the server, which pane takes the focus from each pane on screen: for an agent the code above it, otherwise the upper area of the column on its left, or the list. A hook of tmux's `pane-exited` moves the focus there at once, before any key typed after, and only when the pane that ended had the focus. An agent that takes the place of its code gets no focus, so that keys typed after `:q` never reach it. The list then gives the columns left their even widths.
+- Each time the list looks at the window it also joins the code and the agent of a session that are both out of sight, each in a window of its own after `alt-x`, into one hidden window, the agent below the code (D 4). The list's rows mark the sessions on screen from the panes of the shown window (D 5).
 
 ## Sources
 
