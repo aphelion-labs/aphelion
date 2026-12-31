@@ -329,7 +329,7 @@ func TestUsedLastAfterEveryWay(t *testing.T) {
 		last string              // "" for a session that the way itself made
 	}
 	kinds := [][]way{{
-		{"ctrl-v on a session out of sight", func(w *usedWindow) {}, "b"},
+		{"ctrl-v on a session out of sight", func(*usedWindow) {}, "b"},
 		{"ctrl-v on a session on screen", func(w *usedWindow) { w.inList("a", "C-v"); w.focus("a", 0) }, "a"},
 		{"enter in the place of another", func(w *usedWindow) { w.inList("c", "Enter"); w.focus("c", 0) }, "c"},
 		{"enter on a session on screen", func(w *usedWindow) { w.inList("a", "Enter"); w.focus("a", 0) }, "a"},
