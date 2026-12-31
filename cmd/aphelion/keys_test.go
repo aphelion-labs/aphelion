@@ -111,6 +111,7 @@ func keyLineIs(t *testing.T, user tmuxServer, want string) {
 // from the list to the code", scenario "From the list to the code"; task
 // 4.2).
 func TestCtrlHCtrlL(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.nvimInit = userConfigCtrlH
@@ -192,6 +193,7 @@ end
 // split works as without aphelion" and "ctrl-h and ctrl-l in Neovim go through
 // its splits first", scenario "A split on the right"; task 3.1 of change 138).
 func TestCtrlLRightmost(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.nvimInit = userConfigCtrlL
@@ -264,6 +266,7 @@ func TestCtrlLRightmost(t *testing.T) {
 // (requirement "alt-s is full screen and back", scenarios "Full screen and
 // back" and "Leaving full screen by moving"; task 4.3).
 func TestFullScreen(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
@@ -326,6 +329,7 @@ func TestFullScreen(t *testing.T) {
 // goes to the list from anywhere"): tmux would take keys less than a
 // millisecond apart for pasted and pass alt-w on (assumePasteTime).
 func TestAltKeyTogetherWithText(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
@@ -346,7 +350,9 @@ const betweenKeys = time.Second / 10
 // Esc and then s, typed fast in insert mode, are two keys: Neovim leaves
 // insert mode and s replaces a character, and the window does not go to
 // full screen, which alt-s still does (requirement "alt-s is full screen and
-// back"; ADR 0023, "Server").
+// back"; ADR 0023, "Server"). It runs alone, not beside the other window
+// tests: the time between the two keys is what it checks, and on a machine
+// busy with them both keys can reach Neovim at once (issue #159).
 func TestEscapeThenS(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -384,6 +390,7 @@ func TestEscapeThenS(t *testing.T) {
 // code", "Focus in the code without an agent" and "80 columns"; task 4.4 of
 // change 79, task 4.5 of change 10, task 6.1 of change 125).
 func TestKeyLine(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
@@ -529,6 +536,7 @@ var colourSGR = regexp.MustCompile(`\x1b\[([0-9;]*;)?(3[0-8]|4[0-8]|9[0-7]|10[0-
 // user's own Neovim may draw with it. The terminal reports its colours, by
 // which a scheme would be chosen.
 func TestNoColour(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.write(t, filepath.Join("home", ".tmux.conf"), "set -g window-style "+darkStyle+"\n", 0o600)
@@ -570,6 +578,7 @@ func TestNoColour(t *testing.T) {
 // scenarios "The quit question" and "The folder question"; task 6.1 of
 // change 125).
 func TestQuestionKeyLine(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
@@ -594,6 +603,7 @@ func TestQuestionKeyLine(t *testing.T) {
 // the panes after the title, from 3.6 on none (screen_redraw_make_pane_status
 // in screen-redraw.c), so the line may go on after the ….
 func TestCodeTitle(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	long := "9-" + strings.Repeat("x", 100)
@@ -621,6 +631,7 @@ func TestCodeTitle(t *testing.T) {
 // scenario "Copy from Neovim"; task 4.6). The sequence is written to the
 // terminal of the code's pane, where Neovim writes.
 func TestCopyReachesTerminal(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))

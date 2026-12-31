@@ -95,6 +95,7 @@ func rowOf(priv tmuxServer, name string) string {
 // follow the list and the window", scenario "A longer name arrives"; task
 // 3.2).
 func TestListBesideCodeWidths(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	long := strings.Repeat("y", longRowNeed-len("   "+"  "+compacting))
 	for _, c := range []struct {
@@ -107,6 +108,7 @@ func TestListBesideCodeWidths(t *testing.T) {
 		{"200", "50", widestPane, 66, false, 200},
 	} {
 		t.Run(c.width+"x"+c.height, func(t *testing.T) {
+			t.Parallel()
 			e := newWindowEnv(t)
 			evs := widths(t, e)
 			h := serveHub(t, e, evs...)
@@ -146,6 +148,7 @@ func TestListBesideCodeWidths(t *testing.T) {
 // requirement "Each opened session keeps its Neovim", scenarios "Switch and
 // back" and "Out of sight keeps running"; task 3.4).
 func TestSwitchKeepsEdit(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a, b := e.folder(t, "a"), e.folder(t, "b")
@@ -190,6 +193,7 @@ var socketRE = regexp.MustCompile(`^(hub|tmux|nvim-[0-9]+)\.sock$`)
 // and tmux (AC7; requirement "Socket names never come from sessions"; task
 // 3.6).
 func TestSocketNotFromSession(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, codeSession(t, "../../x", "dots", e.folder(t, "dots")))
@@ -231,6 +235,7 @@ const pwned = "/tmp/aphelion-pwned"
 // requirement "Text from sessions is only text to tmux", its three
 // scenarios; task 3.7).
 func TestSessionTextOnlyText(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	if err := os.Remove(pwned); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
@@ -273,6 +278,7 @@ func TestSessionTextOnlyText(t *testing.T) {
 // and has the focus, and enter starts a new Neovim (requirement "An editor
 // the user ends leaves its place", scenario ":q"; task 3.8).
 func TestQuitEditorThenEnter(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
@@ -322,6 +328,7 @@ func busyNvim(t *testing.T, e *windowEnv, sock string) (release func()) {
 // and in the quit question, which names every session whose code is open
 // (requirement "Text from sessions is only text to tmux").
 func TestSessionTextEndsNoCommand(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	folders := e.folder(t, "odd")
@@ -381,6 +388,7 @@ func TestSessionTextEndsNoCommand(t *testing.T) {
 // from sessions is only text to tmux"; agents requirement "In a narrow title
 // the state keeps its icon").
 func TestSessionTextInTitlesAndMessage(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -457,6 +465,7 @@ func TestSessionTextInTitlesAndMessage(t *testing.T) {
 // (requirements "Enter opens the session's code in its own Neovim" and "A
 // session's Neovim starts in its folder with no file"; task 3.3).
 func TestEnterOpensCode(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	cwd := e.folder(t, "plain") // the list may show it, so it must not name git
@@ -494,6 +503,7 @@ func TestEnterOpensCode(t *testing.T) {
 // draws for the size it saw first. A program named nvim, first on PATH,
 // notes the size and then runs the real one.
 func TestNeovimStartsAtItsSize(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	nvim, err := exec.LookPath("nvim")

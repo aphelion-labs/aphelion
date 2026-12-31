@@ -46,6 +46,7 @@ func readIs(t *testing.T, s fakeAgent, pid string, want ...string) {
 // "Focus in the code" and "Focus in an agent"; task 4.5, task 6.1 of change
 // 125).
 func TestAltG(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.nvimInit = userConfigCtrlJ
@@ -151,6 +152,7 @@ func codeAboveAgent(t *testing.T, e *windowEnv, priv tmuxServer, enter func()) s
 // receives no key (requirement "alt-g switches between the code and the
 // agent", scenario "No agent"; task 4.3).
 func TestAltGNoAgent(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	withStandIn(t, e)
@@ -185,6 +187,7 @@ const (
 // screen", and "alt-w goes to the list from anywhere", scenario "From full
 // screen"; tasks 4.1 and 4.2 of change 138).
 func TestAltGFullScreen(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -251,6 +254,7 @@ func TestAltGFullScreen(t *testing.T) {
 // the agent as they were (requirement "alt-s is full screen and back",
 // scenario "The agent in full screen"; task 4.6).
 func TestAgentFullScreen(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)

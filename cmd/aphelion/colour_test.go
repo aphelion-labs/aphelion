@@ -359,6 +359,7 @@ func lightReported(t *testing.T, priv tmuxServer) {
 // scheme keeps its contrast" and "With fewer than 256 colours the window
 // draws no colour", scenario "Back to 256").
 func TestSchemeFollowsTerminal(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	priv := quietWindow(t, e, tmux)
@@ -400,6 +401,7 @@ func TestSchemeFollowsTerminal(t *testing.T) {
 // contrast", scenario "Inside the user's own tmux", and "The terminal's
 // background chooses the scheme", scenario "The user's tmux moves").
 func TestSchemeInsideUsersTmux(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	quietWindow(t, e, tmux)
@@ -426,6 +428,7 @@ func TestSchemeInsideUsersTmux(t *testing.T) {
 // (window-look requirement "The terminal's background chooses the scheme",
 // scenario "A slow connection"; review of pull request #124).
 func TestSchemeOverSlowConnection(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	if !relaysColours(t, tmux) {
 		t.Skip("skipped: this tmux never tells the list the terminal's background")
@@ -493,6 +496,7 @@ func agentGround(term tmuxServer, ground [2]string) (bool, string) {
 // "The agent's pane takes the scheme's background" and "Until the background
 // is known the window is drawn in Moonfly"; AC4).
 func TestAgentPaneGround(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -517,6 +521,7 @@ func TestAgentPaneGround(t *testing.T) {
 // colour of its own has none (window-look requirement "The agent's pane
 // takes the scheme's background", scenario "No colour").
 func TestAgentPaneWithoutColour(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.tuiEnv = []string{"NO_COLOR=1"}
@@ -572,6 +577,7 @@ func codeAsShown(t *testing.T, user, priv tmuxServer) [][]cell {
 // NO_COLOR: the window sets no style on its pane (window-look requirement
 // "The insides of Neovim and the agent stay as they are"; AC4).
 func TestNeovimUnstyled(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	var shown [2][][]cell
 	for i, env := range [][]string{nil, {"NO_COLOR=1"}} {

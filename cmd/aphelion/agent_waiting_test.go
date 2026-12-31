@@ -80,6 +80,7 @@ func lastLineShows(t *testing.T, user tmuxServer, text string) {
 // the next agent that waits", all scenarios, and "alt-n on a session
 // started elsewhere says where it is answered", all scenarios; task 4.4).
 func TestAltN(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -221,6 +222,7 @@ const (
 // it (requirement "alt-n on a session started elsewhere says where it is
 // answered", scenario "Started elsewhere"; ADR 0057; issue #132).
 func TestAltNDrawsCodeWhileItSays(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.nvimInit = "(vim.uv or vim.loop).sleep(" + slowStart + ")\n" +

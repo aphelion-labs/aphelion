@@ -43,6 +43,7 @@ func filesIn(t *testing.T, dir string) []string {
 // the sessions are shown all the same (requirement "The TUI reads only the
 // hub", scenario "Agent files absent").
 func TestTUIWritesOnlyItsSockets(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	dirs := map[string]string{"HOME": e.home, "XDG_RUNTIME_DIR": e.runtime, "working folder": e.folder(t, "cwd")}
@@ -104,6 +105,7 @@ func neovimOwn(name, rel string) bool {
 // (requirement "The TUI writes only its sockets", scenario "Starting an
 // agent writes nothing of aphelion's"; task 5.4 of change 10).
 func TestStartingAgentWritesNothing(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	withStandIn(t, e)
@@ -202,6 +204,7 @@ var longAgo = time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)
 // "The user's tmux and Neovim configuration stays as it is", scenario
 // "Files unchanged"; AC4, task 5.4).
 func TestConfigFilesUnchanged(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.write(t, filepath.Join("home", ".tmux.conf"), "set -g prefix C-a\n", 0o600)

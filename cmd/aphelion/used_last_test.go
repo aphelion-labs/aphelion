@@ -311,6 +311,7 @@ func (w *usedWindow) check(id string) {
 // leaves its place" and "The details say how a waiting session is
 // answered"). The window has no mouse, so no click is among them.
 func TestUsedLastAfterEveryWay(t *testing.T) {
+	t.Parallel()
 	needGit(t)
 	tmux := needWindowPrograms(t)
 	w := newUsedWindow(t, tmux)

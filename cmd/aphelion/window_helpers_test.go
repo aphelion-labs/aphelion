@@ -218,19 +218,32 @@ type windowEnv struct {
 	stopHub                  func()   // ends the hub that serveHub started last, as when the daemon stops
 }
 
-// What waitUntil knows of the window tests, which run one after the other.
-var (
-	testStarted time.Time     // when the running test made its environment
-	longestTest time.Duration // the longest a test took from then until its programs had ended
-	outOfTime   bool          // a wait has ended because the test run's deadline was near
-)
+// What waitUntil knows of the window tests, which run at the same time
+// (issue #159), each with its own programs and folder.
+var waits struct {
+	sync.Mutex
+	started   map[string]time.Time // when each running test made its environment, by the test's name
+	longest   time.Duration        // the longest a test took from then until its programs had ended
+	outOfTime bool                 // a wait has ended because the test run's deadline was near
+}
 
+// newWindowEnv makes the test's environment. A test of the window calls
+// t.Parallel first: it shares nothing with the others (issue #159).
 func newWindowEnv(t *testing.T) *windowEnv {
 	t.Helper()
-	if outOfTime {
+	started := time.Now()
+	waits.Lock()
+	out := waits.outOfTime
+	if waits.started == nil {
+		waits.started = map[string]time.Time{}
+	}
+	if _, ok := waits.started[t.Name()]; !ok {
+		waits.started[t.Name()] = started
+	}
+	waits.Unlock()
+	if out {
 		t.Skip("skipped: an earlier test failed waiting until the test run's deadline was near")
 	}
-	testStarted = time.Now()
 	base, err := os.MkdirTemp("", "aph")
 	if err != nil {
 		t.Fatal(err)
@@ -247,7 +260,12 @@ func newWindowEnv(t *testing.T) *windowEnv {
 			time.Sleep(pollEvery)
 		}
 		_ = os.RemoveAll(base)
-		longestTest = max(longestTest, time.Since(testStarted))
+		waits.Lock()
+		waits.longest = max(waits.longest, time.Since(started))
+		if waits.started[t.Name()].Equal(started) {
+			delete(waits.started, t.Name())
+		}
+		waits.Unlock()
 	})
 	e := &windowEnv{
 		base: base, home: filepath.Join(base, "home"), runtime: filepath.Join(base, "run"), bin: filepath.Join(base, "bin"),
@@ -406,11 +424,11 @@ func (s tmuxServer) shows(target, text string) func() (bool, string) {
 // itself, go test ends without saying what the test waited for and without
 // ending the test's programs, so the wait leaves time to end them: as long
 // as the longest test before took as a whole, or as this one took to get to
-// this wait, which for the first test includes building aphelion. cond also
+// this wait, which for the first tests includes building aphelion. cond also
 // returns what it saw, for the failure message.
 func waitUntil(t *testing.T, what string, cond func() (bool, string)) {
 	t.Helper()
-	toEnd := max(longestTest, time.Since(testStarted))
+	toEnd := timeToEnd(t)
 	deadline, limited := t.Deadline()
 	for {
 		ok, saw := cond()
@@ -418,7 +436,9 @@ func waitUntil(t *testing.T, what string, cond func() (bool, string)) {
 			return
 		}
 		if limited && time.Until(deadline) <= toEnd {
-			outOfTime = true
+			waits.Lock()
+			waits.outOfTime = true
+			waits.Unlock()
 			t.Fatalf("%s: not before the test run's deadline was near; last saw:\n%s", what, saw)
 		}
 		select {
@@ -426,6 +446,25 @@ func waitUntil(t *testing.T, what string, cond func() (bool, string)) {
 			t.Fatalf("%s: test ended; last saw:\n%s", what, saw)
 		case <-time.After(pollEvery):
 		}
+	}
+}
+
+// timeToEnd is what waitUntil leaves before the deadline: the longest a
+// test took as a whole, or as long as t, or the test it runs in, has run
+// since it made its environment.
+func timeToEnd(t *testing.T) time.Duration {
+	waits.Lock()
+	defer waits.Unlock()
+	toEnd := waits.longest
+	for name := t.Name(); ; {
+		if started, ok := waits.started[name]; ok {
+			return max(toEnd, time.Since(started))
+		}
+		i := strings.LastIndex(name, "/")
+		if i < 0 {
+			return toEnd
+		}
+		name = name[:i]
 	}
 }
 
@@ -458,6 +497,7 @@ func terminal(name, width, height string) []string {
 // A terminal of the tests keeps the size it was given, with every tmux that
 // aphelion accepts (issue #133).
 func TestTerminalKeepsItsSize(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := newServer(t, e, tmux, filepath.Join(e.base, "term.sock"))

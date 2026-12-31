@@ -82,6 +82,7 @@ func titleNames(t *testing.T, user, priv tmuxServer, pane string, want ...string
 // list marks the sessions on screen", scenario "Hidden"; task 7.1 of change
 // 81).
 func TestQuitFindsHiddenCode(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sessionsAB(t, e)
@@ -127,6 +128,7 @@ func TestQuitFindsHiddenCode(t *testing.T) {
 // sessions on screen outlive the list and the terminal"; task 7.2 of change
 // 81).
 func TestClosingTerminalKeepsColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
@@ -182,6 +184,7 @@ func TestClosingTerminalKeepsColumns(t *testing.T) {
 // before (side-by-side requirement "A narrower window hides nothing",
 // scenario "Narrower and back"; task 7.3 of change 81).
 func TestNarrowerAndBack(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
@@ -215,6 +218,7 @@ func TestNarrowerAndBack(t *testing.T) {
 // (tui requirement "An editor the user ends leaves its place", scenario ":q
 // in one of two sessions"; task 7.4 of change 81).
 func TestQuitOneOfTwo(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
@@ -261,6 +265,7 @@ func TestQuitOneOfTwo(t *testing.T) {
 // hidden window, and alt-z still brings both back one after the other
 // (design.md of change 81, D 4).
 func TestHiddenHalvesRejoin(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -321,6 +326,7 @@ func TestHiddenHalvesRejoin(t *testing.T) {
 // requirement "The list marks the sessions on screen", scenario "Two
 // sessions on screen", with NO_COLOR; task 8.1 and 8.2 of change 81).
 func TestTitlesInColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.tuiEnv = []string{"NO_COLOR=1"}
@@ -403,6 +409,7 @@ func TestTitlesInColumns(t *testing.T) {
 // names its session", scenario "A narrower bar"). TestNarrowTitles has every
 // width.
 func TestTitlesInNarrowColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)

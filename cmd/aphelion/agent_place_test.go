@@ -79,6 +79,7 @@ const codeLines, agentLines = 16, 17
 // stands below its code", "The agent's title names its session" and "Each
 // started agent keeps running out of sight"; task 4.1).
 func TestAgentBelowCode(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -147,6 +148,7 @@ func TestAgentBelowCode(t *testing.T) {
 // scenario "The code ended above a running agent", and "An editor the user
 // ends leaves its place", scenario ":q above an agent"; task 4.2).
 func TestEnterAndQuitWithAgent(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -210,6 +212,7 @@ func TestEnterAndQuitWithAgent(t *testing.T) {
 // (requirement "The agent stands below its code", scenarios "The terminal
 // changes its size" and "The terminal changes its size in full screen").
 func TestAgentHeightsFollowTerminal(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)

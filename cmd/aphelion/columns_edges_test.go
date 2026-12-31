@@ -65,6 +65,7 @@ func agentsBeside(t *testing.T, e *windowEnv, s fakeAgent, user, priv tmuxServer
 // undoes the latest alt-n or alt-x", "The room question waits for no clock"
 // and "A session on screen is never shown twice").
 func TestQuickKeysAmongColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
@@ -100,6 +101,7 @@ func TestQuickKeysAmongColumns(t *testing.T) {
 // nothing, and the step is kept for the next alt-z (side-by-side requirement
 // "The room question waits for no clock").
 func TestFocusAwayAndBackDropsAltZ(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
@@ -154,6 +156,7 @@ func selectedRow(out string) string {
 // (side-by-side requirements "After alt-x the rest of the window closes the
 // gap" and "alt-z brings back what alt-x hid in its place").
 func TestHideAllAndBack(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -210,6 +213,7 @@ func TestHideAllAndBack(t *testing.T) {
 // and the step before it is undone in the same press (side-by-side
 // requirement "alt-z skips what it cannot bring back exactly").
 func TestAltZAfterCodeOrSessionEnded(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	evs := sessions(t, e, "")
@@ -248,6 +252,7 @@ func TestAltZAfterCodeOrSessionEnded(t *testing.T) {
 // "alt-z goes back to what was there before alt-n"; agents requirement
 // "alt-n on a session started elsewhere says where it is answered").
 func TestAltNHiddenElsewhereFullScreen(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -336,6 +341,7 @@ func TestAltNHiddenElsewhereFullScreen(t *testing.T) {
 // keeps the full screen"; tui requirement "Closing the key help brings back
 // the window as it was").
 func TestFullScreenAmongColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -401,6 +407,7 @@ func TestFullScreenAmongColumns(t *testing.T) {
 // closes that column (changes requirement "d shows what changed in a session's folder";
 // tui requirement "An editor the user ends leaves its place").
 func TestChangesInOneOfTwo(t *testing.T) {
+	t.Parallel()
 	needGit(t)
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -438,6 +445,7 @@ func TestChangesInOneOfTwo(t *testing.T) {
 // and then brings back the hidden one (side-by-side requirement "The sessions
 // on screen outlive the list and the terminal").
 func TestListAgainWithThreeAndOneHidden(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	evs := sessions(t, e, "")
@@ -483,6 +491,7 @@ func TestListAgainWithThreeAndOneHidden(t *testing.T) {
 // window is wide again every column has the width it had (side-by-side
 // requirement "A narrower window hides nothing").
 func TestNoRoomForAnything(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)

@@ -183,6 +183,7 @@ func rawIs(t *testing.T, a fakeAgent, pid, want string) {
 // keys arrive as before", scenarios "aphelion's keys in an agent that asked"
 // and "The agent's own keys"; tasks 2.2, 2.4, 2.5, 3.1 and 3.3).
 func TestExtendedKeysInAgent(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -226,6 +227,7 @@ func TestExtendedKeysInAgent(t *testing.T) {
 // (requirement "Other keys arrive as before", scenario "shift-enter in the
 // list"; task 3.2).
 func TestShiftEnterInList(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sent := recordTerminal(t, e)
@@ -242,6 +244,7 @@ func TestShiftEnterInList(t *testing.T) {
 // ctrl-space leave the line alone, ctrl-m is enter and ctrl-[ is esc
 // (requirement "Other keys arrive as before"; draft ADR 0059).
 func TestFolderKeysFromXterm(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	withStandIn(t, e)
@@ -297,6 +300,7 @@ const userExtendedKeys = "set-option -s extended-keys on\nset-option -as termina
 // "Inside the user's tmux"; task 2.3). The keys go to the user's tmux by
 // their names, as from a terminal that sends them in their long form.
 func TestExtendedKeysInsideUserTmux(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	if !extendedKeys(t, tmux) {
 		t.Skip("skipped: aphelion's tmux passes extended keys on from tmux 3.5a on, and the user's tmux 3.2a to 3.4 with extended-keys on drops ctrl-enter for aphelion's older tmux, which does not ask for it (draft ADR 0059)")
@@ -317,6 +321,7 @@ func TestExtendedKeysInsideUserTmux(t *testing.T) {
 // leaves insert mode, from a terminal like xterm (requirement "Other keys
 // arrive as before", scenario "Neovim's keys"; task 3.4).
 func TestNeovimKeysFromXterm(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sent := recordTerminal(t, e)
@@ -352,6 +357,7 @@ func codeOf(t *testing.T, priv tmuxServer, id string) {
 // keys arrive as before", scenarios "aphelion's keys in an agent that
 // asked" and "The oldest and the newest tmux"; task 3.1).
 func TestKeysFromXterm(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)

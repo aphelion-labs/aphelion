@@ -146,6 +146,7 @@ func sessionsAB(t *testing.T, e *windowEnv) {
 // Neovim starts again (requirement "Closing the terminal closes nothing",
 // scenario "Back after closing the terminal"; AC3, task 5.1).
 func TestClosingTerminalKeepsWindow(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sessionsAB(t, e)
@@ -188,6 +189,7 @@ const waitsForKey = ":lua vim.fn.writefile({}, 'waiting') while vim.fn.getchar(0
 // question waits for no clock", scenario "A Neovim that does not answer";
 // AC2, task 5.2 of change 79).
 func TestQuitAsksAndKeeps(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sessionsAB(t, e)
@@ -277,6 +279,7 @@ func swapFiles(t *testing.T, state string) []string {
 // Neovim in a prompt ends by itself", and "Nothing of the window runs after
 // quitting").
 func TestQuitPromptNeovimEndsByItself(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sessionsAB(t, e)
@@ -332,6 +335,7 @@ func hangs(t *testing.T, user tmuxServer, dir string) {
 // after another", "The quit question waits for no clock" and "Nothing of the
 // window runs after quitting"; issue #111, acceptance criteria).
 func TestHangingNeovimAltWAndQuit(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sessionsAB(t, e)
@@ -412,6 +416,7 @@ const entriesEach = 10
 // ShaDa file is left beside it (requirement "Neovims end one after another",
 // scenario "History of every Neovim kept").
 func TestQuitKeepsEveryHistory(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	var evs []feed.Event
@@ -478,6 +483,7 @@ end
 // scenario "A Neovim that refuses to quit", and "Neovims end one after
 // another").
 func TestQuitRefusedNeovim(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.nvimInit = refuseQuit

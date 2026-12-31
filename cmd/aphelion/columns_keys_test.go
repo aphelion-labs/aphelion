@@ -75,6 +75,7 @@ func threeAgents(t *testing.T, e *windowEnv, tmux string) (user, priv tmuxServer
 // column", all its scenarios, and "alt-g switches between the code and the
 // agent", scenario "There and back"; tasks 5.2 and 5.3 of change 81).
 func TestAltWAltGCtrlLAmongColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	user, priv, cols := threeAgents(t, e, tmux)
@@ -151,6 +152,7 @@ func TestAltWAltGCtrlLAmongColumns(t *testing.T) {
 // "The rightmost session"; task 5.1 of change 81). TestCtrlHCtrlL and
 // TestCtrlLGivesBack hold the other scenarios.
 func TestCtrlHCtrlLAmongColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	user, priv, cols := threeAgents(t, e, tmux)

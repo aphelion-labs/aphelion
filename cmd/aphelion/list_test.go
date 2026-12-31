@@ -47,6 +47,7 @@ func openAgain(t *testing.T, e *windowEnv, user tmuxServer) {
 // nothing running (requirement "Nothing of the window runs after
 // quitting"). The list cannot watch an XDG_RUNTIME_DIR it may not read.
 func TestListErrorOnTerminal(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("skipped: root may read every folder")
 	}
@@ -81,6 +82,7 @@ func TestListErrorOnTerminal(t *testing.T) {
 // `aphelion tui` shows it beside a new list (requirement "Closing the
 // terminal closes nothing").
 func TestListErrorKeepsCode(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sessionsAB(t, e)
@@ -109,9 +111,11 @@ func TestListErrorKeepsCode(t *testing.T) {
 // out of sight is left (requirements "Closing the terminal closes nothing"
 // and "Each opened session keeps its Neovim").
 func TestKilledListComesBack(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	for _, shown := range []bool{true, false} {
 		t.Run("code shown "+strconv.FormatBool(shown), func(t *testing.T) {
+			t.Parallel()
 			e := newWindowEnv(t)
 			sessionsAB(t, e)
 			user, priv := openWindow(t, e, tmux, termWidth, termHeight, "session-a")

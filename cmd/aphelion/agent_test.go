@@ -58,6 +58,7 @@ func agentRuns(t *testing.T, e *windowEnv, priv tmuxServer, a fakeAgent, pid, fo
 // "Nothing from outside reaches the agent's command line", scenario "A
 // folder with shell characters"; task 3.4).
 func TestStartAgent(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -138,6 +139,7 @@ func onlyAphelionHooks(t *testing.T, settings string) string {
 // stay as they are"; AC3; task 3.6 of change 10; and "A rule that denies a
 // tool wins", scenario "The user denies a tool", of change 7).
 func TestAgentKeepsUserSettings(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -171,6 +173,7 @@ func TestAgentKeepsUserSettings(t *testing.T) {
 // "aphelion starts no agent without a key press", both scenarios; AC7;
 // task 3.8).
 func TestNothingStartsByItself(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -223,6 +226,7 @@ func TestNothingStartsByItself(t *testing.T) {
 // session (requirement "One key asks for a folder and starts an agent
 // there"; task 3.4).
 func TestStartAgentWithoutSessions(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, first string
 		hub         bool
@@ -231,6 +235,7 @@ func TestStartAgentWithoutSessions(t *testing.T) {
 		{"empty list", noSessions, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			tmux := needWindowPrograms(t)
 			e := newWindowEnv(t)
 			a := withStandIn(t, e)

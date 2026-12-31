@@ -196,6 +196,7 @@ func pressD(priv tmuxServer) {
 // several sessions' folder says so", scenario "One session", and "The
 // page shows what git cannot compare with as it is"; task 4.1).
 func TestDFirstAndAgain(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	needGit(t)
 	e := newWindowEnv(t)
@@ -248,6 +249,7 @@ func TestDFirstAndAgain(t *testing.T) {
 // opens the file at that line" and "enter on the page keeps open files as
 // they are"; AC2, AC3, tasks 4.1 to 4.4).
 func TestDKeepsOpenFiles(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	needGit(t)
 	e := newWindowEnv(t)
@@ -344,6 +346,7 @@ func TestDOnOpenCodeOfASharedFolder(t *testing.T) {
 // (changes requirement "File names and contents are only text to Neovim";
 // AC5, task 4.5).
 func TestDNamesAreOnlyText(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	needGit(t)
 	e := newWindowEnv(t)
@@ -392,6 +395,7 @@ func TestDNamesAreOnlyText(t *testing.T) {
 // gets a page whose keys work, and q brings back their text (changes
 // requirement "The page opens in normal mode").
 func TestDFromInsertMode(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	needGit(t)
 	e := newWindowEnv(t)
@@ -425,6 +429,7 @@ func TestDFromInsertMode(t *testing.T) {
 // the page (changes requirement "The page tells its lines apart by the
 // user's colours").
 func TestPageColoursOnTheScreen(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	needGit(t)
 	e := newWindowEnv(t)
@@ -505,6 +510,7 @@ func fileStates(t *testing.T, dir string) map[string]fileState {
 // requirement "Reading the changes writes nothing", scenario "Nothing
 // written"; task 3.5).
 func TestDWritesNothing(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	needGit(t)
 	e := newWindowEnv(t)
@@ -608,6 +614,7 @@ func TestDWithSlowGit(t *testing.T) {
 // them (changes requirement "The page never takes the focus from where the
 // user is"; review of #141).
 func TestALatePageKeepsTheFocus(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	needGit(t)
 	git, err := exec.LookPath("git")
@@ -690,6 +697,7 @@ func says(t *testing.T, priv tmuxServer, text string) {
 // any more (changes requirements "d says why it shows no page" and "No page
 // shows changes that are gone"; OD 7, task 5.3).
 func TestDSaysWhy(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	needGit(t)
 	e := newWindowEnv(t)
@@ -755,6 +763,7 @@ func onlyWindowPrograms(t *testing.T, e *windowEnv) {
 // page shows changes that are gone", scenario "git fails"; ADR 0033, task
 // 5.4).
 func TestDWithoutGit(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	for _, c := range []struct {
 		name  string
@@ -770,6 +779,7 @@ func TestDWithoutGit(t *testing.T) {
 		}, "session-a: fatal: \ufffd[31mbroken"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			e := newWindowEnv(t)
 			c.setup(t, e)
 			serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))

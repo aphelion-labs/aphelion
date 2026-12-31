@@ -79,6 +79,7 @@ func allPanes(priv tmuxServer) string {
 // "In an agent every other key is the agent's"; tasks 6.1, 6.3 and 6.7 of
 // change 81).
 func TestAltXOneSession(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -192,6 +193,7 @@ func sessions(t *testing.T, e *windowEnv, long string) []feed.Event {
 // cannot bring back exactly", scenario "Shown again by enter"; tasks 6.1,
 // 6.3 and 6.4 of change 81).
 func TestAltXWholeSession(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
@@ -259,6 +261,7 @@ func TestAltXWholeSession(t *testing.T) {
 // "alt-z brings back what alt-x hid in its place", scenario "Several
 // hidden, back in reverse order").
 func TestTwoAltXAtOnce(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
@@ -290,6 +293,7 @@ func TestTwoAltXAtOnce(t *testing.T) {
 // bring back exactly", scenario "A hidden agent ended"; tasks 6.3 and 6.4 of
 // change 81).
 func TestAltZSeveralHidden(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -362,6 +366,7 @@ func TestAltZSeveralHidden(t *testing.T) {
 // alt-x", scenario "The latest step first"; tasks 6.3, 6.5 and 6.6 of change
 // 81).
 func TestAltNAndBack(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -438,6 +443,7 @@ func TestAltNAndBack(t *testing.T) {
 // (side-by-side requirement "alt-z brings back what alt-x hid in its
 // place", scenario "No room to bring it back"; task 6.3 of change 81).
 func TestAltZNoRoom(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.nvimInit = "vim.o.winwidth = 30\nvim.o.number = true\n" // 34 columns
@@ -478,6 +484,7 @@ func TestAltZNoRoom(t *testing.T) {
 // the list and the terminal", scenario "The list is started again"; tasks
 // 6.2 and 7.2 of change 81).
 func TestStepsOutliveTheList(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
