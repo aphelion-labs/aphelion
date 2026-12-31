@@ -403,9 +403,7 @@ func TestUsedLastAfterEveryWay(t *testing.T) {
 			w.mapped("c")
 			w.press("c", 1, "M-g")
 			w.end("c")
-			if out, err := exec.Command("nvim", "--server", nvimSocket(w.e, w.area("c", 0)), "--remote-send", "<C-\\><C-N>:qa!<CR>").CombinedOutput(); err != nil {
-				w.Fatalf("C's Neovim: %v: %s", err, out)
-			}
+			quitNeovim(w.T, nvimSocket(w.e, w.area("c", 0)), "C's")
 			shownAre(w.T, w.priv, "a")
 			w.focus("a", 0)
 		}, "a"},

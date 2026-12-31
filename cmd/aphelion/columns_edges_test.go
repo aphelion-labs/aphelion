@@ -225,9 +225,7 @@ func TestAltZAfterCodeOrSessionEnded(t *testing.T) {
 		typeKeys(user, "M-x")
 		waitUntil(t, "one less on screen", func() (bool, string) { got := columns(t, priv); return len(got) == i, fmt.Sprint(got) })
 	}
-	if out, err := exec.Command("nvim", "--server", nvimSocket(e, ps[1]), "--remote-send", "<C-\\><C-N>:qa!<CR>").CombinedOutput(); err != nil {
-		t.Fatalf("B's Neovim: %v: %s", err, out)
-	}
+	quitNeovim(t, nvimSocket(e, ps[1]), "B's")
 	waitUntil(t, "B's Neovim has ended", func() (bool, string) {
 		out := priv.run("list-panes", "-s", "-t", "aphelion", "-F", "#{pane_id}")
 		return !slices.Contains(strings.Fields(out), ps[1]), out

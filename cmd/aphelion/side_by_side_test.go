@@ -488,9 +488,7 @@ func TestRoomWithoutNeovim(t *testing.T) {
 		serveHub(t, e, startedSession(t, "b", "sb", e.folder(t, "b"), 0))
 		user, priv := openWindow(t, e, tmux, termWidth, termHeight, "sb")
 		startAgentIn(t, s, user, priv, e.folder(t, "a"))
-		if out, err := exec.Command("nvim", "--server", codeSocket(e, priv), "--remote-send", "<C-\\><C-N>:qa!<CR>").CombinedOutput(); err != nil {
-			t.Fatalf("A's Neovim: %v: %s", err, out)
-		}
+		quitNeovim(t, codeSocket(e, priv), "A's")
 		waitUntil(t, "only A's agent on screen", func() (bool, string) {
 			cols := columns(t, priv)
 			return len(cols) == 1 && len(cols[0].panes) == 1, fmt.Sprint(cols)

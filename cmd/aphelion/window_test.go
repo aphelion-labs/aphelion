@@ -211,6 +211,13 @@ func TestTUIRefusesInsideItsWindow(t *testing.T) {
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	_, priv := openWindow(t, e, tmux, termWidth, termHeight, listShown)
+	// tmux names the window after the list's program some time after the
+	// list has started, later on a busy machine (issue #159).
+	waitUntil(t, "the window named after the list's program", func() (bool, string) {
+		out := priv.format(listPane, "#{window_name} #{pane_current_command}")
+		name, command, _ := strings.Cut(out, " ")
+		return name == command, out
+	})
 	before := userState(priv)
 
 	cmd := exec.Command(aphelionBinary(t), "tui")

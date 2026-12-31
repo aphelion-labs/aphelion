@@ -669,6 +669,18 @@ func nvimExpr(e *windowEnv, sock, expr string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
+// quitNeovim ends the Neovim on sock, whose it names, with :qa!; the caller
+// waits until it has ended. That Neovim takes the keys before it answers,
+// and when it has ended before its answer is sent, as on a busy machine, nvim
+// --remote-send says "Invalid channel" (issue #159).
+func quitNeovim(t *testing.T, sock, whose string) {
+	t.Helper()
+	out, err := exec.Command("nvim", "--server", sock, "--remote-send", "<C-\\><C-N>:qa!<CR>").CombinedOutput()
+	if err != nil && !strings.Contains(string(out), "Invalid channel") {
+		t.Fatalf("%s Neovim: %v: %s", whose, err, out)
+	}
+}
+
 // mustExpr is nvimExpr that fails the test when Neovim does not answer.
 func mustExpr(t *testing.T, e *windowEnv, sock, expr string) string {
 	t.Helper()

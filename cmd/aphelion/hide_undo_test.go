@@ -468,9 +468,7 @@ func TestAltZNoRoom(t *testing.T) {
 	typeKeys(user, "M-z")
 	keyLineSays(t, user, priv, "No room for one more", layout)
 
-	if out, err := exec.Command("nvim", "--server", nvimSocket(e, c), "--remote-send", "<C-\\><C-N>:qa!<CR>").CombinedOutput(); err != nil {
-		t.Fatalf("C's Neovim: %v: %s", err, out)
-	}
+	quitNeovim(t, nvimSocket(e, c), "C's")
 	panesAre(t, priv, []string{a})
 	typeKeys(user, "M-z")
 	panesAre(t, priv, []string{a}, []string{b})
