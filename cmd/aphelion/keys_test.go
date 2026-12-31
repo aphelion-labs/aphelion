@@ -350,12 +350,18 @@ const betweenKeys = time.Second / 10
 // Esc and then s, typed fast in insert mode, are two keys: Neovim leaves
 // insert mode and s replaces a character, and the window does not go to
 // full screen, which alt-s still does (requirement "alt-s is full screen and
-// back"; ADR 0023, "Server"). It runs alone, not beside the other window
-// tests: the time between the two keys is what it checks, and on a machine
-// busy with them both keys can reach Neovim at once (issue #159).
+// back"; ADR 0023, "Server").
 func TestEscapeThenS(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
+	// The window's tmux is what this test checks: held longer than the time
+	// between the keys, Esc and s become alt-s, full screen and no s. Neovim
+	// also takes Esc and a key within 'ttimeoutlen' for an alt key, and on a
+	// busy machine the two keys reach it closer together than they were
+	// typed, so its own wait is off here (issue #159). An alt-s that the
+	// window's tmux passed on would still reach it as one key.
+	e.nvimInit = "vim.o.ttimeoutlen = 0\n"
 	// The terminal tells its colours when asked, as a user's does: until it
 	// has, tmux 3.6 waits longer after Esc (tty_keys_next in tty-keys.c).
 	e.write(t, filepath.Join("home", ".tmux.conf"), "set-option -g window-style fg=#ffffff,bg=#000000\n", 0o600)
