@@ -7,6 +7,7 @@ package main
 // XDG_RUNTIME_DIR (issue #79, definition of done).
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -223,7 +224,7 @@ type windowEnv struct {
 var waits struct {
 	sync.Mutex
 	started   map[string]time.Time // when each running test made its environment, by the test's name
-	longest   time.Duration        // the longest a test took from then until its programs had ended
+	toEnd     time.Duration        // the longest a test took from its end until its programs had ended
 	outOfTime bool                 // a wait has ended because the test run's deadline was near
 }
 
@@ -248,6 +249,12 @@ func newWindowEnv(t *testing.T) *windowEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var ended time.Time // when the test ended, just before its cleanups
+	context.AfterFunc(t.Context(), func() {
+		waits.Lock()
+		ended = time.Now()
+		waits.Unlock()
+	})
 	t.Cleanup(func() {
 		// Runs last of the test's cleanups, after its tmux servers ended:
 		// the process with a Neovim's buffers, which its TUI started, can
@@ -261,7 +268,9 @@ func newWindowEnv(t *testing.T) *windowEnv {
 		}
 		_ = os.RemoveAll(base)
 		waits.Lock()
-		waits.longest = max(waits.longest, time.Since(started))
+		if !ended.IsZero() {
+			waits.toEnd = max(waits.toEnd, time.Since(ended))
+		}
 		if waits.started[t.Name()].Equal(started) {
 			delete(waits.started, t.Name())
 		}
@@ -422,10 +431,8 @@ func (s tmuxServer) shows(target, text string) func() (bool, string) {
 // own: how long tmux and Neovim take to start depends on the machine, and
 // only the run's own limit says how long is too long. At the deadline
 // itself, go test ends without saying what the test waited for and without
-// ending the test's programs, so the wait leaves time to end them: as long
-// as the longest test before took as a whole, or as this one took to get to
-// this wait, which for the first tests includes building aphelion. cond also
-// returns what it saw, for the failure message.
+// ending the test's programs, so the wait leaves time to end them (timeToEnd).
+// cond also returns what it saw, for the failure message.
 func waitUntil(t *testing.T, what string, cond func() (bool, string)) {
 	t.Helper()
 	toEnd := timeToEnd(t)
@@ -449,20 +456,25 @@ func waitUntil(t *testing.T, what string, cond func() (bool, string)) {
 	}
 }
 
-// timeToEnd is what waitUntil leaves before the deadline: the longest a
-// test took as a whole, or as long as t, or the test it runs in, has run
-// since it made its environment.
+// timeToEnd is what waitUntil leaves before the deadline: the longest a test
+// took from its end until its programs had ended. The tests run at the same
+// time, so a test's own length says little of that (issue #159). Until a
+// test has ended, it is as long as t, or the test it runs in, has run since
+// it made its environment, which for the first tests includes building
+// aphelion.
 func timeToEnd(t *testing.T) time.Duration {
 	waits.Lock()
 	defer waits.Unlock()
-	toEnd := waits.longest
+	if waits.toEnd > 0 {
+		return waits.toEnd
+	}
 	for name := t.Name(); ; {
 		if started, ok := waits.started[name]; ok {
-			return max(toEnd, time.Since(started))
+			return time.Since(started)
 		}
 		i := strings.LastIndex(name, "/")
 		if i < 0 {
-			return toEnd
+			return 0
 		}
 		name = name[:i]
 	}
