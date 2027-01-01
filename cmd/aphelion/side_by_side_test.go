@@ -92,6 +92,18 @@ func shownAre(t *testing.T, priv tmuxServer, ids string) []column {
 	return cols
 }
 
+// openFirst opens the code of sa, the first row, with enter, waits until its
+// Neovim answers and returns its pane. ctrl-v asks the Neovims on screen for
+// room, and finds none when the only one takes no call yet, as one that has
+// just started on a busy machine (issue #159).
+func openFirst(t *testing.T, e *windowEnv, user, priv tmuxServer) string {
+	t.Helper()
+	typeKeys(user, "Enter")
+	pane := shownAre(t, priv, "a")[0].panes[0]
+	keysMapped(t, e, nvimSocket(e, pane))
+	return pane
+}
+
 // focused is the pane with the focus in the shown window.
 func focused(priv tmuxServer) string {
 	out, _ := priv.try("display-message", "-p", "-t", "aphelion:0", "#{pane_id}")
@@ -400,6 +412,7 @@ func TestRoomForOneMore(t *testing.T) {
 	if cols[0].width != 39 || cols[1].width != 39 {
 		t.Errorf("A and B are %d and %d columns wide, want 39 each", cols[0].width, cols[1].width)
 	}
+	keysMapped(t, e, nvimSocket(e, cols[1].panes[0])) // B's Neovim runs in place of cat
 
 	typeKeys(user, "M-w")
 	focusOn(t, priv, priv.format(listPane, "#{pane_id}"))
@@ -426,7 +439,7 @@ func TestCtrlVEndsFullScreenFirst(t *testing.T) {
 	e.nvimInit = "vim.o.winwidth = 60\n"
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "sd")
-	a := codesBeside(t, user, priv, 1)[0]
+	a := openFirst(t, e, user, priv)
 	layout := func() string {
 		return priv.run("list-panes", "-t", "aphelion:0", "-F", "#{pane_id} #{pane_width}x#{pane_height}")
 	}

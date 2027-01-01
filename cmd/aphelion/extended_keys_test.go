@@ -162,12 +162,14 @@ func rawAgent(t *testing.T, a fakeAgent) {
 	}
 }
 
-// rawIs waits until the stand-in of process pid has read exactly want.
+// rawIs waits until the stand-in of process pid has read exactly want. With
+// "" it waits until the stand-in reads bytes as they come: its terminal turns
+// an enter before that into a line feed (issue #159).
 func rawIs(t *testing.T, a fakeAgent, pid, want string) {
 	t.Helper()
 	waitUntil(t, fmt.Sprintf("the agent read %q", want), func() (bool, string) {
-		b, _ := os.ReadFile(filepath.Join(a.records, pid+".raw"))
-		return string(b) == want, fmt.Sprintf("%q", b)
+		b, err := os.ReadFile(filepath.Join(a.records, pid+".raw"))
+		return err == nil && string(b) == want, fmt.Sprintf("%q %v", b, err)
 	})
 }
 
@@ -192,6 +194,7 @@ func TestExtendedKeysInAgent(t *testing.T) {
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, listShown)
 	mode := terminalMode(t, tmux, sent)
 	pid := startAgentIn(t, a, user, priv, e.folder(t, "app"))
+	rawIs(t, a, pid, "")
 
 	got, want := "", map[int][]string{
 		0: {"\r", "\r", "\r", "\n", "\x1b\r", "\x1b"},
@@ -311,6 +314,7 @@ func TestExtendedKeysInsideUserTmux(t *testing.T) {
 	e.write(t, filepath.Join("home", ".tmux.conf"), userExtendedKeys, 0o600)
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, listShown)
 	pid := startAgentIn(t, a, user, priv, e.folder(t, "app"))
+	rawIs(t, a, pid, "")
 	typeKeys(user, "S-Enter")
 	rawIs(t, a, pid, "\x1b[27;2;13~")
 	typeKeys(user, "C-Enter")
@@ -423,6 +427,7 @@ func TestKeysFromXterm(t *testing.T) {
 	typeKeys(user, "-l", e.folder(t, "app"))
 	press("Enter")
 	pid := agentStarted(t, a, priv, before)
+	rawIs(t, a, pid, "")
 
 	// In the agent: alt-g to the code and back, alt-w to the list and alt-g
 	// to the agent, alt-s, alt-n; the agent receives only the enter after.

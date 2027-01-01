@@ -133,8 +133,7 @@ func TestClosingTerminalKeepsColumns(t *testing.T) {
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	typeKeys(user, "Enter") // sa
-	shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
 	for _, want := range []string{"a b", "a b c"} {
 		typeKeys(user, "M-w")
 		typeKeys(user, "j", "C-v")
@@ -185,8 +184,7 @@ func TestNarrowerAndBack(t *testing.T) {
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	typeKeys(user, "Enter") // sa
-	shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
 	typeKeys(user, "M-w")
 	typeKeys(user, "j", "C-v")
 	before := shownAre(t, priv, "a b")
@@ -231,8 +229,7 @@ func TestQuitOneOfTwo(t *testing.T) {
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	typeKeys(user, "Enter") // sa
-	shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
 	typeKeys(user, "M-w")
 	typeKeys(user, "j", "C-v")
 	cols := shownAre(t, priv, "a b")

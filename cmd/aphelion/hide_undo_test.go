@@ -200,8 +200,7 @@ func TestAltXWholeSession(t *testing.T) {
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
 	list := priv.format(listPane, "#{pane_id}")
-	typeKeys(user, "Enter") // sa
-	shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
 	for _, want := range []string{"a b", "a b c"} {
 		typeKeys(user, "M-w")
 		typeKeys(user, "j", "C-v")
@@ -267,8 +266,7 @@ func TestTwoAltXAtOnce(t *testing.T) {
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	typeKeys(user, "Enter") // sa
-	shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
 	typeKeys(user, "M-w")
 	typeKeys(user, "j", "C-v") // sb
 	cols := shownAre(t, priv, "a b")
@@ -451,8 +449,7 @@ func TestAltZNoRoom(t *testing.T) {
 	e.nvimInit = "vim.o.winwidth = 30\nvim.o.number = true\n" // 34 columns
 	serveHub(t, e, sessions(t, e, "-with-a-long-name")...)
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "sd-with-a-long-name")
-	typeKeys(user, "Enter") // sa
-	shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
 	typeKeys(user, "M-w")
 	typeKeys(user, "j", "C-v")
 	cols := shownAre(t, priv, "a b")

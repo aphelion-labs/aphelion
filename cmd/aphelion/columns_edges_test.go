@@ -24,10 +24,10 @@ import (
 // codesBeside shows the hub's sessions sa, sb and so on, as many as n, side
 // by side with enter and ctrl-v, each its code alone, and returns their
 // panes.
-func codesBeside(t *testing.T, user, priv tmuxServer, n int) []string {
+func codesBeside(t *testing.T, e *windowEnv, user, priv tmuxServer, n int) []string {
 	t.Helper()
-	typeKeys(user, "Enter")
-	cols := shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
+	var cols []column
 	for i := 1; i < n; i++ {
 		typeKeys(user, "M-w")
 		toRow(user, i)
@@ -71,8 +71,7 @@ func TestQuickKeysAmongColumns(t *testing.T) {
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
 	list := priv.format(listPane, "#{pane_id}")
-	typeKeys(user, "Enter") // sa
-	a := shownAre(t, priv, "a")[0].panes[0]
+	a := openFirst(t, e, user, priv)
 	typeKeys(user, "M-w")
 	typeKeys(user, "j", "C-v", "C-v")
 	b := shownAre(t, priv, "a b")[1].panes[0]
@@ -106,7 +105,7 @@ func TestFocusAwayAndBackDropsAltZ(t *testing.T) {
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	ps := codesBeside(t, user, priv, 3)
+	ps := codesBeside(t, e, user, priv, 3)
 	typeKeys(user, "M-x") // sc's column
 	panesAre(t, priv, ps[:1], ps[1:2])
 	released := filepath.Join(e.base, "released")
@@ -219,7 +218,7 @@ func TestAltZAfterCodeOrSessionEnded(t *testing.T) {
 	evs := sessions(t, e, "")
 	h := serveHub(t, e, evs...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	ps := codesBeside(t, user, priv, 4)
+	ps := codesBeside(t, e, user, priv, 4)
 	for i := 3; i > 0; i-- { // sd, then sc, then sb
 		priv.run("select-pane", "-t", ps[i])
 		typeKeys(user, "M-x")
@@ -414,7 +413,7 @@ func TestChangesInOneOfTwo(t *testing.T) {
 	writeFiles(t, evs[1].CWD, "kept.go", lines(4))
 	serveHub(t, e, evs...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	ps := codesBeside(t, user, priv, 2)
+	ps := codesBeside(t, e, user, priv, 2)
 	sock := nvimSocket(e, ps[1])
 	keysMapped(t, e, sock)
 	priv.run("select-pane", "-t", ps[0]) // sa used last
@@ -449,7 +448,7 @@ func TestListAgainWithThreeAndOneHidden(t *testing.T) {
 	evs := sessions(t, e, "")
 	h := serveHub(t, e, evs...)
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "sd")
-	ps := codesBeside(t, user, priv, 4)
+	ps := codesBeside(t, e, user, priv, 4)
 	priv.run("select-pane", "-t", ps[1])
 	typeKeys(user, "M-x")
 	panesAre(t, priv, ps[:1], ps[2:3], ps[3:])
