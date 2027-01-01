@@ -152,6 +152,12 @@ func TestStartingAgentWritesNothing(t *testing.T) {
 	focusIs(t, priv, "0")
 	typeKeys(user, "q")
 	waitUntil(t, "the quit question", priv.shows(listPane, askedYes))
+	// y ends a question that Neovim has not answered, and Neovim 0.9.5, which
+	// puts it, then leaves its own socket in XDG_RUNTIME_DIR (issue #159).
+	waitUntil(t, "Neovim answers", func() (bool, string) {
+		ok, saw := priv.shows(listPane, askedNoAnswer)()
+		return !ok, saw
+	})
 	typeKeys(user, "y")
 	tuiExits(t, user)
 	written(false)
