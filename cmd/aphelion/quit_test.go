@@ -155,11 +155,7 @@ func TestClosingTerminalKeepsWindow(t *testing.T) {
 	panes := priv.run("list-panes", "-a", "-F", "#{pane_id} #{pane_pid}")
 	nvim := priv.format(codePane, "#{pane_pid}")
 
-	user.run("kill-session", "-t", "user")
-	waitUntil(t, "the window has no client", func() (bool, string) {
-		out, err := priv.try("list-clients")
-		return err == nil && out == "", out
-	})
+	closeTerminal(t, user, priv)
 	user.run(append(terminal("user", termWidth, termHeight), "--", aphelionBinary(t), "tui")...)
 	waitUntil(t, "the new terminal shows session-a's code", user.shows(userPane, "edited-line"))
 	if got := priv.format(codePane, "#{pane_pid}"); got != nvim {

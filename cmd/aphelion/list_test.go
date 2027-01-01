@@ -34,10 +34,7 @@ func endList(t *testing.T, priv tmuxServer, sig syscall.Signal) {
 func openAgain(t *testing.T, e *windowEnv, user tmuxServer) {
 	t.Helper()
 	_, _ = user.try("kill-server")
-	waitUntil(t, "the user's tmux ends", func() (bool, string) {
-		out, err := user.try("has-session")
-		return err != nil, out
-	})
+	waitUntil(t, "the user's tmux ends", user.ended)
 	user.run(append(append(terminal("user", termWidth, termHeight), "--"), tuiInShell(t, e.tuiEnv)...)...)
 	keepDeadPanes(user)
 }

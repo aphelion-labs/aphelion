@@ -271,11 +271,7 @@ func TestAgentHeightsFollowTerminal(t *testing.T) {
 		focusIs(t, priv, "2")
 	}
 
-	user.run("kill-session", "-t", "user")
-	waitUntil(t, "the window has no client", func() (bool, string) {
-		out, err := priv.try("list-clients")
-		return err == nil && out == "", out
-	})
+	closeTerminal(t, user, priv)
 	user.run(append(terminal("user", termWidth, "30"), "--", aphelionBinary(t), "tui")...)
 	heightsBecome(t, priv, 13, 14)
 }

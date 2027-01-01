@@ -107,11 +107,7 @@ func TestAgentSurvivesClosingTerminal(t *testing.T) {
 	pid := startAgentIn(t, a, user, priv, e.folder(t, "app"))
 	waitUntil(t, "the agent asks", user.shows(userPane, standInQuestion))
 
-	user.run("kill-session", "-t", "user")
-	waitUntil(t, "the window has no client", func() (bool, string) {
-		out, err := priv.try("list-clients")
-		return err == nil && out == "", out
-	})
+	closeTerminal(t, user, priv)
 	user.run(append(terminal("user", termWidth, termHeight), "--", aphelionBinary(t), "tui")...)
 	waitUntil(t, "the new terminal shows the agent's question", user.shows(userPane, standInQuestion))
 	if got := priv.format(agentPane, "#{pane_pid}"); got != pid {

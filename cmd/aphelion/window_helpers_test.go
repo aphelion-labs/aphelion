@@ -441,6 +441,32 @@ func (s tmuxServer) run(args ...string) string {
 	return out
 }
 
+// noServer is what tmux says first when the server of a socket has ended, and
+// then the socket's path (client.c). Where none has started yet, the path
+// does not exist and tmux says something else.
+const noServer = "no server running on "
+
+// ended says whether the server has ended, and what tmux says of it. A
+// server without sessions takes new clients until it has ended, and drops
+// them ("server exited unexpectedly"), so a test that starts one again on the
+// same socket waits for this first (issue #159).
+func (s tmuxServer) ended() (bool, string) {
+	out, _ := s.try("has-session")
+	return strings.HasPrefix(out, noServer), out
+}
+
+// closeTerminal closes the terminal that shows the window, and waits until
+// its tmux has ended and aphelion's knows that it is gone.
+func closeTerminal(t *testing.T, user, priv tmuxServer) {
+	t.Helper()
+	user.run("kill-session", "-t", "user")
+	waitUntil(t, "the terminal's tmux ends", user.ended)
+	waitUntil(t, "the window has no client", func() (bool, string) {
+		out, err := priv.try("list-clients")
+		return err == nil && out == "", out
+	})
+}
+
 // shows says whether the pane target shows text, and what it shows (level).
 func (s tmuxServer) shows(target, text string) func() (bool, string) {
 	return func() (bool, string) {
@@ -456,7 +482,9 @@ func (s tmuxServer) shows(target, text string) func() (bool, string) {
 // only the run's own limit says how long is too long. At the deadline
 // itself, go test ends without saying what the test waited for and without
 // ending the test's programs, so the wait leaves time to end them (timeToEnd).
-// cond also returns what it saw, for the failure message.
+// cond also returns what it saw, for the failure message. A wait for what a
+// terminal shows ends at once when the terminal's tmux has ended, for
+// example in a crash (endedTerminal).
 func waitUntil(t *testing.T, what string, cond func() (bool, string)) {
 	t.Helper()
 	toEnd := timeToEnd(t)
@@ -465,6 +493,9 @@ func waitUntil(t *testing.T, what string, cond func() (bool, string)) {
 		ok, saw := cond()
 		if ok {
 			return
+		}
+		if endedTerminal.MatchString(saw) {
+			t.Fatalf("%s: never, the terminal's tmux has ended; last saw:\n%s", what, saw)
 		}
 		if limited && time.Until(deadline) <= toEnd {
 			waits.Lock()
@@ -479,6 +510,12 @@ func waitUntil(t *testing.T, what string, cond func() (bool, string)) {
 		}
 	}
 }
+
+// endedTerminal matches what a condition saw when it asked a tmux server that
+// has ended and whose socket lies in the test's folder itself (newWindowEnv).
+// Those are the terminals, which only the test starts, so none comes back
+// while it waits. aphelion's own tmux, in a folder below, can start again.
+var endedTerminal = regexp.MustCompile(regexp.QuoteMeta(noServer) + `\S*/aph\d+/[^/\s]+\.sock`)
 
 // timeToEnd is what waitUntil leaves before the deadline: the longest a test
 // took from its end until its programs had ended. The tests run at the same

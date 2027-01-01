@@ -154,11 +154,7 @@ func TestClosingTerminalKeepsColumns(t *testing.T) {
 	kept := priv.run("show-options", "-s", "@aphelion_used", ";", "show-options", "-s", "@aphelion_steps")
 	pids := priv.run("list-panes", "-a", "-F", "#{pane_id} #{pane_pid}")
 
-	user.run("kill-session", "-t", "user")
-	waitUntil(t, "the window has no client", func() (bool, string) {
-		out, err := priv.try("list-clients")
-		return err == nil && out == "", out
-	})
+	closeTerminal(t, user, priv)
 	user.run(append(terminal("user", "160", "40"), "--", aphelionBinary(t), "tui")...)
 	waitUntil(t, "the new terminal shows A's unsaved edit", user.shows(userPane, "edited-line"))
 	if got := allPanes(priv); got != layout {
