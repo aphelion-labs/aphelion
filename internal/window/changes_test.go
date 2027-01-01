@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -492,11 +494,17 @@ func TestPageEnter(t *testing.T) {
 }
 
 // modeIs waits until the Neovim on sock is in the mode whose name, that of
-// mode() of Vim, begins with mode.
+// mode() of Vim, begins with mode. Neovim 0.9.5 on a busy machine can close a
+// connection without an answer while it starts a terminal, and runs on, so
+// modeIs then asks again (issue #159).
 func modeIs(t *testing.T, sock, mode string) {
 	t.Helper()
 	for {
-		now, _ := lua(t, sock, "return vim.api.nvim_get_mode().mode").(string)
+		v, err := callLua(t.Context(), sock, "return vim.api.nvim_get_mode().mode")
+		if err != nil && !errors.Is(err, io.EOF) {
+			t.Fatal(err)
+		}
+		now, _ := v.(string)
 		if strings.HasPrefix(now, mode) {
 			return
 		}
