@@ -104,6 +104,7 @@ func TestAgentBelowCode(t *testing.T) {
 	if l := agentTitleLine(t, user, agentTitle("#[fg=red]x")); strings.Contains(l, "\x1b[31m") {
 		t.Errorf("the agent's title is drawn red: %q", l)
 	}
+	waitUntil(t, "the agent asks", priv.shows(agentPane, standInQuestion))
 	screen := priv.run("capture-pane", "-p", "-t", agentPane)
 
 	pidB := startAgentIn(t, a, user, priv, e.folder(t, "b"))

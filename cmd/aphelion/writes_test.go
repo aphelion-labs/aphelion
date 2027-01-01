@@ -130,9 +130,10 @@ func TestStartingAgentWritesNothing(t *testing.T) {
 	focusIs(t, priv, "2")
 	// Asked through tmux: a Neovim client of the test's own, with the
 	// test's environment, would write its log below HOME.
-	if got := priv.format(codePane, "#{pane_current_command} #{pane_current_path}"); got != "nvim "+dirs["working folder"] {
-		t.Errorf("above the agent runs %q, want Neovim in the working folder", got)
-	}
+	waitUntil(t, "Neovim in the working folder above the agent", func() (bool, string) {
+		got := priv.format(codePane, "#{pane_current_command} #{pane_current_path}")
+		return got == "nvim "+dirs["working folder"], got
+	})
 
 	ours := map[string]bool{"aphelion": true, filepath.Join("aphelion", "hub.sock"): true}
 	written := func(window bool) {

@@ -209,6 +209,18 @@ func TestNarrowerAndBack(t *testing.T) {
 	}
 }
 
+// hasHeir waits until the list has seen pane on screen and told tmux where
+// the focus goes when its program ends (design.md of change 81, D 6). Of a
+// program that ends sooner tmux knows no heir, and the focus goes where tmux
+// puts it, as on a busy machine (issue #159).
+func hasHeir(t *testing.T, priv tmuxServer, pane string) {
+	t.Helper()
+	waitUntil(t, "an heir of "+pane, func() (bool, string) {
+		out, _ := priv.try("show-options", "-sv", "@aphelion_heirs")
+		return strings.Contains(out, " "+pane+"="), out
+	})
+}
+
 // :q in B's only window, B without an agent of the window, closes B's column
 // only: A takes the whole width beside the list and its code gets the focus
 // (tui requirement "An editor the user ends leaves its place", scenario ":q
@@ -227,6 +239,7 @@ func TestQuitOneOfTwo(t *testing.T) {
 	a, b := cols[0].panes[0], cols[1].panes[0]
 	focusOn(t, priv, b)
 	keysMapped(t, e, nvimSocket(e, b))
+	hasHeir(t, priv, b)
 
 	typeKeys(user, ":q", "Enter")
 	panesAre(t, priv, []string{a})
@@ -246,6 +259,7 @@ func TestQuitOneOfTwo(t *testing.T) {
 	focusOn(t, priv, c)
 	priv.run("select-pane", "-t", b)
 	keysMapped(t, e, nvimSocket(e, b))
+	hasHeir(t, priv, b)
 	typeKeys(user, ":q", "Enter")
 	panesAre(t, priv, []string{a}, []string{c})
 	focusOn(t, priv, a)

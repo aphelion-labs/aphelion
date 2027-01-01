@@ -95,6 +95,7 @@ func TestAltXOneSession(t *testing.T) {
 	pid := startAgentIn(t, s, user, priv, e.folder(t, "a"))
 	cols := columns(t, priv)
 	code, agent := cols[0].panes[0], cols[0].panes[1]
+	waitUntil(t, "the agent asks", priv.shows(agent, standInQuestion))
 	question := priv.run("capture-pane", "-p", "-t", agent)
 
 	typeKeys(user, "M-x")
@@ -311,6 +312,7 @@ func TestAltZSeveralHidden(t *testing.T) {
 	})
 	lc, la, rc, ra := cols[0].panes[0], cols[0].panes[1], cols[1].panes[0], cols[1].panes[1]
 	sockL := nvimSocket(e, lc)
+	keysMapped(t, e, sockL)
 	mustExpr(t, e, sockL, "setline(1, 'edited-line')")
 
 	priv.run("select-pane", "-t", lc)
@@ -468,7 +470,7 @@ func TestAltZNoRoom(t *testing.T) {
 	typeKeys(user, "M-z")
 	keyLineSays(t, user, priv, "No room for one more", layout)
 
-	quitNeovim(t, nvimSocket(e, c), "C's")
+	quitNeovim(t, e, nvimSocket(e, c), "C's")
 	panesAre(t, priv, []string{a})
 	typeKeys(user, "M-z")
 	panesAre(t, priv, []string{a}, []string{b})

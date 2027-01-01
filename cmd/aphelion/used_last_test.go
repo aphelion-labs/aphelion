@@ -387,10 +387,15 @@ func TestUsedLastAfterEveryWay(t *testing.T) {
 		{":q in code after alt-n from code", func(w *usedWindow) {
 			jump(w, "b", "d", 0, 0)
 			w.mapped("d")
+			hasHeir(w.T, w.priv, w.area("d", 0))
 			typeKeys(w.user, ":q", "Enter")
 			w.focus("a", 0)
 		}, "a"},
-		{":q in code above its agent", func(w *usedWindow) { typeKeys(w.user, ":q", "Enter"); w.focus("a", 0) }, "a"},
+		{":q in code above its agent", func(w *usedWindow) {
+			hasHeir(w.T, w.priv, w.area("b", 0))
+			typeKeys(w.user, ":q", "Enter")
+			w.focus("a", 0)
+		}, "a"},
 		{"an agent that ended, still on screen", func(w *usedWindow) { w.press("b", 1, "M-g"); w.end("b") }, "b"},
 		{"that agent started again in its place", func(w *usedWindow) {
 			w.inList("b", "a")
@@ -407,7 +412,8 @@ func TestUsedLastAfterEveryWay(t *testing.T) {
 			w.mapped("c")
 			w.press("c", 1, "M-g")
 			w.end("c")
-			quitNeovim(w.T, nvimSocket(w.e, w.area("c", 0)), "C's")
+			hasHeir(w.T, w.priv, w.area("c", 1))
+			quitNeovim(w.T, w.e, nvimSocket(w.e, w.area("c", 0)), "C's")
 			shownAre(w.T, w.priv, "a")
 			w.focus("a", 0)
 		}, "a"},

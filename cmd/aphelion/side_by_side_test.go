@@ -213,6 +213,7 @@ func TestCtrlVAndEnter(t *testing.T) {
 	cols := shownAre(t, priv, "a")
 	focusOn(t, priv, cols[0].panes[0])
 	codeA := cols[0].panes[0]
+	keysMapped(t, e, nvimSocket(e, codeA)) // the pane's program is Neovim now, no longer cat (issue #159)
 	pidA := priv.format(codeA, "#{pane_pid}")
 
 	typeKeys(user, "M-w")
@@ -488,7 +489,7 @@ func TestRoomWithoutNeovim(t *testing.T) {
 		serveHub(t, e, startedSession(t, "b", "sb", e.folder(t, "b"), 0))
 		user, priv := openWindow(t, e, tmux, termWidth, termHeight, "sb")
 		startAgentIn(t, s, user, priv, e.folder(t, "a"))
-		quitNeovim(t, codeSocket(e, priv), "A's")
+		quitNeovim(t, e, codeSocket(e, priv), "A's")
 		waitUntil(t, "only A's agent on screen", func() (bool, string) {
 			cols := columns(t, priv)
 			return len(cols) == 1 && len(cols[0].panes) == 1, fmt.Sprint(cols)

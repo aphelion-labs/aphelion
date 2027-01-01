@@ -188,7 +188,7 @@ func TestCtrlHCtrlLAmongColumns(t *testing.T) {
 		t.Errorf("ctrl-l in the rightmost session changed the panes to\n%s\nfrom\n%s", got, layout)
 	}
 
-	quitNeovim(t, sock(1), "the middle session's")
+	quitNeovim(t, e, sock(1), "the middle session's")
 	waitUntil(t, "the middle session shows only its agent", func() (bool, string) {
 		got := columns(t, priv)
 		return len(got) == 3 && slices.Equal(got[1].panes, cols[1].panes[1:]), fmt.Sprint(got)
