@@ -314,6 +314,7 @@ func flat(wins [][]string) []string { return slices.Concat(wins...) }
 // "A row of open code", and "The page of several sessions' folder says so",
 // scenario "Two sessions in one folder"; task 4.4).
 func TestDOnOpenCodeOfASharedFolder(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	needGit(t)
 	e := newWindowEnv(t)
@@ -576,6 +577,7 @@ func reading(name string) string { return "Reading the changes of " + name + "â€
 // quitting ends every git that d started, and its child (changes requirement
 // "A slow git leaves the window usable"; OD 6, task 5.2; review of #141).
 func TestDWithSlowGit(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	children := filepath.Join(e.base, "git-children")

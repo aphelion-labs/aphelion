@@ -532,6 +532,7 @@ func alive(pid int) bool { return !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH
 // "Nothing of the window runs after quitting", scenario "Nothing left after
 // quitting"; AC9, task 5.3).
 func TestQuitEndsEverything(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sessionsAB(t, e)
