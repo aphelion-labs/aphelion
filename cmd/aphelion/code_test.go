@@ -234,8 +234,10 @@ const pwned = "/tmp/aphelion-pwned"
 // and a folder named like a format is the Neovim's working folder (AC6;
 // requirement "Text from sessions is only text to tmux", its three
 // scenarios; task 3.7).
+//
+// It does not run beside the other tests of the window: it removes pwned,
+// which the specs name, and TestDNamesAreOnlyText looks for the same file.
 func TestSessionTextOnlyText(t *testing.T) {
-	t.Parallel()
 	tmux := needWindowPrograms(t)
 	if err := os.Remove(pwned); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
