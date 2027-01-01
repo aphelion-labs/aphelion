@@ -42,6 +42,7 @@ func keyLineFits(t *testing.T, user tmuxServer, width int, want string) {
 // keys", scenario "Too narrow for the keys that stay"; task 2.2 of change
 // 80).
 func TestKeyLineByWidth(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -124,6 +125,7 @@ func everyWidth(t *testing.T, user tmuxServer, does func(window.Key) window.Does
 // (side-by-side requirement "The key line names ctrl-v, alt-x and alt-z
 // where they do something", every scenario; task 9.1 of change 81).
 func TestKeyLineWithAStep(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -182,6 +184,7 @@ func TestKeyLineWithAStep(t *testing.T) {
 // requirement "The key line names the keys of the pane with the focus",
 // scenario "Focus in the code without an agent").
 func TestKeyLineInItsColumn(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -227,6 +230,7 @@ func TestKeyLineInItsColumn(t *testing.T) {
 // left (requirement "The key line names the keys of the pane with the
 // focus", scenario "No session in the list").
 func TestKeyLineWithoutASession(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	user, _ := openWindow(t, e, tmux, termWidth, termHeight, listShown)

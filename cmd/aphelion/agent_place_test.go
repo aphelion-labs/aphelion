@@ -79,6 +79,7 @@ const codeLines, agentLines = 16, 17
 // stands below its code", "The agent's title names its session" and "Each
 // started agent keeps running out of sight"; task 4.1).
 func TestAgentBelowCode(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -103,6 +104,7 @@ func TestAgentBelowCode(t *testing.T) {
 	if l := agentTitleLine(t, user, agentTitle("#[fg=red]x")); strings.Contains(l, "\x1b[31m") {
 		t.Errorf("the agent's title is drawn red: %q", l)
 	}
+	waitUntil(t, "the agent asks", priv.shows(agentPane, standInQuestion))
 	screen := priv.run("capture-pane", "-p", "-t", agentPane)
 
 	pidB := startAgentIn(t, a, user, priv, e.folder(t, "b"))
@@ -147,6 +149,7 @@ func TestAgentBelowCode(t *testing.T) {
 // scenario "The code ended above a running agent", and "An editor the user
 // ends leaves its place", scenario ":q above an agent"; task 4.2).
 func TestEnterAndQuitWithAgent(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -210,6 +213,7 @@ func TestEnterAndQuitWithAgent(t *testing.T) {
 // (requirement "The agent stands below its code", scenarios "The terminal
 // changes its size" and "The terminal changes its size in full screen").
 func TestAgentHeightsFollowTerminal(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -268,11 +272,7 @@ func TestAgentHeightsFollowTerminal(t *testing.T) {
 		focusIs(t, priv, "2")
 	}
 
-	user.run("kill-session", "-t", "user")
-	waitUntil(t, "the window has no client", func() (bool, string) {
-		out, err := priv.try("list-clients")
-		return err == nil && out == "", out
-	})
+	closeTerminal(t, user, priv)
 	user.run(append(terminal("user", termWidth, "30"), "--", aphelionBinary(t), "tui")...)
 	heightsBecome(t, priv, 13, 14)
 }

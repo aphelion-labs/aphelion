@@ -56,6 +56,7 @@ func topShows(t *testing.T, user tmuxServer, want []string, not ...string) {
 // narrow bar"; agents requirement "The agent's title says what its session
 // does", scenario "Waiting").
 func TestTitleBars(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -243,6 +244,7 @@ func focusMarked(priv tmuxServer, screen [][]cell, areas []area, focus area) (bo
 // the focus", "The list has the focus" and "The code above an agent", and
 // "A chip ends in a slant").
 func TestFocusMarked(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)

@@ -67,6 +67,7 @@ func helpGone(t *testing.T, priv tmuxServer) {
 // the key help", and "One line shows aphelion's keys", scenario "The key
 // help"; tasks 5.1 and 5.3 of change 138).
 func TestKeyHelpOverWindow(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -140,6 +141,7 @@ func TestKeyHelpOverWindow(t *testing.T) {
 // requirement "Closing the key help brings back the window as it was",
 // scenario "The list was in full screen"; task 5.1 of change 138).
 func TestKeyHelpListFullScreen(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))

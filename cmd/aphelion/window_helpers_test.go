@@ -7,6 +7,7 @@ package main
 // XDG_RUNTIME_DIR (issue #79, definition of done).
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -132,6 +133,30 @@ const onScreenMark = " \U000F0208"
 // tmux 3.6 shows (seen 2026-12-29).
 var colGaps = regexp.MustCompile(`(?: {2,}|\t)[ \t]*`)
 
+// tabStop is the distance between tmux's tab stops in a pane, eight columns
+// (screen_reset_tabs in tmux's screen.c).
+const tabStop = 8
+
+// untab is line, a line of a capture of a pane, with each tab as the blank
+// cells it moved over up to the next tab stop: Bubble Tea can move over
+// blank cells with a tab, which capture-pane of tmux 3.6 shows, depending on
+// what the pane showed there before (issue #159).
+func untab(line string) string {
+	var b strings.Builder
+	col := 0
+	for _, r := range line {
+		if r == '\t' {
+			n := tabStop - col%tabStop
+			b.WriteString(strings.Repeat(" ", n))
+			col += n
+			continue
+		}
+		b.WriteRune(r)
+		col++
+	}
+	return b.String()
+}
+
 // shownRows are the rows of the list in out, a capture of its pane: each
 // line whose second cell holds an icon, after the selection's mark or the
 // space in its place, and a status after its name. The details' first line,
@@ -218,23 +243,42 @@ type windowEnv struct {
 	stopHub                  func()   // ends the hub that serveHub started last, as when the daemon stops
 }
 
-// What waitUntil knows of the window tests, which run one after the other.
-var (
-	testStarted time.Time     // when the running test made its environment
-	longestTest time.Duration // the longest a test took from then until its programs had ended
-	outOfTime   bool          // a wait has ended because the test run's deadline was near
-)
+// What waitUntil knows of the window tests, which run at the same time
+// (issue #159), each with its own programs and folder.
+var waits struct {
+	sync.Mutex
+	started   map[string]time.Time // when each running test made its environment, by the test's name
+	toEnd     time.Duration        // the longest a test took from its end until its programs had ended
+	outOfTime bool                 // a wait has ended because the test run's deadline was near
+}
 
+// newWindowEnv makes the test's environment. A test of the window calls
+// t.Parallel first: it shares nothing with the others (issue #159).
 func newWindowEnv(t *testing.T) *windowEnv {
 	t.Helper()
-	if outOfTime {
+	started := time.Now()
+	waits.Lock()
+	out := waits.outOfTime
+	if waits.started == nil {
+		waits.started = map[string]time.Time{}
+	}
+	if _, ok := waits.started[t.Name()]; !ok {
+		waits.started[t.Name()] = started
+	}
+	waits.Unlock()
+	if out {
 		t.Skip("skipped: an earlier test failed waiting until the test run's deadline was near")
 	}
-	testStarted = time.Now()
 	base, err := os.MkdirTemp("", "aph")
 	if err != nil {
 		t.Fatal(err)
 	}
+	var ended time.Time // when the test ended, just before its cleanups
+	context.AfterFunc(t.Context(), func() {
+		waits.Lock()
+		ended = time.Now()
+		waits.Unlock()
+	})
 	t.Cleanup(func() {
 		// Runs last of the test's cleanups, after its tmux servers ended:
 		// the process with a Neovim's buffers, which its TUI started, can
@@ -247,7 +291,14 @@ func newWindowEnv(t *testing.T) *windowEnv {
 			time.Sleep(pollEvery)
 		}
 		_ = os.RemoveAll(base)
-		longestTest = max(longestTest, time.Since(testStarted))
+		waits.Lock()
+		if !ended.IsZero() {
+			waits.toEnd = max(waits.toEnd, time.Since(ended))
+		}
+		if waits.started[t.Name()].Equal(started) {
+			delete(waits.started, t.Name())
+		}
+		waits.Unlock()
 	})
 	e := &windowEnv{
 		base: base, home: filepath.Join(base, "home"), runtime: filepath.Join(base, "run"), bin: filepath.Join(base, "bin"),
@@ -390,6 +441,32 @@ func (s tmuxServer) run(args ...string) string {
 	return out
 }
 
+// noServer is what tmux says first when the server of a socket has ended, and
+// then the socket's path (client.c). Where none has started yet, the path
+// does not exist and tmux says something else.
+const noServer = "no server running on "
+
+// ended says whether the server has ended, and what tmux says of it. A
+// server without sessions takes new clients until it has ended, and drops
+// them ("server exited unexpectedly"), so a test that starts one again on the
+// same socket waits for this first (issue #159).
+func (s tmuxServer) ended() (bool, string) {
+	out, _ := s.try("has-session")
+	return strings.HasPrefix(out, noServer), out
+}
+
+// closeTerminal closes the terminal that shows the window, and waits until
+// its tmux has ended and aphelion's knows that it is gone.
+func closeTerminal(t *testing.T, user, priv tmuxServer) {
+	t.Helper()
+	user.run("kill-session", "-t", "user")
+	waitUntil(t, "the terminal's tmux ends", user.ended)
+	waitUntil(t, "the window has no client", func() (bool, string) {
+		out, err := priv.try("list-clients")
+		return err == nil && out == "", out
+	})
+}
+
 // shows says whether the pane target shows text, and what it shows (level).
 func (s tmuxServer) shows(target, text string) func() (bool, string) {
 	return func() (bool, string) {
@@ -404,21 +481,26 @@ func (s tmuxServer) shows(target, text string) func() (bool, string) {
 // own: how long tmux and Neovim take to start depends on the machine, and
 // only the run's own limit says how long is too long. At the deadline
 // itself, go test ends without saying what the test waited for and without
-// ending the test's programs, so the wait leaves time to end them: as long
-// as the longest test before took as a whole, or as this one took to get to
-// this wait, which for the first test includes building aphelion. cond also
-// returns what it saw, for the failure message.
+// ending the test's programs, so the wait leaves time to end them (timeToEnd).
+// cond also returns what it saw, for the failure message. A wait for what a
+// terminal shows ends at once when the terminal's tmux has ended, for
+// example in a crash (endedTerminal).
 func waitUntil(t *testing.T, what string, cond func() (bool, string)) {
 	t.Helper()
-	toEnd := max(longestTest, time.Since(testStarted))
+	toEnd := timeToEnd(t)
 	deadline, limited := t.Deadline()
 	for {
 		ok, saw := cond()
 		if ok {
 			return
 		}
+		if endedTerminal.MatchString(saw) {
+			t.Fatalf("%s: never, the terminal's tmux has ended; last saw:\n%s", what, saw)
+		}
 		if limited && time.Until(deadline) <= toEnd {
-			outOfTime = true
+			waits.Lock()
+			waits.outOfTime = true
+			waits.Unlock()
 			t.Fatalf("%s: not before the test run's deadline was near; last saw:\n%s", what, saw)
 		}
 		select {
@@ -426,6 +508,36 @@ func waitUntil(t *testing.T, what string, cond func() (bool, string)) {
 			t.Fatalf("%s: test ended; last saw:\n%s", what, saw)
 		case <-time.After(pollEvery):
 		}
+	}
+}
+
+// endedTerminal matches what a condition saw when it asked a tmux server that
+// has ended and whose socket lies in the test's folder itself (newWindowEnv).
+// Those are the terminals, which only the test starts, so none comes back
+// while it waits. aphelion's own tmux, in a folder below, can start again.
+var endedTerminal = regexp.MustCompile(regexp.QuoteMeta(noServer) + `\S*/aph\d+/[^/\s]+\.sock`)
+
+// timeToEnd is what waitUntil leaves before the deadline: the longest a test
+// took from its end until its programs had ended. The tests run at the same
+// time, so a test's own length says little of that (issue #159). Until a
+// test has ended, it is as long as t, or the test it runs in, has run since
+// it made its environment, which for the first tests includes building
+// aphelion.
+func timeToEnd(t *testing.T) time.Duration {
+	waits.Lock()
+	defer waits.Unlock()
+	if waits.toEnd > 0 {
+		return waits.toEnd
+	}
+	for name := t.Name(); ; {
+		if started, ok := waits.started[name]; ok {
+			return time.Since(started)
+		}
+		i := strings.LastIndex(name, "/")
+		if i < 0 {
+			return 0
+		}
+		name = name[:i]
 	}
 }
 
@@ -458,6 +570,7 @@ func terminal(name, width, height string) []string {
 // A terminal of the tests keeps the size it was given, with every tmux that
 // aphelion accepts (issue #133).
 func TestTerminalKeepsItsSize(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := newServer(t, e, tmux, filepath.Join(e.base, "term.sock"))
@@ -627,6 +740,23 @@ func nvimExpr(e *windowEnv, sock, expr string) (string, error) {
 	cmd.Env = append(e.environ(), "NVIM_LOG_FILE="+os.DevNull)
 	out, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(out)), err
+}
+
+// quitNeovim ends the Neovim on sock, whose it names, with :qa! once it
+// answers, which one that has just started does not yet; the caller waits
+// until it has ended. That Neovim takes the keys before it answers them, and
+// when it has ended before its answer is sent, as on a busy machine, nvim
+// --remote-send says "Invalid channel" (issue #159).
+func quitNeovim(t *testing.T, e *windowEnv, sock, whose string) {
+	t.Helper()
+	waitUntil(t, whose+" Neovim answers", func() (bool, string) {
+		out, err := nvimExpr(e, sock, "1")
+		return err == nil && out == "1", out
+	})
+	out, err := exec.Command("nvim", "--server", sock, "--remote-send", "<C-\\><C-N>:qa!<CR>").CombinedOutput()
+	if err != nil && !strings.Contains(string(out), "Invalid channel") {
+		t.Fatalf("%s Neovim: %v: %s", whose, err, out)
+	}
 }
 
 // mustExpr is nvimExpr that fails the test when Neovim does not answer.

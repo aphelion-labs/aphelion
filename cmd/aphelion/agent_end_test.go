@@ -99,6 +99,7 @@ func lastLineSays(t *testing.T, priv tmuxServer, text string) {
 // y typed there reaches the same process (requirement "Closing the terminal
 // closes nothing", scenario "A waiting agent survives"; AC5, task 5.1).
 func TestAgentSurvivesClosingTerminal(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -106,11 +107,7 @@ func TestAgentSurvivesClosingTerminal(t *testing.T) {
 	pid := startAgentIn(t, a, user, priv, e.folder(t, "app"))
 	waitUntil(t, "the agent asks", user.shows(userPane, standInQuestion))
 
-	user.run("kill-session", "-t", "user")
-	waitUntil(t, "the window has no client", func() (bool, string) {
-		out, err := priv.try("list-clients")
-		return err == nil && out == "", out
-	})
+	closeTerminal(t, user, priv)
 	user.run(append(terminal("user", termWidth, termHeight), "--", aphelionBinary(t), "tui")...)
 	waitUntil(t, "the new terminal shows the agent's question", user.shows(userPane, standInQuestion))
 	if got := priv.format(agentPane, "#{pane_pid}"); got != pid {
@@ -132,6 +129,7 @@ func TestAgentSurvivesClosingTerminal(t *testing.T) {
 // "Quitting lets each agent end by itself", scenario "An agent that ends";
 // AC5, task 5.2).
 func TestQuitAgentEndsByItself(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -174,6 +172,7 @@ func TestQuitAgentEndsByItself(t *testing.T) {
 // window closes (requirement "Quitting lets each agent end by itself",
 // scenario "An agent that does not end"; task 5.2).
 func TestQuitAgentThatDoesNotEnd(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -207,6 +206,7 @@ func TestQuitAgentThatDoesNotEnd(t *testing.T) {
 // each agent end by itself", scenario "An agent and a hanging Neovim"; task
 // 5.2).
 func TestQuitAgentAndHangingNeovim(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -279,6 +279,7 @@ func byeNow(t *testing.T, priv tmuxServer, pid string) {
 // session", scenario "Ended", and "An ended agent is started again in its
 // place", scenario "Started again"; AC6, task 5.3).
 func TestEndedAgentStartedAgain(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -345,6 +346,7 @@ func listDrawn(t *testing.T, priv tmuxServer) {
 // daemon, it also looks again when a file in the hub's folder, such as that
 // Neovim's socket, goes.
 func TestEndedAgentElsewhereAndPutAway(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)

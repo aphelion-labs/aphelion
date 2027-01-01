@@ -74,6 +74,7 @@ func exited(ev feed.Event) feed.Event {
 // session, shows the key help or asks before quitting (requirement "ctrl-l
 // moves from the list to the code").
 func TestCtrlLAlwaysReachesCode(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	h := serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))
@@ -104,6 +105,7 @@ func TestCtrlLAlwaysReachesCode(t *testing.T) {
 // gone, the daemon stopped, the list was started again or a daemon came
 // back; the row goes with its Neovim (requirement "Open code keeps a row").
 func TestOpenCodeKeepsRow(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a, b := codeSession(t, "a", "session-a", e.folder(t, "a")), codeSession(t, "b", "session-b", e.folder(t, "b"))
@@ -165,6 +167,7 @@ func TestOpenCodeKeepsRow(t *testing.T) {
 // for each process, also for two sessions in one folder (requirement "Open
 // code follows its process to a new session").
 func TestClearKeepsCode(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	folder := e.folder(t, "both")
@@ -214,6 +217,7 @@ func TestClearKeepsCode(t *testing.T) {
 // its code and in the quit question (requirement "The code's title names
 // its session").
 func TestRenamedSession(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := codeSession(t, "a", "session-a", e.folder(t, "a"))
@@ -232,9 +236,11 @@ func TestRenamedSession(t *testing.T) {
 // list's pane once full screen ends, with alt-s as with ctrl-h, and never
 // before (requirement "The widths follow the list and the window").
 func TestWidthAfterFullScreen(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	for _, leave := range []string{"M-s", "C-h"} {
 		t.Run(leave, func(t *testing.T) {
+			t.Parallel()
 			e := newWindowEnv(t)
 			evs := widths(t, e)
 			h := serveHub(t, e, evs...)
@@ -277,6 +283,7 @@ func TestWidthAfterFullScreen(t *testing.T) {
 // "Without code the list takes the whole window"; window-look requirement
 // "Each area has a title bar").
 func TestNoLineAboveListAlone(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))

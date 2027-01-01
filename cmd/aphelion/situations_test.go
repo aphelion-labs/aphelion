@@ -311,9 +311,11 @@ func (c *act) beside() (words string, codes []string) {
 // session that another process runs is not the agent's" and "The code of a
 // session that an agent takes over keeps a row").
 func TestStories(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	for _, story := range stories {
 		t.Run(story.name, func(t *testing.T) {
+			t.Parallel()
 			e := newWindowEnv(t)
 			c := &act{t: t, e: e, a: withStandIn(t, e), folders: map[string]string{}}
 			c.lines, _ = strconv.Atoi(termHeight)

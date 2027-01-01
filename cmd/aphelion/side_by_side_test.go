@@ -92,6 +92,18 @@ func shownAre(t *testing.T, priv tmuxServer, ids string) []column {
 	return cols
 }
 
+// openFirst opens the code of sa, the first row, with enter, waits until its
+// Neovim answers and returns its pane. ctrl-v asks the Neovims on screen for
+// room, and finds none when the only one takes no call yet, as one that has
+// just started on a busy machine (issue #159).
+func openFirst(t *testing.T, e *windowEnv, user, priv tmuxServer) string {
+	t.Helper()
+	typeKeys(user, "Enter")
+	pane := shownAre(t, priv, "a")[0].panes[0]
+	keysMapped(t, e, nvimSocket(e, pane))
+	return pane
+}
+
 // focused is the pane with the focus in the shown window.
 func focused(priv tmuxServer) string {
 	out, _ := priv.try("display-message", "-p", "-t", "aphelion:0", "#{pane_id}")
@@ -154,6 +166,7 @@ func toRow(user tmuxServer, i int) {
 // "Not divided evenly"; tui requirement "The list stands beside the code",
 // scenario "Two sessions keep the list's width"; task 2.1 of change 81).
 func TestSideBySideWidths(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	for _, c := range []struct {
 		width, height string
@@ -164,6 +177,7 @@ func TestSideBySideWidths(t *testing.T) {
 		{"120", "36", []int{39, 39}},
 	} {
 		t.Run(c.width+"x"+c.height, func(t *testing.T) {
+			t.Parallel()
 			e := newWindowEnv(t)
 			evs := widths(t, e)
 			evs[1].Name = nightly[:len(nightly)-len("it")] // so that the list's pane is 40 columns
@@ -196,6 +210,7 @@ func TestSideBySideWidths(t *testing.T) {
 // requirement "Enter opens the session's code in its own Neovim"; tasks 3.1,
 // 3.2 and 3.3 of change 81).
 func TestCtrlVAndEnter(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	var evs []feed.Event
@@ -210,6 +225,7 @@ func TestCtrlVAndEnter(t *testing.T) {
 	cols := shownAre(t, priv, "a")
 	focusOn(t, priv, cols[0].panes[0])
 	codeA := cols[0].panes[0]
+	keysMapped(t, e, nvimSocket(e, codeA)) // the pane's program is Neovim now, no longer cat (issue #159)
 	pidA := priv.format(codeA, "#{pane_pid}")
 
 	typeKeys(user, "M-w")
@@ -283,6 +299,7 @@ func TestCtrlVAndEnter(t *testing.T) {
 // "A session on screen is never shown twice", scenario "Enter brings back
 // what was hidden"; tasks 2.1, 3.1 and 3.3 of change 81).
 func TestSideBySideAgents(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -347,6 +364,7 @@ func TestSideBySideAgents(t *testing.T) {
 // its need", both scenarios, "Without room nothing on screen changes" and
 // "The room question waits for no clock"; tasks 4.1 and 4.2 of change 81).
 func TestRoomForOneMore(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.nvimInit = "vim.o.winwidth = 30\nvim.o.number = true\n" // 30 and 4 columns of numbers: 34
@@ -394,6 +412,7 @@ func TestRoomForOneMore(t *testing.T) {
 	if cols[0].width != 39 || cols[1].width != 39 {
 		t.Errorf("A and B are %d and %d columns wide, want 39 each", cols[0].width, cols[1].width)
 	}
+	keysMapped(t, e, nvimSocket(e, cols[1].panes[0])) // B's Neovim runs in place of cat
 
 	typeKeys(user, "M-w")
 	focusOn(t, priv, priv.format(listPane, "#{pane_id}"))
@@ -414,12 +433,13 @@ func TestRoomForOneMore(t *testing.T) {
 // not fit, which changes nothing else (side-by-side requirement "ctrl-v opens
 // a session beside the one used last").
 func TestCtrlVEndsFullScreenFirst(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.nvimInit = "vim.o.winwidth = 60\n"
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "sd")
-	a := codesBeside(t, user, priv, 1)[0]
+	a := openFirst(t, e, user, priv)
 	layout := func() string {
 		return priv.run("list-panes", "-t", "aphelion:0", "-F", "#{pane_id} #{pane_width}x#{pane_height}")
 	}
@@ -459,8 +479,10 @@ func TestCtrlVEndsFullScreenFirst(t *testing.T) {
 // new session takes the largest need", and "Without room nothing on screen
 // changes", scenario "No Neovim to ask"; tasks 4.1 and 4.2 of change 81).
 func TestRoomWithoutNeovim(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	t.Run("the largest need", func(t *testing.T) {
+		t.Parallel()
 		e := newWindowEnv(t)
 		e.nvimInit = "vim.o.winwidth = 36\nvim.o.number = true\n" // 40 columns
 		serveHub(t, e, widths(t, e)...)
@@ -474,14 +496,13 @@ func TestRoomWithoutNeovim(t *testing.T) {
 		}
 	})
 	t.Run("no Neovim to ask", func(t *testing.T) {
+		t.Parallel()
 		e := newWindowEnv(t)
 		s := withStandIn(t, e)
 		serveHub(t, e, startedSession(t, "b", "sb", e.folder(t, "b"), 0))
 		user, priv := openWindow(t, e, tmux, termWidth, termHeight, "sb")
 		startAgentIn(t, s, user, priv, e.folder(t, "a"))
-		if out, err := exec.Command("nvim", "--server", codeSocket(e, priv), "--remote-send", "<C-\\><C-N>:qa!<CR>").CombinedOutput(); err != nil {
-			t.Fatalf("A's Neovim: %v: %s", err, out)
-		}
+		quitNeovim(t, e, codeSocket(e, priv), "A's")
 		waitUntil(t, "only A's agent on screen", func() (bool, string) {
 			cols := columns(t, priv)
 			return len(cols) == 1 && len(cols[0].panes) == 1, fmt.Sprint(cols)

@@ -82,6 +82,7 @@ func titleNames(t *testing.T, user, priv tmuxServer, pane string, want ...string
 // list marks the sessions on screen", scenario "Hidden"; task 7.1 of change
 // 81).
 func TestQuitFindsHiddenCode(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sessionsAB(t, e)
@@ -127,12 +128,12 @@ func TestQuitFindsHiddenCode(t *testing.T) {
 // sessions on screen outlive the list and the terminal"; task 7.2 of change
 // 81).
 func TestClosingTerminalKeepsColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	typeKeys(user, "Enter") // sa
-	shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
 	for _, want := range []string{"a b", "a b c"} {
 		typeKeys(user, "M-w")
 		typeKeys(user, "j", "C-v")
@@ -152,11 +153,7 @@ func TestClosingTerminalKeepsColumns(t *testing.T) {
 	kept := priv.run("show-options", "-s", "@aphelion_used", ";", "show-options", "-s", "@aphelion_steps")
 	pids := priv.run("list-panes", "-a", "-F", "#{pane_id} #{pane_pid}")
 
-	user.run("kill-session", "-t", "user")
-	waitUntil(t, "the window has no client", func() (bool, string) {
-		out, err := priv.try("list-clients")
-		return err == nil && out == "", out
-	})
+	closeTerminal(t, user, priv)
 	user.run(append(terminal("user", "160", "40"), "--", aphelionBinary(t), "tui")...)
 	waitUntil(t, "the new terminal shows A's unsaved edit", user.shows(userPane, "edited-line"))
 	if got := allPanes(priv); got != layout {
@@ -182,12 +179,12 @@ func TestClosingTerminalKeepsColumns(t *testing.T) {
 // before (side-by-side requirement "A narrower window hides nothing",
 // scenario "Narrower and back"; task 7.3 of change 81).
 func TestNarrowerAndBack(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	typeKeys(user, "Enter") // sa
-	shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
 	typeKeys(user, "M-w")
 	typeKeys(user, "j", "C-v")
 	before := shownAre(t, priv, "a b")
@@ -210,23 +207,36 @@ func TestNarrowerAndBack(t *testing.T) {
 	}
 }
 
+// hasHeir waits until the list has seen pane on screen and told tmux where
+// the focus goes when its program ends (design.md of change 81, D 6). Of a
+// program that ends sooner tmux knows no heir, and the focus goes where tmux
+// puts it, as on a busy machine (issue #159).
+func hasHeir(t *testing.T, priv tmuxServer, pane string) {
+	t.Helper()
+	waitUntil(t, "an heir of "+pane, func() (bool, string) {
+		out, _ := priv.try("show-options", "-sv", "@aphelion_heirs")
+		return strings.Contains(out, " "+pane+"="), out
+	})
+}
+
 // :q in B's only window, B without an agent of the window, closes B's column
 // only: A takes the whole width beside the list and its code gets the focus
 // (tui requirement "An editor the user ends leaves its place", scenario ":q
 // in one of two sessions"; task 7.4 of change 81).
 func TestQuitOneOfTwo(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	typeKeys(user, "Enter") // sa
-	shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
 	typeKeys(user, "M-w")
 	typeKeys(user, "j", "C-v")
 	cols := shownAre(t, priv, "a b")
 	a, b := cols[0].panes[0], cols[1].panes[0]
 	focusOn(t, priv, b)
 	keysMapped(t, e, nvimSocket(e, b))
+	hasHeir(t, priv, b)
 
 	typeKeys(user, ":q", "Enter")
 	panesAre(t, priv, []string{a})
@@ -246,6 +256,7 @@ func TestQuitOneOfTwo(t *testing.T) {
 	focusOn(t, priv, c)
 	priv.run("select-pane", "-t", b)
 	keysMapped(t, e, nvimSocket(e, b))
+	hasHeir(t, priv, b)
 	typeKeys(user, ":q", "Enter")
 	panesAre(t, priv, []string{a}, []string{c})
 	focusOn(t, priv, a)
@@ -261,6 +272,7 @@ func TestQuitOneOfTwo(t *testing.T) {
 // hidden window, and alt-z still brings both back one after the other
 // (design.md of change 81, D 4).
 func TestHiddenHalvesRejoin(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -321,6 +333,7 @@ func TestHiddenHalvesRejoin(t *testing.T) {
 // requirement "The list marks the sessions on screen", scenario "Two
 // sessions on screen", with NO_COLOR; task 8.1 and 8.2 of change 81).
 func TestTitlesInColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.tuiEnv = []string{"NO_COLOR=1"}
@@ -403,6 +416,7 @@ func TestTitlesInColumns(t *testing.T) {
 // names its session", scenario "A narrower bar"). TestNarrowTitles has every
 // width.
 func TestTitlesInNarrowColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)

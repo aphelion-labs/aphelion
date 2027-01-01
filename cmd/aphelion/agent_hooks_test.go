@@ -104,6 +104,7 @@ func rowWaits(t *testing.T, priv tmuxServer, name, status string) {
 // question without install" and "A permission prompt without install";
 // AC2; task 3.7).
 func TestAgentWaitsWithoutInstall(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)

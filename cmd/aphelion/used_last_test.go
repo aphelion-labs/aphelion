@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 
@@ -309,34 +310,35 @@ func (w *usedWindow) check(id string) {
 // sessions on screen outlive the list and the terminal"; agents requirement
 // "alt-g stays in its column"; tui requirements "An editor the user ends
 // leaves its place" and "The details say how a waiting session is
-// answered"). The window has no mouse, so no click is among them.
+// answered"). The window has no mouse, so no click is among them. Each kind
+// of way has a window of its own, so that the kinds run at the same time
+// (issue #159); the ways of a kind run one after the other in it, each from
+// what reset leaves, and the last kind's from what the ways before it left.
 func TestUsedLastAfterEveryWay(t *testing.T) {
+	t.Parallel()
 	needGit(t)
 	tmux := needWindowPrograms(t)
-	w := newUsedWindow(t, tmux)
-	if got := w.priv.run("show-options", "-gv", "mouse"); got != "off" {
-		t.Errorf("tmux's mouse is %s, and a click is no way of this test", got)
-	}
-	jump := func(from, to string, area, toArea int) { // alt-n from an area, with the row before to selected
+	jump := func(w *usedWindow, from, to string, area, toArea int) { // alt-n from an area, with the row before to selected
 		w.inList(string(usedOrder[strings.Index(usedOrder, to)-1]))
 		w.priv.run("select-pane", "-t", w.area(from, area))
 		w.press(to, toArea, "M-n")
 	}
-	for _, way := range []struct {
+	type way struct {
 		name string
-		do   func() // leaves the focus in the session last
-		last string // "" for a session that the way itself made
-	}{
-		{"ctrl-v on a session out of sight", func() {}, "b"},
-		{"ctrl-v on a session on screen", func() { w.inList("a", "C-v"); w.focus("a", 0) }, "a"},
-		{"enter in the place of another", func() { w.inList("c", "Enter"); w.focus("c", 0) }, "c"},
-		{"enter on a session on screen", func() { w.inList("a", "Enter"); w.focus("a", 0) }, "a"},
-		{"ctrl-h", func() { w.press("a", 0, "C-h") }, "a"},
-		{"ctrl-l", func() { w.press("a", 0, "C-h"); w.press("b", 0, "C-l") }, "b"},
-		{"ctrl-l from the list", func() { w.toList(); w.press("a", 0, "C-l") }, "a"},
-		{"alt-g", func() { w.press("a", 0, "C-h"); w.press("a", 1, "M-g") }, "a"},
-		{"alt-g from the list", func() { w.press("a", 0, "C-h"); w.toList(); w.press("a", 1, "M-g") }, "a"},
-		{"alt-g in full screen", func() {
+		do   func(w *usedWindow) // leaves the focus in the session last
+		last string              // "" for a session that the way itself made
+	}
+	kinds := [][]way{{
+		{"ctrl-v on a session out of sight", func(*usedWindow) {}, "b"},
+		{"ctrl-v on a session on screen", func(w *usedWindow) { w.inList("a", "C-v"); w.focus("a", 0) }, "a"},
+		{"enter in the place of another", func(w *usedWindow) { w.inList("c", "Enter"); w.focus("c", 0) }, "c"},
+		{"enter on a session on screen", func(w *usedWindow) { w.inList("a", "Enter"); w.focus("a", 0) }, "a"},
+		{"ctrl-h", func(w *usedWindow) { w.press("a", 0, "C-h") }, "a"},
+		{"ctrl-l", func(w *usedWindow) { w.press("a", 0, "C-h"); w.press("b", 0, "C-l") }, "b"},
+		{"ctrl-l from the list", func(w *usedWindow) { w.toList(); w.press("a", 0, "C-l") }, "a"},
+		{"alt-g", func(w *usedWindow) { w.press("a", 0, "C-h"); w.press("a", 1, "M-g") }, "a"},
+		{"alt-g from the list", func(w *usedWindow) { w.press("a", 0, "C-h"); w.toList(); w.press("a", 1, "M-g") }, "a"},
+		{"alt-g in full screen", func(w *usedWindow) {
 			w.press("a", 0, "C-h")
 			agent := w.area("a", 1)
 			typeKeys(w.user, "M-s", "M-g")
@@ -344,29 +346,32 @@ func TestUsedLastAfterEveryWay(t *testing.T) {
 			typeKeys(w.user, "M-s")
 			zoomedIs(w.T, w.priv, false)
 		}, "a"},
-		{"d on a session on screen", func() { w.inList("a", "d"); w.focus("a", 0) }, "a"},
-		{"d on a session out of sight", func() { w.inList("c", "d"); w.focus("c", 0) }, "c"},
-		{"alt-n from the list", func() { w.inList("b", "M-n"); w.focus("c", 1) }, "c"},
-		{"alt-n from code to an agent", func() { jump("b", "c", 0, 1) }, "c"},
-		{"alt-n from an agent to an agent", func() { jump("b", "c", 1, 1) }, "c"},
-		{"alt-n from code to code", func() { jump("b", "d", 0, 0) }, "d"},
-		{"alt-n from an agent to code", func() { jump("b", "d", 1, 0) }, "d"},
-		{"alt-n to a session on screen", func() { jump("a", "b", 0, 1) }, "b"},
-		{"alt-z after alt-n from an agent", func() { jump("b", "c", 1, 1); w.press("b", 1, "M-z") }, "b"},
-		{"alt-z after alt-n from code", func() { jump("b", "d", 0, 0); w.press("b", 0, "M-z") }, "b"},
-		{"alt-x on an agent", func() { w.press("b", 1, "M-g"); w.hide(); w.focus("b", 0) }, "b"},
-		{"alt-x on code above its agent", func() { w.hide(); w.focus("b", 0) }, "b"},
-		{"alt-x and alt-w at once", func() { w.hide("M-w") }, "b"},
-		{"alt-x on the only area", func() { w.hide(); w.focus("b", 0); w.hide(); w.focus("a", 0) }, "a"},
-		{"alt-x on the only area, from another agent", func() {
+	}, {
+		{"d on a session on screen", func(w *usedWindow) { w.inList("a", "d"); w.focus("a", 0) }, "a"},
+		{"d on a session out of sight", func(w *usedWindow) { w.inList("c", "d"); w.focus("c", 0) }, "c"},
+		{"alt-n from the list", func(w *usedWindow) { w.inList("b", "M-n"); w.focus("c", 1) }, "c"},
+		{"alt-n from code to an agent", func(w *usedWindow) { jump(w, "b", "c", 0, 1) }, "c"},
+		{"alt-n from an agent to an agent", func(w *usedWindow) { jump(w, "b", "c", 1, 1) }, "c"},
+		{"alt-n from code to code", func(w *usedWindow) { jump(w, "b", "d", 0, 0) }, "d"},
+		{"alt-n from an agent to code", func(w *usedWindow) { jump(w, "b", "d", 1, 0) }, "d"},
+		{"alt-n to a session on screen", func(w *usedWindow) { jump(w, "a", "b", 0, 1) }, "b"},
+		{"alt-z after alt-n from an agent", func(w *usedWindow) { jump(w, "b", "c", 1, 1); w.press("b", 1, "M-z") }, "b"},
+		{"alt-z after alt-n from code", func(w *usedWindow) { jump(w, "b", "d", 0, 0); w.press("b", 0, "M-z") }, "b"},
+	}, {
+		{"alt-x on an agent", func(w *usedWindow) { w.press("b", 1, "M-g"); w.hide(); w.focus("b", 0) }, "b"},
+		{"alt-x on code above its agent", func(w *usedWindow) { w.hide(); w.focus("b", 0) }, "b"},
+		{"alt-x and alt-w at once", func(w *usedWindow) { w.hide("M-w") }, "b"},
+		{"alt-x on the only area", func(w *usedWindow) { w.hide(); w.focus("b", 0); w.hide(); w.focus("a", 0) }, "a"},
+		{"alt-x on the only area, from another agent", func(w *usedWindow) {
 			w.hide()
 			w.priv.run("select-pane", "-t", w.area("a", 1))
 			w.priv.run("select-pane", "-t", w.area("b", 0))
 			w.hide()
 			w.focus("a", 0)
 		}, "a"},
-		{"alt-z after alt-x", func() { w.hide(); w.focus("b", 0); w.hide(); w.focus("a", 0); w.press("b", 0, "M-z") }, "b"},
-		{"a, a new agent", func() {
+		{"alt-z after alt-x", func(w *usedWindow) { w.hide(); w.focus("b", 0); w.hide(); w.focus("a", 0); w.press("b", 0, "M-z") }, "b"},
+	}, {
+		{"a, a new agent", func(w *usedWindow) {
 			w.toList()
 			before := columns(w.T, w.priv)
 			typeKeys(w.user, "a")
@@ -379,15 +384,20 @@ func TestUsedLastAfterEveryWay(t *testing.T) {
 				return len(got) == len(before) && got[1].ids[0] != "b" && slices.Contains(got[1].panes, focused(w.priv)), fmt.Sprint(got)
 			})
 		}, ""},
-		{":q in code after alt-n from code", func() {
-			jump("b", "d", 0, 0)
+		{":q in code after alt-n from code", func(w *usedWindow) {
+			jump(w, "b", "d", 0, 0)
 			w.mapped("d")
+			hasHeir(w.T, w.priv, w.area("d", 0))
 			typeKeys(w.user, ":q", "Enter")
 			w.focus("a", 0)
 		}, "a"},
-		{":q in code above its agent", func() { typeKeys(w.user, ":q", "Enter"); w.focus("a", 0) }, "a"},
-		{"an agent that ended, still on screen", func() { w.press("b", 1, "M-g"); w.end("b") }, "b"},
-		{"that agent started again in its place", func() {
+		{":q in code above its agent", func(w *usedWindow) {
+			hasHeir(w.T, w.priv, w.area("b", 0))
+			typeKeys(w.user, ":q", "Enter")
+			w.focus("a", 0)
+		}, "a"},
+		{"an agent that ended, still on screen", func(w *usedWindow) { w.press("b", 1, "M-g"); w.end("b") }, "b"},
+		{"that agent started again in its place", func(w *usedWindow) {
 			w.inList("b", "a")
 			folderQuestion(w.T, w.priv)
 			typeKeys(w.user, "Enter")
@@ -396,37 +406,51 @@ func TestUsedLastAfterEveryWay(t *testing.T) {
 				return len(got) == 2 && len(got[1].panes) == 2 && got[1].panes[1] == focused(w.priv) && w.priv.format(got[1].panes[1], "#{pane_dead}") == "0", fmt.Sprint(got)
 			})
 		}, ""},
-		{"an ended agent put away with the focus in it", func() {
+		{"an ended agent put away with the focus in it", func(w *usedWindow) {
 			w.inList("c", "Enter")
 			w.focus("c", 0)
 			w.mapped("c")
 			w.press("c", 1, "M-g")
 			w.end("c")
-			if out, err := exec.Command("nvim", "--server", nvimSocket(w.e, w.area("c", 0)), "--remote-send", "<C-\\><C-N>:qa!<CR>").CombinedOutput(); err != nil {
-				w.Fatalf("C's Neovim: %v: %s", err, out)
-			}
+			hasHeir(w.T, w.priv, w.area("c", 1))
+			quitNeovim(w.T, w.e, nvimSocket(w.e, w.area("c", 0)), "C's")
 			shownAre(w.T, w.priv, "a")
 			w.focus("a", 0)
 		}, "a"},
-		{"the list ended and started again", func() {
+		{"the list ended and started again", func(w *usedWindow) {
 			endList(w.T, w.priv, syscall.SIGKILL)
 			openAgain(w.T, w.e, w.user)
 			waitUntil(w.T, "the list shows again", w.priv.shows(listPane, "sb"))
 		}, "b"},
-	} {
-		t.Run(way.name, func(t *testing.T) {
-			w.T = t
-			w.reset()
-			way.do()
-			last := way.last
-			if last == "" {
-				for _, c := range columns(t, w.priv) {
-					if slices.Contains(c.panes, focused(w.priv)) {
-						last = c.ids[0]
+	}}
+	windows := make([]*usedWindow, len(kinds)) // made here: a failure in them ends the test
+	for i := range kinds {
+		windows[i] = newUsedWindow(t, tmux)
+	}
+	if got := windows[0].priv.run("show-options", "-gv", "mouse"); got != "off" {
+		t.Errorf("tmux's mouse is %s, and a click is no way of this test", got)
+	}
+	var wg sync.WaitGroup
+	for i, ways := range kinds {
+		w := windows[i]
+		wg.Go(func() {
+			for _, way := range ways {
+				t.Run(way.name, func(t *testing.T) {
+					w.T = t
+					w.reset()
+					way.do(w)
+					last := way.last
+					if last == "" {
+						for _, c := range columns(t, w.priv) {
+							if slices.Contains(c.panes, focused(w.priv)) {
+								last = c.ids[0]
+							}
+						}
 					}
-				}
+					w.check(last)
+				})
 			}
-			w.check(last)
 		})
 	}
+	wg.Wait()
 }

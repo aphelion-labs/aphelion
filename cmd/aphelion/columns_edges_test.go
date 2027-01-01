@@ -24,10 +24,10 @@ import (
 // codesBeside shows the hub's sessions sa, sb and so on, as many as n, side
 // by side with enter and ctrl-v, each its code alone, and returns their
 // panes.
-func codesBeside(t *testing.T, user, priv tmuxServer, n int) []string {
+func codesBeside(t *testing.T, e *windowEnv, user, priv tmuxServer, n int) []string {
 	t.Helper()
-	typeKeys(user, "Enter")
-	cols := shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
+	var cols []column
 	for i := 1; i < n; i++ {
 		typeKeys(user, "M-w")
 		toRow(user, i)
@@ -65,13 +65,13 @@ func agentsBeside(t *testing.T, e *windowEnv, s fakeAgent, user, priv tmuxServer
 // undoes the latest alt-n or alt-x", "The room question waits for no clock"
 // and "A session on screen is never shown twice").
 func TestQuickKeysAmongColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
 	list := priv.format(listPane, "#{pane_id}")
-	typeKeys(user, "Enter") // sa
-	a := shownAre(t, priv, "a")[0].panes[0]
+	a := openFirst(t, e, user, priv)
 	typeKeys(user, "M-w")
 	typeKeys(user, "j", "C-v", "C-v")
 	b := shownAre(t, priv, "a b")[1].panes[0]
@@ -100,11 +100,12 @@ func TestQuickKeysAmongColumns(t *testing.T) {
 // nothing, and the step is kept for the next alt-z (side-by-side requirement
 // "The room question waits for no clock").
 func TestFocusAwayAndBackDropsAltZ(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	ps := codesBeside(t, user, priv, 3)
+	ps := codesBeside(t, e, user, priv, 3)
 	typeKeys(user, "M-x") // sc's column
 	panesAre(t, priv, ps[:1], ps[1:2])
 	released := filepath.Join(e.base, "released")
@@ -154,6 +155,7 @@ func selectedRow(out string) string {
 // (side-by-side requirements "After alt-x the rest of the window closes the
 // gap" and "alt-z brings back what alt-x hid in its place").
 func TestHideAllAndBack(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -210,20 +212,19 @@ func TestHideAllAndBack(t *testing.T) {
 // and the step before it is undone in the same press (side-by-side
 // requirement "alt-z skips what it cannot bring back exactly").
 func TestAltZAfterCodeOrSessionEnded(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	evs := sessions(t, e, "")
 	h := serveHub(t, e, evs...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	ps := codesBeside(t, user, priv, 4)
+	ps := codesBeside(t, e, user, priv, 4)
 	for i := 3; i > 0; i-- { // sd, then sc, then sb
 		priv.run("select-pane", "-t", ps[i])
 		typeKeys(user, "M-x")
 		waitUntil(t, "one less on screen", func() (bool, string) { got := columns(t, priv); return len(got) == i, fmt.Sprint(got) })
 	}
-	if out, err := exec.Command("nvim", "--server", nvimSocket(e, ps[1]), "--remote-send", "<C-\\><C-N>:qa!<CR>").CombinedOutput(); err != nil {
-		t.Fatalf("B's Neovim: %v: %s", err, out)
-	}
+	quitNeovim(t, e, nvimSocket(e, ps[1]), "B's")
 	waitUntil(t, "B's Neovim has ended", func() (bool, string) {
 		out := priv.run("list-panes", "-s", "-t", "aphelion", "-F", "#{pane_id}")
 		return !slices.Contains(strings.Fields(out), ps[1]), out
@@ -248,6 +249,7 @@ func TestAltZAfterCodeOrSessionEnded(t *testing.T) {
 // "alt-z goes back to what was there before alt-n"; agents requirement
 // "alt-n on a session started elsewhere says where it is answered").
 func TestAltNHiddenElsewhereFullScreen(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -336,6 +338,7 @@ func TestAltNHiddenElsewhereFullScreen(t *testing.T) {
 // keeps the full screen"; tui requirement "Closing the key help brings back
 // the window as it was").
 func TestFullScreenAmongColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -401,6 +404,7 @@ func TestFullScreenAmongColumns(t *testing.T) {
 // closes that column (changes requirement "d shows what changed in a session's folder";
 // tui requirement "An editor the user ends leaves its place").
 func TestChangesInOneOfTwo(t *testing.T) {
+	t.Parallel()
 	needGit(t)
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
@@ -409,7 +413,7 @@ func TestChangesInOneOfTwo(t *testing.T) {
 	writeFiles(t, evs[1].CWD, "kept.go", lines(4))
 	serveHub(t, e, evs...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	ps := codesBeside(t, user, priv, 2)
+	ps := codesBeside(t, e, user, priv, 2)
 	sock := nvimSocket(e, ps[1])
 	keysMapped(t, e, sock)
 	priv.run("select-pane", "-t", ps[0]) // sa used last
@@ -438,12 +442,13 @@ func TestChangesInOneOfTwo(t *testing.T) {
 // and then brings back the hidden one (side-by-side requirement "The sessions
 // on screen outlive the list and the terminal").
 func TestListAgainWithThreeAndOneHidden(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	evs := sessions(t, e, "")
 	h := serveHub(t, e, evs...)
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "sd")
-	ps := codesBeside(t, user, priv, 4)
+	ps := codesBeside(t, e, user, priv, 4)
 	priv.run("select-pane", "-t", ps[1])
 	typeKeys(user, "M-x")
 	panesAre(t, priv, ps[:1], ps[2:3], ps[3:])
@@ -483,6 +488,7 @@ func TestListAgainWithThreeAndOneHidden(t *testing.T) {
 // window is wide again every column has the width it had (side-by-side
 // requirement "A narrower window hides nothing").
 func TestNoRoomForAnything(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)

@@ -47,6 +47,7 @@ func onlyVersionCalls(t *testing.T, e *windowEnv, log string) {
 // tmux", "Neither program" and "Too old"; task 2.1). Fake programs stand in
 // for tmux and nvim, so the test needs neither.
 func TestTUINeedsTmuxAndNeovim(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name       string
 		tmux, nvim string // the version each prints; "" leaves it off PATH
@@ -59,6 +60,7 @@ func TestTUINeedsTmuxAndNeovim(t *testing.T) {
 		{"older tmux", "tmux 3.2", "NVIM v0.11.6", []string{"tmux 3.2a or newer: found tmux 3.2"}, "Neovim"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			e := newWindowEnv(t)
 			e.path = e.bin // nothing else, so the real programs are not found
 			var log string
@@ -88,6 +90,7 @@ func TestTUINeedsTmuxAndNeovim(t *testing.T) {
 // and runs no tmux at all (requirement "Without a daemon the screen says
 // how to start one", scenario "No runtime folder"; task 2.3).
 func TestTUIWithoutRuntimeDir(t *testing.T) {
+	t.Parallel()
 	e := newWindowEnv(t)
 	log := e.logTmux(t, "printf 'tmux 3.6\\n'")
 	var environ []string
@@ -110,6 +113,7 @@ func TestTUIWithoutRuntimeDir(t *testing.T) {
 // folder only the user can read", scenario "Folder open to others"; task
 // 2.3).
 func TestTUIRefusesOpenFolder(t *testing.T) {
+	t.Parallel()
 	e := newWindowEnv(t)
 	log := e.logTmux(t, "printf 'tmux 3.6\\n'")
 	e.write(t, filepath.Join("bin", "nvim"), "#!/bin/sh\nprintf 'NVIM v0.11.6\\n'\n", 0o700)
@@ -137,6 +141,7 @@ func TestTUIRefusesOpenFolder(t *testing.T) {
 // 2.4). It runs inside the user's tmux, with TMUX set, which tmux refuses
 // unless aphelion removes TMUX.
 func TestTUIStartsItsOwnServer(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.write(t, filepath.Join("home", ".tmux.conf"), "set -g prefix C-a\nbind-key -n F7 display-message user-key\n", 0o600)
@@ -175,6 +180,7 @@ func TestTUIStartsItsOwnServer(t *testing.T) {
 // window, one list, two clients (requirement "One command opens the session
 // list"; task 2.4).
 func TestSecondTUIAttaches(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	user := startUser(t, e, tmux, "sh")
@@ -201,9 +207,17 @@ func TestSecondTUIAttaches(t *testing.T) {
 // inside itself"). TMUX of the user's tmux still opens the window
 // (TestTUIStartsItsOwnServer).
 func TestTUIRefusesInsideItsWindow(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	_, priv := openWindow(t, e, tmux, termWidth, termHeight, listShown)
+	// tmux names the window after the list's program some time after the
+	// list has started, later on a busy machine (issue #159).
+	waitUntil(t, "the window named after the list's program", func() (bool, string) {
+		out := priv.format(listPane, "#{window_name} #{pane_current_command}")
+		name, command, _ := strings.Cut(out, " ")
+		return name == command, out
+	})
 	before := userState(priv)
 
 	cmd := exec.Command(aphelionBinary(t), "tui")
@@ -255,6 +269,7 @@ func userState(user tmuxServer) string {
 // (requirement "The window runs on a tmux server of aphelion's own",
 // scenario "Inside the user's tmux"; task 2.5).
 func TestTUIInsideUsersTmux(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, codeSession(t, "a", "session-a", e.folder(t, "a")))

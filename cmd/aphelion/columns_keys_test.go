@@ -6,7 +6,6 @@ package main
 
 import (
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -75,6 +74,7 @@ func threeAgents(t *testing.T, e *windowEnv, tmux string) (user, priv tmuxServer
 // column", all its scenarios, and "alt-g switches between the code and the
 // agent", scenario "There and back"; tasks 5.2 and 5.3 of change 81).
 func TestAltWAltGCtrlLAmongColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	user, priv, cols := threeAgents(t, e, tmux)
@@ -130,6 +130,7 @@ func TestAltWAltGCtrlLAmongColumns(t *testing.T) {
 		return d.panes != nil, fmt.Sprint(got)
 	})
 	focusOn(t, priv, d.panes[0])
+	keysMapped(t, e, nvimSocket(e, d.panes[0]))        // sd's Neovim has started and takes keys (issue #159)
 	typeKeys(user, "M-g", ":let g:after = 1", "Enter") // reaches sd's Neovim only while it has the focus
 	exprIs(t, e, nvimSocket(e, d.panes[0]), "get(g:, 'after', 0)", "1")
 	if f := focused(priv); f != d.panes[0] {
@@ -151,6 +152,7 @@ func TestAltWAltGCtrlLAmongColumns(t *testing.T) {
 // "The rightmost session"; task 5.1 of change 81). TestCtrlHCtrlL and
 // TestCtrlLGivesBack hold the other scenarios.
 func TestCtrlHCtrlLAmongColumns(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	user, priv, cols := threeAgents(t, e, tmux)
@@ -186,9 +188,7 @@ func TestCtrlHCtrlLAmongColumns(t *testing.T) {
 		t.Errorf("ctrl-l in the rightmost session changed the panes to\n%s\nfrom\n%s", got, layout)
 	}
 
-	if out, err := exec.Command("nvim", "--server", sock(1), "--remote-send", "<C-\\><C-N>:qa!<CR>").CombinedOutput(); err != nil {
-		t.Fatalf("the middle session's Neovim: %v: %s", err, out)
-	}
+	quitNeovim(t, e, sock(1), "the middle session's")
 	waitUntil(t, "the middle session shows only its agent", func() (bool, string) {
 		got := columns(t, priv)
 		return len(got) == 3 && slices.Equal(got[1].panes, cols[1].panes[1:]), fmt.Sprint(got)

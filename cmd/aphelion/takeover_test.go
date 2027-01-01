@@ -151,6 +151,7 @@ func unsavedKept(t *testing.T, e *windowEnv, sock string) {
 // an agent takes over keeps a row" and "alt-g stays in its column"; tui
 // requirement "Quitting asks and closes everything").
 func TestTakeOverCodeInAnotherColumn(t *testing.T) {
+	t.Parallel()
 	k := takeOver(t, false)
 	panesAre(t, k.priv, []string{k.agentA}, []string{k.codeB}, k.colC)
 	k.enterOnSes(t)
@@ -179,6 +180,7 @@ func TestTakeOverCodeInAnotherColumn(t *testing.T) {
 // session on screen is never shown twice", scenario "Enter brings back what
 // was hidden").
 func TestTakeOverHiddenCode(t *testing.T) {
+	t.Parallel()
 	k := takeOver(t, true)
 	panesAre(t, k.priv, []string{k.agentA}, k.colC)
 	k.enterOnSes(t)
@@ -191,6 +193,7 @@ func TestTakeOverHiddenCode(t *testing.T) {
 // session that another process runs is not the agent's" and "The code of a
 // session that an agent takes over keeps a row").
 func TestTakeOverSessionWithAgent(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)

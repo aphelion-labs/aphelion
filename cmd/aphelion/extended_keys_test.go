@@ -162,12 +162,14 @@ func rawAgent(t *testing.T, a fakeAgent) {
 	}
 }
 
-// rawIs waits until the stand-in of process pid has read exactly want.
+// rawIs waits until the stand-in of process pid has read exactly want. With
+// "" it waits until the stand-in reads bytes as they come: its terminal turns
+// an enter before that into a line feed (issue #159).
 func rawIs(t *testing.T, a fakeAgent, pid, want string) {
 	t.Helper()
 	waitUntil(t, fmt.Sprintf("the agent read %q", want), func() (bool, string) {
-		b, _ := os.ReadFile(filepath.Join(a.records, pid+".raw"))
-		return string(b) == want, fmt.Sprintf("%q", b)
+		b, err := os.ReadFile(filepath.Join(a.records, pid+".raw"))
+		return err == nil && string(b) == want, fmt.Sprintf("%q %v", b, err)
 	})
 }
 
@@ -183,6 +185,7 @@ func rawIs(t *testing.T, a fakeAgent, pid, want string) {
 // keys arrive as before", scenarios "aphelion's keys in an agent that asked"
 // and "The agent's own keys"; tasks 2.2, 2.4, 2.5, 3.1 and 3.3).
 func TestExtendedKeysInAgent(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -191,6 +194,7 @@ func TestExtendedKeysInAgent(t *testing.T) {
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, listShown)
 	mode := terminalMode(t, tmux, sent)
 	pid := startAgentIn(t, a, user, priv, e.folder(t, "app"))
+	rawIs(t, a, pid, "")
 
 	got, want := "", map[int][]string{
 		0: {"\r", "\r", "\r", "\n", "\x1b\r", "\x1b"},
@@ -226,6 +230,7 @@ func TestExtendedKeysInAgent(t *testing.T) {
 // (requirement "Other keys arrive as before", scenario "shift-enter in the
 // list"; task 3.2).
 func TestShiftEnterInList(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sent := recordTerminal(t, e)
@@ -242,6 +247,7 @@ func TestShiftEnterInList(t *testing.T) {
 // ctrl-space leave the line alone, ctrl-m is enter and ctrl-[ is esc
 // (requirement "Other keys arrive as before"; draft ADR 0059).
 func TestFolderKeysFromXterm(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	withStandIn(t, e)
@@ -276,7 +282,7 @@ func TestFolderKeysFromXterm(t *testing.T) {
 		press("C-e", "C-u", "a", "b", "Space", "c", "d", k.key, "z")
 		waitUntil(t, k.key+" in the folder question", func() (bool, string) {
 			out, _ := priv.try("capture-pane", "-p", "-t", listPane)
-			return slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool { return strings.TrimSpace(l) == k.want }), out
+			return slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool { return strings.TrimSpace(untab(l)) == k.want }), out
 		})
 	}
 	press("C-m")
@@ -297,6 +303,7 @@ const userExtendedKeys = "set-option -s extended-keys on\nset-option -as termina
 // "Inside the user's tmux"; task 2.3). The keys go to the user's tmux by
 // their names, as from a terminal that sends them in their long form.
 func TestExtendedKeysInsideUserTmux(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	if !extendedKeys(t, tmux) {
 		t.Skip("skipped: aphelion's tmux passes extended keys on from tmux 3.5a on, and the user's tmux 3.2a to 3.4 with extended-keys on drops ctrl-enter for aphelion's older tmux, which does not ask for it (draft ADR 0059)")
@@ -307,6 +314,7 @@ func TestExtendedKeysInsideUserTmux(t *testing.T) {
 	e.write(t, filepath.Join("home", ".tmux.conf"), userExtendedKeys, 0o600)
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, listShown)
 	pid := startAgentIn(t, a, user, priv, e.folder(t, "app"))
+	rawIs(t, a, pid, "")
 	typeKeys(user, "S-Enter")
 	rawIs(t, a, pid, "\x1b[27;2;13~")
 	typeKeys(user, "C-Enter")
@@ -317,6 +325,7 @@ func TestExtendedKeysInsideUserTmux(t *testing.T) {
 // leaves insert mode, from a terminal like xterm (requirement "Other keys
 // arrive as before", scenario "Neovim's keys"; task 3.4).
 func TestNeovimKeysFromXterm(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	sent := recordTerminal(t, e)
@@ -352,6 +361,7 @@ func codeOf(t *testing.T, priv tmuxServer, id string) {
 // keys arrive as before", scenarios "aphelion's keys in an agent that
 // asked" and "The oldest and the newest tmux"; task 3.1).
 func TestKeysFromXterm(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -417,6 +427,7 @@ func TestKeysFromXterm(t *testing.T) {
 	typeKeys(user, "-l", e.folder(t, "app"))
 	press("Enter")
 	pid := agentStarted(t, a, priv, before)
+	rawIs(t, a, pid, "")
 
 	// In the agent: alt-g to the code and back, alt-w to the list and alt-g
 	// to the agent, alt-s, alt-n; the agent receives only the enter after.

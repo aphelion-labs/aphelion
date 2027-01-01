@@ -336,11 +336,28 @@ func looksLike(t *testing.T, term tmuxServer, want looks) {
 	})
 }
 
-// lightReported waits until the list has the answer of a terminal with a
-// light background: it then gives the window GitHub Light's blue for the keys
-// of the key line.
-func lightReported(t *testing.T, priv tmuxServer) {
+// hearAgain tells the list of its new terminal term once more, by the
+// window's own hook and with no key pressed in the list, when aphelion's tmux
+// surely has the terminal's answers. Before 3.6 tmux does not say when they
+// come, so a list that asked first, as on a busy machine, stays in Moonfly
+// until the next key press in it (TestSchemeOverSlowConnection; issue #159).
+// A terminal's key comes after its answers, and F12 is tmux's own here.
+func hearAgain(t *testing.T, tmux string, term, priv tmuxServer) {
 	t.Helper()
+	if announces(t, tmux) {
+		return
+	}
+	waitUntil(t, "the window in its new terminal", term.shows(userPane, "quiet-b"))
+	priv.run("bind-key", "-n", "F12", "set-hook", "-R", "client-attached")
+	typeKeys(term, "F12")
+}
+
+// lightReported waits until the list has the answer of term, a new terminal
+// with a light background: it then gives the window GitHub Light's blue for
+// the keys of the key line.
+func lightReported(t *testing.T, tmux string, term, priv tmuxServer) {
+	t.Helper()
+	hearAgain(t, tmux, term, priv)
 	waitUntil(t, "the list knows of the light background", func() (bool, string) {
 		got, _ := priv.try("show-options", "-gv", "@aphelion_key_style")
 		return got == githubLightKeys, got
@@ -359,6 +376,7 @@ func lightReported(t *testing.T, priv tmuxServer) {
 // scheme keeps its contrast" and "With fewer than 256 colours the window
 // draws no colour", scenario "Back to 256").
 func TestSchemeFollowsTerminal(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	priv := quietWindow(t, e, tmux)
@@ -381,7 +399,7 @@ func TestSchemeFollowsTerminal(t *testing.T) {
 		term := openTerminal(t, e, tmux, fmt.Sprint("term", i), style, c.env, aphelionBinary(t), "tui")
 		want := expected(t, tmux, c.env, c.light)
 		if want == githubLight24 || want == githubLight256 {
-			lightReported(t, priv) // also before the check that Moonfly is gone
+			lightReported(t, tmux, term, priv) // also before the check that Moonfly is gone
 		}
 		looksLike(t, term, want)
 		if all := term.run("capture-pane", "-p", "-e", "-t", userPane); want == noColour && colourSGR.MatchString(all) {
@@ -400,9 +418,10 @@ func TestSchemeFollowsTerminal(t *testing.T) {
 // contrast", scenario "Inside the user's own tmux", and "The terminal's
 // background chooses the scheme", scenario "The user's tmux moves").
 func TestSchemeInsideUsersTmux(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
-	quietWindow(t, e, tmux)
+	priv := quietWindow(t, e, tmux)
 	users := newServer(t, e, tmux, filepath.Join(e.base, "users-own.sock"))
 	first := openTerminal(t, e, tmux, "first", darkStyle, with256,
 		tmux, "-S", users.sock, "new-session", "-s", "own", "--", aphelionBinary(t), "tui")
@@ -415,8 +434,16 @@ func TestSchemeInsideUsersTmux(t *testing.T) {
 	}
 	users.run("kill-server")
 
+	// The user starts aphelion with a key, so the user's tmux has its
+	// terminal's answers by then. Before 3.6 it tells aphelion's tmux nothing
+	// that it learns later.
 	second := openTerminal(t, e, tmux, "second", lightStyle, with24Bit,
-		tmux, "-S", users.sock, "new-session", "-s", "own", "--", aphelionBinary(t), "tui")
+		tmux, "-S", users.sock, "new-session", "-s", "own", "--", "sh", "-c", `echo prompt; read -r _; exec "$0" tui`, aphelionBinary(t))
+	waitUntil(t, "the user's shell", second.shows(userPane, "prompt"))
+	typeKeys(second, "Enter")
+	if relaysColours(t, tmux) {
+		hearAgain(t, tmux, second, priv)
+	}
 	looksLike(t, second, expected(t, tmux, with24Bit, true))
 }
 
@@ -426,6 +453,7 @@ func TestSchemeInsideUsersTmux(t *testing.T) {
 // (window-look requirement "The terminal's background chooses the scheme",
 // scenario "A slow connection"; review of pull request #124).
 func TestSchemeOverSlowConnection(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	if !relaysColours(t, tmux) {
 		t.Skip("skipped: this tmux never tells the list the terminal's background")
@@ -493,6 +521,7 @@ func agentGround(term tmuxServer, ground [2]string) (bool, string) {
 // "The agent's pane takes the scheme's background" and "Until the background
 // is known the window is drawn in Moonfly"; AC4).
 func TestAgentPaneGround(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	a := withStandIn(t, e)
@@ -507,7 +536,7 @@ func TestAgentPaneGround(t *testing.T) {
 	light := openTerminal(t, e, tmux, "light", lightStyle, with256, aphelionBinary(t), "tui")
 	want := moonflyGround256
 	if relaysColours(t, tmux) {
-		lightReported(t, priv)
+		lightReported(t, tmux, light, priv)
 		want = githubLightGround256
 	}
 	waitUntil(t, "the agent on the light terminal's ground", func() (bool, string) { return agentGround(light, want) })
@@ -517,6 +546,7 @@ func TestAgentPaneGround(t *testing.T) {
 // colour of its own has none (window-look requirement "The agent's pane
 // takes the scheme's background", scenario "No colour").
 func TestAgentPaneWithoutColour(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.tuiEnv = []string{"NO_COLOR=1"}
@@ -572,6 +602,7 @@ func codeAsShown(t *testing.T, user, priv tmuxServer) [][]cell {
 // NO_COLOR: the window sets no style on its pane (window-look requirement
 // "The insides of Neovim and the agent stay as they are"; AC4).
 func TestNeovimUnstyled(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	var shown [2][][]cell
 	for i, env := range [][]string{nil, {"NO_COLOR=1"}} {

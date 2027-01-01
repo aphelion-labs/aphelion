@@ -79,6 +79,7 @@ func allPanes(priv tmuxServer) string {
 // "In an agent every other key is the agent's"; tasks 6.1, 6.3 and 6.7 of
 // change 81).
 func TestAltXOneSession(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -94,6 +95,7 @@ func TestAltXOneSession(t *testing.T) {
 	pid := startAgentIn(t, s, user, priv, e.folder(t, "a"))
 	cols := columns(t, priv)
 	code, agent := cols[0].panes[0], cols[0].panes[1]
+	waitUntil(t, "the agent asks", priv.shows(agent, standInQuestion))
 	question := priv.run("capture-pane", "-p", "-t", agent)
 
 	typeKeys(user, "M-x")
@@ -192,13 +194,13 @@ func sessions(t *testing.T, e *windowEnv, long string) []feed.Event {
 // cannot bring back exactly", scenario "Shown again by enter"; tasks 6.1,
 // 6.3 and 6.4 of change 81).
 func TestAltXWholeSession(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
 	list := priv.format(listPane, "#{pane_id}")
-	typeKeys(user, "Enter") // sa
-	shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
 	for _, want := range []string{"a b", "a b c"} {
 		typeKeys(user, "M-w")
 		typeKeys(user, "j", "C-v")
@@ -259,12 +261,12 @@ func TestAltXWholeSession(t *testing.T) {
 // "alt-z brings back what alt-x hid in its place", scenario "Several
 // hidden, back in reverse order").
 func TestTwoAltXAtOnce(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	serveHub(t, e, sessions(t, e, "")...)
 	user, priv := openWindow(t, e, tmux, "160", "40", "sd")
-	typeKeys(user, "Enter") // sa
-	shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
 	typeKeys(user, "M-w")
 	typeKeys(user, "j", "C-v") // sb
 	cols := shownAre(t, priv, "a b")
@@ -290,6 +292,7 @@ func TestTwoAltXAtOnce(t *testing.T) {
 // bring back exactly", scenario "A hidden agent ended"; tasks 6.3 and 6.4 of
 // change 81).
 func TestAltZSeveralHidden(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -307,6 +310,7 @@ func TestAltZSeveralHidden(t *testing.T) {
 	})
 	lc, la, rc, ra := cols[0].panes[0], cols[0].panes[1], cols[1].panes[0], cols[1].panes[1]
 	sockL := nvimSocket(e, lc)
+	keysMapped(t, e, sockL)
 	mustExpr(t, e, sockL, "setline(1, 'edited-line')")
 
 	priv.run("select-pane", "-t", lc)
@@ -362,6 +366,7 @@ func TestAltZSeveralHidden(t *testing.T) {
 // alt-x", scenario "The latest step first"; tasks 6.3, 6.5 and 6.6 of change
 // 81).
 func TestAltNAndBack(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
@@ -438,13 +443,13 @@ func TestAltNAndBack(t *testing.T) {
 // (side-by-side requirement "alt-z brings back what alt-x hid in its
 // place", scenario "No room to bring it back"; task 6.3 of change 81).
 func TestAltZNoRoom(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	e.nvimInit = "vim.o.winwidth = 30\nvim.o.number = true\n" // 34 columns
 	serveHub(t, e, sessions(t, e, "-with-a-long-name")...)
 	user, priv := openWindow(t, e, tmux, termWidth, termHeight, "sd-with-a-long-name")
-	typeKeys(user, "Enter") // sa
-	shownAre(t, priv, "a")
+	openFirst(t, e, user, priv)
 	typeKeys(user, "M-w")
 	typeKeys(user, "j", "C-v")
 	cols := shownAre(t, priv, "a b")
@@ -462,9 +467,7 @@ func TestAltZNoRoom(t *testing.T) {
 	typeKeys(user, "M-z")
 	keyLineSays(t, user, priv, "No room for one more", layout)
 
-	if out, err := exec.Command("nvim", "--server", nvimSocket(e, c), "--remote-send", "<C-\\><C-N>:qa!<CR>").CombinedOutput(); err != nil {
-		t.Fatalf("C's Neovim: %v: %s", err, out)
-	}
+	quitNeovim(t, e, nvimSocket(e, c), "C's")
 	panesAre(t, priv, []string{a})
 	typeKeys(user, "M-z")
 	panesAre(t, priv, []string{a}, []string{b})
@@ -478,6 +481,7 @@ func TestAltZNoRoom(t *testing.T) {
 // the list and the terminal", scenario "The list is started again"; tasks
 // 6.2 and 7.2 of change 81).
 func TestStepsOutliveTheList(t *testing.T) {
+	t.Parallel()
 	tmux := needWindowPrograms(t)
 	e := newWindowEnv(t)
 	s := withStandIn(t, e)
